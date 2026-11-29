@@ -45,6 +45,22 @@ test("Frontmatter canonical URLs are restricted to safe absolute web addresses",
   }
 });
 
+test("Element insertion markers stay out of the generated page description", async () => {
+  const outDir = resolve(root, ".test-dist-element-excerpt");
+  const file = resolve(root, "content/pages/about.md");
+  const raw = `---\ntitle: Element excerpt\ndescription: A clean summary for the page.\nblocks: about.blocks.json\nurl: /element-excerpt/\nlang: en\n---\n\n## Intro\n\n${ELEMENTS_MARKER}\n\n## End`;
+  const blocks = { version: 1, elements: [{ id: "excerpt-marker", type: "container", props: { attributes: { "data-test": "mounted" } }, children: [] }] };
+  try {
+    await buildSite({ ...baseConfig, site: { ...baseConfig.site, language: "en" }, build: { ...baseConfig.build, outputDir: outDir } }, root, { overrides: new Map([[file, { raw, blocks }]]) });
+    const html = await readFile(resolve(outDir, "element-excerpt/index.html"), "utf8");
+    assert.match(html, /name="description" content="A clean summary for the page\./);
+    assert.match(html, /data-test="mounted"/);
+    assert.doesNotMatch(html, /edgepress:elements/);
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+  }
+});
+
 test("Default theme builds a responsive, brandable site without a fixed theme switcher", async () => {
   const outDir = resolve(root, ".test-dist-default");
   try {
@@ -54,11 +70,43 @@ test("Default theme builds a responsive, brandable site without a fixed theme sw
     const homeHtml = await readFile(resolve(outDir, "index.html"), "utf8");
     assert.match(homeHtml, /\/assets\/tokens\.[a-f0-9]+\.css/);
     assert.match(homeHtml, /\/assets\/theme\.[a-f0-9]+\.css/);
+    const themeCssName = homeHtml.match(/\/assets\/(theme\.[a-f0-9]+\.css)/)?.[1];
+    const themeCss = await readFile(resolve(outDir, "assets", themeCssName), "utf8");
+    assert.match(themeCss, /\[hidden\]\{display:none\s*!important\}/);
     assert.ok(homeHtml.includes("data-search-drawer"));
     assert.ok(homeHtml.includes("--ep-color-brand"));
     assert.ok(!homeHtml.includes("data-toggle-theme"));
     const searchIdx = JSON.parse(await readFile(resolve(outDir, "search-index.json"), "utf8"));
     assert.ok(searchIdx.length >= 2);
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+  }
+});
+
+test("Trusted site stylesheets and client modules load only on their configured routes", async () => {
+  const outDir = resolve(root, ".test-dist-site-assets");
+  const config = {
+    ...baseConfig,
+    site: {
+      ...baseConfig.site,
+      stylesheets: [{ href: "/study.css", routes: ["/", "/pages/about/"] }],
+      clientModules: [{ src: "/app.js", routes: ["/", "/pages/about/"] }]
+    },
+    build: { ...baseConfig.build, outputDir: outDir }
+  };
+  try {
+    await buildSite(config, root);
+    const home = await readFile(resolve(outDir, "index.html"), "utf8");
+    const about = await readFile(resolve(outDir, "pages/about/index.html"), "utf8");
+    const archive = await readFile(resolve(outDir, "archives/index.html"), "utf8");
+    assert.match(home, /<link rel="stylesheet" href="\/study\.css">/);
+    assert.match(home, /<script type="module" src="\/app\.js"><\/script>/);
+    assert.match(about, /<script type="module" src="\/app\.js"><\/script>/);
+    assert.doesNotMatch(archive, /(?:study\.css|app\.js)/);
+    await assert.rejects(
+      buildSite({ ...config, site: { ...config.site, clientModules: ["javascript:alert(1)"] } }, root),
+      /Invalid trusted site module URL/
+    );
   } finally {
     await rm(outDir, { recursive: true, force: true });
   }

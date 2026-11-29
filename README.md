@@ -33,6 +33,7 @@ npm test
 - Configure element interactions and Web Animations API keyframes from the element task panels. Pages without those capabilities do not receive those runtimes.
 - The shipped theme directory contains only `themes/default`. Its CSS variables are the starting design system; site tokens and authored CSS can override them.
 - Set `privacy.consent.enabled` to show the consent banner and settings panel. Optional scripts load only when their configured category is accepted.
+- Register trusted site CSS and JavaScript with `site.stylesheets` and `site.clientModules`. Route lists keep business assets off pages that do not use them; these URLs must point to files in the site's static directory.
 
 The element format is documented in [Element layouts](docs/ELEMENTS.md). Studio workflows and saved files are described in [Studio](docs/STUDIO.md). See [Interactions](docs/INTERACTIONS.md), [Animations](docs/ANIMATIONS.md), [Languages](docs/I18N.md), and [Build and deployment](docs/DEPLOYMENT.md).
 

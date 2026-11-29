@@ -6,6 +6,7 @@ button { cursor: pointer; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--ep-color-focus); outline-offset: 3px; }
 img, video, audio { max-width: 100%; }
 img, video { height: auto; }
+[hidden] { display: none !important; }
 a { color: var(--ep-color-brand); text-underline-offset: .18em; text-decoration-thickness: .07em; }
 a:hover { color: var(--ep-color-brand-hover); }
 h1, h2, h3, h4, h5, h6 { color: var(--ep-color-text); font-family: var(--ep-font-heading); line-height: 1.2; text-wrap: balance; }

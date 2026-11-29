@@ -7,13 +7,16 @@
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile, rm, stat } from "node:fs/promises";
 import { resolve, join, basename, extname, dirname, sep } from "node:path";
-import { mapPool, parseFrontmatter, renderMarkdown, renderContentAst, createContentAst, minifyCss, escapeHtml } from "./content.js";
+import { mapPool, parseFrontmatter, renderMarkdown, renderContentAst, createContentAst, ELEMENTS_MARKER, minifyCss, escapeHtml } from "./content.js";
 import { renderElementTree } from "./blocks.js";
 import { loadTheme } from "./theme-engine.js";
 
 function sha256(str) {
   return createHash("sha256").update(str).digest("hex").slice(0, 12);
 }
+
+// Bump when Markdown, AST, or excerpt rendering semantics change.
+const CONTENT_RENDER_CACHE_VERSION = 2;
 
 async function listMarkdownFiles(dir) {
   try {
@@ -119,6 +122,37 @@ function formatDate(value, locale) {
 function pageDirection(language, configured) {
   if (configured === "rtl" || configured === "ltr") return configured;
   return /^(?:ar|fa|he|ur|ps|ku|sd)(?:-|$)/i.test(String(language || "")) ? "rtl" : "ltr";
+}
+
+function routeAssetTags(entries, kind, route) {
+  if (entries === undefined) return "";
+  const field = kind === "module" ? "src" : "href";
+  const configName = kind === "module" ? "clientModules" : "stylesheets";
+  if (!Array.isArray(entries)) throw new Error(`site.${configName} must be an array`);
+  const tags = [];
+  const validRoute = (path) => typeof path === "string" && (path === "/" || (
+    path.startsWith("/") && path.endsWith("/") && !path.includes("..") &&
+    !path.includes("?") && !path.includes("#") && !path.includes("\\") && !/\s/.test(path)
+  ));
+  for (const entry of entries) {
+    const url = String(typeof entry === "string" ? entry : entry?.[field] || "").trim();
+    const routes = typeof entry === "object" && entry !== null ? entry.routes : null;
+    if (!url.startsWith("/") || url.startsWith("//") || /[\\?#\s"'<>\u0000-\u001f]/.test(url) || url.split("/").includes("..")) {
+      throw new Error(`Invalid trusted site ${kind} URL: ${url || "(empty)"}`);
+    }
+    const invalidRoutes = routes !== null && routes !== undefined && (
+      !Array.isArray(routes) || routes.some((path) => !validRoute(path))
+    );
+    if (invalidRoutes) {
+      throw new Error(`Invalid routes for trusted site ${kind}: ${url}`);
+    }
+    if (routes && !routes.includes(route)) continue;
+    const tag = kind === "module"
+      ? `<script type="module" src="${escapeHtml(url)}"></script>`
+      : `<link rel="stylesheet" href="${escapeHtml(url)}">`;
+    if (!tags.includes(tag)) tags.push(tag);
+  }
+  return tags.join("\n");
 }
 
 export async function buildSite(config, cwd = process.cwd(), options = {}) {
@@ -243,7 +277,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         blocks = JSON.parse(blocksRaw);
       }
     }
-    const hash = sha256(raw + "\0" + blocksRaw + "\0" + componentStamp);
+    const hash = sha256(`${CONTENT_RENDER_CACHE_VERSION}\0${raw}\0${blocksRaw}\0${componentStamp}`);
     const slug = basename(file, ".md");
     let parsed = renderCache[hash];
     if (!parsed) {
@@ -253,7 +287,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         renderMarkdown,
         (layout) => renderElementTree(layout, { breakpoints: config.design?.breakpoints, components })
       );
-      const plain = body.replace(/[#*`>\[\]()_-]/g, " ").replace(/\s+/g, " ").trim();
+      const plain = body.replaceAll(ELEMENTS_MARKER, " ").replace(/[#*`>\[\]()_-]/g, " ").replace(/\s+/g, " ").trim();
       parsed = {
         data,
         body,
@@ -265,7 +299,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         usesBindings: rendered.bindings,
         toc: rendered.toc,
         readMinutes: estimateReadMinutes(plain),
-        excerpt: data.summary || plain.slice(0, 140)
+        excerpt: data.summary || data.description || plain.slice(0, 140)
       };
     }
     nextCache[hash] = parsed;
@@ -388,6 +422,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       : "";
     const canonical = pageData.canonical || (() => { try { return new URL(relUrl, config.site.url || "https://example.org").href; } catch { return relUrl; } })();
     const defaultLanguage = config.i18n?.defaultLanguage || config.site.defaultLanguage || siteBase.language;
+    const routeStylesheets = routeAssetTags(config.site.stylesheets, "stylesheet", relUrl);
+    const routeModules = routeAssetTags(config.site.clientModules, "module", relUrl);
     const localPosts = posts.filter((post) => post.lang === language);
     const localPages = regularPages.filter((page) => page.lang === language);
     let html = await theme.render(layoutName, {
@@ -401,7 +437,9 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         pageCount: localPages.length,
         navHtml: buildNavHtml(selectLocaleValue(config.navigation, language, []), relUrl),
         searchIndexUrl: language === defaultLanguage ? "/search-index.json" : `/search-index/${encodeURIComponent(language)}.json`,
-        rssHref: language === defaultLanguage ? "/rss.xml" : `/rss/${encodeURIComponent(language)}.xml`
+        rssHref: language === defaultLanguage ? "/rss.xml" : `/rss/${encodeURIComponent(language)}.xml`,
+        stylesheetTags: [stylesheetTags, routeStylesheets].filter(Boolean).join("\n"),
+        scriptTags: [scriptTags, routeModules].filter(Boolean).join("\n")
       },
       page: { ...pageData, canonical, hreflangHtml },
       posts: localPosts,
