@@ -1,15 +1,15 @@
 /**
- * EdgePress v2 极简主配置文件（小白一处搞定建站与换肤）
+ * EdgePress site configuration. Values here describe this demo site only.
  */
 export default {
   site: {
     title: "EdgePress",
-    tagline: "极简、零依赖、高性能静态内容与文档框架",
-    description: "零运行时依赖、秒级构建部署、内置工业级设计系统与高自由度主题开发体系的现代静态建站框架。",
+    tagline: "Markdown 内容与可组合视觉元素的轻量静态站点构建器。",
+    description: "EdgePress 是一个以 Markdown 为主、支持可视化元素编辑的静态网站构建器。",
     url: "https://example.org",
     language: "zh-CN",
     author: "EdgePress Team",
-    footer: "© 2026 EdgePress · Built with Zero Dependencies"
+    footer: "© 2026 EdgePress"
   },
 
   // 导航菜单（自动高亮当前页，支持外部链接）
@@ -20,16 +20,10 @@ export default {
     { label: "关于", url: "/pages/about/" }
   ],
 
-  // 主题配置（支持 Level 1 零代码 Token 换肤、Level 2 子主题继承、Level 3 完全自定义）
+  // 仅随包提供 default。站点可覆盖设计变量或自行编写自定义主题。
   theme: {
-    name: "default", // 可切换为 "starter-custom" 或自己创建的主题名
-    // Level 1 零代码换肤：取消注释任意 CSS Token 即可全局生效
-    tokens: {
-      // "--ep-accent": "#2563eb",
-      // "--ep-accent-hover": "#1d4ed8",
-      // "--ep-radius-inner": "8px",
-      // "--ep-content-width": "1080px"
-    }
+    name: "default",
+    tokens: { "--ep-color-brand": "#315f4a", "--ep-color-accent": "#aa6138" }
   },
 
   // 构建与高并发性能参数
@@ -49,5 +43,7 @@ export default {
     host: "127.0.0.1",
     port: 8787,
     cacheMaxBytes: 16 * 1024 * 1024 // 16MB 有界 LRU 内存 + Gzip 预压缩缓存
-  }
+  },
+  i18n: { defaultLanguage: "zh-CN" },
+  privacy: { consent: { enabled: true, showBanner: true, version: 1, expiryDays: 180, services: [] } }
 };

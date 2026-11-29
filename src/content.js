@@ -82,6 +82,63 @@ export function parseFrontmatter(raw) {
   return { data, body };
 }
 
+export const ELEMENTS_MARKER = "<!-- edgepress:elements -->";
+
+/**
+ * Build the shared document AST used by Markdown editing, block editing and
+ * static rendering. Markdown remains source-preserving; the elements node
+ * carries the validated visual layout from its JSON sidecar.
+ */
+export function createContentAst(markdown, elements = null) {
+  const source = String(markdown || "").replace(/\r\n/g, "\n");
+  const parts = source.split(ELEMENTS_MARKER);
+  if (elements && parts.length > 2) throw new Error("A document can contain only one element insertion marker");
+  const children = [];
+  for (let index = 0; index < parts.length; index++) {
+    if (parts[index]) children.push({ type: "markdown", source: parts[index] });
+    if (index < parts.length - 1 && elements) children.push({ type: "elements", layout: elements });
+  }
+  if (elements && !children.some((node) => node.type === "elements")) {
+    children.push({ type: "elements", layout: elements });
+  }
+  return { version: 1, type: "document", children };
+}
+
+export function serializeContentAst(ast) {
+  const children = Array.isArray(ast?.children) ? ast.children : [];
+  const output = [];
+  let hasElements = false;
+  for (const node of children) {
+    if (node?.type === "markdown") output.push(String(node.source || ""));
+    else if (node?.type === "elements" && !hasElements) {
+      output.push(ELEMENTS_MARKER);
+      hasElements = true;
+    }
+  }
+  return output.join("");
+}
+
+export function renderContentAst(ast, renderMarkdownNode, renderElementsNode) {
+  const html = [];
+  const toc = [];
+  const features = { interactions: false, animations: false, bindings: false, elements: 0 };
+  for (const node of Array.isArray(ast?.children) ? ast.children : []) {
+    if (node?.type === "markdown") {
+      const rendered = renderMarkdownNode(String(node.source || ""));
+      if (rendered.html) html.push(rendered.html);
+      toc.push(...(rendered.toc || []));
+    } else if (node?.type === "elements") {
+      const rendered = renderElementsNode(node.layout);
+      if (rendered.html) html.push(rendered.html);
+      features.interactions ||= Boolean(rendered.usesInteractions);
+      features.animations ||= Boolean(rendered.usesAnimations);
+      features.bindings ||= Boolean(rendered.usesBindings);
+      features.elements += Number(rendered.elementCount) || 0;
+    }
+  }
+  return { html: html.join("\n"), toc, ...features };
+}
+
 function stripQuotes(s) {
   if (s.startsWith('"') && s.endsWith('"')) {
     try {
@@ -114,15 +171,15 @@ function renderInline(text) {
 
   // 2. 图片 ![alt](url)
   out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, src) => {
-    const safeSrc = /^(?:https?:|\/|\.)/i.test(src) ? src : "#";
-    return `<img src="${safeSrc}" alt="${alt}" loading="lazy" decoding="async">`;
+    const safeSrc = /^(?:https?:\/\/|\/|\.\/|\.\.\/)/i.test(src) ? src : "#";
+    return `<img src="${escapeHtml(safeSrc)}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async">`;
   });
 
   // 3. 链接 [label](url)
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, href) => {
-    const safeHref = /^(?:https?:|\/|#|mailto:|\.)/i.test(href) ? href : "#";
+    const safeHref = /^(?:https?:\/\/|\/|#|mailto:|tel:|\.\/|\.\.\/)/i.test(href) ? href : "#";
     const isExt = /^https?:\/\//i.test(safeHref);
-    return `<a href="${safeHref}"${isExt ? ' target="_blank" rel="noopener noreferrer"' : ""}>${label}</a>`;
+    return `<a href="${escapeHtml(safeHref)}"${isExt ? ' target="_blank" rel="noopener noreferrer"' : ""}>${label}</a>`;
   });
 
   // 4. 粗体 / 斜体 / 删除线

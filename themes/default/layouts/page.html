@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{site.language}}">
+<html lang="{{site.language}}" dir="{{site.direction}}">
 <head>
   {{> head}}
 </head>
@@ -7,26 +7,15 @@
   {{> header}}
   <main class="ep-main">
     <div class="ep-container">
-      <section class="ep-page-header">
-        <div>
-          <h1>{{page.heading}}</h1>
-          <p>{{page.description}}</p>
-        </div>
-      </section>
+      <header class="ep-page-header"><div><h1>{{page.heading}}</h1>{{#if page.description}}<p>{{page.description}}</p>{{/if}}</div></header>
       <div class="ep-article-layout">
-        <article class="ep-prose">
-          {{{page.html}}}
-        </article>
+        <article class="ep-prose">{{{page.html}}}</article>
         <aside>
           {{slot:sidebar}}
           {{#if page.hasToc}}
-          <nav class="ep-toc" aria-label="页面目录">
-            <div class="ep-toc-title">本页目录</div>
-            <ul>
-              {{#each page.toc}}
-              <li class="level-{{level}}"><a href="#{{id}}">{{text}}</a></li>
-              {{/each}}
-            </ul>
+          <nav class="ep-toc" aria-label="{{site.ui.contents}}">
+            <div class="ep-toc-title">{{site.ui.contents}}</div>
+            <ul>{{#each page.toc}}<li class="level-{{level}}"><a href="#{{id}}">{{text}}</a></li>{{/each}}</ul>
           </nav>
           {{/if}}
         </aside>

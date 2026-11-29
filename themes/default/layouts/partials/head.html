@@ -2,7 +2,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{page.title}}</title>
 <meta name="description" content="{{page.description}}">
+{{#if page.canonical}}<link rel="canonical" href="{{page.canonical}}">{{/if}}
+{{{page.hreflangHtml}}}
 <link rel="alternate" type="application/rss+xml" title="{{site.title}} RSS" href="/rss.xml">
+<meta name="ep-default-language" content="{{site.defaultLanguage}}">
+<meta name="ep-search-index" content="{{site.searchIndexUrl}}">
 {{{site.stylesheetTags}}}
 {{{themeTokensStyle}}}
 {{{site.scriptTags}}}

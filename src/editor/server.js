@@ -1,0 +1,384 @@
+import { createServer } from "node:http";
+import { readFile, writeFile, rename, mkdir, readdir, stat } from "node:fs/promises";
+import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
+import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { buildSite } from "../build.js";
+import { parseFrontmatter, createContentAst, ELEMENTS_MARKER } from "../content.js";
+import { validateElementTree } from "../blocks.js";
+
+const EDITOR_DIR = dirname(fileURLToPath(import.meta.url));
+const MIME = {
+  ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8",
+  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml"
+};
+const MAX_BODY = 40 * 1024 * 1024;
+const MAX_ASSET_BYTES = 28 * 1024 * 1024;
+const ASSET_TYPES = new Map([
+  ["image/png", "png"], ["image/jpeg", "jpg"], ["image/webp", "webp"], ["image/avif", "avif"], ["image/gif", "gif"],
+  ["audio/mpeg", "mp3"], ["audio/ogg", "ogg"], ["audio/wav", "wav"],
+  ["video/mp4", "mp4"], ["video/webm", "webm"], ["application/pdf", "pdf"]
+]);
+
+function json(res, data, status = 200) {
+  const body = Buffer.from(JSON.stringify(data));
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Content-Length": body.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+  res.end(body);
+}
+
+function safeRelativePath(input) {
+  const value = decodeURIComponent(String(input || "")).replace(/\\/g, "/");
+  if (!value || value.startsWith("/") || value.includes("\0") || value.split("/").some((part) => !part || part === "." || part === "..")) return null;
+  if (!/^(?:pages|posts)\/[\p{L}\p{N}._-]+\.md$/u.test(value)) return null;
+  return value;
+}
+
+function blockReference(data, file) {
+  if (!data.blocks) return null;
+  const ref = String(data.blocks);
+  if (ref.includes("\\") || ref.startsWith("/") || ref.split("/").includes("..") || !ref.endsWith(".json")) throw new Error("The element layout path must be a relative JSON file inside content/");
+  const target = resolve(dirname(file), ref);
+  const contentRoot = resolve(dirname(dirname(file)));
+  if (target !== contentRoot && !target.startsWith(contentRoot + sep)) throw new Error("The element layout must remain inside content/");
+  return target;
+}
+
+function addBlockReference(raw, value) {
+  if (/^---\n[\s\S]*?\nblocks:\s*[^\n]+/m.test(raw)) return raw.replace(/(^---\n[\s\S]*?\nblocks:\s*)[^\n]+/m, `$1${value}`);
+  if (raw.startsWith("---\n")) {
+    const end = raw.indexOf("\n---\n", 4);
+    if (end >= 0) return `${raw.slice(0, end)}\nblocks: ${value}${raw.slice(end)}`;
+  }
+  return `---\nblocks: ${value}\n---\n\n${raw}`;
+}
+
+function routeFor(file, kind, data) {
+  const slug = basename(file, ".md");
+  if (data.url || data.permalink) return String(data.url || data.permalink);
+  return kind === "post" ? `/posts/${slug}/` : `/pages/${slug}/`;
+}
+
+function documentKind(file) { return file.startsWith("posts/") ? "post" : "page"; }
+
+async function listFiles(dir) {
+  try {
+    return (await readdir(dir, { withFileTypes: true }))
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
+      .map((entry) => entry.name);
+  } catch (error) { if (error.code === "ENOENT") return []; throw error; }
+}
+
+async function walkFiles(root, limit = 2000) {
+  const found = [];
+  async function walk(dir, prefix = "") {
+    let entries;
+    try { entries = await readdir(dir, { withFileTypes: true }); }
+    catch (error) { if (error.code === "ENOENT") return; throw error; }
+    for (const entry of entries) {
+      if (entry.name.startsWith(".") || entry.isSymbolicLink()) continue;
+      const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) await walk(join(dir, entry.name), relativePath);
+      else if (entry.isFile()) {
+        found.push(relativePath.replace(/\\/g, "/"));
+        if (found.length >= limit) return;
+      }
+    }
+  }
+  await walk(root);
+  return found;
+}
+
+async function loadComponentMap(dir) {
+  const files = await walkFiles(dir, 500).then((list) => list.filter((file) => file.endsWith(".json")));
+  const components = Object.create(null);
+  for (const file of files) components[file.slice(0, -5)] = JSON.parse(await readFile(join(dir, file), "utf8"));
+  return components;
+}
+
+async function readDocument(relativeFile, contentDir) {
+  const file = resolve(contentDir, relativeFile);
+  if (!file.startsWith(resolve(contentDir) + sep)) throw new Error("Document path escapes content/");
+  const raw = await readFile(file, "utf8");
+  const { data, body } = parseFrontmatter(raw);
+  const kind = documentKind(relativeFile);
+  const sidecar = blockReference(data, file);
+  let blocks = null;
+  if (sidecar) blocks = JSON.parse(await readFile(sidecar, "utf8"));
+  return { file: relativeFile.replace(/\\/g, "/"), kind, title: data.title || basename(file, ".md"), url: routeFor(file, kind, data), language: data.lang || "", raw, body, blocks, contentAst: createContentAst(body, blocks), blocksFile: sidecar ? relative(contentDir, sidecar).replace(/\\/g, "/") : "" };
+}
+
+async function readRequestBody(req) {
+  const declared = Number(req.headers["content-length"] || 0);
+  if (declared > MAX_BODY) throw Object.assign(new Error("Request body is too large"), { status: 413 });
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY) throw Object.assign(new Error("Request body is too large"), { status: 413 });
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+async function atomicWrite(target, value) {
+  await mkdir(dirname(target), { recursive: true });
+  const temp = `${target}.edgepress-${process.pid}-${createHash("sha1").update(String(Date.now())).digest("hex").slice(0, 8)}.tmp`;
+  await writeFile(temp, value, "utf8");
+  await rename(temp, target);
+}
+
+async function resolveStatic(root, rawPath) {
+  let pathname;
+  try { pathname = decodeURIComponent(rawPath); } catch { return null; }
+  if (pathname.includes("\0") || pathname.includes("\\")) return null;
+  const candidate = resolve(root, pathname.replace(/^\/+/, ""));
+  if (candidate !== root && !candidate.startsWith(root + sep)) return null;
+  try {
+    const info = await stat(candidate);
+    if (info.isFile()) return candidate;
+    if (info.isDirectory()) {
+      const index = join(candidate, "index.html");
+      if ((await stat(index)).isFile()) return index;
+    }
+  } catch {}
+  return null;
+}
+
+export async function startEditorServer(config, options = {}) {
+  const cwd = resolve(options.cwd || process.cwd());
+  const contentDir = resolve(cwd, config.build?.contentDir || "content");
+  const componentsDir = join(contentDir, "components");
+  const outputDir = resolve(cwd, config.build?.outputDir || "dist");
+  const previewDir = resolve(cwd, options.previewDir || ".edgepress/editor-preview");
+  const cacheDir = resolve(cwd, options.cacheDir || ".edgepress/editor-cache");
+  const host = options.host || "127.0.0.1";
+  const port = options.port ?? 8788;
+  const loopbackNames = new Set(["127.0.0.1", "::1", "localhost"]);
+  const isLoopbackName = (value) => loopbackNames.has(String(value).replace(/^\[|\]$/g, "").toLowerCase());
+  if (!isLoopbackName(host)) throw new Error("EdgePress Studio can only bind to a loopback address");
+  let drafts = new Map();
+  let previewGeneration = 0;
+  let buildQueue = Promise.resolve();
+
+  await buildSite(config, cwd);
+  await buildSite({ ...config, build: { ...config.build, outputDir: previewDir, cacheDir } }, cwd);
+
+  function localOrigin(req) {
+    const origin = req.headers.origin;
+    let requestUrl;
+    try { requestUrl = new URL(`http://${req.headers.host || `${host}:${port}`}`); } catch { return false; }
+    if (!isLoopbackName(requestUrl.hostname)) return false;
+    if (!origin) return true;
+    try {
+      const originUrl = new URL(origin);
+      return ["http:", "https:"].includes(originUrl.protocol) && originUrl.host === requestUrl.host && isLoopbackName(originUrl.hostname);
+    } catch { return false; }
+  }
+
+  async function updatePreview(relativeFile, raw, blocks) {
+    const fullPath = resolve(contentDir, relativeFile);
+    const record = { raw, blocks };
+    drafts.set(fullPath, record);
+    const previewConfig = { ...config, build: { ...config.build, outputDir: previewDir, cacheDir } };
+    buildQueue = buildQueue.catch(() => {}).then(() => buildSite(previewConfig, cwd, { overrides: new Map([[fullPath, record]]) }));
+    await buildQueue;
+    previewGeneration++;
+    return previewGeneration;
+  }
+
+  async function saveDocument(relativeFile, raw, blocks) {
+    const fullPath = resolve(contentDir, relativeFile);
+    if (!fullPath.startsWith(contentDir + sep)) throw new Error("Document path escapes content/");
+    let nextRaw = String(raw);
+    if (blocks?.elements?.length && !nextRaw.includes(ELEMENTS_MARKER)) nextRaw = `${nextRaw.replace(/\s*$/, "")}\n\n${ELEMENTS_MARKER}\n`;
+    let sidecar = null;
+    if (blocks !== null && blocks !== undefined) {
+      validateElementTree(blocks, { components: await loadComponentMap(componentsDir) });
+      const { data } = parseFrontmatter(nextRaw);
+      const reference = data.blocks ? String(data.blocks) : `${basename(fullPath, ".md")}.blocks.json`;
+      nextRaw = addBlockReference(nextRaw, reference);
+      const { data: updated } = parseFrontmatter(nextRaw);
+      sidecar = blockReference(updated, fullPath);
+      if (!sidecar) throw new Error("The element layout file could not be resolved safely");
+      await atomicWrite(sidecar, JSON.stringify(blocks, null, 2) + "\n");
+    }
+    await atomicWrite(fullPath, nextRaw);
+    drafts.delete(fullPath);
+    return readDocument(relativeFile, contentDir);
+  }
+
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url || "/", `http://${req.headers.host || `${host}:${port}`}`);
+    const method = req.method || "GET";
+    if (url.pathname.startsWith("/__edgepress/api/") && !localOrigin(req)) return json(res, { error: "cross_origin_denied" }, 403);
+
+    try {
+      if (url.pathname === "/" || url.pathname === "/_edgepress/") {
+        const page = await readFile(join(EDITOR_DIR, "index.html"));
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Length": page.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+        res.end(page);
+        return;
+      }
+      if (["/_edgepress/editor.js", "/_edgepress/editor.css", "/_edgepress/bridge.js"].includes(url.pathname)) {
+        const file = join(EDITOR_DIR, url.pathname.split("/").at(-1));
+        const body = await readFile(file);
+        res.writeHead(200, { "Content-Type": MIME[extname(file)], "Content-Length": body.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+        res.end(body);
+        return;
+      }
+      if (url.pathname === "/__edgepress/api/project" && method === "GET") {
+        return json(res, { title: config.site?.title || "EdgePress", language: config.site?.language || "en", url: config.site?.url || "" });
+      }
+      if (url.pathname === "/__edgepress/api/assets" && method === "GET") {
+        const staticDir = config.build?.staticDir ? resolve(cwd, config.build.staticDir) : "";
+        const assetsDir = config.build?.assetsDir ? resolve(cwd, config.build.assetsDir) : "";
+        const assets = [];
+        for (const [root, prefix] of [[staticDir, ""], [assetsDir, ""]]) {
+          if (!root) continue;
+          for (const file of await walkFiles(root)) {
+            if (!/\.(?:avif|gif|jpe?g|png|svg|webp|mp3|m4a|ogg|wav|mp4|webm|pdf)$/i.test(file)) continue;
+            assets.push({ file, url: `/${[prefix, file].filter(Boolean).join("/")}` });
+          }
+        }
+        return json(res, assets.slice(0, 1000));
+      }
+      if (url.pathname === "/__edgepress/api/assets" && method === "POST") {
+        const data = JSON.parse(await readRequestBody(req));
+        const mime = String(data.type || "").toLowerCase();
+        const extension = ASSET_TYPES.get(mime);
+        const encoded = String(data.data || "");
+        if (!extension || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) return json(res, { error: "unsupported_asset" }, 415);
+        const bytes = Buffer.from(encoded, "base64");
+        if (!bytes.length || bytes.length > MAX_ASSET_BYTES) return json(res, { error: "asset_size_invalid" }, 413);
+        const name = String(data.name || "upload").normalize("NFKD").replace(/\.[^.]*$/, "").replace(/[^\p{L}\p{N}-]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 64) || "upload";
+        const digest = createHash("sha256").update(bytes).digest("hex").slice(0, 12);
+        const file = name + "." + digest + "." + extension;
+        const assetsRoot = resolve(cwd, config.build?.assetsDir || "content/assets");
+        const uploadDir = join(assetsRoot, "uploads");
+        await mkdir(uploadDir, { recursive: true });
+        try { await writeFile(join(uploadDir, file), bytes, { flag: "wx" }); } catch (error) { if (error.code !== "EEXIST") throw error; }
+        return json(res, { file: "uploads/" + file, url: "/uploads/" + encodeURIComponent(file), type: mime, bytes: bytes.length }, 201);
+      }
+      if (url.pathname === "/__edgepress/api/components" && method === "GET") {
+        const files = await walkFiles(componentsDir, 500).then((list) => list.filter((file) => file.endsWith(".json")));
+        const components = [];
+        for (const file of files) {
+          try {
+            const value = JSON.parse(await readFile(join(componentsDir, file), "utf8"));
+            components.push({ name: file.slice(0, -5), title: value.title || file.slice(0, -5), elements: value.elements || [] });
+          } catch { /* Invalid component files stay out of the editor library. */ }
+        }
+        return json(res, components);
+      }
+      if (url.pathname === "/__edgepress/api/components" && method === "POST") {
+        const data = JSON.parse(await readRequestBody(req));
+        const title = String(data.title || "").trim().slice(0, 80);
+        const name = String(data.name || title).toLowerCase().trim().replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s+/g, "-").slice(0, 64);
+        const elements = Array.isArray(data.elements) ? data.elements : [];
+        if (!name || !elements.length) return json(res, { error: "component_requires_name_and_elements" }, 400);
+        validateElementTree({ elements }, { components: await loadComponentMap(componentsDir) });
+        await atomicWrite(join(componentsDir, `${name}.json`), JSON.stringify({ version: 1, name, title: title || name, elements }, null, 2) + "\n");
+        return json(res, { name, title: title || name }, 201);
+      }
+      if (url.pathname === "/__edgepress/api/new" && method === "POST") {
+        const data = JSON.parse(await readRequestBody(req));
+        const kind = data.kind === "post" ? "posts" : "pages";
+        const title = String(data.title || "").trim().slice(0, 120);
+        const slug = String(data.slug || title).toLowerCase().trim()
+          .replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s+/g, "-").slice(0, 64) || "untitled";
+        if (!title) return json(res, { error: "title_required" }, 400);
+        const file = `${kind}/${slug}.md`;
+        const target = resolve(contentDir, file);
+        try { await stat(target); return json(res, { error: "document_exists", file }, 409); }
+        catch (error) { if (error.code !== "ENOENT") throw error; }
+        const language = String(data.language || config.site?.language || "en");
+        const date = new Date().toISOString().slice(0, 10);
+        const raw = `---\ntitle: ${JSON.stringify(title)}\nlang: ${language}\n${kind === "posts" ? `date: ${date}\nurl: /posts/${slug}/\n` : `url: /${slug}/\n`}---\n\n`;
+        await atomicWrite(target, raw);
+        await buildSite(config, cwd);
+        return json(res, await readDocument(file, contentDir), 201);
+      }
+      if (url.pathname === "/__edgepress/api/documents" && method === "GET") {
+        const records = [];
+        for (const kind of ["pages", "posts"]) {
+          for (const name of await listFiles(join(contentDir, kind))) {
+            const record = await readDocument(`${kind}/${name}`, contentDir);
+            records.push({ file: record.file, kind: record.kind, title: record.title, url: record.url, language: record.language, hasElements: Boolean(record.blocks) });
+          }
+        }
+        return json(res, records.sort((a, b) => a.kind.localeCompare(b.kind) || a.title.localeCompare(b.title, undefined, { sensitivity: "base" })));
+      }
+      if (url.pathname === "/__edgepress/api/document" && method === "GET") {
+        const relativeFile = safeRelativePath(url.searchParams.get("file"));
+        if (!relativeFile) return json(res, { error: "invalid_document_path" }, 400);
+        return json(res, await readDocument(relativeFile, contentDir));
+      }
+      if (url.pathname === "/__edgepress/api/draft" && method === "PUT") {
+        const data = JSON.parse(await readRequestBody(req));
+        const relativeFile = safeRelativePath(data.file);
+        if (!relativeFile || typeof data.raw !== "string") return json(res, { error: "invalid_draft" }, 400);
+        let raw = data.raw;
+        let blocks = data.blocks ?? null;
+        if (blocks !== null) {
+          validateElementTree(blocks, { components: await loadComponentMap(componentsDir) });
+          const current = await readDocument(relativeFile, contentDir);
+          const { data: frontmatter } = parseFrontmatter(raw);
+          if (!frontmatter.blocks) raw = addBlockReference(raw, `${basename(relativeFile, ".md")}.blocks.json`);
+          if (current.blocks === null && Array.isArray(blocks.elements) && !blocks.elements.length) blocks = null;
+        }
+        const generation = await updatePreview(relativeFile, raw, blocks);
+        const { data: frontmatter } = parseFrontmatter(raw);
+        return json(res, { generation, preview: `/_edgepress/preview?path=${encodeURIComponent(routeFor(relativeFile, documentKind(relativeFile), frontmatter))}&v=${generation}` });
+      }
+      if (url.pathname === "/__edgepress/api/save" && method === "POST") {
+        const data = JSON.parse(await readRequestBody(req));
+        const relativeFile = safeRelativePath(data.file);
+        if (!relativeFile || typeof data.raw !== "string") return json(res, { error: "invalid_document" }, 400);
+        const record = await saveDocument(relativeFile, data.raw, data.blocks ?? null);
+        await buildSite(config, cwd);
+        const { data: frontmatter } = parseFrontmatter(record.raw);
+        return json(res, { saved: true, ...record, url: record.url || routeFor(relativeFile, record.kind, frontmatter) });
+      }
+      if (url.pathname === "/__edgepress/api/build" && method === "POST") {
+        const result = await buildSite(config, cwd);
+        return json(res, { built: true, durationMs: result.durationMs, postsCount: result.postsCount, pagesCount: result.pagesCount });
+      }
+      if (url.pathname === "/_edgepress/preview") {
+        const path = url.searchParams.get("path") || "/";
+        const file = await resolveStatic(previewDir, path);
+        if (!file) { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("Preview page not found"); return; }
+        let html = await readFile(file, "utf8");
+        html = html.replace(/<\/body\s*>/i, '<script defer src="/_edgepress/bridge.js"></script></body>');
+        const body = Buffer.from(html);
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Length": body.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+        res.end(body);
+        return;
+      }
+      if (url.pathname.startsWith("/_edgepress/site/")) {
+        const path = url.pathname.slice("/_edgepress/site".length);
+        const file = await resolveStatic(outputDir, path);
+        if (!file) { res.writeHead(404).end("Not Found"); return; }
+        const body = await readFile(file);
+        res.writeHead(200, { "Content-Type": MIME[extname(file)] || "application/octet-stream", "Content-Length": body.length, "Cache-Control": "no-store" });
+        res.end(body);
+        return;
+      }
+      const staticFile = await resolveStatic(outputDir, url.pathname);
+      if (!staticFile) { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("Not Found"); return; }
+      const body = await readFile(staticFile);
+      res.writeHead(200, { "Content-Type": MIME[extname(staticFile)] || "application/octet-stream", "Content-Length": body.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+      res.end(body);
+    } catch (error) {
+      json(res, { error: error.message || "editor_error" }, error.status || 400);
+    }
+  });
+
+  return new Promise((resolvePromise, reject) => {
+    server.once("error", reject);
+    server.listen(port, host, () => {
+      const address = server.address();
+      resolvePromise({ server, host: typeof address === "object" && address ? address.address : host, port: typeof address === "object" && address ? address.port : port, close: () => new Promise((done) => server.close(done)) });
+    });
+  });
+}

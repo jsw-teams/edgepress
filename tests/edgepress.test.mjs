@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile, rm } from "node:fs/promises";
+import { readFile, rm, mkdir, writeFile, cp } from "node:fs/promises";
 import { resolve } from "node:path";
 import baseConfig from "../site.config.js";
 import { buildSite } from "../src/build.js";
 import { startStaticServer } from "../src/server.js";
-import { parseFrontmatter, renderMarkdown } from "../src/content.js";
+import { parseFrontmatter, renderMarkdown, createContentAst, serializeContentAst, renderContentAst, ELEMENTS_MARKER } from "../src/content.js";
+import { renderElementTree } from "../src/blocks.js";
 
 const root = resolve(process.cwd());
 
@@ -19,16 +20,43 @@ test("Markdown parser extracts frontmatter, headings TOC, tables, and code block
   assert.ok(html.includes("<strong>world</strong>"));
 });
 
-test("Default theme builds complete static site with B-End Design System tokens", async () => {
+test("Markdown and visual elements share a source-preserving document AST", () => {
+  const markdown = `## Before\n\n${ELEMENTS_MARKER}\n\n## After`;
+  const layout = { version: 1, elements: [{ id: "ast-button", type: "button", props: { text: "Run", href: "#run" } }] };
+  const ast = createContentAst(markdown, layout);
+  assert.deepEqual(ast.children.map((node) => node.type), ["markdown", "elements", "markdown"]);
+  assert.equal(serializeContentAst(ast), markdown);
+  const rendered = renderContentAst(ast, renderMarkdown, renderElementTree);
+  assert.ok(rendered.html.indexOf("Before") < rendered.html.indexOf('data-ep-id="ast-button"'));
+  assert.ok(rendered.html.indexOf('data-ep-id="ast-button"') < rendered.html.indexOf("After"));
+  assert.match(rendered.html, /href="#run"/);
+});
+
+test("Frontmatter canonical URLs are restricted to safe absolute web addresses", async () => {
+  const outDir = resolve(root, ".test-dist-canonical");
+  const file = resolve(root, "content/pages/about.md");
+  const raw = `---\ntitle: Canonical check\nurl: /canonical-check/\ncanonical: https://blog.example.org/canonical-check/\nlang: en\n---\n\nCanonical URL fixture.`;
+  try {
+    await buildSite({ ...baseConfig, site: { ...baseConfig.site, language: "en", url: "https://www.example.org" }, build: { ...baseConfig.build, outputDir: outDir } }, root, { overrides: new Map([[file, { raw }]]) });
+    const html = await readFile(resolve(outDir, "canonical-check/index.html"), "utf8");
+    assert.ok(html.includes('<link rel="canonical" href="https://blog.example.org/canonical-check/">'));
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+  }
+});
+
+test("Default theme builds a responsive, brandable site without a fixed theme switcher", async () => {
   const outDir = resolve(root, ".test-dist-default");
   try {
     const res = await buildSite({ ...baseConfig, build: { ...baseConfig.build, outputDir: outDir } }, root);
     assert.ok(res.postsCount >= 1);
     assert.ok(res.pagesCount >= 1);
     const homeHtml = await readFile(resolve(outDir, "index.html"), "utf8");
-    assert.ok(homeHtml.includes("/assets/tokens.css"));
-    assert.ok(homeHtml.includes("/assets/theme.css"));
+    assert.match(homeHtml, /\/assets\/tokens\.[a-f0-9]+\.css/);
+    assert.match(homeHtml, /\/assets\/theme\.[a-f0-9]+\.css/);
     assert.ok(homeHtml.includes("data-search-drawer"));
+    assert.ok(homeHtml.includes("--ep-color-brand"));
+    assert.ok(!homeHtml.includes("data-toggle-theme"));
     const searchIdx = JSON.parse(await readFile(resolve(outDir, "search-index.json"), "utf8"));
     assert.ok(searchIdx.length >= 2);
   } finally {
@@ -36,24 +64,32 @@ test("Default theme builds complete static site with B-End Design System tokens"
   }
 });
 
-test("Child theme inheritance (extends: default) + Token override + Slot hooks work seamlessly", async () => {
+test("Custom theme inheritance + token overrides + slots work without a bundled secondary theme", async () => {
   const outDir = resolve(root, ".test-dist-child");
+  const themesDir = resolve(root, ".test-themes");
   try {
+    await mkdir(resolve(themesDir, "sample"), { recursive: true });
+    await cp(resolve(root, "themes/default"), resolve(themesDir, "default"), { recursive: true });
+    await writeFile(resolve(themesDir, "sample/theme.json"), JSON.stringify({ name: "sample", extends: "default", tokens: { "--ep-content-width": "1120px" } }));
+    await mkdir(resolve(themesDir, "sample/assets"), { recursive: true });
+    await writeFile(resolve(themesDir, "sample/assets/custom.css"), ".ep-custom-banner{display:block}");
+    await writeFile(resolve(themesDir, "sample/theme.hooks.js"), `export default { provideSlots(){ return { afterHero: '<div class="ep-custom-banner">custom</div>' }; } };`);
     const res = await buildSite(
       {
         ...baseConfig,
-        theme: { name: "starter-custom", tokens: { "--ep-content-width": "1120px" } },
-        build: { ...baseConfig.build, outputDir: outDir }
+        theme: { name: "sample", tokens: { "--ep-content-width": "1120px" } },
+        build: { ...baseConfig.build, themesDir, outputDir: outDir }
       },
       root
     );
-    assert.deepEqual(res.themeChain, ["starter-custom", "default"]);
+    assert.deepEqual(res.themeChain, ["sample", "default"]);
     const homeHtml = await readFile(resolve(outDir, "index.html"), "utf8");
     assert.ok(homeHtml.includes("ep-custom-banner"), "Expected afterHero slot from theme.hooks.js");
     assert.ok(homeHtml.includes("--ep-content-width:1120px"), "Expected Level 1 token override");
-    assert.ok(homeHtml.includes("/assets/custom.css"), "Expected child theme custom.css");
+    assert.match(homeHtml, /\/assets\/custom\.[a-f0-9]+\.css/, "Expected child theme custom.css");
   } finally {
     await rm(outDir, { recursive: true, force: true });
+    await rm(themesDir, { recursive: true, force: true });
   }
 });
 

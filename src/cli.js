@@ -8,6 +8,7 @@ import { resolve, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { buildSite } from "./build.js";
 import { startStaticServer } from "./server.js";
+import { startEditorServer } from "./editor/server.js";
 
 const [, , cmd = "help", arg1, arg2, arg3] = process.argv;
 
@@ -49,6 +50,22 @@ async function cmdServe(rebuild) {
     cacheMaxBytes: config.server?.cacheMaxBytes
   });
   console.log(`EdgePress 静态服务已启动 -> http://${srv.host}:${srv.port}/`);
+  const stop = async () => {
+    await srv.close();
+    process.exit(0);
+  };
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+}
+
+async function cmdStudio() {
+  const config = await loadConfig();
+  const srv = await startEditorServer(config, {
+    cwd: process.cwd(),
+    host: process.env.HOST || config.editor?.host || "127.0.0.1",
+    port: Number(process.env.PORT || config.editor?.port || 8788)
+  });
+  console.log(`EdgePress Studio 与本地实时预览已启动 -> http://${srv.host}:${srv.port}/`);
   const stop = async () => {
     await srv.close();
     process.exit(0);
@@ -113,11 +130,11 @@ async function cmdTheme() {
           name,
           version: "1.0.0",
           extends: "default",
-          description: "Custom theme extending EdgePress default B-End Design System",
+          description: "Custom theme extending EdgePress default",
           tokens: {
-            "--ep-accent": "#0f766e",
-            "--ep-accent-hover": "#115e59",
-            "--ep-accent-soft": "#f0fdfa"
+            "--ep-color-brand": "#0f766e",
+            "--ep-color-brand-hover": "#115e59",
+            "--ep-color-accent": "#b45b3e"
           }
         };
     await writeFile(join(target, "theme.json"), JSON.stringify(manifest, null, 2) + "\n", "utf8");
@@ -148,6 +165,11 @@ async function cmdBench() {
 }
 
 switch (cmd) {
+  case "s":
+  case "studio":
+  case "editor":
+    await cmdStudio();
+    break;
   case "build":
     await cmdBuild();
     break;
@@ -177,10 +199,11 @@ switch (cmd) {
     await cmdBench();
     break;
   default:
-    console.log(`EdgePress v2 — 零依赖极速静态建站与高自由度主题框架
+    console.log(`EdgePress ${"2026.11.1"} — Markdown 优先的轻量静态网站构建器
 
 常用命令:
-  npm run dev                          构建并启动本地预览 (http://127.0.0.1:8787)
+  npm run s                            打开本地可视化编辑器与实时预览 (http://127.0.0.1:8788)
+  npm run dev                          构建并启动静态预览 (http://127.0.0.1:8787)
   npm run build                        增量构建生产静态站点到 dist/
   npm run serve                        直接启动高并发 LRU+Gzip 生产静态服务器
   npm run new -- "文章标题"             新建 Markdown 文章

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>EdgePress Studio</title>
+  <link rel="stylesheet" href="/_edgepress/editor.css">
+  <script defer src="/_edgepress/editor.js"></script>
+</head>
+<body>
+  <div class="studio" id="studio">
+    <header class="toolbar">
+      <a class="brand" href="/" aria-label="EdgePress Studio">
+        <span class="brand-mark" aria-hidden="true">E</span><span>EdgePress</span>
+      </a>
+      <span class="toolbar-divider" aria-hidden="true"></span>
+      <label class="page-picker">
+        <span class="sr-only" data-i18n="choosePage">Choose page</span>
+        <select id="documentSelect" aria-label="Choose page"></select>
+      </label>
+      <button class="button button-primary" id="newPageButton" type="button" data-i18n="newPage">New page</button>
+      <div class="toolbar-actions">
+        <button class="button button-quiet" id="undoButton" type="button" title="Ctrl+Z" data-i18n="undo">Undo</button>
+        <button class="button button-quiet" id="redoButton" type="button" title="Ctrl+Shift+Z" data-i18n="redo">Redo</button>
+        <span class="save-state" id="saveState" role="status" aria-live="polite" data-i18n="saved">Saved</span>
+        <button class="button button-primary" id="saveButton" type="button" data-i18n="save">Save</button>
+        <button class="button" id="previewButton" type="button" data-i18n="preview">Preview</button>
+        <button class="button" id="buildButton" type="button" data-i18n="build">Build</button>
+        <button class="button button-icon" id="commandButton" type="button" aria-label="Commands" title="Ctrl+K">⌕</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="left-panel" aria-label="Project panels">
+        <nav class="left-tabs" aria-label="Project panels">
+          <button type="button" class="tab is-active" data-pane="pagesPane" data-i18n="pages">Pages</button>
+          <button type="button" class="tab" data-pane="layersPane" data-i18n="layers">Layers</button>
+          <button type="button" class="tab" data-pane="assetsPane" data-i18n="assets">Assets</button>
+          <button type="button" class="tab" data-pane="componentsPane" data-i18n="components">Components</button>
+        </nav>
+        <section class="left-pane" id="pagesPane">
+          <label class="search-field"><span aria-hidden="true">⌕</span><input id="pageSearch" type="search" autocomplete="off" data-i18n-placeholder="searchPages" placeholder="Search pages"></label>
+          <div class="pane-heading"><h2 data-i18n="sitePages">Site pages</h2><button class="text-button" id="addPageInline" type="button" data-i18n="add">Add</button></div>
+          <div class="tree-list" id="pageList"></div>
+        </section>
+        <section class="left-pane" id="layersPane" hidden>
+          <div class="pane-heading"><h2 data-i18n="elementTree">Element tree</h2><button class="text-button" id="addElementInline" type="button" data-i18n="addElement">Add element</button></div>
+          <label class="search-field"><span aria-hidden="true">⌕</span><input id="layerSearch" type="search" autocomplete="off" data-i18n-placeholder="searchElements" placeholder="Search elements"></label>
+          <div class="tree-list" id="layerList"></div>
+        </section>
+        <section class="left-pane" id="assetsPane" hidden>
+          <div class="pane-heading"><h2 data-i18n="siteAssets">Site assets</h2><label class="button button-quiet asset-upload-label"><span data-i18n="upload">Upload</span><input id="assetUpload" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif,audio/mpeg,audio/ogg,audio/wav,video/mp4,video/webm,application/pdf" hidden></label></div>
+          <label class="search-field"><span aria-hidden="true">⌕</span><input id="assetSearch" type="search" autocomplete="off" data-i18n-placeholder="searchAssets" placeholder="Search assets"></label>
+          <div class="asset-list" id="assetList"></div>
+        </section>
+        <section class="left-pane" id="componentsPane" hidden>
+          <div class="pane-heading"><h2 data-i18n="reusableComponents">Reusable components</h2></div>
+          <p class="pane-hint" data-i18n="componentsHint">Save a selection to reuse it on another page.</p>
+          <button class="button button-wide" id="saveComponentButton" type="button" data-i18n="saveAsComponent">Save selection as component</button>
+          <div class="tree-list" id="componentList"></div>
+        </section>
+      </aside>
+
+      <main class="canvas-area">
+        <div class="canvas-toolbar">
+          <button class="button button-icon panel-toggle" id="openLeftPanel" type="button" aria-label="Open project panels">☰</button>
+          <div class="canvas-tabs" role="tablist" aria-label="Canvas views">
+            <button class="tab is-active" id="visualTab" type="button" role="tab" aria-selected="true" data-i18n="visual">Visual</button>
+            <button class="tab" id="markdownTab" type="button" role="tab" aria-selected="false">Markdown</button>
+          </div>
+          <span class="canvas-page-title" id="canvasPageTitle"></span>
+          <div class="viewport-switch" role="group" aria-label="Preview viewport">
+            <button type="button" class="is-active" data-width="100%" data-i18n="desktop">Desktop</button>
+            <button type="button" data-width="768px" data-i18n="tablet">Tablet</button>
+            <button type="button" data-width="390px" data-i18n="mobile">Mobile</button>
+          </div>
+          <button class="button button-primary" id="insertElementButton" type="button"><span aria-hidden="true">＋</span><span data-i18n="addElement">Add element</span></button>
+          <button class="button" id="motionButton" type="button" data-i18n="motion">Motion</button>
+          <button class="button button-icon panel-toggle" id="openInspector" type="button" aria-label="Open element settings">⚙</button>
+        </div>
+        <div class="canvas-stage" id="canvasStage">
+          <iframe id="previewFrame" title="Live page preview"></iframe>
+          <div class="canvas-empty" id="emptyState" hidden>
+            <strong data-i18n="selectPage">Select a page to start</strong>
+            <button class="button button-primary" id="emptyNewPage" type="button" data-i18n="newPage">New page</button>
+          </div>
+        </div>
+        <section class="markdown-dock" id="markdownDock" hidden>
+          <div class="dock-heading"><div><h2 data-i18n="markdownContent">Markdown content</h2><p data-i18n="markdownHint">Changes are rendered in the preview as you type.</p></div><button class="text-button" id="closeMarkdown" type="button" data-i18n="close">Close</button></div>
+          <textarea id="markdownEditor" spellcheck="false" aria-label="Markdown source"></textarea>
+        </section>
+        <section class="timeline-dock" id="timelineDock" hidden>
+          <div class="dock-heading"><div><h2 data-i18n="timeline">Animation timeline</h2><p data-i18n="timelineHint">Scrub the playhead to preview the selected animation.</p></div><div class="timeline-actions"><button class="text-button" id="reverseTimeline" type="button" data-i18n="reverse">Reverse</button><button class="text-button" id="playTimeline" type="button" data-i18n="play">Play</button><button class="text-button" id="closeTimeline" type="button" data-i18n="close">Close</button></div></div>
+          <div class="timeline-control"><span id="timelineTime">0%</span><input id="timelineScrubber" type="range" min="0" max="1000" value="0" aria-label="Animation progress"><span id="timelineDuration">100%</span></div>
+          <div class="track-list" id="trackList"></div>
+        </section>
+      </main>
+
+      <aside class="inspector" aria-label="Element settings">
+        <div class="inspector-heading"><div><span class="eyebrow" data-i18n="selectedElement">Selected element</span><h2 id="inspectorTitle" data-i18n="nothingSelected">Nothing selected</h2></div><button class="button button-icon inspector-close" id="closeInspector" type="button" aria-label="Close settings">×</button></div>
+        <nav class="task-tabs" role="tablist" aria-label="Element tasks">
+          <button type="button" class="tab is-active" data-task="properties" data-i18n="properties">Properties</button>
+          <button type="button" class="tab" data-task="interactions" data-i18n="interactions">Interactions</button>
+          <button type="button" class="tab" data-task="animation" data-i18n="motion">Motion</button>
+        </nav>
+        <div class="inspector-body" id="inspectorBody"></div>
+      </aside>
+    </div>
+
+    <section class="popup element-picker" id="elementPicker" hidden aria-labelledby="elementPickerTitle">
+      <div class="popup-heading"><div><span class="eyebrow" data-i18n="insert">Insert</span><h2 id="elementPickerTitle" data-i18n="chooseElement">Choose an element</h2></div><button class="button button-icon" id="closeElementPicker" type="button" aria-label="Close">×</button></div>
+      <label class="search-field"><span aria-hidden="true">⌕</span><input id="elementSearch" type="search" data-i18n-placeholder="searchElementTypes" placeholder="Search element types"></label>
+      <div class="element-options" id="elementOptions"></div>
+    </section>
+
+    <section class="popup command-palette" id="commandPalette" hidden aria-labelledby="commandTitle">
+      <h2 class="sr-only" id="commandTitle" data-i18n="commands">Commands</h2>
+      <label class="search-field"><span aria-hidden="true">⌕</span><input id="commandSearch" type="search" autocomplete="off" data-i18n-placeholder="searchCommands" placeholder="Search commands"></label>
+      <div id="commandOptions"></div>
+    </section>
+
+    <dialog id="newPageDialog" class="dialog">
+      <form method="dialog" id="newPageForm">
+        <div class="popup-heading"><div><span class="eyebrow" data-i18n="create">Create</span><h2 data-i18n="newPage">New page</h2></div><button class="button button-icon" value="cancel" aria-label="Close">×</button></div>
+        <label class="form-field"><span data-i18n="pageTitle">Page title</span><input id="newPageTitle" maxlength="120" required></label>
+        <div class="dialog-actions"><button class="button" value="cancel" data-i18n="cancel">Cancel</button><button class="button button-primary" id="createPageSubmit" value="default" data-i18n="createPage">Create page</button></div>
+      </form>
+    </dialog>
+  </div>
+</body>
+</html>

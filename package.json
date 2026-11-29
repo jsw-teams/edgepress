@@ -1,7 +1,7 @@
 {
   "name": "edgepress",
-  "version": "2.0.0",
-  "description": "Zero-dependency, ultra-fast static site generator & high-freedom theme framework with B-End Design System default theme.",
+  "version": "2026.11.1",
+  "description": "Lightweight static site generator with a Markdown-first visual editor and composable design system.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -12,6 +12,7 @@
   },
   "scripts": {
     "dev": "node src/cli.js dev",
+    "s": "node src/cli.js s",
     "build": "node src/cli.js build",
     "serve": "node src/cli.js serve",
     "new": "node src/cli.js new",

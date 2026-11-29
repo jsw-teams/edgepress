@@ -1,12 +1,18 @@
 {
   "name": "default",
-  "version": "2.0.0",
-  "designSystem": "b-end-design-system-v1",
-  "description": "Industrial minimalist theme inspired by Linear & Apple Notes, implementing 0.5px micro-borders, concentric radii, 4px grid, 6-state buttons, and Drawer/Modal decoupling.",
+  "version": "2026.11.1",
+  "description": "A neutral, responsive base for Markdown and freely composed element layouts.",
   "slots": ["beforeHeader", "afterHero", "sidebar", "afterPost", "beforeFooter"],
   "tokens": {
-    "--ep-accent": "#2563eb",
-    "--ep-accent-hover": "#1d4ed8",
-    "--ep-accent-soft": "#eff6ff"
+    "--ep-color-brand": "#315f4a",
+    "--ep-color-brand-hover": "#244c39",
+    "--ep-color-accent": "#aa6138",
+    "--ep-color-canvas": "#f7f6f2",
+    "--ep-color-surface": "#ffffff",
+    "--ep-color-text": "#242a25",
+    "--ep-color-muted": "#66716a",
+    "--ep-color-border": "#dfe3dc",
+    "--ep-content-width": "1120px",
+    "--ep-prose-width": "760px"
   }
 }

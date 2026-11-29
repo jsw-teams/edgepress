@@ -2,15 +2,10 @@
 <header class="ep-header">
   <div class="ep-container ep-header-inner">
     <a class="ep-brand" href="/">
-      <span class="ep-brand-mark" aria-hidden="true">E</span>
+      <span class="ep-brand-mark" aria-hidden="true">{{#if site.logo}}<img src="{{site.logo}}" alt="">{{else}}{{site.brandMark}}{{/if}}</span>
       <span>{{site.title}}</span>
     </a>
-    <nav class="ep-nav" aria-label="主导航">
-      {{{site.navHtml}}}
-    </nav>
-    <div class="ep-header-actions">
-      <button type="button" class="ep-btn ep-btn--ghost" data-open-search aria-label="打开站内搜索">搜索 ⌘K</button>
-      <button type="button" class="ep-btn" data-toggle-theme aria-label="切换浅色或暗色主题">明暗</button>
-    </div>
+    <nav class="ep-nav" aria-label="{{site.ui.navigation}}">{{{site.navHtml}}}</nav>
+    <div class="ep-header-actions"><button type="button" class="ep-btn ep-btn--ghost" data-open-search aria-label="{{site.ui.openSearch}}">{{site.ui.search}}</button></div>
   </div>
 </header>

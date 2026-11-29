@@ -1,42 +1,24 @@
-/**
- * EdgePress Default Theme — 零依赖交互控制器 (< 3KB)
- * 功能：
- * 1. 侧边抽屉搜索（五态覆盖：初始 / 加载中 / 命中结果 / 空态 / 错误态），保留页面上下文
- * 2. 浅色 / 暗色模式切换并持久化
- * 3. 代码块一键复制（带按钮 Loading/完成状态反馈）
- * 4. 快捷键 Cmd/Ctrl + K 打开搜索抽屉，Escape 关闭浮层
- */
 (() => {
-  const root = document.documentElement;
-  const saved = localStorage.getItem("ep-theme");
-  if (saved === "light" || saved === "dark") {
-    root.setAttribute("data-theme", saved);
-  }
-
-  // 1. 暗色模式切换
-  const themeBtn = document.querySelector("[data-toggle-theme]");
-  if (themeBtn) {
-    themeBtn.addEventListener("click", () => {
-      const current = root.getAttribute("data-theme");
-      const next = current === "dark" ? "light" : "dark";
-      root.setAttribute("data-theme", next);
-      localStorage.setItem("ep-theme", next);
-    });
-  }
-
-  // 2. 侧边搜索抽屉（模态 != 阻断，保留背景上下文）
+  const locale = document.documentElement.lang || "en";
+  const language = locale.toLowerCase().split("-")[0];
+  const strings = language === "zh"
+    ? { loading:"正在加载搜索索引…", loadError:"搜索索引加载失败，请重试。", noResults:"没有找到匹配内容，请尝试其他关键词。", copied:"已复制", copyFailed:"复制失败" }
+    : { loading:"Loading the search index…", loadError:"The search index could not be loaded. Try again.", noResults:"No matching content. Try another search.", copied:"Copied", copyFailed:"Copy failed" };
   const backdrop = document.querySelector("[data-ep-backdrop]");
   const drawer = document.querySelector("[data-search-drawer]");
   const input = document.querySelector("[data-search-input]");
   const resultsBox = document.querySelector("[data-search-results]");
   let indexCache = null;
+  let searchOpener = null;
 
-  function openDrawer() {
+  function openDrawer(event) {
     if (!drawer || !backdrop) return;
+    searchOpener = event?.currentTarget || document.activeElement;
+    drawer.inert = false;
     drawer.classList.add("is-open");
     backdrop.classList.add("is-open");
     drawer.setAttribute("aria-hidden", "false");
-    setTimeout(() => input && input.focus(), 60);
+    input?.focus();
     if (!indexCache) loadIndex();
   }
 
@@ -45,72 +27,86 @@
     drawer.classList.remove("is-open");
     backdrop.classList.remove("is-open");
     drawer.setAttribute("aria-hidden", "true");
+    drawer.inert = true;
+    searchOpener?.focus?.();
+  }
+
+  function showMessage(message) {
+    if (!resultsBox) return;
+    const note = document.createElement("p");
+    note.className = "ep-empty";
+    note.textContent = message;
+    resultsBox.replaceChildren(note);
   }
 
   async function loadIndex() {
     if (!resultsBox) return;
-    resultsBox.innerHTML = '<div class="ep-empty">正在加载全站索引...</div>';
+    showMessage(strings.loading);
     try {
-      const res = await fetch("/search-index.json");
-      if (!res.ok) throw new Error("index fetch failed");
-      indexCache = await res.json();
+      const indexUrl = document.querySelector('meta[name="ep-search-index"]')?.content || "/search-index.json";
+      const response = await fetch(indexUrl, { headers: { Accept: "application/json" } });
+      if (!response.ok) throw new Error("index fetch failed");
+      const items = await response.json();
+      if (!Array.isArray(items)) throw new Error("invalid index");
+      indexCache = items;
       renderResults("");
     } catch {
-      resultsBox.innerHTML = '<div class="ep-empty">索引加载失败，请稍后重试。</div>';
+      showMessage(strings.loadError);
     }
   }
 
   function renderResults(query) {
     if (!resultsBox || !indexCache) return;
-    const q = query.trim().toLowerCase();
-    const matched = q
-      ? indexCache.filter((item) =>
-          `${item.title} ${item.summary} ${(item.tags || []).join(" ")}`.toLowerCase().includes(q)
-        )
+    const needle = query.trim().toLocaleLowerCase(locale);
+    const matches = needle
+      ? indexCache.filter((item) => `${item.title} ${item.summary} ${(item.tags || []).join(" ")}`.toLocaleLowerCase(locale).includes(needle))
       : indexCache.slice(0, 8);
-
-    if (!matched.length) {
-      resultsBox.innerHTML = '<div class="ep-empty">没有找到匹配的内容，请尝试更换关键词。</div>';
-      return;
+    if (!matches.length) return showMessage(strings.noResults);
+    const fragment = document.createDocumentFragment();
+    for (const item of matches) {
+      const link = document.createElement("a");
+      const href = String(item.url || "");
+      if (!href.startsWith("/") || href.startsWith("//")) continue;
+      link.className = "ep-card ep-search-result";
+      link.href = href;
+      const title = document.createElement("strong");
+      title.textContent = String(item.title || "");
+      const summary = document.createElement("span");
+      summary.textContent = String(item.summary || "");
+      const meta = document.createElement("span");
+      meta.className = "ep-card-meta";
+      meta.textContent = [item.date, item.category].filter(Boolean).join(" · ");
+      link.append(title, summary, meta);
+      fragment.append(link);
     }
-
-    resultsBox.innerHTML = matched
-      .map(
-        (item) =>
-          `<a class="ep-card" style="display:block;margin-bottom:8px;text-decoration:none" href="${item.url}">` +
-          `<div class="ep-card-title">${item.title}</div>` +
-          `<div class="ep-card-meta" style="margin-top:4px"><time>${item.date}</time><span class="ep-badge ep-badge--info">${item.category}</span></div>` +
-          `</a>`
-      )
-      .join("");
+    resultsBox.replaceChildren(fragment);
   }
 
-  document.querySelectorAll("[data-open-search]").forEach((btn) => btn.addEventListener("click", openDrawer));
-  document.querySelectorAll("[data-close-drawer]").forEach((btn) => btn.addEventListener("click", closeDrawer));
-  if (backdrop) backdrop.addEventListener("click", closeDrawer);
-  if (input) input.addEventListener("input", (e) => renderResults(e.target.value));
+  document.querySelectorAll("[data-open-search]").forEach((button) => button.addEventListener("click", openDrawer));
+  document.querySelectorAll("[data-close-drawer]").forEach((button) => button.addEventListener("click", closeDrawer));
+  backdrop?.addEventListener("click", closeDrawer);
+  input?.addEventListener("input", (event) => renderResults(event.target.value));
+  document.querySelector("[data-privacy-settings]")?.addEventListener("click", () => {
+    window.dispatchEvent(new CustomEvent("edgepress:privacy-settings"));
+  });
 
-  document.addEventListener("keydown", (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-      e.preventDefault();
-      openDrawer();
-    } else if (e.key === "Escape") {
+  document.addEventListener("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      openDrawer({ currentTarget: document.activeElement });
+    } else if (event.key === "Escape" && drawer?.classList.contains("is-open")) {
+      event.preventDefault();
       closeDrawer();
     }
   });
 
-  // 3. 代码块一键复制
-  document.querySelectorAll("[data-copy-code]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const code = btn.closest(".ep-code-block")?.querySelector("pre code")?.textContent || "";
-      try {
-        await navigator.clipboard.writeText(code);
-        const orig = btn.textContent;
-        btn.textContent = "已复制";
-        setTimeout(() => (btn.textContent = orig), 1500);
-      } catch {
-        btn.textContent = "复制失败";
-      }
-    });
-  });
+  document.querySelectorAll("[data-copy-code]").forEach((button) => button.addEventListener("click", async () => {
+    const code = button.closest(".ep-code-block")?.querySelector("pre code")?.textContent || "";
+    try {
+      await navigator.clipboard.writeText(code);
+      button.textContent = strings.copied;
+    } catch {
+      button.textContent = strings.copyFailed;
+    }
+  }));
 })();
