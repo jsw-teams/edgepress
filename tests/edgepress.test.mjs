@@ -279,20 +279,40 @@ test("Localized homepage variants are emitted at their configured language route
   const contentDir = resolve(root, ".test-content-localized-home");
   try {
     await mkdir(resolve(contentDir, "pages"), { recursive: true });
+    await mkdir(resolve(contentDir, "posts"), { recursive: true });
     await writeFile(resolve(contentDir, "pages/home-en.md"), `---\ntitle: English home\nlang: en\nurl: /\nhomepage: true\n---\n\n# English home`);
     await writeFile(resolve(contentDir, "pages/home-zh.md"), `---\ntitle: Singapore home\nlang: zh-SG\nurl: /zh-sg/\nhomepage: true\n---\n\n# Singapore home`);
+    await writeFile(resolve(contentDir, "posts/story-en.md"), `---\ntitle: English story\nlang: en\nurl: /2026/11/story/\ntranslationKey: story\ndate: 2026-11-01\nsummary: English sample\n---\n\n# English story`);
+    await writeFile(resolve(contentDir, "posts/story-zh.md"), `---\ntitle: Singapore story\nlang: zh-SG\nurl: /zh-sg/2026/11/story/\ntranslationKey: story\ndate: 2026-11-01\nsummary: Singapore sample\n---\n\n# Singapore story`);
     const config = {
       ...baseConfig,
       site: { ...baseConfig.site, language: "en" },
-      i18n: { defaultLanguage: "en" },
+      i18n: {
+        defaultLanguage: "en",
+        languageSelector: true,
+        languageNames: { en: "English", "zh-SG": "简体中文" },
+        languageSelectorLabel: { en: "Language", "zh-SG": "语言" }
+      },
       build: { ...baseConfig.build, contentDir, outputDir: outDir }
     };
     await buildSite(config, root);
     const english = await readFile(resolve(outDir, "index.html"), "utf8");
     const singapore = await readFile(resolve(outDir, "zh-sg/index.html"), "utf8");
+    const englishArchive = await readFile(resolve(outDir, "archives/index.html"), "utf8");
+    const singaporeArchive = await readFile(resolve(outDir, "zh-sg/archives/index.html"), "utf8");
+    const sitemap = await readFile(resolve(outDir, "sitemap.xml"), "utf8");
     assert.match(english, /<h1\b[^>]*>English home<\/h1>/);
     assert.match(singapore, /<html lang="zh-SG"/);
     assert.match(singapore, /<h1\b[^>]*>Singapore home<\/h1>/);
+    assert.match(english, /class="ep-language-switch-link" href="\/zh-sg\/" hreflang="zh-SG"/);
+    assert.match(singapore, /class="ep-language-switch-link" href="\/" hreflang="en"/);
+    assert.match(englishArchive, /English story/);
+    assert.doesNotMatch(englishArchive, /Singapore story/);
+    assert.match(singaporeArchive, /Singapore story/);
+    assert.doesNotMatch(singaporeArchive, /English story/);
+    assert.match(englishArchive, /class="ep-language-switch-link" href="\/zh-sg\/archives\/" hreflang="zh-SG"/);
+    assert.match(singaporeArchive, /class="ep-language-switch-link" href="\/archives\/" hreflang="en"/);
+    assert.match(sitemap, /https:\/\/example\.org\/zh-sg\/archives\//);
   } finally {
     await rm(outDir, { recursive: true, force: true });
     await rm(contentDir, { recursive: true, force: true });
@@ -446,6 +466,29 @@ test("Trusted site stylesheets and client modules load only on their configured 
     );
   } finally {
     await rm(outDir, { recursive: true, force: true });
+  }
+});
+
+test("static builds emit a valid branded favicon and preserve an explicit site favicon", async () => {
+  const outDir = resolve(root, ".test-dist-favicon");
+  const customOutDir = resolve(root, ".test-dist-custom-favicon");
+  const staticDir = await mkdtemp(join(tmpdir(), "edgepress-static-favicon-"));
+  try {
+    await buildSite({ ...baseConfig, build: { ...baseConfig.build, outputDir: outDir } }, root);
+    const generated = await readFile(resolve(outDir, "favicon.ico"));
+    assert.equal(generated.readUInt16LE(0), 0);
+    assert.equal(generated.readUInt16LE(2), 1);
+    assert.equal(generated.readUInt16LE(4), 1);
+    assert.equal(generated[6], 32);
+    assert.equal(generated[7], 32);
+    assert.equal(generated.readUInt32LE(18), 22);
+    assert.match(await readFile(resolve(outDir, "index.html"), "utf8"), /<link rel="icon" href="\/favicon\.ico" type="image\/x-icon">/);
+
+    await writeFile(resolve(staticDir, "favicon.ico"), generated);
+    await buildSite({ ...baseConfig, build: { ...baseConfig.build, staticDir, outputDir: customOutDir } }, root);
+    assert.deepEqual(await readFile(resolve(customOutDir, "favicon.ico")), generated);
+  } finally {
+    await Promise.all([rm(outDir, { recursive: true, force: true }), rm(customOutDir, { recursive: true, force: true }), rm(staticDir, { recursive: true, force: true })]);
   }
 });
 

@@ -10,6 +10,7 @@ import { resolve, join, basename, extname, dirname, sep } from "node:path";
 import { mapPool, parseFrontmatter, renderMarkdown, renderContentAst, createContentAst, ELEMENTS_MARKER, minifyCss, escapeHtml } from "./content.js";
 import { renderElementTree } from "./blocks.js";
 import { loadTheme } from "./theme-engine.js";
+import { createFaviconIco } from "./favicon.js";
 import { createBuiltInPlugins } from "./plugins/index.js";
 import { withPluginSettings } from "./plugins/settings.js";
 
@@ -263,6 +264,17 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   await mkdir(cacheDir, { recursive: true });
   if (config.build?.staticDir) await copyDirectory(resolve(cwd, config.build.staticDir), outputDir);
   if (config.build?.assetsDir) await copyDirectory(resolve(cwd, config.build.assetsDir), outputDir);
+  let hasCustomFavicon = false;
+  for (const sourceDir of [config.build?.staticDir, config.build?.assetsDir].filter(Boolean)) {
+    try {
+      hasCustomFavicon ||= (await stat(resolve(cwd, sourceDir, "favicon.ico"))).isFile();
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
+  if (!hasCustomFavicon) {
+    await writeFile(join(outputDir, "favicon.ico"), createFaviconIco(config.site, config.theme?.tokens));
+  }
 
   // 1. 加载增量解析缓存
   const cacheFile = join(cacheDir, "render-cache.json");
@@ -537,6 +549,42 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   };
   const defaultLanguage = config.i18n?.defaultLanguage || config.site.defaultLanguage || siteBase.language;
   const outputLanguages = [...new Set([...posts, ...pages].map((doc) => doc.lang))];
+  const archiveLanguages = [...new Set([defaultLanguage, ...outputLanguages])];
+  const archivePages = archiveLanguages.map((language) => {
+    const home = homePages.find((page) => page.lang === language);
+    const prefix = language === defaultLanguage ? "" : (home?.url && home.url !== "/" ? home.url.replace(/\/+$/, "") : `/${language.toLowerCase()}`);
+    const url = `${prefix}/archives/`;
+    return { lang: language, url, translationKey: "__edgepress_archives__", canonical: canonicalUrl(url, siteBaseUrl), isArchive: true };
+  });
+
+  function languageDocuments(pageData) {
+    const docs = pageData.isArchive
+      ? archivePages
+      : pageData.homepage
+        ? homePages
+        : translationGroups.get(pageData.translationKey) || [];
+    return docs.map((doc) => ({ ...doc, canonical: doc.canonical || canonicalUrl(doc.url, siteBaseUrl) }));
+  }
+
+  function localizedHomeUrl(language) {
+    if (language === defaultLanguage) return "/";
+    const home = homePages.find((page) => page.lang === language);
+    return home?.url || `/${language.toLowerCase()}/`;
+  }
+
+  function buildLanguageSelectorHtml(language, docs) {
+    if (config.i18n?.languageSelector !== true || archiveLanguages.length < 2) return "";
+    const labels = config.i18n?.languageNames || {};
+    const selectorLabel = selectLocaleValue(config.i18n?.languageSelectorLabel, language, "Language");
+    const links = archiveLanguages.map((targetLanguage) => {
+      const doc = docs.find((entry) => entry.lang === targetLanguage);
+      const href = doc?.url || localizedHomeUrl(targetLanguage);
+      const label = selectLocaleValue(labels, targetLanguage, targetLanguage);
+      const current = targetLanguage === language ? ' aria-current="page"' : "";
+      return `<a class="ep-language-switch-link" href="${escapeHtml(href)}" hreflang="${escapeHtml(targetLanguage)}" lang="${escapeHtml(targetLanguage)}"${current}>${escapeHtml(label)}</a>`;
+    }).join("");
+    return `<div class="ep-language-switch" role="group" aria-label="${escapeHtml(selectorLabel)}">${links}</div>`;
+  }
 
   async function emitPage(relUrl, layoutName, pageData) {
     const clean = relUrl.replace(/^\/+|\/+$/g, "");
@@ -544,7 +592,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     await mkdir(targetDir, { recursive: true });
 
     const language = String(pageData.lang || siteBase.language);
-    const languageDocs = translationGroups.get(pageData.translationKey) || [];
+    const languageDocs = languageDocuments(pageData);
     const canonicalDocs = languageDocs.filter((doc) => doc.canonical);
     const hreflangHtml = languageDocs.length > 1 && canonicalDocs.length === languageDocs.length
       ? canonicalDocs.map((doc) => `<link rel="alternate" hreflang="${escapeHtml(doc.lang)}" href="${escapeHtml(doc.canonical)}">`).join("")
@@ -569,6 +617,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         defaultLanguage,
         direction: pageDirection(language, config.i18n?.directions?.[language] || config.site.direction),
         ui: uiFor(language),
+        languageSelectorHtml: buildLanguageSelectorHtml(language, languageDocs),
         dataSaver: pageDataSaver,
         postCount: localPosts.length,
         pageCount: localPages.length,
@@ -663,12 +712,16 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       usesInteractions: Boolean(page.usesInteractions),
       usesAnimations: Boolean(page.usesAnimations)
     })),
-    () =>
-      emitPage("/archives/", "archive", {
-        title: uiFor(config.site.language).archive,
-        description: `${uiFor(config.site.language).archiveCountPrefix} ${posts.filter((post) => post.lang === (config.site.language || "en")).length} ${uiFor(config.site.language).archiveCountSuffix}`,
-        url: "/archives/"
-      }),
+    ...archivePages.map((archive) => () => {
+      const ui = uiFor(archive.lang);
+      const count = posts.filter((post) => post.lang === archive.lang).length;
+      return emitPage(archive.url, "archive", {
+        ...archive,
+        title: ui.archive,
+        description: `${ui.archiveCountPrefix} ${count} ${ui.archiveCountSuffix}`,
+        url: archive.url
+      });
+    }),
     ...posts.map((post) => () =>
       emitPage(post.url, post.layout, {
         ...post,
@@ -802,7 +855,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     ]);
   }
   if (sitemapEnabled && siteBaseUrl) {
-    const sitemapUrls = ["/", "/archives/", ...posts.map((post) => post.url), ...pages.map((page) => page.url)]
+    const sitemapUrls = ["/", ...archivePages.map((archive) => archive.url), ...posts.map((post) => post.url), ...pages.map((page) => page.url)]
       .map((path) => `<url><loc>${escapeHtml(absoluteSiteUrl(path))}</loc></url>`)
       .join("");
     await writeFile(
