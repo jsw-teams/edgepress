@@ -1,6 +1,6 @@
 {
   "name": "edgepress",
-  "version": "2026.11.8",
+  "version": "2026.11.9",
   "description": "Lightweight static site generator with a Markdown-first visual editor and composable design system.",
   "license": "MIT",
   "type": "module",
@@ -20,10 +20,15 @@
     "clean": "node src/cli.js clean",
     "doctor": "node src/cli.js doctor",
     "bench": "node src/cli.js bench",
+    "vendor:sync": "node scripts/sync-vendor-assets.mjs",
+    "vendor:check": "node scripts/sync-vendor-assets.mjs --check",
     "test": "node --test tests/*.test.mjs"
   },
-  "dependencies": {},
-  "devDependencies": {},
+  "devDependencies": {
+    "@tabler/icons": "^3.53.0",
+    "bootstrap": "^5.3.9",
+    "motion": "^14.14.0"
+  },
   "keywords": [
     "static-site-generator",
     "static-hosting",

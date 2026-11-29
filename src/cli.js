@@ -34,9 +34,10 @@ function toSlug(title) {
 async function cmdBuild() {
   const config = await loadConfig();
   const res = await buildSite(config);
-  console.log(
-    `构建完成 (${res.durationMs} ms) · 主题: ${res.theme} (${res.themeChain.join(" -> ")}) · 文章: ${res.postsCount} · 页面: ${res.pagesCount} -> ${res.outputDir}`
-  );
+  console.log(`构建完成 (${res.durationMs} ms)`);
+  console.log(`主题: ${res.theme} (${res.themeChain.join(" -> ")})`);
+  console.log(`文章: ${res.postsCount}，页面: ${res.pagesCount}`);
+  console.log(`输出目录: ${res.outputDir}`);
   return { config, res };
 }
 
@@ -78,7 +79,7 @@ async function cmdStudio() {
 
 async function cmdDeploy() {
   if (arg1 !== undefined) {
-    console.error("用法: edgepress d · 请在 site.config.js 中配置 deploy.command。");
+    console.error("用法: edgepress d。请在 site.config.js 中配置 deploy.command。");
     process.exitCode = 1;
     return;
   }
@@ -262,7 +263,9 @@ switch (cmd) {
     break;
   case "doctor": {
     const cfg = await loadConfig();
-    console.log(`Node.js: ${process.version} (OK) · 站点: ${cfg.site.title} · 当前主题: ${cfg.theme?.name || "default"}`);
+    console.log(`Node.js: ${process.version} (OK)`);
+    console.log(`站点: ${cfg.site.title}`);
+    console.log(`当前主题: ${cfg.theme?.name || "default"}`);
     break;
   }
   case "bench":

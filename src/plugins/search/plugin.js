@@ -11,12 +11,12 @@ export function createSearchPlugin(config = {}) {
     enabled: source !== false && settings.enabled !== false,
     runtimeScript: new URL("./manager.js", import.meta.url),
     runtimeStylesheet: new URL("./manager.css", import.meta.url),
-    pageConfig(language, defaultLanguage) {
+    pageConfig(language, defaultLanguage, iconsUrl = "") {
       const localized = pluginMessages(searchMessages, language);
       const indexUrl = language === defaultLanguage
         ? "/search-index.json"
         : `/search-index/${encodeURIComponent(language)}.json`;
-      return { ...localized, indexUrl, maxResults };
+      return { ...localized, indexUrl, maxResults, iconsUrl };
     }
   };
 }

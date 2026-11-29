@@ -32,7 +32,7 @@
     if (overlay.hidden) return;
     overlay.style.left = `${rect.left}px`; overlay.style.top = `${rect.top}px`;
     overlay.style.width = `${rect.width}px`; overlay.style.height = `${rect.height}px`;
-    overlay.dataset.label = `${selected.dataset.epType || "element"} · ${selected.dataset.epId || ""}`;
+    overlay.dataset.label = `${selected.dataset.epType || "element"} #${selected.dataset.epId || ""}`;
   }
 
   function select(node) {
@@ -84,11 +84,23 @@
   }, true);
 
   document.addEventListener("keydown", (event) => {
-    if (!editing || !selected || event.target.closest?.("input,textarea,select,button,[contenteditable=true]")) return;
-    if ((event.key === "Delete" || event.key === "Backspace") && !event.metaKey && !event.ctrlKey) {
+    if (event.key === "Escape") {
+      if (event.target.isContentEditable) event.target.blur();
+      announce({ type: "edgepress:escape" });
+      return;
+    }
+    const target = event.target;
+    const editingText = target.isContentEditable || target.closest?.("input,textarea,select,[contenteditable]:not([contenteditable='false'])");
+    if (!editing || !selected || editingText || target.closest?.("button")) return;
+    const command = event.metaKey || event.ctrlKey;
+    const key = event.key.toLowerCase();
+    if (command && (["s", "z", "y", "k"].includes(key) || (key === "n" && event.altKey))) {
+      event.preventDefault();
+      announce({ type: "edgepress:shortcut", key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, altKey: event.altKey, shiftKey: event.shiftKey });
+    } else if ((event.key === "Delete" || event.key === "Backspace") && !command) {
       event.preventDefault();
       announce({ type: "edgepress:delete", id: selected.dataset.epId });
-    } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "d") {
+    } else if (command && key === "d") {
       event.preventDefault();
       announce({ type: "edgepress:duplicate", id: selected.dataset.epId });
     }

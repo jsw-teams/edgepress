@@ -33,10 +33,12 @@ edgepress new "A post"
 - Configure element interactions and Web Animations API keyframes from the element task panels. Pages without those capabilities do not receive those runtimes.
 - Start motion with the small animated examples. Duration and trigger are direct controls; detailed tracks, keyframes, curve settings, and nested timelines are in the advanced timeline workspace.
 - The shipped theme directory contains only `themes/default`. Its CSS variables are the starting design system; site tokens and authored CSS can override them.
-- Configure built-in capabilities under `plugins`. Search, RSS, and Sitemap are enabled by default; set `plugins.search.enabled: false`, `plugins.rss.enabled: false`, or `plugins.sitemap.enabled: false` to omit their generated assets or files and theme links. RSS and Sitemap also require a valid public `site.url`. The former `site.search.enabled` option remains supported.
-- Set `plugins.consent.enabled: true` to add the optional privacy choices plugin. `privacy.consent` remains supported for existing sites. Optional scripts load only after a category is accepted.
-- Set `plugins.toc.enabled: true` to make Table of contents available, then add `toc: true` to an article's frontmatter to include its reading-navigation plugin assets.
-- Set `plugins.dataSaver.enabled: true` to add a low-data mode switch. The build removes media URLs from active attributes; JavaScript restores them in full mode, and a reader can explicitly load media after choosing the low-data mode. A no-JavaScript page offers safe direct links to media.
+- Configure built-in capabilities under `plugins`. Search, RSS, and Sitemap are enabled by default. Set each plugin's `enabled` property to `false` to omit its generated assets, files, and links. RSS and Sitemap require a valid public `site.url`. The former `site.search.enabled` option remains supported.
+- Set `plugins.consent.enabled: true` to add the privacy choices plugin. `privacy.consent` remains supported for existing sites. Entries in `services` describe scripts that may run after consent. Entries in `disclosures` describe services and providers without loading code. The panel also identifies first-party privacy-choice storage and states when no analytics provider or tracking script is configured.
+- Set `plugins.toc.enabled: true` to make the reading-navigation plugin available, then add `toc: true` to an article's frontmatter to show its viewport-aware table of contents. The per-article Studio control enables the site plugin when needed and saves the setting to Markdown.
+- Set `plugins.dataSaver.enabled: true` to defer media requests. In full mode, no persistent switch is shown. If the document load remains pending, a temporary text-first option appears; saver mode uses media placeholders with explicit load and retry controls, and its footer links back to the full version. Browsers without JavaScript receive safe direct links to eligible media.
+- Configure `site.errors` to customize the static `404.html`, `403.html`, `5xx.html`, `500.html`, `502.html`, `503.html`, and `504.html` files. These pages use the selected theme and site styles, include no editor, business, or plugin runtime, and set `noindex` metadata. Configure the static host to use the matching file for each status code.
+- The editor uses Bootstrap for its workspace layout, Tabler icons for common actions, and Motion for authored animations. Production pages receive only the runtimes and vendor assets they use; the visual editor is not included in the site output.
 - Register trusted site CSS and JavaScript with `site.stylesheets` and `site.clientModules`. Route lists keep business assets off pages that do not use them; these URLs must point to files in the site's static directory.
 
 The element format is documented in [Element layouts](docs/ELEMENTS.md). Studio workflows and saved files are described in [Studio](docs/STUDIO.md). See [Interactions](docs/INTERACTIONS.md), [Animations](docs/ANIMATIONS.md), [Languages](docs/I18N.md), [Data saver](docs/DATA-SAVER.md), and [Build and deployment](docs/DEPLOYMENT.md).
@@ -45,7 +47,7 @@ The element format is documented in [Element layouts](docs/ELEMENTS.md). Studio 
 
 - Markdown remains the source for ordinary article content.
 - Element layouts are validated before preview and save. Content files cannot execute arbitrary JavaScript.
-- Interaction, animation, consent, TOC, and data-saver assets are emitted only when their features are enabled and used. TOC assets are limited to author-enabled articles. Studio-only selection metadata is added to local preview output, not production pages.
+- Interaction, animation, consent, TOC, search, and data-saver assets are emitted only when their features are enabled and used. TOC assets are limited to author-enabled articles. Studio-only selection metadata is added to local preview output, not production pages.
 - Static output can be hosted on any static file service. EdgePress does not require a database, API server, or cloud-specific runtime.
 - `edgepress s` binds to loopback by default. Set `HOST` and `PORT` only when the editor must listen elsewhere.
 

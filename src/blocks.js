@@ -100,8 +100,6 @@ function attrsFor(node, props, type) {
     `data-ep-id="${escapeHtml(id)}"`,
     `data-ep-type="${escapeHtml(type)}"`
   ];
-  const style = sanitizeElementStyle(props.style);
-  if (style) attrs.push(`style="${style}"`);
   attrs.push(...safeAttributes(props));
   for (const [key, value] of [["interactions", node.interactions], ["animation", node.animation], ["bindings", node.bindings || props.bindings]]) {
     if (key === "interactions" && Array.isArray(value) && value.length) attrs.push(`data-ep-interactions="${escapeHtml(JSON.stringify(value))}"`);
@@ -178,6 +176,8 @@ function renderNode(node, context, depth = 0, componentStack = []) {
   context.features.animations ||= Boolean(node.animation);
   context.features.bindings ||= Boolean(node.bindings || props.bindings);
   context.features.elements++;
+  const baseStyle = sanitizeElementStyle(props.style);
+  if (baseStyle) context.css.push(`[data-ep-id="${escapeHtml(id)}"]{${baseStyle}}`);
   addResponsiveRules(node, context);
   addStateRules(node, context);
 

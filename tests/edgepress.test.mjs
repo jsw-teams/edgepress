@@ -35,7 +35,7 @@ test("Built-in plugins localize and normalize their settings", () => {
   assert.equal(plugins.toc.enabled, true);
   assert.equal(plugins.toc.pageConfig("ja-JP").title, "目次");
   assert.equal(plugins.dataSaver.enabled, true);
-  assert.equal(plugins.dataSaver.pageConfig("zh-CN", "https://example.test").dataSaverOff, "省流：关闭");
+  assert.equal(plugins.dataSaver.pageConfig("zh-CN", "https://example.test").dataSaverManualLoad, "加载媒体");
   assert.equal(plugins.dataSaver.mode, "low");
   assert.match(plugins.consent.pageConfig("ja-JP").gpc, /保存済みの目的別設定は保持/);
 });
@@ -153,6 +153,24 @@ test("Markdown and visual elements share a source-preserving document AST", () =
   assert.ok(rendered.html.indexOf("Before") < rendered.html.indexOf('data-ep-id="ast-button"'));
   assert.ok(rendered.html.indexOf('data-ep-id="ast-button"') < rendered.html.indexOf("After"));
   assert.match(rendered.html, /href="#run"/);
+});
+
+test("responsive element styles override desktop styles through the generated CSS cascade", () => {
+  const rendered = renderElementTree({
+    version: 1,
+    design: { breakpoints: { mobile: 640, tablet: 960 } },
+    elements: [{
+      id: "responsive-hero",
+      type: "container",
+      props: { style: { display: "grid", gridTemplateColumns: "1fr 2fr", gap: "2rem" } },
+      responsive: { mobile: { style: { gridTemplateColumns: "1fr", gap: "1rem" } } }
+    }]
+  });
+  const css = rendered.html.match(/<style data-ep-responsive>([\s\S]*?)<\/style>/)?.[1] || "";
+  assert.match(css, /\[data-ep-id="responsive-hero"\]\{display:grid;grid-template-columns:1fr 2fr;gap:2rem\}/);
+  assert.match(css, /@media \(max-width:640px\)\{\[data-ep-id="responsive-hero"\]\{grid-template-columns:1fr;gap:1rem\}\}/);
+  assert.ok(css.indexOf("@media") > css.indexOf("grid-template-columns:1fr 2fr"));
+  assert.doesNotMatch(rendered.html, /style="[^"]*grid-template-columns/);
 });
 
 test("Frontmatter canonical URLs are restricted to safe absolute web addresses", async () => {
@@ -331,6 +349,55 @@ test("Default theme builds a responsive, brandable site without a fixed theme sw
   }
 });
 
+test("Build emits customizable static error pages without editor or client runtimes", async () => {
+  const outDir = resolve(root, ".test-dist-static-errors");
+  const cacheDir = resolve(root, ".test-cache-static-errors");
+  try {
+    await buildSite({
+      ...baseConfig,
+      site: {
+        ...baseConfig.site,
+        language: "zh-CN",
+        errors: {
+          "404": {
+            title: { "zh-CN": "找不到这篇内容" },
+            message: { "zh-CN": "链接可能已经更新。" },
+            content: "你可以返回首页，或查看 [近期文章](/archives/)。\n\n<script>alert(1)</script>"
+          },
+          "403": "需要获得访问权限。",
+          "5xx": {
+            title: "服务正在恢复",
+            message: "请稍后重试。",
+            content: "```text\nretry later\n```"
+          }
+        }
+      },
+      build: { ...baseConfig.build, outputDir: outDir, cacheDir }
+    }, root);
+
+    const missing = await readFile(resolve(outDir, "404.html"), "utf8");
+    assert.match(missing, /<meta name="robots" content="noindex, nofollow">/);
+    assert.match(missing, /<h1>找不到这篇内容<\/h1>/);
+    assert.match(missing, /链接可能已经更新/);
+    assert.match(missing, /href="\/archives\/"/);
+    assert.match(missing, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+    assert.doesNotMatch(missing, /<script(?:\s|>)/i);
+    assert.doesNotMatch(missing, /__edgepress|\/_edgepress|rel="canonical"/);
+
+    const forbidden = await readFile(resolve(outDir, "403.html"), "utf8");
+    assert.match(forbidden, /需要获得访问权限/);
+    for (const code of ["5xx", "500", "502", "503", "504"]) {
+      const html = await readFile(resolve(outDir, `${code}.html`), "utf8");
+      assert.match(html, /服务正在恢复/);
+      assert.match(html, /retry later/);
+      assert.doesNotMatch(html, /data-copy-code|data-ep-icon|<script(?:\s|>)/i);
+    }
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+    await rm(cacheDir, { recursive: true, force: true });
+  }
+});
+
 test("Consent is optional and disabled builds omit its runtime, styles, and fallback", async () => {
   const outDir = resolve(root, ".test-dist-consent-disabled");
   try {
@@ -415,8 +482,8 @@ test("Data saver defers page media requests and emits its optional runtime", asy
     assert.ok(deferredImage);
     assert.doesNotMatch(deferredImage, /\ssrc="https:\/\/media\.example\/notebook\.webp/);
     assert.match(html, /<img src="https:\/\/media\.example\/brand\.webp" alt="" data-ep-essential>/);
-    assert.match(html, /<noscript><a class="ep-media-manual-link" href="https:\/\/media\.example\/notebook\.webp\?width=900&amp;fit=cover">Open media: Notebook<\/a><\/noscript>/);
-    assert.match(html, /<noscript><a class="ep-media-manual-link" href="\.\/media\/notes\.gif">Open media: Local note<\/a><\/noscript>/);
+    assert.match(html, /<noscript><a class="ep-media-manual-link" href="https:\/\/media\.example\/notebook\.webp\?width=900&amp;fit=cover">Load media: Notebook<\/a><\/noscript>/);
+    assert.match(html, /<noscript><a class="ep-media-manual-link" href="\.\/media\/notes\.gif">Load media: Local note<\/a><\/noscript>/);
     assert.match(html, /<video[^>]*preload="none"[^>]*data-ep-media-src="https:\/\/media\.example\/intro\.mp4"[^>]*data-ep-media-poster="https:\/\/media\.example\/intro\.webp"/);
     assert.match(html, /<audio[^>]*preload="none"[^>]*data-ep-media-src="https:\/\/media\.example\/theme\.mp3"/);
     assert.match(html, /ep-data-saver\.[a-f0-9]+\.js/);
@@ -427,8 +494,9 @@ test("Data saver defers page media requests and emits its optional runtime", asy
     const chinese = await readFile(resolve(outDir, "zh-cn/index.html"), "utf8");
     const dataConfig = chinese.match(/meta name="ep-data-saver-config" content="([^"]+)"/)?.[1];
     const localizedLabels = JSON.parse(Buffer.from(dataConfig, "base64").toString("utf8"));
-    assert.equal(localizedLabels.dataSaverOff, "省流：关闭");
-    assert.equal(localizedLabels.dataSaverOn, "省流：开启 · 加载媒体");
+    assert.equal(localizedLabels.dataSaverManualLoad, "加载媒体");
+    assert.equal(localizedLabels.loadFullVersion, "加载完整版");
+    assert.match(deferredImage, /class="[^"]*ep-media-deferred/);
 
     const disabledDir = resolve(root, ".test-dist-data-saver-disabled");
     const disabledCache = resolve(root, ".test-cache-data-saver-disabled");

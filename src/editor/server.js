@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { readFile, writeFile, rename, mkdir, readdir, stat } from "node:fs/promises";
+import { readFile, writeFile, rename, mkdir, readdir, stat, unlink } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -300,7 +300,7 @@ export async function startEditorServer(config, options = {}) {
         res.end(page);
         return;
       }
-      if (["/_edgepress/editor.js", "/_edgepress/editor.css", "/_edgepress/bridge.js", "/_edgepress/markdown.js"].includes(url.pathname)) {
+      if (["/_edgepress/editor.js", "/_edgepress/editor.css", "/_edgepress/bootstrap.min.css", "/_edgepress/bridge.js", "/_edgepress/markdown.js", "/_edgepress/icons.svg"].includes(url.pathname)) {
         const file = join(EDITOR_DIR, url.pathname.split("/").at(-1));
         const body = await readFile(file);
         res.writeHead(200, { "Content-Type": MIME[extname(file)], "Content-Length": body.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
@@ -407,6 +407,33 @@ export async function startEditorServer(config, options = {}) {
         if (!relativeFile) return json(res, { error: "invalid_document_path" }, 400);
         return json(res, await readDocument(relativeFile, contentDir));
       }
+      if (url.pathname === "/__edgepress/api/delete" && method === "POST") {
+        const data = JSON.parse(await readRequestBody(req));
+        const relativeFile = safeRelativePath(data.file);
+        if (!relativeFile) return json(res, { error: "invalid_document_path" }, 400);
+        const record = await readDocument(relativeFile, contentDir);
+        const target = resolve(contentDir, relativeFile);
+        if (!target.startsWith(contentDir + sep)) return json(res, { error: "invalid_document_path" }, 400);
+        await unlink(target);
+        if (record.blocksFile) {
+          const sidecar = resolve(contentDir, record.blocksFile);
+          if (sidecar.startsWith(contentDir + sep)) {
+            let shared = false;
+            for (const kind of ["pages", "posts"]) {
+              for (const name of await listFiles(join(contentDir, kind))) {
+                const otherFile = `${kind}/${name}`;
+                if (otherFile === relativeFile) continue;
+                const other = await readDocument(otherFile, contentDir);
+                if (other.blocksFile === record.blocksFile) { shared = true; break; }
+              }
+              if (shared) break;
+            }
+            if (!shared) await unlink(sidecar).catch((error) => { if (error.code !== "ENOENT") throw error; });
+          }
+        }
+        await buildSite(config, cwd);
+        return json(res, { deleted: true, file: relativeFile });
+      }
       if (url.pathname === "/__edgepress/api/draft" && method === "PUT") {
         const data = JSON.parse(await readRequestBody(req));
         const relativeFile = safeRelativePath(data.file);
@@ -444,7 +471,7 @@ export async function startEditorServer(config, options = {}) {
         if (!file) { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("Preview page not found"); return; }
         let html = await readFile(file, "utf8");
         html = html.replace(/(?<![A-Za-z0-9_/:.])\/assets\//g, "/_edgepress/preview-assets/");
-        const routing = `<script>(()=>{const marker="__edgepress_preview";for(const method of ["pushState","replaceState"]){const original=history[method].bind(history);history[method]=function(state,title,url){if(url){const next=new URL(url,location.href);if(next.origin===location.origin&&!next.pathname.startsWith("/_edgepress/")){next.searchParams.set(marker,"1");url=next.pathname+next.search+next.hash}}return original(state,title,url)}}document.addEventListener("click",event=>{const link=event.target.closest?.("a[href]");if(!link)return;const next=new URL(link.href,location.href);if(next.origin===location.origin&&!next.hash&&!next.pathname.startsWith("/_edgepress/")){next.searchParams.set(marker,"1");link.href=next.href}},true)})();</script>`;
+        const routing = `<script>(()=>{const marker="__edgepress_preview";const withPreview=url=>{const next=new URL(url,location.href);if(next.origin!==location.origin||next.pathname.startsWith("/_edgepress/"))return url;next.searchParams.set(marker,"1");const version=new URL(location.href).searchParams.get("v");if(version&&!next.searchParams.has("v"))next.searchParams.set("v",version);return next.pathname+next.search+next.hash};for(const method of ["pushState","replaceState"]){const original=history[method].bind(history);history[method]=function(state,title,url){return original(state,title,url?withPreview(url):url)}}document.addEventListener("click",event=>{const link=event.target.closest?.("a[href]");if(link)link.href=withPreview(link.href)},true)})();</script>`;
         html = html.replace(/<\/head\s*>/i, `${routing}</head>`);
         html = html.replace(/<\/body\s*>/i, '<script defer src="/_edgepress/bridge.js"></script></body>');
         const body = Buffer.from(html);

@@ -31,11 +31,49 @@
       return url.protocol === "https:" && !url.username && !url.password;
     } catch { return false; }
   }).map((service) => ({ ...service, category: categoryFor(service.category) }));
-  const serviceSummary = (items) => items.map((service) => {
-    const title = String(service.title || service.id);
-    const description = String(service.description || "");
-    return description ? `${title}: ${description}` : title;
-  }).join(" · ");
+  const disclosuresById = new Map();
+  for (const item of Array.isArray(config.disclosures) ? config.disclosures : []) {
+    if (!item || !/^[a-zA-Z0-9_-]{1,64}$/.test(String(item.id || ""))) continue;
+    disclosuresById.set(String(item.id), {
+      id: String(item.id), category: categoryFor(item.category),
+      title: String(item.title || item.id), provider: String(item.provider || ""),
+      purpose: String(item.purpose || ""), storage: String(item.storage || "")
+    });
+  }
+  for (const service of services) {
+    const existing = disclosuresById.get(service.id) || {};
+    disclosuresById.set(service.id, {
+      ...existing, id: service.id, category: service.category,
+      title: String(service.title || existing.title || service.id),
+      provider: String(service.provider || existing.provider || ""),
+      purpose: String(service.purpose || service.description || existing.purpose || ""),
+      storage: String(service.storage || existing.storage || "")
+    });
+  }
+  if (!disclosuresById.has("edgepress-consent-storage")) {
+    disclosuresById.set("edgepress-consent-storage", {
+      id: "edgepress-consent-storage", category: "essential", title: ui.preferenceStorageTitle,
+      provider: ui.firstParty, purpose: ui.preferenceStoragePurpose, storage: "localStorage"
+    });
+  }
+  const disclosures = [...disclosuresById.values()];
+  function appendServiceList(parent, items) {
+    const heading = make("small", "ep-consent-service-heading", ui.serviceList);
+    const list = make("ul", "ep-consent-services");
+    for (const service of items) {
+      const item = make("li", "ep-consent-service");
+      const title = make("strong", "", service.title);
+      const provider = service.provider ? make("span", "ep-consent-provider", service.provider) : null;
+      const details = make("small", "ep-consent-purpose");
+      const facts = [service.purpose, service.storage ? `${ui.storageLabel}: ${service.storage}` : ""].filter(Boolean);
+      details.textContent = facts.join(". ");
+      item.append(title);
+      if (provider) item.append(provider);
+      if (details.textContent) item.append(details);
+      list.append(item);
+    }
+    parent.append(heading, list);
+  }
 
   const root = make("div", "ep-consent-root");
   const banner = make("aside", "ep-consent-banner");
@@ -86,21 +124,21 @@
   const required = make("div", "ep-consent-category ep-consent-required");
   const requiredCopy = make("div", "ep-consent-category-copy");
   requiredCopy.append(make("strong", "", ui.essential), make("small", "", ui.essentialInfo));
-  const requiredServices = services.filter((service) => service.category === "essential");
-  if (requiredServices.length) requiredCopy.append(make("small", "ep-consent-services", `${ui.serviceList}: ${serviceSummary(requiredServices)}`));
+  const requiredServices = disclosures.filter((service) => service.category === "essential");
+  if (requiredServices.length) appendServiceList(requiredCopy, requiredServices);
   required.append(requiredCopy, make("span", "ep-consent-required-badge", ui.alwaysOn));
   categories.append(required);
 
   const checkboxes = new Map();
-  const servicesByCategory = new Map(optionalCategories.map((category) => [category, services.filter((service) => service.category === category)]));
+  const servicesByCategory = new Map(optionalCategories.map((category) => [category, disclosures.filter((service) => service.category === category)]));
   for (const category of optionalCategories) {
     const row = make("label", "ep-consent-category");
     const copy = make("span", "ep-consent-category-copy");
     copy.append(make("strong", "", ui[category]), make("small", "", ui[`${category}Info`]));
     const configured = servicesByCategory.get(category) || [];
     if (configured.length) {
-      copy.append(make("small", "ep-consent-services", `${ui.serviceList}: ${serviceSummary(configured)}`));
-    }
+      appendServiceList(copy, configured);
+    } else copy.append(make("small", "ep-consent-unconfigured", category === "analytics" ? ui.analyticsNotConfigured : ui.noCategoryServices));
     const input = make("input", "ep-consent-toggle");
     input.type = "checkbox";
     input.dataset.category = category;
@@ -115,7 +153,7 @@
   }
 
   const none = make("p", "ep-consent-none", ui.noServices);
-  none.hidden = services.some((service) => service.category !== "essential");
+  none.hidden = disclosures.some((service) => service.category !== "essential");
   const saveStatus = make("p", "ep-consent-save-status");
   saveStatus.setAttribute("role", "status");
   saveStatus.hidden = true;

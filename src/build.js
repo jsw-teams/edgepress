@@ -117,10 +117,10 @@ function buildNavHtml(navItems, currentPath) {
 }
 
 const UI_STRINGS = {
-  en: { latest:"Recent writing", readMinutes:"min read", contents:"On this page", archive:"Archive", archiveCountPrefix:"Browse", archiveCountSuffix:"published posts", search:"Search", openSearch:"Open site search", searchLabel:"Search this site", searchPlaceholder:"Title, tag, or keyword", close:"Close", navigation:"Primary navigation", resources:"Site resources", rss:"RSS feed", sitemap:"Sitemap", privacy:"Privacy choices", dataSaverOff:"Data saver: off", dataSaverOn:"Data saver: on · load media" },
-  "zh-CN": { latest:"近期文章", readMinutes:"分钟阅读", contents:"本页目录", archive:"文章归档", archiveCountPrefix:"共收录", archiveCountSuffix:"篇文章", search:"搜索", openSearch:"打开站内搜索", searchLabel:"搜索本站内容", searchPlaceholder:"输入标题、标签或关键词", close:"关闭", navigation:"主导航", resources:"站点资源", rss:"RSS 订阅", sitemap:"站点地图", privacy:"隐私选项", dataSaverOff:"省流：关闭", dataSaverOn:"省流：开启 · 加载媒体" },
-  "zh-TW": { latest:"近期文章", readMinutes:"分鐘閱讀", contents:"本頁目錄", archive:"文章歸檔", archiveCountPrefix:"共收錄", archiveCountSuffix:"篇文章", search:"搜尋", openSearch:"開啟站內搜尋", searchLabel:"搜尋本站內容", searchPlaceholder:"輸入標題、標籤或關鍵字", close:"關閉", navigation:"主導覽", resources:"網站資源", rss:"RSS 訂閱", sitemap:"網站地圖", privacy:"隱私選項", dataSaverOff:"省流：關閉", dataSaverOn:"省流：開啟・載入媒體" },
-  ja: { latest:"最近の記事", readMinutes:"分で読めます", contents:"目次", archive:"記事一覧", archiveCountPrefix:"公開記事", archiveCountSuffix:"件", search:"検索", openSearch:"サイト内検索を開く", searchLabel:"サイト内を検索", searchPlaceholder:"タイトル、タグ、キーワード", close:"閉じる", navigation:"メインナビゲーション", resources:"サイト情報", rss:"RSS", sitemap:"サイトマップ", privacy:"プライバシー設定", dataSaverOff:"省データ：オフ", dataSaverOn:"省データ：オン・媒体を読込む" }
+  en: { latest:"Recent writing", readMinutes:"min read", contents:"On this page", archive:"Archive", archiveCountPrefix:"Browse", archiveCountSuffix:"published posts", search:"Search", openSearch:"Open site search", searchLabel:"Search this site", searchPlaceholder:"Title, tag, or keyword", close:"Close", navigation:"Primary navigation", resources:"Site resources", rss:"RSS feed", sitemap:"Sitemap", privacy:"Privacy choices", error404Title:"Page not found", error404Message:"This address does not point to a published page.", error403Title:"Access denied", error403Message:"You do not have permission to view this page.", error5xxTitle:"Service unavailable", error5xxMessage:"The site could not complete this request. Please try again later.", errorHome:"Return home" },
+  "zh-CN": { latest:"近期文章", readMinutes:"分钟阅读", contents:"本页目录", archive:"文章归档", archiveCountPrefix:"共收录", archiveCountSuffix:"篇文章", search:"搜索", openSearch:"打开站内搜索", searchLabel:"搜索本站内容", searchPlaceholder:"输入标题、标签或关键词", close:"关闭", navigation:"主导航", resources:"站点资源", rss:"RSS 订阅", sitemap:"站点地图", privacy:"隐私选项", error404Title:"页面不存在", error404Message:"这个地址没有对应的已发布页面。", error403Title:"无权访问", error403Message:"你没有权限查看此页面。", error5xxTitle:"服务暂不可用", error5xxMessage:"网站暂时无法完成此请求，请稍后重试。", errorHome:"返回首页" },
+  "zh-TW": { latest:"近期文章", readMinutes:"分鐘閱讀", contents:"本頁目錄", archive:"文章歸檔", archiveCountPrefix:"共收錄", archiveCountSuffix:"篇文章", search:"搜尋", openSearch:"開啟站內搜尋", searchLabel:"搜尋本站內容", searchPlaceholder:"輸入標題、標籤或關鍵字", close:"關閉", navigation:"主導覽", resources:"網站資源", rss:"RSS 訂閱", sitemap:"網站地圖", privacy:"隱私選項", error404Title:"找不到頁面", error404Message:"這個網址沒有對應的已發布頁面。", error403Title:"無權存取", error403Message:"你沒有權限查看此頁面。", error5xxTitle:"服務暫時無法使用", error5xxMessage:"網站暫時無法完成此請求，請稍後再試。", errorHome:"返回首頁" },
+  ja: { latest:"最近の記事", readMinutes:"分で読めます", contents:"目次", archive:"記事一覧", archiveCountPrefix:"公開記事", archiveCountSuffix:"件", search:"検索", openSearch:"サイト内検索を開く", searchLabel:"サイト内を検索", searchPlaceholder:"タイトル、タグ、キーワード", close:"閉じる", navigation:"メインナビゲーション", resources:"サイト情報", rss:"RSS", sitemap:"サイトマップ", privacy:"プライバシー設定", error404Title:"ページが見つかりません", error404Message:"このアドレスに公開済みのページはありません。", error403Title:"アクセスできません", error403Message:"このページを表示する権限がありません。", error5xxTitle:"サービスを利用できません", error5xxMessage:"リクエストを完了できませんでした。しばらくしてからもう一度お試しください。", errorHome:"ホームに戻る" }
 };
 
 function selectLocaleValue(value, locale, fallback = []) {
@@ -186,6 +186,13 @@ function deferPageMedia(html, manualLabel = "Open media") {
     if (!saved.length || /\sdata-ep-media-(?:src|srcset|poster)=/i.test(tag)) return tag;
     let output = tag;
     for (const [attr] of saved) output = removeAttr(output, attr);
+    if (name === "img") {
+      const currentClass = getAttr(output, "class");
+      const classes = new Set(String(currentClass || "").split(/\s+/).filter(Boolean));
+      classes.add("ep-media-deferred");
+      if (currentClass === null) output = output.replace(/(\s*\/?>)$/, ` class="ep-media-deferred"$1`);
+      else output = output.replace(attrPattern("class"), ` class="${escapeHtml([...classes].join(" "))}"`);
+    }
     if ((name === "img" || name === "iframe") && getAttr(output, "loading") === null) output = output.replace(/(\s*\/?>)$/, ' loading="lazy"$1');
     if ((name === "video" || name === "audio") && getAttr(output, "preload") === null) output = output.replace(/(\s*\/?>)$/, ' preload="none"$1');
     const mediaAttrs = saved.map(([attr, value]) => ' data-ep-media-' + attr + '="' + escapeHtml(value) + '"').join("");
@@ -445,6 +452,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const usesInteractions = [...posts, ...pages].some((doc) => doc.usesInteractions);
   const usesAnimations = [...posts, ...pages].some((doc) => doc.usesAnimations);
   const usesBindings = [...posts, ...pages].some((doc) => doc.usesBindings);
+  const hasCodeBlocks = [...posts, ...pages].some((doc) => doc.html.includes("data-copy-code"));
+  const usesIcons = hasCodeBlocks || consentEnabled || siteSearchEnabled;
   const hasTocPages = tocPlugin.enabled && posts.some((post) => post.tocEnabled && post.toc?.length);
   const runtimeOut = assetsOutDir;
   const runtimeManifestFile = join(cacheDir, "runtime-assets.json");
@@ -458,16 +467,20 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const writeRuntime = async (name, sourceUrl, contentType = "js") => {
     let content = await readFile(sourceUrl);
     if (contentType === "css" && config.build?.minifyCss !== false) content = Buffer.from(minifyCss(content.toString("utf8")), "utf8");
-    const ext = contentType === "css" ? ".css" : ".js";
+    const ext = contentType === "css" ? ".css" : contentType === "svg" ? ".svg" : ".js";
     const file = `ep-${name}.${sha256(content)}${ext}`;
     await writeFile(join(runtimeOut, file), content);
     runtimeAssets.push(file);
     return `/assets/${file}`;
   };
-  if (usesInteractions || usesAnimations || usesBindings || consentEnabled || siteSearchEnabled || dataSaverEnabled || hasTocPages) await mkdir(runtimeOut, { recursive: true });
+  if (usesInteractions || usesAnimations || usesBindings || consentEnabled || siteSearchEnabled || dataSaverEnabled || hasTocPages || usesIcons) await mkdir(runtimeOut, { recursive: true });
   const runtimeUrls = {};
+  if (usesIcons) runtimeUrls.icons = await writeRuntime("icons", new URL("./editor/icons.svg", import.meta.url), "svg");
   if (usesInteractions) runtimeUrls.interactions = await writeRuntime("interactions", new URL("./runtime/interactions.js", import.meta.url));
-  if (usesAnimations) runtimeUrls.animations = await writeRuntime("animations", new URL("./runtime/animations.js", import.meta.url));
+  if (usesAnimations) {
+    runtimeUrls.motion = await writeRuntime("motion", new URL("./runtime/vendor/motion.js", import.meta.url));
+    runtimeUrls.animations = await writeRuntime("animations", new URL("./runtime/animations.js", import.meta.url));
+  }
   if (usesBindings) runtimeUrls.bindings = await writeRuntime("bindings", new URL("./runtime/bindings.js", import.meta.url));
   if (consentEnabled) {
     runtimeUrls.consent = await writeRuntime("consent", consentPlugin.runtimeScript);
@@ -487,7 +500,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     runtimeUrls.dataSaverCss = await writeRuntime("data-saver", dataSaverPlugin.runtimeStylesheet, "css");
   }
   const activeRuntimeAssets = new Set(runtimeAssets);
-  const builtInPluginAsset = /^ep-(?:search|consent|toc|data-saver|data-saver-bootstrap)\.[a-f0-9]{12}\.(?:js|css)$/;
+  const builtInPluginAsset = /^ep-(?:icons|search|consent|toc|data-saver|data-saver-bootstrap)\.[a-f0-9]{12}\.(?:svg|js|css)$/;
   try {
     for (const entry of await readdir(runtimeOut, { withFileTypes: true })) {
       if (entry.isFile() && builtInPluginAsset.test(entry.name) && !activeRuntimeAssets.has(entry.name)) {
@@ -567,7 +580,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
           ? '<nav aria-label="' + escapeHtml(uiFor(language).resources) + '">' + [
               ...(hasRss ? ['<a href="' + rssHref + '">' + escapeHtml(uiFor(language).rss) + '</a>'] : []),
               ...(hasSitemap ? ['<a href="/sitemap.xml">' + escapeHtml(uiFor(language).sitemap) + '</a>'] : [])
-            ].join('<span aria-hidden="true"> · </span>') + '</nav>'
+            ].join("") + '</nav>'
           : "",
         stylesheetTags: [stylesheetTags, routeStylesheets].filter(Boolean).join("\n"),
         scriptTags: [scriptTags, routeModules].filter(Boolean).join("\n")
@@ -576,20 +589,27 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       posts: localPosts,
       recentPosts: localPosts.slice(0, 6)
     });
+    if (runtimeUrls.icons) {
+      html = html.replace(/<use data-ep-icon="([a-z0-9-]+)"><\/use>/gi, (markup, name) =>
+        ["copy", "search", "x"].includes(name.toLowerCase())
+          ? `<use href="${runtimeUrls.icons}#${name.toLowerCase()}"></use>`
+          : markup
+      );
+    }
     if (dataSaverEnabled) {
       html = deferPageMedia(html, dataSaverLabels.dataSaverManualLoad);
     }
     const pluginHeadTags = [];
     const pluginRuntimeTags = [];
     if (siteSearchEnabled) {
-      const searchPageConfig = searchPlugin.pageConfig(language, defaultLanguage);
+      const searchPageConfig = searchPlugin.pageConfig(language, defaultLanguage, runtimeUrls.icons);
       const searchData = Buffer.from(JSON.stringify(searchPageConfig), "utf8").toString("base64");
       pluginHeadTags.push(`<meta name="ep-search-config" content="${searchData}">`);
       pluginHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.searchCss}">`);
       pluginRuntimeTags.push(`<script defer src="${runtimeUrls.search}"></script>`);
     }
     if (consentEnabled) {
-      const consentPageConfig = consentPlugin.pageConfig(language);
+      const consentPageConfig = consentPlugin.pageConfig(language, runtimeUrls.icons);
       const consentData = Buffer.from(JSON.stringify(consentPageConfig), "utf8").toString("base64");
       pluginHeadTags.push(`<meta name="ep-consent-config" content="${consentData}">`);
       pluginHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.consentCss}">`);
@@ -611,6 +631,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     if (pluginHeadTags.length) html = html.replace(/<\/head\s*>/i, `${pluginHeadTags.join("\n")}\n</head>`);
     const runtimeTags = [
       pageData.usesInteractions ? `<script defer src="${runtimeUrls.interactions}"></script>` : "",
+      pageData.usesAnimations ? `<script defer src="${runtimeUrls.motion}"></script>` : "",
       pageData.usesAnimations ? `<script defer src="${runtimeUrls.animations}"></script>` : "",
       pageData.usesBindings ? `<script defer src="${runtimeUrls.bindings}"></script>` : "",
       ...pluginRuntimeTags
@@ -624,7 +645,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     () =>
       emitPage("/", "home", {
         ...(homePage || {}),
-        title: homePage?.title || `${config.site.title} · ${config.site.tagline}`,
+        title: homePage?.title || config.site.title,
         heading: homePage?.title || config.site.title,
         description: homePage?.summary || config.site.description,
         url: "/",
@@ -634,7 +655,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       }),
     ...localizedHomePages.map((page) => () => emitPage(page.url, "home", {
       ...page,
-      title: page.title || `${config.site.title} · ${config.site.tagline}`,
+      title: page.title || config.site.title,
       heading: page.title || config.site.title,
       description: page.summary || config.site.description,
       url: page.url,
@@ -644,7 +665,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     })),
     () =>
       emitPage("/archives/", "archive", {
-        title: `${uiFor(config.site.language).archive} · ${config.site.title}`,
+        title: uiFor(config.site.language).archive,
         description: `${uiFor(config.site.language).archiveCountPrefix} ${posts.filter((post) => post.lang === (config.site.language || "en")).length} ${uiFor(config.site.language).archiveCountSuffix}`,
         url: "/archives/"
       }),
@@ -652,7 +673,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       emitPage(post.url, post.layout, {
         ...post,
         isPost: true,
-        title: `${post.title} · ${config.site.title}`,
+        title: post.title,
         heading: post.title,
         description: post.summary,
         hasToc: post.toc.length > 0
@@ -662,7 +683,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       emitPage(page.url, page.layout, {
         ...page,
         isPost: false,
-        title: `${page.title} · ${config.site.title}`,
+        title: page.title,
         heading: page.title,
         description: page.summary,
         hasToc: page.toc.length > 0
@@ -671,6 +692,74 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   ];
 
   await mapPool(tasks, concurrency, (fn) => fn());
+
+  const configuredErrors = config.site?.errors && typeof config.site.errors === "object" ? config.site.errors : {};
+  const errorPageSpecs = [
+    { filename: "404.html", key: "404", code: "404", title: "error404Title", message: "error404Message" },
+    { filename: "403.html", key: "403", code: "403", title: "error403Title", message: "error403Message" },
+    { filename: "5xx.html", key: "5xx", code: "5xx", title: "error5xxTitle", message: "error5xxMessage" },
+    ...[500, 502, 503, 504].map((code) => ({ filename: `${code}.html`, key: "5xx", code: String(code), title: "error5xxTitle", message: "error5xxMessage" }))
+  ];
+  const defaultErrorLanguage = siteBase.language || defaultLanguage;
+  const errorUi = uiFor(defaultErrorLanguage);
+  const localizeErrorValue = (value, fallback) => {
+    if (typeof value === "string") return value;
+    if (value && typeof value === "object") {
+      const localized = selectLocaleValue(value, defaultErrorLanguage, fallback);
+      return typeof localized === "string" ? localized : fallback;
+    }
+    return fallback;
+  };
+  for (const spec of errorPageSpecs) {
+    const configured = configuredErrors[spec.key];
+    const errorSettings = typeof configured === "string" ? { message: configured } : configured && typeof configured === "object" ? configured : {};
+    const title = localizeErrorValue(errorSettings.title, errorUi[spec.title]);
+    const message = localizeErrorValue(errorSettings.message, errorUi[spec.message]);
+    const homeLabel = localizeErrorValue(errorSettings.homeLabel, errorUi.errorHome);
+    const content = localizeErrorValue(errorSettings.content, "");
+    const contentHtml = content ? renderMarkdown(content, { copyCode: false }).html : "";
+    const pageHtml = `<section class="ep-error-page" aria-labelledby="ep-error-code"><p class="ep-error-code" id="ep-error-code">${escapeHtml(spec.code)}</p>${contentHtml}<p class="ep-error-home"><a class="ep-error-home-link" href="/">${escapeHtml(homeLabel)}</a></p></section>`;
+    const hasRss = Boolean(rssEnabled && siteBaseUrl);
+    const hasSitemap = Boolean(sitemapEnabled && siteBaseUrl);
+    let html = await theme.render("page", {
+      site: {
+        ...siteBase,
+        language: defaultErrorLanguage,
+        defaultLanguage,
+        direction: pageDirection(defaultErrorLanguage, config.i18n?.directions?.[defaultErrorLanguage] || config.site.direction),
+        ui: errorUi,
+        postCount: posts.filter((post) => post.lang === defaultErrorLanguage).length,
+        pageCount: regularPages.filter((page) => page.lang === defaultErrorLanguage).length,
+        navHtml: buildNavHtml(selectLocaleValue(config.navigation, defaultErrorLanguage, []), "/"),
+        rssHref: defaultErrorLanguage === defaultLanguage ? "/rss.xml" : `/rss/${defaultErrorLanguage}.xml`,
+        hasRss,
+        hasSitemap,
+        resourcesHtml: (hasRss || hasSitemap)
+          ? '<nav aria-label="' + escapeHtml(errorUi.resources) + '">' + [
+              ...(hasRss ? ['<a href="/rss.xml">' + escapeHtml(errorUi.rss) + '</a>'] : []),
+              ...(hasSitemap ? ['<a href="/sitemap.xml">' + escapeHtml(errorUi.sitemap) + '</a>'] : [])
+            ].join("") + '</nav>'
+          : "",
+        stylesheetTags: [stylesheetTags, routeAssetTags(config.site.stylesheets, "stylesheet", "/")].filter(Boolean).join("\n"),
+        scriptTags: "",
+        search: { enabled: false },
+        consent: { enabled: false },
+        dataSaver: { enabled: false }
+      },
+      page: {
+        title,
+        heading: title,
+        description: message,
+        html: pageHtml,
+        canonical: "",
+        hreflangHtml: ""
+      },
+      posts: [],
+      recentPosts: []
+    });
+    html = html.replace(/<\/head\s*>/i, '<meta name="robots" content="noindex, nofollow">\n</head>');
+    await writeFile(join(outputDir, spec.filename), html, "utf8");
+  }
 
   // 7. 生成离线搜索索引 search-index.json、RSS 与 Sitemap
   const absoluteSiteUrl = (path) => siteBaseUrl ? new URL(path, siteBaseUrl).href : "";

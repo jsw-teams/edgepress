@@ -15,12 +15,26 @@
     if (text !== undefined) node.textContent = text;
     return node;
   };
-  const trigger = make("button", "ep-btn ep-btn--ghost ep-search-trigger");
+  const icon = (name, className = "") => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    if (className) svg.setAttribute("class", className);
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    try {
+      const sprite = new URL(String(config.iconsUrl || ""), location.href);
+      if (sprite.origin === location.origin && /^\/(?:assets|_edgepress)\//.test(sprite.pathname)) use.setAttribute("href", `${sprite.pathname}${sprite.search}#${name}`);
+    } catch {}
+    svg.append(use);
+    return svg;
+  };
+  const trigger = make("button", "ep-search-trigger");
   trigger.type = "button";
   trigger.dataset.epSearchOpen = "";
   trigger.setAttribute("aria-label", ui.open);
   trigger.setAttribute("aria-keyshortcuts", "Control+K Meta+K");
-  trigger.append(make("span", "", ui.open), make("kbd", "ep-search-trigger-key", "K"));
+  trigger.append(icon("search"), make("span", "ep-search-visually-hidden", ui.open), make("kbd", "ep-search-trigger-key", "K"));
   const triggerTarget = document.querySelector(".ep-header-actions");
   if (triggerTarget) triggerTarget.append(trigger);
   else { trigger.classList.add("ep-search-trigger-floating"); document.body.append(trigger); }
@@ -29,7 +43,7 @@
   layer.hidden = true;
   layer.inert = true;
   layer.setAttribute("aria-hidden", "true");
-  layer.innerHTML = '<div class="ep-search-scrim" data-search-dismiss></div><section class="ep-search-dialog" role="dialog" aria-modal="true" aria-labelledby="ep-search-title"><header class="ep-search-heading"><div><p class="ep-search-eyebrow">EdgePress</p><h2 id="ep-search-title"></h2></div><button type="button" class="ep-search-close" data-search-dismiss></button></header><form class="ep-search-form" role="search"><span class="ep-search-symbol" aria-hidden="true">⌕</span><label class="ep-search-visually-hidden" for="ep-search-query"></label><input id="ep-search-query" type="search" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="ep-search-results"><kbd class="ep-search-shortcut">Esc</kbd></form><div class="ep-search-status" role="status" aria-live="polite"></div><div class="ep-search-results" id="ep-search-results" role="listbox"></div><footer class="ep-search-footer"><span></span><span class="ep-search-keys"><kbd>↑</kbd><kbd>↓</kbd> <span></span></span></footer></section>';
+  layer.innerHTML = '<div class="ep-search-scrim" data-search-dismiss></div><section class="ep-search-dialog" role="dialog" aria-modal="true" aria-labelledby="ep-search-title"><header class="ep-search-heading"><button type="button" class="ep-search-close" data-search-dismiss></button><div><p class="ep-search-eyebrow">EdgePress</p><h2 id="ep-search-title"></h2></div></header><form class="ep-search-form" role="search"><span class="ep-search-symbol" aria-hidden="true"></span><label class="ep-search-visually-hidden" for="ep-search-query"></label><input id="ep-search-query" type="search" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="ep-search-results"><kbd class="ep-search-shortcut">Esc</kbd></form><div class="ep-search-status" role="status" aria-live="polite"></div><div class="ep-search-results" id="ep-search-results" role="listbox"></div><footer class="ep-search-footer"><span></span><span class="ep-search-keys"><kbd>↑</kbd><kbd>↓</kbd> <span></span></span></footer></section>';
   document.body.append(layer);
 
   const dialog = layer.querySelector(".ep-search-dialog");
@@ -42,7 +56,9 @@
   layer.querySelector("#ep-search-title").textContent = ui.title;
   layer.querySelector(".ep-search-visually-hidden").textContent = ui.label;
   input.placeholder = ui.placeholder;
-  closeButton.textContent = ui.close;
+  closeButton.setAttribute("aria-label", ui.close);
+  closeButton.append(icon("x"));
+  layer.querySelector(".ep-search-symbol").append(icon("search"));
   resultHint.textContent = ui.hint;
   keyboardHint.textContent = ui.shortcut;
 
@@ -109,7 +125,7 @@
       status.textContent = terms.length ? `${ui.noResults} “${query.trim()}”` : ui.emptyIndex;
       return;
     }
-    status.textContent = `${ui.results} · ${matches.length} ${ui.resultCount}`;
+    status.replaceChildren(make("span", "", ui.results), make("strong", "", String(matches.length)), make("span", "", ui.resultCount));
     for (const { item, title, summary, category, url } of matches) {
       const link = make("a", "ep-search-result");
       link.href = url;
@@ -120,7 +136,8 @@
       const excerpt = make("span", "ep-search-result-summary", summary);
       const meta = make("span", "ep-search-result-meta");
       const date = String(item.date || "");
-      meta.textContent = [category, date].filter(Boolean).join(" · ");
+      if (category) meta.append(make("span", "ep-search-meta-item", category));
+      if (date) meta.append(make("time", "ep-search-meta-item", date));
       link.append(heading);
       if (summary) link.append(excerpt);
       if (meta.textContent) link.append(meta);

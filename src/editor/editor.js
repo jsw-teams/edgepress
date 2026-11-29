@@ -3,6 +3,15 @@ import { duplicateMarkdownNode, getMarkdownNodes, replaceMarkdownNode } from "./
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const clone = (value) => value === undefined ? undefined : structuredClone(value);
+const ICON_NAMES = new Set(["adjustments-horizontal","align-left","arrow-back-up","arrow-down","arrow-forward-up","arrow-up","article","box","circle-check","code","columns","components","copy","device-desktop","device-mobile","device-tablet","file-text","forms","heading","layout-grid","layout-navbar","layout-sidebar-left-expand","link","list","news","photo","player-pause","player-play","pointer","plus","quote","search","stack-2","table","trash","video","volume","x"]);
+function iconNode(name) {
+  if (!ICON_NAMES.has(name)) throw new Error(`Unknown Tabler icon: ${name}`);
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "icon"); svg.setAttribute("aria-hidden", "true"); svg.setAttribute("focusable", "false");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use"); use.setAttribute("href", `/_edgepress/icons.svg#${name}`); svg.append(use);
+  return svg;
+}
+function setIconLabel(button, name, label) { button.replaceChildren(iconNode(name), document.createTextNode(` ${label}`)); }
 
 const words = {
   en: { choosePage:"Choose page",newPage:"New page",undo:"Undo",redo:"Redo",saved:"Saved",saving:"Saving",unsaved:"Unsaved",save:"Save",preview:"Preview",build:"Build",pages:"Pages",layers:"Layers",assets:"Assets",components:"Components",searchPages:"Search pages",sitePages:"Site pages",add:"Add",elementTree:"Element tree",addElement:"Add element",searchElements:"Search elements",siteAssets:"Site assets",searchAssets:"Search assets",reusableComponents:"Reusable components",componentsHint:"Save an element group to reuse it on another page.",saveAsComponent:"Save selection as component",visual:"Visual",desktop:"Desktop",tablet:"Tablet",mobile:"Mobile",motion:"Motion",markdownContent:"Markdown content",markdownHint:"Changes are rendered in the preview as you type.",close:"Close",timeline:"Animation timeline",timelineHint:"Scrub the playhead to preview the selected animation.",reverse:"Reverse",play:"Play",pause:"Pause",timelineLabels:"Timeline labels",addLabel:"Add label",nestedTimelines:"Nested timelines",addNestedTimeline:"Add nested timeline",offset:"Offset (ms)",conflict:"Conflict",replace:"Replace",composite:"Additive",pauseOther:"Pause other",ignoreNew:"Ignore new",labelName:"Label",milliseconds:"Time (ms)",curveEditor:"Cubic Bézier curve",curvePreview:"Cubic Bézier preview",springSettings:"Spring settings",x1:"X1",y1:"Y1",x2:"X2",y2:"Y2",mass:"Mass",stiffness:"Stiffness",damping:"Damping",velocity:"Velocity",selectedElement:"Selected element",nothingSelected:"Nothing selected",properties:"Properties",interactions:"Interactions",insert:"Insert",chooseElement:"Choose an element",searchElementTypes:"Search element types",commands:"Commands",searchCommands:"Search commands",create:"Create",pageTitle:"Page title",cancel:"Cancel",createPage:"Create page",selectPage:"Select a page to start",markdown:"Markdown",content:"Content",layout:"Layout",size:"Size",style:"Style",responsive:"Responsive",advanced:"Advanced settings",delete:"Delete element",duplicate:"Duplicate",name:"Name",text:"Text",url:"URL",alternativeText:"Alternative text",width:"Width",height:"Height",maxWidth:"Max width",display:"Display",gap:"Gap",padding:"Padding",color:"Text color",background:"Background",radius:"Corner radius",level:"Heading level",source:"Source",openInteraction:"Add interaction",addEvent:"Add event",trigger:"Trigger",action:"Action",target:"Target",condition:"Condition",addCondition:"Add condition",addAction:"Add action",remove:"Remove",componentName:"Component name",componentSaved:"Component saved",empty:"Nothing here yet.",type:"Type",duration:"Duration (ms)",easing:"Easing",addTrack:"Add track",addKeyframe:"Add keyframe",keyframePosition:"Position (%)",property:"Property",value:"Value",state:"State",desktopOverride:"Desktop",mobileOverride:"Mobile",tabletOverride:"Tablet",elements:{container:"Container",section:"Section",heading:"Heading",text:"Text",link:"Link",button:"Button",image:"Image",video:"Video",audio:"Audio",list:"List",item:"List item",divider:"Divider",spacer:"Spacer",input:"Input",textarea:"Text area",select:"Select",option:"Option",custom:"Custom element",component:"Component instance"},descriptions:{container:"Group and position elements",section:"Semantic page section",heading:"Heading text",text:"Paragraph text",link:"Text link",button:"Action or link",image:"Image media",video:"Video media",audio:"Audio media",list:"List of items",item:"One list item",divider:"Visual separator",spacer:"Flexible blank space",input:"Single-line input",textarea:"Multi-line input",select:"Choice input",option:"One choice",custom:"Safe custom tag",component:"Reusable element group"},triggers:{click:"Click",dblclick:"Double-click",hover:"Pointer enters",leave:"Pointer leaves",focus:"Focus",blur:"Focus leaves",input:"Input changes",change:"Value changes",submit:"Form submits",keydown:"Key pressed",load:"Page loads",enterView:"Enters view",leaveView:"Leaves view",scroll:"Scroll progress",custom:"Custom event"},actions:{show:"Show",hide:"Hide",toggleVisibility:"Toggle visibility",setState:"Set state",toggleState:"Toggle state",setText:"Set text",setStyle:"Set styles",focus:"Focus",scrollTo:"Scroll to",playAnimation:"Play animation",pauseAnimation:"Pause animation",reverseAnimation:"Reverse animation",dispatch:"Dispatch event",navigate:"Navigate",submit:"Submit form"}},
@@ -20,6 +29,9 @@ Object.assign(words["zh-TW"], { flowDirection:"排列方向", wrap:"自動換行
 Object.assign(words.en, { start:"Start (ms)", fieldName:"Field", eventName:"Event name", operator:"Operator", mode:"Run mode", query:"Query", attributeName:"Attribute name", thenActions:"After this action (JSON)", actions:{...words.en.actions,setAttribute:"Set attribute",module:"Call trusted module",group:"Action group",branch:"Condition branch",delay:"Wait"} });
 Object.assign(words["zh-CN"], { start:"开始时间（毫秒）", fieldName:"字段", eventName:"事件名称", operator:"比较方式", mode:"执行方式", query:"查询条件", attributeName:"属性名称", thenActions:"完成后执行（JSON）", actions:{...words["zh-CN"].actions,setAttribute:"设置属性",module:"调用可信模块",group:"动作组",branch:"条件分支",delay:"等待"} });
 Object.assign(words["zh-TW"], { start:"開始時間（毫秒）", fieldName:"欄位", eventName:"事件名稱", operator:"比較方式", mode:"執行方式", query:"搜尋條件", attributeName:"屬性名稱", thenActions:"完成後執行（JSON）", actions:{...words["zh-TW"].actions,setAttribute:"設定屬性",module:"呼叫可信模組",group:"動作群組",branch:"條件分支",delay:"等待"} });
+Object.assign(words.en, { tocPluginInactiveHint:"Turning this on also enables the site TOC plugin.", tocPluginEnabling:"Enabling the table of contents…", tocPluginEnabled:"Table of contents enabled", tocPluginEnableFailed:"Could not enable the table of contents." });
+Object.assign(words["zh-CN"], { tocPluginInactiveHint:"开启此项时会一并启用站点目录插件。", tocPluginEnabling:"正在启用目录导航…", tocPluginEnabled:"目录导航已启用", tocPluginEnableFailed:"无法启用目录导航。" });
+Object.assign(words["zh-TW"], { tocPluginInactiveHint:"開啟此項時會一併啟用網站目錄外掛。", tocPluginEnabling:"正在啟用目錄導覽…", tocPluginEnabled:"目錄導覽已啟用", tocPluginEnableFailed:"無法啟用目錄導覽。" });
 Object.assign(words.en, { markdownSource:"Markdown source", markdownElementHint:"This rendered block is selected on the canvas. Edit its Markdown here, then save and reopen it as usual.", markdownDesignHint:"Markdown content supports text editing here. Add an element block to configure layout, states, interactions, or animation.", motionPresets:"Motion examples", motionPresetsHint:"Preview a small example, then apply it to the selected element.", presetFade:"Fade and rise", presetScale:"Soft scale", presetSlide:"Slide in", previewMotion:"Preview", applyMotion:"Apply", advancedTimeline:"Advanced timeline settings", motionTrigger:"Play when", motionDuration:"Duration", deleteSelected:"Delete selected element", insertHint:"Select an element on the canvas or in the layer list to edit it." });
 Object.assign(words["zh-CN"], { markdownSource:"Markdown 源内容", markdownElementHint:"已选中画布中的这段内容。可在此修改 Markdown，之后照常保存并再次打开编辑。", markdownDesignHint:"Markdown 内容可在此编辑文字。需要布局、状态、交互或动画时，请添加元素块。", motionPresets:"动画示例", motionPresetsHint:"先预览小样，再将效果应用到选中元素。", presetFade:"淡入上移", presetScale:"柔和缩放", presetSlide:"侧边进入", previewMotion:"预览", applyMotion:"应用", advancedTimeline:"高级时间轴设置", motionTrigger:"播放时机", motionDuration:"动画时长", deleteSelected:"删除选中元素", insertHint:"在画布或图层列表中选中元素即可编辑。" });
 Object.assign(words["zh-TW"], { markdownSource:"Markdown 原始內容", markdownElementHint:"已選取畫布中的這段內容。可在此修改 Markdown，之後照常儲存並再次開啟編輯。", markdownDesignHint:"Markdown 內容可在此編輯文字。需要版面、狀態、互動或動畫時，請新增元素區塊。", motionPresets:"動畫範例", motionPresetsHint:"先預覽小樣，再將效果套用至選取元素。", presetFade:"淡入上移", presetScale:"柔和縮放", presetSlide:"側邊進入", previewMotion:"預覽", applyMotion:"套用", advancedTimeline:"進階時間軸設定", motionTrigger:"播放時機", motionDuration:"動畫時間", deleteSelected:"刪除選取元素", insertHint:"在畫布或圖層清單中選取元素即可編輯。" });
@@ -28,12 +40,13 @@ Object.assign(words.en, { siteSettings:"Site settings", sitePlugins:"Site plugin
 Object.assign(words["zh-CN"], { siteSettings:"站点设置", sitePlugins:"站点插件", pluginSettingsHint:"这些设置应用于静态站点，不会进入页面元素树。", pluginSearch:"站内搜索", pluginSearchHint:"生成静态索引，并按需加载搜索界面。", pluginSearchLimit:"最多显示结果", pluginConsent:"隐私选择", pluginConsentHint:"选择用途前保持可选服务关闭；供应商脚本仍在站点配置中管理。", pluginConsentVersion:"偏好版本", pluginConsentExpiry:"偏好有效期（天）", pluginConsentBanner:"显示选择横幅", pluginConsentBannerHint:"访客可以随时从页脚重新打开设置。", pluginToc:"目录导航", pluginTocHint:"启用插件后，由作者逐篇开启。", pluginTocArticle:"在本文显示目录", pluginTocArticleHint:"此选项写入 Markdown frontmatter，不会成为页面元素。", pageSettings:"页面设置", enableTocPluginFirst:"请先在站点插件中启用目录导航。", pluginDataSaver:"省流模式", pluginDataSaverHint:"保留正文和导航，将媒体请求延迟到需要时。", pluginDataSaverMode:"默认行为", modeAuto:"自动", modeLow:"省流优先", modeNormal:"完整模式", savePlugins:"保存站点设置", savingPlugins:"正在保存站点设置…", pluginsSaved:"站点设置已保存", pluginsError:"无法保存设置。" });
 Object.assign(words["zh-TW"], { siteSettings:"網站設定", sitePlugins:"網站外掛", pluginSettingsHint:"這些設定套用於靜態網站，不會寫入頁面元素樹。", pluginSearch:"站內搜尋", pluginSearchHint:"產生靜態索引，並依需要載入搜尋介面。", pluginSearchLimit:"最多顯示結果", pluginConsent:"隱私選擇", pluginConsentHint:"選擇用途前維持可選服務關閉；供應商指令碼仍在網站設定中管理。", pluginConsentVersion:"偏好版本", pluginConsentExpiry:"偏好有效期（天）", pluginConsentBanner:"顯示選擇橫幅", pluginConsentBannerHint:"訪客可隨時從頁尾重新開啟設定。", pluginToc:"目錄導覽", pluginTocHint:"啟用外掛後，由作者逐篇開啟。", pluginTocArticle:"在本文顯示目錄", pluginTocArticleHint:"此選項寫入 Markdown frontmatter，不會成為頁面元素。", pageSettings:"頁面設定", enableTocPluginFirst:"請先在網站外掛中啟用目錄導覽。", pluginDataSaver:"省流模式", pluginDataSaverHint:"保留內文與導覽，並將媒體請求延遲至需要時。", pluginDataSaverMode:"預設行為", modeAuto:"自動", modeLow:"省流優先", modeNormal:"完整模式", savePlugins:"儲存網站設定", savingPlugins:"正在儲存網站設定…", pluginsSaved:"網站設定已儲存", pluginsError:"無法儲存設定。" });
 words.ja = { siteSettings:"サイト設定", sitePlugins:"サイトプラグイン", pluginSettingsHint:"これらの設定は静的サイトに適用され、ページ要素ツリーには入りません。", pluginSearch:"サイト内検索", pluginSearchHint:"静的インデックスを作成し、検索画面を必要時に読み込みます。", pluginSearchLimit:"表示する最大件数", pluginConsent:"プライバシー設定", pluginConsentHint:"目的が選択されるまで任意サービスは無効です。外部スクリプトはサイト設定で管理します。", pluginConsentVersion:"設定のバージョン", pluginConsentExpiry:"設定の有効期間（日）", pluginConsentBanner:"選択バナーを表示", pluginConsentBannerHint:"フッターからいつでも設定を開き直せます。", pluginToc:"目次", pluginTocHint:"プラグインを有効にし、記事ごとに執筆者が表示を選びます。", pluginTocArticle:"この記事に目次を表示", pluginTocArticleHint:"Markdown の frontmatter を更新します。ページ要素にはなりません。", pageSettings:"ページ設定", enableTocPluginFirst:"サイトプラグインで目次を先に有効にしてください。", pluginDataSaver:"データ節約", pluginDataSaverHint:"本文とナビゲーションを残し、必要になるまでメディアの読み込みを遅らせます。", pluginDataSaverMode:"初期動作", modeAuto:"自動", modeLow:"データ節約", modeNormal:"通常表示", savePlugins:"サイト設定を保存", savingPlugins:"サイト設定を保存中…", pluginsSaved:"サイト設定を保存しました", pluginsError:"設定を保存できませんでした。" };
+Object.assign(words.ja, { tocPluginInactiveHint:"オンにするとサイト目次プラグインも有効になります。", tocPluginEnabling:"目次を有効にしています…", tocPluginEnabled:"目次を有効にしました", tocPluginEnableFailed:"目次を有効にできませんでした。" });
 Object.assign(words.en, { pluginRss:"RSS feed", pluginRssHint:"Generate RSS files and show feed links when a public site URL is configured.", pluginSitemap:"Sitemap", pluginSitemapHint:"Generate sitemap.xml and show its link when a public site URL is configured." });
 Object.assign(words["zh-CN"], { pluginRss:"RSS 订阅", pluginRssHint:"配置公开站点网址后，生成 RSS 文件并显示订阅链接。", pluginSitemap:"站点地图", pluginSitemapHint:"配置公开站点网址后，生成 sitemap.xml 并显示链接。" });
 Object.assign(words["zh-TW"], { pluginRss:"RSS 訂閱", pluginRssHint:"設定公開網站網址後，產生 RSS 檔案並顯示訂閱連結。", pluginSitemap:"網站地圖", pluginSitemapHint:"設定公開網站網址後，產生 sitemap.xml 並顯示連結。" });
 Object.assign(words.ja, { pluginRss:"RSS フィード", pluginRssHint:"公開サイト URL を設定すると RSS ファイルを生成し、リンクを表示します。", pluginSitemap:"サイトマップ", pluginSitemapHint:"公開サイト URL を設定すると sitemap.xml を生成し、リンクを表示します。" });
 
-const state = { locale: "en", project: {}, pluginSettings: {}, docs: [], current: null, raw: "", blocks: null, markdownNodes: [], selected: null, task: "properties", viewport: "desktop", pane: "pagesPane", assets: [], components: [], dirty: false, previewMode: false, motionAdvanced: false, previewSeq: 0, draftTimer: 0, undo: [], redo: [], editBefore: null, multi: new Set(), draggedId: null };
+const state = { locale: "en", project: {}, pluginSettings: {}, docs: [], current: null, documentLoadId: 0, raw: "", blocks: null, markdownNodes: [], selected: null, task: "properties", viewport: "desktop", pane: "pagesPane", assets: [], components: [], dirty: false, previewMode: false, motionAdvanced: false, previewSeq: 0, draftTimer: 0, undo: [], redo: [], editBefore: null, multi: new Set(), draggedId: null };
 const elementTypes = ["container","section","heading","text","link","button","image","video","audio","list","item","divider","spacer","input","textarea","select","option","custom","component"];
 for (const locale of ["en","zh-CN","zh-TW"]) Object.assign(words[locale].triggers, { statechange: locale === "en" ? "State changes" : locale === "zh-CN" ? "状态变化" : "狀態變更" });
 const actionTypes = ["show","hide","toggleVisibility","setState","toggleState","setText","setData","filter","sort","setStyle","setAttribute","focus","scrollTo","playAnimation","pauseAnimation","reverseAnimation","dispatch","navigate","submit","module","delay","group","branch"];
@@ -59,11 +72,16 @@ function setFrontmatterBoolean(raw, key, value) {
   else lines.push(property);
   return `---\n${lines.join("\n")}\n---${match[0].slice(match[0].lastIndexOf("---") + 3)}${source.slice(match[0].length)}`;
 }
+Object.assign(words.en, { interactionWorkspace:"Interaction builder", interactionWorkspaceHint:"Connect an event to conditions and actions across selected targets.", closeSettings:"Close settings", replaceImage:"Replace image", imagePreview:"Image preview", deletePage:"Delete page", deletePageConfirm:"Delete this page and its layout permanently?", pageDeleted:"Page deleted" });
+Object.assign(words["zh-CN"], { interactionWorkspace:"交互编辑器", interactionWorkspaceHint:"将事件、判断条件和多个操作目标连接起来。", closeSettings:"关闭设置", replaceImage:"替换图片", imagePreview:"图片预览", deletePage:"删除页面", deletePageConfirm:"永久删除此页面及其布局？", pageDeleted:"页面已删除" });
+Object.assign(words["zh-TW"], { interactionWorkspace:"互動編輯器", interactionWorkspaceHint:"連接事件、判斷條件與多個操作目標。", closeSettings:"關閉設定", replaceImage:"替換圖片", imagePreview:"圖片預覽", deletePage:"刪除頁面", deletePageConfirm:"永久刪除此頁面及其版面？", pageDeleted:"頁面已刪除" });
+
 function applyTranslations() {
   document.documentElement.lang = state.locale;
   for (const node of $$('[data-i18n]')) node.textContent = t(node.dataset.i18n);
   for (const node of $$('[data-i18n-placeholder]')) node.placeholder = t(node.dataset.i18nPlaceholder);
   for (const node of $$('[data-i18n-aria]')) node.setAttribute("aria-label", t(node.dataset.i18nAria));
+  for (const node of $$('[data-i18n-title]')) node.title = t(node.dataset.i18nTitle);
 }
 async function request(path, options = {}) {
   const response = await fetch(path, { cache: "no-store", ...options, headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...(options.headers || {}) } });
@@ -138,14 +156,16 @@ function renderDocumentList(filter = "") {
   list.replaceChildren();
   const docs = state.docs.filter((doc) => `${doc.title} ${doc.file} ${doc.kind}`.toLowerCase().includes(filter.toLowerCase()));
   for (const doc of docs) {
+    const row = document.createElement("div"); row.className = "page-row";
     const button = document.createElement("button");
     button.type = "button";
-    button.className = `tree-item${state.current?.file === doc.file ? " is-selected" : ""}`;
+    button.className = `tree-item page-select${state.current?.file === doc.file ? " is-selected" : ""}`;
     button.dataset.file = doc.file;
-    const icon = document.createElement("span"); icon.className = "tree-type"; icon.textContent = doc.kind === "post" ? "¶" : "▤";
+    const icon = document.createElement("span"); icon.className = "tree-type"; icon.append(iconNode(doc.kind === "post" ? "news" : "file-text"));
     const label = document.createElement("span"); label.className = "tree-label"; label.textContent = doc.title;
     button.append(icon, label);
-    list.append(button);
+    const remove = document.createElement("button"); remove.type = "button"; remove.className = "page-delete"; remove.dataset.deletePage = doc.file; remove.append(iconNode("trash")); remove.title = t("deletePage"); remove.setAttribute("aria-label", t("deletePage") + ": " + doc.title);
+    row.append(button, remove); list.append(row);
   }
   if (!docs.length) { const empty = document.createElement("p"); empty.className = "empty-note"; empty.textContent = t("empty"); list.append(empty); }
   const select = $("#documentSelect");
@@ -176,16 +196,18 @@ function renderLayers(filter = $("#layerSearch").value || "") {
     row.className = `tree-item${state.selected === node.id ? " is-selected" : ""}`;
     row.draggable = !markdown; row.dataset.id = node.id;
     const indent = document.createElement("span"); indent.className = "tree-indent"; indent.style.setProperty("--indent", `${Math.min(depth, 10) * 13}px`);
-    const type = document.createElement("span"); type.className = "tree-type"; type.textContent = markdown ? (node.kind === "heading" ? "H" : "MD") : node.type.slice(0, 3);
-    const name = document.createElement("span"); name.className = "tree-label"; name.textContent = label; name.title = `${markdown ? `Markdown ${node.kind}` : node.type} · ${node.id}`;
+    const type = document.createElement("span"); type.className = "tree-type";
+    const layerIcons = { container:"box",section:"layout-grid",heading:"heading",text:"align-left",link:"link",button:"pointer",image:"photo",video:"video",audio:"volume",list:"list",item:"list",option:"circle-check",input:"forms",textarea:"forms",select:"forms",component:"components",custom:"code",quote:"quote",code:"code",table:"table",search:"search",tabs:"layout-navbar",grid:"layout-grid",columns:"columns" };
+    type.append(iconNode(markdown ? (node.kind === "heading" ? "heading" : "article") : (layerIcons[node.type] || "box")));
+    const name = document.createElement("span"); name.className = "tree-label"; name.textContent = label; name.title = `${markdown ? `Markdown ${node.kind}` : node.type} (#${node.id})`;
     const actions = document.createElement("span"); actions.className = "tree-actions";
     if (!markdown) {
-      const up = document.createElement("button"); up.type = "button"; up.dataset.move = "up"; up.dataset.id = node.id; up.textContent = "↑"; up.title = t("moveUp");
-      const down = document.createElement("button"); down.type = "button"; down.dataset.move = "down"; down.dataset.id = node.id; down.textContent = "↓"; down.title = t("moveDown");
+      const up = document.createElement("button"); up.type = "button"; up.dataset.move = "up"; up.dataset.id = node.id; up.append(iconNode("arrow-up")); up.title = t("moveUp"); up.setAttribute("aria-label", t("moveUp"));
+      const down = document.createElement("button"); down.type = "button"; down.dataset.move = "down"; down.dataset.id = node.id; down.append(iconNode("arrow-down")); down.title = t("moveDown"); down.setAttribute("aria-label", t("moveDown"));
       actions.append(up, down);
     }
-    const duplicate = document.createElement("button"); duplicate.type = "button"; duplicate.dataset.duplicate = node.id; duplicate.textContent = "⧉"; duplicate.title = t("duplicate"); duplicate.setAttribute("aria-label", t("duplicate"));
-    const remove = document.createElement("button"); remove.type = "button"; remove.dataset.delete = node.id; remove.textContent = "×"; remove.title = t("delete"); remove.setAttribute("aria-label", t("delete"));
+    const duplicate = document.createElement("button"); duplicate.type = "button"; duplicate.dataset.duplicate = node.id; duplicate.append(iconNode("copy")); duplicate.title = t("duplicate"); duplicate.setAttribute("aria-label", t("duplicate"));
+    const remove = document.createElement("button"); remove.type = "button"; remove.dataset.delete = node.id; remove.append(iconNode("trash")); remove.title = t("delete"); remove.setAttribute("aria-label", t("delete"));
     actions.append(duplicate, remove);
     row.append(indent, type, name, actions); list.append(row);
   }
@@ -208,7 +230,7 @@ function renderComponents() {
   const list = $("#componentList"); list.replaceChildren();
   for (const component of state.components) {
     const button = document.createElement("button"); button.type = "button"; button.className = "tree-item"; button.dataset.component = component.name;
-    const icon = document.createElement("span"); icon.className = "tree-type"; icon.textContent = "▦";
+    const icon = document.createElement("span"); icon.className = "tree-type"; icon.append(iconNode("components"));
     const label = document.createElement("span"); label.className = "tree-label"; label.textContent = component.title;
     button.append(icon, label); list.append(button);
   }
@@ -217,14 +239,16 @@ function renderComponents() {
 function setPane(name) {
   state.pane = name;
   for (const panel of $$(".left-pane")) panel.hidden = panel.id !== name;
-  for (const button of $$(".left-tabs [data-pane]")) button.classList.toggle("is-active", button.dataset.pane === name);
+  for (const button of $$(".left-tabs [data-pane]")) { const active = button.dataset.pane === name; button.classList.toggle("is-active", active); button.classList.toggle("active", active); }
 }
 function setTask(name) {
   state.task = name;
   state.motionAdvanced = false;
-  for (const button of $$(".task-tabs [data-task]")) button.classList.toggle("is-active", button.dataset.task === name);
+  for (const button of $$(".task-tabs [data-task]")) { const active = button.dataset.task === name; button.classList.toggle("is-active", active); button.classList.toggle("active", active); }
   renderInspector();
+  $("#timelineSettings").replaceChildren(); $("#timelineSettings").hidden = true; delete $("#timelineSettings").dataset.node;
   $("#timelineDock").hidden = true; $(".canvas-area").classList.remove("has-timeline");
+  if (name === "interactions") requestAnimationFrame(() => $("#closeInteractionWorkspace").focus());
 }
 function selectionFromFrame(id) {
   state.selected = id || null; state.multi.clear();
@@ -234,16 +258,17 @@ function selectionFromFrame(id) {
 }
 function field(labelText, value, onInput, options = {}) {
   const wrapper = document.createElement("label"); wrapper.className = "form-field";
-  const label = document.createElement("span"); label.textContent = labelText; wrapper.append(label);
+  const label = document.createElement("span"); label.className = "form-label"; label.textContent = labelText; wrapper.append(label);
   let input;
   if (options.options) {
     input = document.createElement("select");
+    input.className = "form-select form-select-sm";
     for (const item of options.options) { const option = document.createElement("option"); option.value = item.value; option.textContent = item.label; input.append(option); }
     input.value = value ?? "";
   } else if (options.multiline) {
-    input = document.createElement("textarea"); input.value = value ?? "";
+    input = document.createElement("textarea"); input.className = "form-control"; input.value = value ?? "";
   } else {
-    input = document.createElement("input"); input.type = options.type || "text"; input.value = value ?? "";
+    input = document.createElement("input"); input.className = "form-control form-control-sm"; input.type = options.type || "text"; input.value = value ?? "";
     if (options.type === "number") { input.min = options.min ?? "0"; input.max = options.max ?? ""; input.step = options.step ?? "1"; }
     if (options.placeholder) input.placeholder = options.placeholder;
   }
@@ -271,6 +296,9 @@ function readStyle(node, name) {
 }
 function renderInspector() {
   const body = $("#inspectorBody"); body.replaceChildren();
+  const interactionBody = $("#interactionWorkspaceBody"); interactionBody.replaceChildren();
+  const interactionOpen = state.task === "interactions";
+  $("#interactionWorkspace").hidden = !interactionOpen;
   const found = state.selected ? findNode(state.selected) : null;
   const node = found?.node;
   setText($("#inspectorTitle"), found?.markdown ? node.label : node ? (words[state.locale]?.elements?.[node.type] || node.type) : (state.current?.title || t("nothingSelected")));
@@ -279,34 +307,54 @@ function renderInspector() {
     const row = document.createElement("label"); row.className = "plugin-setting-row";
     const copy = document.createElement("span"); copy.append(document.createElement("strong"), document.createElement("small"));
     copy.children[0].textContent = t("pluginTocArticle");
-    copy.children[1].textContent = state.pluginSettings.toc?.enabled ? t("pluginTocArticleHint") : t("enableTocPluginFirst");
-    const toggle = document.createElement("input"); toggle.type = "checkbox"; toggle.checked = frontmatterBoolean(state.raw, "toc"); toggle.disabled = state.pluginSettings.toc?.enabled !== true;
-    toggle.addEventListener("change", () => {
+    const tocEnabled = state.pluginSettings.toc?.enabled === true;
+    copy.children[1].textContent = tocEnabled ? t("pluginTocArticleHint") : t("tocPluginInactiveHint");
+    const toggle = document.createElement("input"); toggle.type = "checkbox"; toggle.checked = frontmatterBoolean(state.raw, "toc");
+    toggle.addEventListener("change", async () => {
+      if (toggle.checked && !tocEnabled) {
+        toggle.disabled = true;
+        setSaveState(t("tocPluginEnabling"));
+        try {
+          const result = await request("/__edgepress/api/plugins", {
+            method: "PUT",
+            body: JSON.stringify({ ...state.pluginSettings, toc: { enabled: true } })
+          });
+          state.pluginSettings = result.settings;
+          setSaveState(t("tocPluginEnabled"));
+        } catch (error) {
+          toggle.checked = false;
+          setSaveState(`${t("tocPluginEnableFailed")} ${error.message}`, "error");
+          return;
+        } finally {
+          toggle.disabled = false;
+        }
+      }
       const before = snapshot();
       state.raw = setFrontmatterBoolean(state.raw, "toc", toggle.checked);
       state.markdownNodes = getMarkdownNodes(state.raw);
       commitHistory(before); dirty(); renderLayers(); renderInspector();
       if (!$("#markdownDock").hidden) $("#markdownEditor").value = state.raw;
     });
-    row.append(copy, toggle); settings.append(row); body.append(settings);
+    row.append(copy, toggle); settings.append(row);
+    body.append(settings);
   }
   if (!node) {
-    const note = document.createElement("p"); note.className = "empty-note"; note.textContent = state.current ? t("siteSettingsHint") : t("selectPage"); body.append(note);
+    const note = document.createElement("p"); note.className = "empty-note"; note.textContent = state.current ? t("siteSettingsHint") : t("selectPage"); (interactionOpen ? interactionBody : body).append(note);
     return;
   }
   if (found.markdown) {
-    if (state.task === "interactions" || state.task === "animation") {
-      const note = document.createElement("p"); note.className = "empty-note"; note.textContent = t("markdownDesignHint"); body.append(note); return;
+    if (interactionOpen || state.task === "animation") {
+      const note = document.createElement("p"); note.className = "empty-note"; note.textContent = t("markdownDesignHint"); (interactionOpen ? interactionBody : body).append(note); return;
     }
     const content = section(t("markdownContent"));
     const hint = document.createElement("p"); hint.className = "empty-note"; hint.textContent = t("markdownElementHint"); content.append(hint);
     content.append(field(t("markdownSource"), node.source, (value) => updateMarkdownSelection(node.id, value), { multiline: true }));
     const actions = document.createElement("div"); actions.className = "inspector-actions";
-    const duplicate = document.createElement("button"); duplicate.type = "button"; duplicate.className = "button"; duplicate.textContent = t("duplicate"); duplicate.addEventListener("click", duplicateSelected);
-    const remove = document.createElement("button"); remove.type = "button"; remove.className = "button danger"; remove.textContent = t("delete"); remove.addEventListener("click", deleteSelected);
+    const duplicate = document.createElement("button"); duplicate.type = "button"; duplicate.className = "btn btn-outline-secondary"; duplicate.textContent = t("duplicate"); duplicate.addEventListener("click", duplicateSelected);
+    const remove = document.createElement("button"); remove.type = "button"; remove.className = "btn danger"; remove.textContent = t("delete"); remove.addEventListener("click", deleteSelected);
     actions.append(duplicate, remove); body.append(content, actions); return;
   }
-  if (state.task === "interactions") { renderInteractionPanel(body, node); return; }
+  if (interactionOpen) { renderInteractionPanel(interactionBody, node); return; }
   if (state.task === "animation") { renderAnimationPanel(body, node); return; }
 
   const content = section(t("content"));
@@ -317,6 +365,10 @@ function renderInspector() {
   if (node.type === "image" || node.type === "video" || node.type === "audio") {
     content.append(field(t("source"), node.props?.src || "", (value) => updateNode(node.id, (target) => { target.props ||= {}; target.props.src = value; }), { placeholder: "https://" }));
     if (node.type === "image") {
+      if (node.props?.src) {
+        const imagePreview = document.createElement("img"); imagePreview.className = "inspector-image-preview"; imagePreview.src = node.props.src; imagePreview.alt = node.props.alt || ""; imagePreview.setAttribute("aria-label", t("imagePreview")); content.append(imagePreview);
+      }
+      const replace = document.createElement("button"); replace.type = "button"; replace.className = "btn btn-outline-secondary"; replace.textContent = t("replaceImage"); replace.addEventListener("click", () => $("#assetUpload").click()); content.append(replace);
       content.append(field(t("alternativeText"), node.props?.alt || "", (value) => updateNode(node.id, (target) => { target.props ||= {}; target.props.alt = value; })));
       fieldRow(content,
         field(t("objectFit"), readStyle(node, "objectFit"), (value) => updateNode(node.id, (target) => setResponsiveStyle(target, "objectFit", value)), { options: ["", "cover", "contain", "fill", "none", "scale-down"].map((value) => ({ value, label: value || t("automatic") })) }),
@@ -338,8 +390,8 @@ function renderInspector() {
   if (["container","section","list","item","component"].includes(node.type)) {
     const layout = section(t("layout"));
     layout.append(field(t("display"), readStyle(node, "display"), (value) => updateNode(node.id, (target) => setResponsiveStyle(target, "display", value)), { options: [{value:"",label:t("automatic")},{value:"block",label:"Block"},{value:"flex",label:"Flex"},{value:"grid",label:"Grid"}] }));
-    const row = document.createElement("div"); row.className = "segment";
-    for (const [label, value] of [[t("horizontal"),"row"],[t("vertical"),"column"]]) { const button=document.createElement("button");button.type="button";button.textContent=label;button.classList.toggle("is-active",readStyle(node,"flexDirection")===value);button.addEventListener("click",()=>mutate(()=>{const target=findNode(node.id)?.node;if(target){target.props ||= {};target.props.style ||= {};target.props.style.display="flex";target.props.style["flex-direction"]=value;}}));row.append(button); }
+    const row = document.createElement("div"); row.className = "segment btn-group btn-group-sm";
+    for (const [label, value] of [[t("horizontal"),"row"],[t("vertical"),"column"]]) { const button=document.createElement("button");button.type="button";button.className="btn btn-outline-secondary";button.textContent=label;const active=readStyle(node,"flexDirection")===value;button.classList.toggle("is-active",active);button.classList.toggle("active",active);button.addEventListener("click",()=>mutate(()=>{const target=findNode(node.id)?.node;if(target){target.props ||= {};target.props.style ||= {};target.props.style.display="flex";target.props.style["flex-direction"]=value;}}));row.append(button); }
     const displayMode = readStyle(node, "display");
     if (displayMode === "grid") {
       fieldRow(layout,
@@ -397,13 +449,13 @@ function renderInspector() {
   body.append(appearance);
 
   const responsive = section(t("responsive"));
-  const segment = document.createElement("div"); segment.className = "segment";
+  const segment = document.createElement("div"); segment.className = "segment btn-group btn-group-sm";
   for (const [label, value] of [[t("desktopOverride"),"desktop"],[t("tabletOverride"),"tablet"],[t("mobileOverride"),"mobile"]]) {
-    const button = document.createElement("button"); button.type = "button"; button.textContent = label; button.classList.toggle("is-active", state.viewport === value); button.addEventListener("click", () => { state.viewport = value; renderInspector(); }); segment.append(button);
+    const button = document.createElement("button"); button.type = "button"; button.className = "btn btn-outline-secondary"; button.textContent = label; const active = state.viewport === value; button.classList.toggle("is-active", active); button.classList.toggle("active", active); button.addEventListener("click", () => { state.viewport = value; renderInspector(); }); segment.append(button);
   }
   responsive.append(segment); body.append(responsive);
 
-  const advancedToggle = document.createElement("button"); advancedToggle.className = "button button-wide"; advancedToggle.type = "button"; advancedToggle.textContent = t("advanced");
+  const advancedToggle = document.createElement("button"); advancedToggle.className = "btn btn-outline-secondary w-100"; advancedToggle.type = "button"; advancedToggle.textContent = t("advanced");
   const advanced = document.createElement("div"); advanced.hidden = true; advanced.className = "inspector-section";
   advanced.append(field(t("styleJson"), JSON.stringify(node.props?.style || {}, null, 2), (value) => {
     try { const style = JSON.parse(value); updateNode(node.id, (target) => { target.props ||= {}; target.props.style = style; }); }
@@ -419,10 +471,10 @@ function renderInspector() {
   body.append(advancedToggle, advanced);
 
   const actions = document.createElement("div"); actions.className = "inspector-actions";
-  const interactionButton = document.createElement("button"); interactionButton.type = "button"; interactionButton.className = "button"; interactionButton.textContent = t("openInteraction"); interactionButton.addEventListener("click", () => setTask("interactions"));
-  const motionButton = document.createElement("button"); motionButton.type = "button"; motionButton.className = "button"; motionButton.textContent = t("motion"); motionButton.addEventListener("click", () => setTask("animation"));
-  const duplicate = document.createElement("button"); duplicate.type = "button"; duplicate.className = "button"; duplicate.textContent = t("duplicate"); duplicate.addEventListener("click", duplicateSelected);
-  const remove = document.createElement("button"); remove.type = "button"; remove.className = "button danger"; remove.textContent = t("delete"); remove.addEventListener("click", deleteSelected);
+  const interactionButton = document.createElement("button"); interactionButton.type = "button"; interactionButton.className = "btn btn-outline-secondary"; interactionButton.textContent = t("openInteraction"); interactionButton.addEventListener("click", () => setTask("interactions"));
+  const motionButton = document.createElement("button"); motionButton.type = "button"; motionButton.className = "btn btn-outline-secondary"; motionButton.textContent = t("motion"); motionButton.addEventListener("click", () => setTask("animation"));
+  const duplicate = document.createElement("button"); duplicate.type = "button"; duplicate.className = "btn btn-outline-secondary"; duplicate.textContent = t("duplicate"); duplicate.addEventListener("click", duplicateSelected);
+  const remove = document.createElement("button"); remove.type = "button"; remove.className = "btn danger"; remove.textContent = t("delete"); remove.addEventListener("click", deleteSelected);
   actions.append(interactionButton, motionButton, duplicate, remove); body.append(actions);
 }
 function updateNode(id, updater) {
@@ -439,7 +491,7 @@ function renderInteractionPanel(parent, node) {
     const box = section(`${t("event")} ${index + 1}`); box.dataset.index = index;
     box.append(field(t("trigger"), interaction.trigger?.type || "click", (value) => updateNode(node.id, (target) => { target.interactions[index].trigger.type = value; }), { options: Object.entries(words[state.locale]?.triggers || words.en.triggers).map(([value,label]) => ({value,label})) }));
     fieldRow(box,
-      field(t("target"), interaction.trigger?.target || "self", (value) => updateNode(node.id, (target) => { target.interactions[index].trigger.target = value; }), { placeholder: "self · #id · selector" }),
+      field(t("target"), interaction.trigger?.target || "self", (value) => updateNode(node.id, (target) => { target.interactions[index].trigger.target = value; }), { placeholder: "self, #id, or selector" }),
       field(t("mode"), interaction.match || "all", (value) => updateNode(node.id, (target) => { target.interactions[index].match = value; }), { options: [{value:"all",label:"All conditions"},{value:"any",label:"Any condition"}] })
     );
     if (interaction.trigger?.type === "keydown") box.append(field(t("key"), interaction.trigger.key || "Escape", (value) => updateNode(node.id, (target) => { target.interactions[index].trigger.key = value; })));
@@ -450,19 +502,19 @@ function renderInteractionPanel(parent, node) {
       const conditionRow = document.createElement("div"); conditionRow.className = "inspector-section";
       conditionRow.append(field(t("condition"), condition.type || "state", (value) => updateNode(node.id, (target) => { target.interactions[index].conditions[c].type = value; }), { options: ["state","value","checked","attribute","text","media"].map((value)=>({value,label:value})) }));
       fieldRow(conditionRow,
-        field(t("target"), condition.target || "self", (value) => updateNode(node.id, (target) => { target.interactions[index].conditions[c].target = value; }), { placeholder: "self · #id · selector" }),
+        field(t("target"), condition.target || "self", (value) => updateNode(node.id, (target) => { target.interactions[index].conditions[c].target = value; }), { placeholder: "self, #id, or selector" }),
         field(t("operator"), condition.operator || "equals", (value) => updateNode(node.id, (target) => { target.interactions[index].conditions[c].operator = value; }), { options: ["equals","notEquals","contains","greaterThan","lessThan","truthy","falsy"].map((value)=>({value,label:value})) })
       );
       if (condition.type === "attribute") conditionRow.append(field(t("attributeName"), condition.name || "aria-expanded", (value) => updateNode(node.id, (target) => { target.interactions[index].conditions[c].name = value; })));
       conditionRow.append(field(condition.type === "media" ? t("query") : t("value"), condition.type === "media" ? condition.query || "" : condition.value || "", (value) => updateNode(node.id, (target) => { const item=target.interactions[index].conditions[c];if(item.type==="media")item.query=value;else item.value=value; }), { placeholder: t("conditionValue") }));
-      const remove = document.createElement("button"); remove.type="button";remove.className="text-button danger";remove.textContent=t("remove");remove.addEventListener("click",()=>mutate(()=>node.interactions[index].conditions.splice(c,1)));conditionRow.append(remove);box.append(conditionRow);
+      const remove = document.createElement("button"); remove.type="button";remove.className="btn btn-link btn-sm text-button danger";remove.textContent=t("remove");remove.addEventListener("click",()=>mutate(()=>node.interactions[index].conditions.splice(c,1)));conditionRow.append(remove);box.append(conditionRow);
     }
     const actions = Array.isArray(interaction.actions) ? interaction.actions : [];
     for (let a = 0; a < actions.length; a++) {
       const action = actions[a];
       fieldRow(box,
         field(t("action"), action.type || "toggleState", (value) => updateNode(node.id, (target) => { target.interactions[index].actions[a].type = value; }), { options: actionTypes.map((value) => ({ value, label: words[state.locale]?.actions?.[value] || words.en.actions[value] || value })) }),
-        field(t("target"), action.target || "self", (value) => updateNode(node.id, (target) => { target.interactions[index].actions[a].target = value; }), { placeholder: "self · #id · selector" })
+        field(t("target"), action.target || "self", (value) => updateNode(node.id, (target) => { target.interactions[index].actions[a].target = value; }), { placeholder: "self, #id, or selector" })
       );
       if (action.type === "setData") {
         fieldRow(box,
@@ -501,14 +553,14 @@ function renderInteractionPanel(parent, node) {
         );
       }
       if (action.then && !["branch","group"].includes(action.type)) box.append(field(t("thenActions"), JSON.stringify(action.then, null, 2), (value) => { try { const parsed=JSON.parse(value);if(Array.isArray(parsed))updateNode(node.id,(target)=>{target.interactions[index].actions[a].then=parsed;}); } catch {} }, { multiline: true }));
-      const remove = document.createElement("button"); remove.type="button";remove.className="text-button danger";remove.textContent=t("remove");remove.addEventListener("click",()=>mutate(()=>node.interactions[index].actions.splice(a,1)));box.append(remove);
+      const remove = document.createElement("button"); remove.type="button";remove.className="btn btn-link btn-sm text-button danger";remove.textContent=t("remove");remove.addEventListener("click",()=>mutate(()=>node.interactions[index].actions.splice(a,1)));box.append(remove);
     }
-    const addAction = document.createElement("button"); addAction.type="button"; addAction.className="button"; addAction.textContent=`＋ ${t("addAction")}`; addAction.addEventListener("click",()=>mutate(()=>node.interactions[index].actions.push({type:"show",target:"self"}))); box.append(addAction);
-    const addCondition = document.createElement("button"); addCondition.type="button"; addCondition.className="text-button"; addCondition.textContent=`＋ ${t("addCondition")}`; addCondition.addEventListener("click",()=>mutate(()=>node.interactions[index].conditions.push({type:"state",target:"self",operator:"equals",value:"open"}))); box.append(addCondition);
-    const removeEvent = document.createElement("button"); removeEvent.type="button"; removeEvent.className="text-button danger"; removeEvent.textContent=t("removeEvent"); removeEvent.addEventListener("click",()=>mutate(()=>node.interactions.splice(index,1))); box.append(removeEvent);
+    const addAction = document.createElement("button"); addAction.type="button"; addAction.className="btn btn-outline-secondary"; setIconLabel(addAction,"plus",t("addAction")); addAction.addEventListener("click",()=>mutate(()=>node.interactions[index].actions.push({type:"show",target:"self"}))); box.append(addAction);
+    const addCondition = document.createElement("button"); addCondition.type="button"; addCondition.className="btn btn-link btn-sm text-button"; setIconLabel(addCondition,"plus",t("addCondition")); addCondition.addEventListener("click",()=>mutate(()=>node.interactions[index].conditions.push({type:"state",target:"self",operator:"equals",value:"open"}))); box.append(addCondition);
+    const removeEvent = document.createElement("button"); removeEvent.type="button"; removeEvent.className="btn btn-link btn-sm text-button danger"; removeEvent.textContent=t("removeEvent"); removeEvent.addEventListener("click",()=>mutate(()=>node.interactions.splice(index,1))); box.append(removeEvent);
     parent.append(box);
   }
-  const add = document.createElement("button"); add.type="button";add.className="button button-primary button-wide";add.textContent=`＋ ${t("addEvent")}`;add.addEventListener("click",()=>mutate(()=>{node.interactions ||= [];node.interactions.push({id:makeId(),trigger:{type:"click",target:"self"},conditions:[],actions:[]});}));parent.append(add);
+  const add = document.createElement("button"); add.type="button";add.className="btn btn-primary w-100";setIconLabel(add,"plus",t("addEvent"));add.addEventListener("click",()=>mutate(()=>{node.interactions ||= [];node.interactions.push({id:makeId(),trigger:{type:"click",target:"self"},conditions:[],actions:[]});}));parent.append(add);
 }
 function ensureAnimation(node) {
   node.animation ||= { id: makeId(), trigger: { type: "manual" }, playback: { speed: 1, repeat: 1, direction: "normal", fill: "both", easing: "ease-out" }, timeline: { duration: 700, labels: { start: 0, end: 700 }, tracks: [{ id: makeId(), target: "self", property: "opacity", easing: "ease-out", keyframes: [{ offset: 0, value: 0 }, { offset: 1, value: 1 }] }] } };
@@ -608,7 +660,7 @@ function renderNestedTimelines(parent, node, path = [], depth = 0) {
       const trackBox = section(t("track") + " " + (trackIndex + 1));
       fieldRow(trackBox,
         field(t("property"), track.property || "opacity", (value) => editNestedTimeline(node.id, childPath, (target) => { target.tracks[trackIndex].property = value; })),
-        field(t("target"), track.target || "self", (value) => editNestedTimeline(node.id, childPath, (target) => { target.tracks[trackIndex].target = value; }), { placeholder:"self · #id · selector" })
+        field(t("target"), track.target || "self", (value) => editNestedTimeline(node.id, childPath, (target) => { target.tracks[trackIndex].target = value; }), { placeholder:"self, #id, or selector" })
       );
       fieldRow(trackBox,
         field(t("start"), track.start || 0, (value) => editNestedTimeline(node.id, childPath, (target) => { target.tracks[trackIndex].start = Math.max(0, Number(value) || 0); }), { type:"number", min:0, max:60000 }),
@@ -623,17 +675,17 @@ function renderNestedTimelines(parent, node, path = [], depth = 0) {
       const conflict = document.createElement("div"); conflict.className="form-grid";
       conflict.append(field(t("conflict"),track.conflict||"replace",(value)=>editNestedTimeline(node.id,childPath,(target)=>{target.tracks[trackIndex].conflict=value;}),{options:[["replace",t("replace")],["add",t("composite")],["pause",t("pauseOther")],["ignore",t("ignoreNew")]].map(([value,label])=>({value,label}))}));
       trackBox.append(conflict);
-      const removeTrack = document.createElement("button"); removeTrack.type="button"; removeTrack.className="text-button danger"; removeTrack.textContent=t("removeTrack");
+      const removeTrack = document.createElement("button"); removeTrack.type="button"; removeTrack.className="btn btn-link btn-sm text-button danger"; removeTrack.textContent=t("removeTrack");
       removeTrack.addEventListener("click",()=>mutate(()=>timelineForPath(node.animation.timeline,childPath).tracks.splice(trackIndex,1))); trackBox.append(removeTrack); box.append(trackBox);
     }
-    const addTrack = document.createElement("button"); addTrack.type="button"; addTrack.className="button"; addTrack.textContent="＋ " + t("addTrack");
+    const addTrack = document.createElement("button"); addTrack.type="button"; addTrack.className="btn btn-outline-secondary"; setIconLabel(addTrack,"plus",t("addTrack"));
     addTrack.addEventListener("click",()=>mutate(()=>{const target=timelineForPath(node.animation.timeline,childPath);target.tracks ||= [];target.tracks.push(defaultNestedTrack(depth,Number(child.duration)||Number(timeline.duration)||700));})); box.append(addTrack);
     if (depth < 3) renderNestedTimelines(box, node, childPath, depth + 1);
-    const remove = document.createElement("button"); remove.type="button"; remove.className="text-button danger"; remove.textContent=t("remove");
+    const remove = document.createElement("button"); remove.type="button"; remove.className="btn btn-link btn-sm text-button danger"; remove.textContent=t("remove");
     remove.addEventListener("click",()=>mutate(()=>timelineForPath(node.animation.timeline,path).children.splice(index,1))); box.append(remove); parent.append(box);
   }
   if (depth >= 4) return;
-  const add = document.createElement("button"); add.type="button"; add.className="button button-wide"; add.textContent="＋ " + t("addNestedTimeline");
+  const add = document.createElement("button"); add.type="button"; add.className="btn btn-outline-secondary w-100"; setIconLabel(add,"plus",t("addNestedTimeline"));
   add.addEventListener("click",()=>mutate(()=>{
     const target=timelineForPath(node.animation.timeline,path),duration=Math.max(1,Number(target.duration)||Number(node.animation.timeline.duration)||700),childDuration=Math.max(1,Math.round(duration/2));
     target.children ||= [];target.children.push({id:makeId(),name:t("nestedTimelines")+" "+(target.children.length+1),offset:0,duration:childDuration,tracks:[defaultNestedTrack(depth,childDuration)],children:[]});
@@ -686,19 +738,22 @@ function renderAnimationPanel(parent, node) {
   const durationValue = document.createElement("output"); durationValue.textContent = `${durationInput.value} ms`;
   durationInput.addEventListener("input", () => { durationValue.textContent = `${durationInput.value} ms`; updateNode(node.id, (target) => { ensureAnimation(target).timeline.duration = Number(durationInput.value); }); });
   durationLabel.append(durationText, durationInput, durationValue); quick.append(durationLabel);
-  const preview = document.createElement("button"); preview.type = "button"; preview.className = "button button-primary"; preview.textContent = t("previewMotion");
+  const preview = document.createElement("button"); preview.type = "button"; preview.className = "btn btn-primary"; preview.textContent = t("previewMotion");
   preview.addEventListener("click", () => $("#previewFrame").contentWindow?.postMessage({ type: "edgepress:play", id: node.id }, location.origin)); quick.append(preview);
   parent.append(quick);
 
-  const advancedToggle = document.createElement("button"); advancedToggle.type = "button"; advancedToggle.className = "button button-wide"; advancedToggle.textContent = t("advancedTimeline");
-  const advanced = document.createElement("div"); advanced.className = "motion-advanced"; advanced.hidden = !state.motionAdvanced;
+  const advancedToggle = document.createElement("button"); advancedToggle.type = "button"; advancedToggle.className = "btn btn-outline-secondary w-100"; advancedToggle.textContent = t("advancedTimeline");
   advancedToggle.addEventListener("click", () => {
-    state.motionAdvanced = !state.motionAdvanced; advanced.hidden = !state.motionAdvanced;
-    $("#timelineDock").hidden = !state.motionAdvanced; $(".canvas-area").classList.toggle("has-timeline", state.motionAdvanced);
-    if (state.motionAdvanced) { renderTimeline(); scheduleFrameSeek($("#timelineScrubber").value); }
+    state.motionAdvanced = !state.motionAdvanced;
+    if (state.motionAdvanced) {
+      $("#timelineSettings").dataset.node = "";
+      renderTimeline(); scheduleFrameSeek($("#timelineScrubber").value);
+    } else {
+      $("#timelineSettings").replaceChildren(); $("#timelineSettings").hidden = true;
+      $("#timelineDock").hidden = true; $(".canvas-area").classList.remove("has-timeline");
+    }
   });
-  renderAnimationAdvanced(advanced, node);
-  parent.append(advancedToggle, advanced);
+  parent.append(advancedToggle);
 }
 function renderAnimationAdvanced(parent, node) {
   const animation = node.animation;
@@ -719,7 +774,7 @@ function renderAnimationAdvanced(parent, node) {
     const row=section(`${t("track")} ${index+1}`);
     fieldRow(row,
       field(t("property"),track.property||"opacity",(value)=>updateNode(node.id,(target)=>{ensureAnimation(target).timeline.tracks[index].property=value;})),
-      field(t("target"),track.target||"self",(value)=>updateNode(node.id,(target)=>{ensureAnimation(target).timeline.tracks[index].target=value;}),{placeholder:"self · #id · selector"})
+      field(t("target"),track.target||"self",(value)=>updateNode(node.id,(target)=>{ensureAnimation(target).timeline.tracks[index].target=value;}),{placeholder:"self, #id, or selector"})
     );
     fieldRow(row,
       field(t("start"),Math.max(0,Number(track.start)||0),(value)=>updateNode(node.id,(target)=>{ensureAnimation(target).timeline.tracks[index].start=Math.max(0,Number(value)||0);}),{type:"number",min:0,max:60000}),
@@ -732,14 +787,14 @@ function renderAnimationAdvanced(parent, node) {
         field(t("keyframePosition"),Math.round(Number(frame.offset??frame.at??0)*100),(value)=>updateNode(node.id,(target)=>{ensureAnimation(target).timeline.tracks[index].keyframes[frameIndex].offset=Math.min(100,Math.max(0,Number(value)||0))/100;}),{type:"number",min:0,max:100}),
         field(t("value"),frame.value,(value)=>updateNode(node.id,(target)=>{ensureAnimation(target).timeline.tracks[index].keyframes[frameIndex].value=value;}))
       );
-      row.append(field(t("easing"),frame.easing||"",(value)=>updateNode(node.id,(target)=>{ensureAnimation(target).timeline.tracks[index].keyframes[frameIndex].easing=value.trim();}),{placeholder:"ease-out · cubic-bezier(...) · spring(...)"}));
-      const removeFrame=document.createElement("button");removeFrame.type="button";removeFrame.className="text-button danger";removeFrame.textContent=t("removeKeyframe");removeFrame.addEventListener("click",()=>mutate(()=>track.keyframes.splice(frameIndex,1)));row.append(removeFrame);
+      row.append(field(t("easing"),frame.easing||"",(value)=>updateNode(node.id,(target)=>{ensureAnimation(target).timeline.tracks[index].keyframes[frameIndex].easing=value.trim();}),{placeholder:"ease-out, cubic-bezier(...), or spring(...)"}));
+      const removeFrame=document.createElement("button");removeFrame.type="button";removeFrame.className="btn btn-link btn-sm text-button danger";removeFrame.textContent=t("removeKeyframe");removeFrame.addEventListener("click",()=>mutate(()=>track.keyframes.splice(frameIndex,1)));row.append(removeFrame);
     }
-    const frameButton=document.createElement("button");frameButton.type="button";frameButton.className="text-button";frameButton.textContent=`＋ ${t("addKeyframe")}`;frameButton.addEventListener("click",()=>mutate(()=>{track.keyframes ||= [];track.keyframes.push({offset:.5,value:track.keyframes.at(-1)?.value??"0"});}));
-    const removeTrack=document.createElement("button");removeTrack.type="button";removeTrack.className="text-button danger";removeTrack.textContent=t("removeTrack");removeTrack.addEventListener("click",()=>mutate(()=>timeline.tracks.splice(index,1)));
+    const frameButton=document.createElement("button");frameButton.type="button";frameButton.className="btn btn-link btn-sm text-button";setIconLabel(frameButton,"plus",t("addKeyframe"));frameButton.addEventListener("click",()=>mutate(()=>{track.keyframes ||= [];track.keyframes.push({offset:.5,value:track.keyframes.at(-1)?.value??"0"});}));
+    const removeTrack=document.createElement("button");removeTrack.type="button";removeTrack.className="btn btn-link btn-sm text-button danger";removeTrack.textContent=t("removeTrack");removeTrack.addEventListener("click",()=>mutate(()=>timeline.tracks.splice(index,1)));
     row.append(frameButton,removeTrack);tracks.append(row);
   }
-  const addTrack=document.createElement("button");addTrack.type="button";addTrack.className="button button-wide";addTrack.textContent=`＋ ${t("addTrack")}`;addTrack.addEventListener("click",()=>mutate(()=>timeline.tracks.push({id:makeId(),target:"self",property:"transform",easing:"ease",keyframes:[{offset:0,value:"translateY(24px)"},{offset:1,value:"translateY(0)"}]})));
+  const addTrack=document.createElement("button");addTrack.type="button";addTrack.className="btn btn-outline-secondary w-100";setIconLabel(addTrack,"plus",t("addTrack"));addTrack.addEventListener("click",()=>mutate(()=>timeline.tracks.push({id:makeId(),target:"self",property:"transform",easing:"ease",keyframes:[{offset:0,value:"translateY(24px)"},{offset:1,value:"translateY(0)"}]})));
   tracks.append(addTrack);parent.append(tracks);
   const nestedTimelines = section(t("nestedTimelines")); renderNestedTimelines(nestedTimelines,node); parent.append(nestedTimelines);
   const playback=section(t("playback"));
@@ -759,17 +814,19 @@ function renderAnimationAdvanced(parent, node) {
       }),
       field(t("milliseconds"), time, (value) => updateNode(node.id, (target) => { ensureAnimation(target).timeline.labels[name] = Math.max(0, Number(value) || 0); }), { type:"number", min:0, max:60000 })
     );
-    const remove = document.createElement("button"); remove.type="button"; remove.className="text-button danger"; remove.textContent=t("remove");
+    const remove = document.createElement("button"); remove.type="button"; remove.className="btn btn-link btn-sm text-button danger"; remove.textContent=t("remove");
     remove.addEventListener("click",()=>mutate(()=>delete node.animation.timeline.labels[name])); row.append(remove); labels.append(row);
   }
-  const addLabel = document.createElement("button"); addLabel.type="button"; addLabel.className="button button-wide"; addLabel.textContent="＋ " + t("addLabel");
+  const addLabel = document.createElement("button"); addLabel.type="button"; addLabel.className="btn btn-outline-secondary w-100"; setIconLabel(addLabel,"plus",t("addLabel"));
   addLabel.addEventListener("click",()=>mutate(()=>{const items=ensureAnimation(node).timeline.labels;let name="label",index=1;while(Object.hasOwn(items,name))name="label-"+(++index);items[name]=Math.round((Number(timeline.duration)||700)/2);}));
   labels.append(addLabel); parent.append(labels);
 }
 function renderTimeline() {
   const dock=$("#timelineDock");
   const node=findNode(state.selected)?.node;
-  if (!node?.animation || state.task !== "animation" || !state.motionAdvanced) { $("#trackList").replaceChildren(); $("#timelineLabels").replaceChildren(); dock.hidden=true; $(".canvas-area").classList.remove("has-timeline"); return; }
+  const settings=$("#timelineSettings");
+  if (!node?.animation || state.task !== "animation" || !state.motionAdvanced) { $("#trackList").replaceChildren(); $("#timelineLabels").replaceChildren(); settings.replaceChildren(); settings.hidden=true; delete settings.dataset.node; dock.hidden=true; $(".canvas-area").classList.remove("has-timeline"); return; }
+  if (settings.dataset.node !== node.id) { settings.replaceChildren(); renderAnimationAdvanced(settings,node); settings.dataset.node=node.id; settings.hidden=false; }
   const timeline=node.animation.timeline||{};
   const tracks=collectTimelineTracks(timeline);
   const duration=Math.max(1,Number(timeline.duration)||700);
@@ -782,14 +839,14 @@ function renderTimeline() {
   for(const point of [0,25,50,75,100]){const mark=document.createElement("span");mark.textContent=Math.round(duration*point/100)+" ms";mark.style.insetInlineStart=point+"%";ruler.append(mark);}
   list.append(ruler);
   const labelList=$("#timelineLabels");labelList.replaceChildren();
-  for(const [name,time] of Object.entries(timeline.labels||{})){const chip=document.createElement("span");chip.className="timeline-label-chip";chip.textContent=name+" · "+Math.round(Number(time)||0)+" ms";labelList.append(chip);}
+  for(const [name,time] of Object.entries(timeline.labels||{})){const chip=document.createElement("span");chip.className="timeline-label-chip";const label=document.createElement("strong");label.textContent=name;const position=document.createElement("small");position.textContent=Math.round(Number(time)||0)+" ms";chip.append(label,position);labelList.append(chip);}
   for(const entry of tracks){
     const track=entry.track;
     const row=document.createElement("div");row.className="track-row";
-    const title=document.createElement("span");title.className="track-title";title.textContent=(entry.label?entry.label+" · ":"")+(track.target||"self")+" · "+(track.property||"");
+    const title=document.createElement("span");title.className="track-title";if(entry.label){const label=document.createElement("small");label.textContent=entry.label;title.append(label);}const target=document.createElement("span");target.textContent=track.target||"self";const property=document.createElement("strong");property.textContent=track.property||"";title.append(target,property);
     const lane=document.createElement("div");lane.className="track-lane";lane.dataset.track=track.id;
     const playhead=document.createElement("span");playhead.className="timeline-playhead";playhead.style.insetInlineStart=progress+"%";lane.append(playhead);
-    for(const frame of track.keyframes||[]){const local=Number(frame.offset??frame.at??0);const marker=document.createElement("span");marker.className="keyframe";marker.draggable=true;marker.dataset.track=track.id;marker.dataset.offset=local;marker.style.insetInlineStart=Math.max(0,Math.min(100,(entry.start+local*entry.duration)/duration*100))+"%";marker.title=Math.round((entry.start+local*entry.duration)/duration*100)+"% · "+String(frame.value??"");marker.setAttribute("aria-label",t("keyframePosition")+" "+Math.round(local*100)+"%");lane.append(marker);}
+    for(const frame of track.keyframes||[]){const local=Number(frame.offset??frame.at??0);const marker=document.createElement("span");marker.className="keyframe";marker.draggable=true;marker.dataset.track=track.id;marker.dataset.offset=local;marker.style.insetInlineStart=Math.max(0,Math.min(100,(entry.start+local*entry.duration)/duration*100))+"%";marker.title=Math.round((entry.start+local*entry.duration)/duration*100)+"%: "+String(frame.value??"");marker.setAttribute("aria-label",t("keyframePosition")+" "+Math.round(local*100)+"%");lane.append(marker);}
     row.append(title,lane);list.append(row);
   }
   dock.hidden=false;$(".canvas-area").classList.add("has-timeline");
@@ -895,17 +952,24 @@ async function reloadPreview(route=state.current?.url||"/") {
 }
 async function loadDocument(file, force = false) {
   if(!force&&state.dirty&&!confirm(t("discardChanges")))return;
+  const loadId = ++state.documentLoadId;
   try {
     const doc=await request(`/__edgepress/api/document?file=${encodeURIComponent(file)}`);
-    state.current=doc;state.raw=doc.raw;state.blocks=doc.blocks;state.markdownNodes=getMarkdownNodes(state.raw);state.selected=null;state.multi.clear();state.undo=[];state.redo=[];clean();
+    if (loadId !== state.documentLoadId) return;
+    state.current=doc;state.raw=doc.raw;state.blocks=doc.blocks;state.markdownNodes=getMarkdownNodes(state.raw);state.selected=null;state.multi.clear();state.undo=[];state.redo=[];state.task="properties";state.motionAdvanced=false;for(const button of $$(".task-tabs [data-task]")){const active=button.dataset.task==="properties";button.classList.toggle("is-active",active);button.classList.toggle("active",active);}clean();
+    $("#timelineSettings").replaceChildren();$("#timelineSettings").hidden=true;delete $("#timelineSettings").dataset.node;
     $("#canvasPageTitle").textContent=doc.title;$("#markdownEditor").value=doc.raw;$("#emptyState").hidden=true;$("#previewFrame").hidden=false;
     renderDocumentList($("#pageSearch").value);renderLayers();renderInspector();renderTimeline();
     await reloadPreview(doc.url);
+    if (loadId !== state.documentLoadId) return;
     $("#documentSelect").value=file;
-  }catch(error){setSaveState(error.message,"error");}
+  }catch(error){if (loadId === state.documentLoadId) setSaveState(error.message,"error");}
 }
 async function refreshDocuments(selectFile) {
-  state.docs=await request("/__edgepress/api/documents");renderDocumentList($("#pageSearch").value);
+  const refreshId = ++state.documentLoadId;
+  const docs = await request("/__edgepress/api/documents");
+  if (refreshId !== state.documentLoadId) return;
+  state.docs=docs;renderDocumentList($("#pageSearch").value);
   const file=selectFile||state.current?.file||state.docs[0]?.file;
   if(file)await loadDocument(file,true);else{$("#emptyState").hidden=false;$("#previewFrame").hidden=true;}
 }
@@ -913,6 +977,17 @@ async function createPage() {
   const title=$("#newPageTitle").value.trim();if(!title)return;
   try {const doc=await request("/__edgepress/api/new",{method:"POST",body:JSON.stringify({title,kind:"page",language:state.project.language})});$("#newPageDialog").close();$("#newPageTitle").value="";await refreshDocuments(doc.file);}
   catch(error){setSaveState(error.message,"error");}
+}
+async function deleteDocument(file) {
+  const documentInfo = state.docs.find((item) => item.file === file);
+  if (!documentInfo || !confirm(t("deletePageConfirm"))) return;
+  if (state.current?.file === file && state.dirty && !confirm(t("discardChanges"))) return;
+  try {
+    await request("/__edgepress/api/delete", { method: "POST", body: JSON.stringify({ file }) });
+    if (state.current?.file === file) { state.current = null; state.raw = ""; state.blocks = null; state.markdownNodes = []; state.selected = null; state.dirty = false; }
+    setSaveState(t("pageDeleted"));
+    await refreshDocuments();
+  } catch (error) { setSaveState(error.message, "error"); }
 }
 function renderCommands(filter="") {
   const box=$("#commandOptions");box.replaceChildren();box.className="command-list";
@@ -972,7 +1047,7 @@ async function savePluginSettings() {
     };
     const result = await request("/__edgepress/api/plugins", { method: "PUT", body: JSON.stringify(settings) });
     state.pluginSettings = result.settings;
-    status.textContent = `${t("pluginsSaved")} · ${result.durationMs} ms`;
+    status.textContent = `${t("pluginsSaved")} (${result.durationMs} ms)`;
     if (state.current) {
       renderInspector();
       await reloadPreview(state.current.url);
@@ -981,14 +1056,73 @@ async function savePluginSettings() {
     status.textContent = `${t("pluginsError")} ${error.message}`; status.dataset.state = "error";
   } finally { button.disabled = false; }
 }
-function openMarkdown() { $("#markdownDock").hidden=false;$(".canvas-area").classList.add("has-markdown");$("#markdownEditor").value=state.raw;$("#markdownEditor").focus(); }
-async function runBuild() { const button=$("#buildButton");button.disabled=true;setSaveState(t("building"));try{const result=await request("/__edgepress/api/build",{method:"POST",body:"{}"});setSaveState(`${t("built")} · ${result.durationMs} ms`);if(state.current&&!state.dirty)await reloadPreview(state.current.url);}catch(error){setSaveState(error.message,"error");}finally{button.disabled=false;} }
+function openMarkdown() { $("#markdownDock").hidden=false;$(".canvas-area").classList.add("has-markdown");$("#markdownEditor").value=state.raw;$("#markdownTab").classList.add("active");$("#visualTab").classList.remove("active");$("#markdownTab").setAttribute("aria-selected","true");$("#visualTab").setAttribute("aria-selected","false");$("#markdownEditor").focus(); }
+async function runBuild() { const button=$("#buildButton");button.disabled=true;setSaveState(t("building"));try{const result=await request("/__edgepress/api/build",{method:"POST",body:"{}"});setSaveState(`${t("built")} (${result.durationMs} ms)`);if(state.current&&!state.dirty)await reloadPreview(state.current.url);}catch(error){setSaveState(error.message,"error");}finally{button.disabled=false;} }
+function dismissTransientUi() {
+  let handled = false;
+  let focusTarget = null;
+  const interaction = $("#interactionWorkspace");
+  if (!interaction.hidden) {
+    setTask("properties");
+    focusTarget = $(".task-tabs [data-task='properties']");
+    handled = true;
+  }
+  const picker = $("#elementPicker");
+  if (!picker.hidden) { picker.hidden = true; focusTarget ||= $("#insertElementButton"); handled = true; }
+  const commands = $("#commandPalette");
+  if (!commands.hidden) { commands.hidden = true; focusTarget ||= $("#commandButton"); handled = true; }
+  for (const id of ["newPageDialog", "pluginSettingsDialog"]) {
+    const dialog = $("#" + id);
+    if (dialog.open || dialog.hasAttribute("open")) {
+      if (typeof dialog.close === "function" && dialog.open) dialog.close();
+      else dialog.removeAttribute("open");
+      handled = true;
+    }
+  }
+  const markdown = $("#markdownDock");
+  if (!markdown.hidden) {
+    markdown.hidden = true;
+    $(".canvas-area").classList.remove("has-markdown");
+    $("#markdownTab").classList.remove("active");
+    $("#visualTab").classList.add("active");
+    $("#markdownTab").setAttribute("aria-selected", "false");
+    $("#visualTab").setAttribute("aria-selected", "true");
+    focusTarget ||= $("#visualTab");
+    handled = true;
+  }
+  const timeline = $("#timelineDock");
+  if (!timeline.hidden) { timeline.hidden = true; $(".canvas-area").classList.remove("has-timeline"); handled = true; }
+  const inspector = $(".inspector");
+  if (inspector.classList.contains("is-open")) { inspector.classList.remove("is-open"); focusTarget ||= $("#openInspector"); handled = true; }
+  const leftPanel = $(".left-panel");
+  if (leftPanel.classList.contains("is-open")) { leftPanel.classList.remove("is-open"); focusTarget ||= $("#openLeftPanel"); handled = true; }
+  if (focusTarget && !document.querySelector("dialog[open]")) focusTarget.focus();
+  return handled;
+}
+function handleEditorKey(event) {
+  if (event.key === "Escape") {
+    if (dismissTransientUi()) event.preventDefault();
+    return;
+  }
+  const command = event.ctrlKey || event.metaKey;
+  const editingText = event.target.closest?.("input,textarea,select,[contenteditable=true]");
+  if (editingText && !(command && ["s", "k"].includes(event.key.toLowerCase()))) return;
+  if (command && event.key.toLowerCase() === "s") { event.preventDefault(); save(); }
+  else if (command && event.key.toLowerCase() === "z" && !event.shiftKey) { event.preventDefault(); undo(); }
+  else if (command && (event.key.toLowerCase() === "z" && event.shiftKey || event.key.toLowerCase() === "y")) { event.preventDefault(); redo(); }
+  else if (command && event.key.toLowerCase() === "k") { event.preventDefault(); openCommands(); }
+  else if (command && event.altKey && event.key.toLowerCase() === "n") { event.preventDefault(); openNewPage(); }
+  else if (command && event.key.toLowerCase() === "d") { event.preventDefault(); duplicateSelected(); }
+  else if (event.altKey && event.key === "ArrowUp") { event.preventDefault(); moveIndex(state.selected, "up"); }
+  else if (event.altKey && event.key === "ArrowDown") { event.preventDefault(); moveIndex(state.selected, "down"); }
+  else if ((event.key === "Delete" || event.key === "Backspace") && state.selected) { event.preventDefault(); deleteSelected(); }
+}
 function installListeners() {
   $("#pageSearch").addEventListener("input",(event)=>renderDocumentList(event.target.value));
   $("#layerSearch").addEventListener("input",(event)=>renderLayers(event.target.value));
   $("#assetSearch").addEventListener("input",renderAssets);
   $("#documentSelect").addEventListener("change",(event)=>loadDocument(event.target.value));
-  $("#pageList").addEventListener("click",(event)=>{const button=event.target.closest("[data-file]");if(button)loadDocument(button.dataset.file);});
+  $("#pageList").addEventListener("click",(event)=>{const remove=event.target.closest("[data-delete-page]");if(remove){event.preventDefault();event.stopPropagation();deleteDocument(remove.dataset.deletePage);return;}const button=event.target.closest("[data-file]");if(button)loadDocument(button.dataset.file);});
   $("#leftPanel");
   for(const button of $$(".left-tabs [data-pane]"))button.addEventListener("click",()=>setPane(button.dataset.pane));
   for(const button of $$(".task-tabs [data-task]"))button.addEventListener("click",()=>setTask(button.dataset.task));
@@ -998,7 +1132,7 @@ function installListeners() {
   $("#layerList").addEventListener("drop",(event)=>{const row=event.target.closest("[data-id]");if(!row||!state.draggedId)return;event.preventDefault();const target=findNode(row.dataset.id);moveElement(state.draggedId,row.dataset.id,Boolean(target&&["container","section","list","component"].includes(target.node.type)));state.draggedId=null;});
   $("#assetList").addEventListener("click",(event)=>{const button=event.target.closest("[data-url]");if(!button)return;const current=findNode(state.selected)?.node;const mediaType=/\.(?:mp4|webm)$/i.test(button.dataset.file||"")?"video":/\.(?:mp3|m4a|ogg|wav)$/i.test(button.dataset.file||"")?"audio":"image";if(current?.type===mediaType){updateNode(current.id,(target)=>{target.props ||= {};target.props.src=button.dataset.url;if(mediaType==="image"&&!target.props.alt)target.props.alt=button.dataset.file||"";});return;}insertElement(mediaType);const node=findNode(state.selected)?.node;if(node?.type===mediaType)updateNode(node.id,(target)=>{target.props.src=button.dataset.url;target.props.alt=mediaType==="image"?(button.dataset.file||""):"";});});
   $("#componentList").addEventListener("click",(event)=>{const button=event.target.closest("[data-component]");if(!button)return;insertElement("component");const node=findNode(state.selected)?.node;if(node?.type==="component")updateNode(node.id,(target)=>{target.props.component=button.dataset.component;});});
-  for(const button of $$("[data-width]"))button.addEventListener("click",()=>{for(const item of $$("[data-width]"))item.classList.toggle("is-active",item===button);$("#previewFrame").style.width=button.dataset.width;state.viewport=button.dataset.width==="390px"?"mobile":button.dataset.width==="768px"?"tablet":"desktop";renderInspector();});
+  for(const button of $$("[data-width]"))button.addEventListener("click",()=>{for(const item of $$("[data-width]")){const active=item===button;item.classList.toggle("is-active",active);item.classList.toggle("active",active);}$("#previewFrame").style.width=button.dataset.width;state.viewport=button.dataset.width==="390px"?"mobile":button.dataset.width==="768px"?"tablet":"desktop";renderInspector();});
   $("#insertElementButton").addEventListener("click",openPicker);$("#addElementInline").addEventListener("click",openPicker);
   $("#assetUpload").addEventListener("change",async(event)=>{const file=event.target.files?.[0];if(file)await uploadAsset(file);event.target.value="";});
   $("#elementOptions").addEventListener("click",(event)=>{const button=event.target.closest("[data-type]");if(button)insertElement(button.dataset.type);});
@@ -1006,12 +1140,13 @@ function installListeners() {
   $("#closeElementPicker").addEventListener("click",()=>$("#elementPicker").hidden=true);
   $("#newPageButton").addEventListener("click",openNewPage);$("#addPageInline").addEventListener("click",openNewPage);$("#emptyNewPage").addEventListener("click",openNewPage);
   $("#pluginSettingsButton").addEventListener("click",openPluginSettings);$("#closePluginSettings").addEventListener("click",()=>$("#pluginSettingsDialog").close());$("#cancelPluginSettings").addEventListener("click",()=>$("#pluginSettingsDialog").close());$("#savePluginSettings").addEventListener("click",savePluginSettings);
-  $("#newPageForm").addEventListener("submit",(event)=>{event.preventDefault();createPage();});
-  $("#markdownTab").addEventListener("click",openMarkdown);$("#visualTab").addEventListener("click",()=>{$("#markdownDock").hidden=true;$(".canvas-area").classList.remove("has-markdown");});$("#closeMarkdown").addEventListener("click",()=>{$("#markdownDock").hidden=true;$(".canvas-area").classList.remove("has-markdown");});
+  $("#newPageForm").addEventListener("submit",(event)=>{event.preventDefault();if(event.submitter?.value==="cancel"){const dialog=$("#newPageDialog");if(dialog.open)dialog.close();else dialog.removeAttribute("open");return;}createPage();});
+  $("#markdownTab").addEventListener("click",openMarkdown);$("#visualTab").addEventListener("click",()=>{$("#markdownDock").hidden=true;$(".canvas-area").classList.remove("has-markdown");$("#visualTab").classList.add("active");$("#markdownTab").classList.remove("active");$("#visualTab").setAttribute("aria-selected","true");$("#markdownTab").setAttribute("aria-selected","false");});$("#closeMarkdown").addEventListener("click",()=>{$("#markdownDock").hidden=true;$(".canvas-area").classList.remove("has-markdown");$("#visualTab").classList.add("active");$("#markdownTab").classList.remove("active");$("#visualTab").setAttribute("aria-selected","true");$("#markdownTab").setAttribute("aria-selected","false");});
   $("#markdownEditor").addEventListener("focus",beginFieldEdit);$("#markdownEditor").addEventListener("input",(event)=>{state.raw=event.target.value;state.markdownNodes=getMarkdownNodes(state.raw);dirty();renderLayers();});$("#markdownEditor").addEventListener("change",endFieldEdit);$("#markdownEditor").addEventListener("blur",endFieldEdit);
   $("#saveButton").addEventListener("click",save);$("#undoButton").addEventListener("click",undo);$("#redoButton").addEventListener("click",redo);$("#buildButton").addEventListener("click",runBuild);$("#previewButton").addEventListener("click",()=>{state.previewMode=!state.previewMode;const button=$("#previewButton");button.textContent=t(state.previewMode?"edit":"preview");button.dataset.mode=state.previewMode?"preview":"edit";$("#previewFrame").contentWindow?.postMessage({type:"edgepress:mode",mode:state.previewMode?"preview":"edit"},location.origin);});
   $("#motionButton").addEventListener("click",()=>setTask("animation"));$("#playTimeline").addEventListener("click",()=>$("#previewFrame").contentWindow?.postMessage({type:"edgepress:play",id:state.selected},location.origin));$("#pauseTimeline").addEventListener("click",()=>$("#previewFrame").contentWindow?.postMessage({type:"edgepress:pause",id:state.selected},location.origin));$("#reverseTimeline").addEventListener("click",()=>$("#previewFrame").contentWindow?.postMessage({type:"edgepress:reverse",id:state.selected},location.origin));$("#timelineScrubber").addEventListener("input",(event)=>scheduleFrameSeek(event.target.value));
-  $("#closeTimeline").addEventListener("click",()=>{$("#timelineDock").hidden=true;$(".canvas-area").classList.remove("has-timeline");});
+  $("#closeTimeline").addEventListener("click",()=>{state.motionAdvanced=false;$("#timelineDock").hidden=true;$("#timelineSettings").hidden=true;$("#timelineSettings").replaceChildren();delete $("#timelineSettings").dataset.node;$(".canvas-area").classList.remove("has-timeline");});
+  $("#closeInteractionWorkspace").addEventListener("click",()=>{setTask("properties");$(".task-tabs [data-task='properties']")?.focus();});
   $("#trackList").addEventListener("dragstart",(event)=>{const frame=event.target.closest(".keyframe");if(frame){event.dataTransfer.setData("text/plain",JSON.stringify({track:frame.dataset.track,from:Number(frame.dataset.offset)}));event.dataTransfer.effectAllowed="move";}});
   $("#trackList").addEventListener("dragover",(event)=>{if(event.target.closest(".track-lane"))event.preventDefault();});
   $("#trackList").addEventListener("drop",(event)=>{const lane=event.target.closest(".track-lane");if(!lane)return;event.preventDefault();let data;try{data=JSON.parse(event.dataTransfer.getData("text/plain"));}catch{return;}if(!data.track)return;const rect=lane.getBoundingClientRect();if(rect.width<=0)return;const progress=Math.min(1,Math.max(0,(event.clientX-rect.left)/rect.width));const node=findNode(state.selected)?.node;if(!node?.animation)return;const entry=collectTimelineTracks(node.animation.timeline).find((item)=>item.track.id===data.track);const frame=entry?.track.keyframes?.find((item)=>Number(item.offset??item.at??0)===data.from);if(frame)mutate(()=>{frame.offset=Math.round(Math.min(1,Math.max(0,(progress*(Number(node.animation.timeline.duration)||700)-entry.start)/entry.duration))*100)/100;});});
@@ -1022,6 +1157,11 @@ function installListeners() {
   window.addEventListener("message",(event)=>{
     if(event.origin!==location.origin||event.source!==$("#previewFrame").contentWindow)return;
     const data=event.data||{};
+    if (data.type === "edgepress:escape") { dismissTransientUi(); return; }
+    if (data.type === "edgepress:shortcut") {
+      handleEditorKey({ ...data, target: { closest: () => null }, preventDefault() {} });
+      return;
+    }
     if(data.type==="edgepress:select")selectionFromFrame(data.id);
     if(data.type==="edgepress:markdown-edit"){
       selectionFromFrame(data.id);setTask("properties");$(".inspector").classList.add("is-open");
@@ -1044,21 +1184,7 @@ function installListeners() {
     }
     if(data.type==="edgepress:animationerror")setSaveState(data.message||t("animationError"),"error");
   });
-  window.addEventListener("keydown",(event)=>{
-    const command=event.ctrlKey||event.metaKey;
-    const editingText=event.target.closest?.("input,textarea,select,[contenteditable=true]");
-    if(editingText&&!(command&&["s","k"].includes(event.key.toLowerCase())))return;
-    if(command&&event.key.toLowerCase()==="s"){event.preventDefault();save();}
-    else if(command&&event.key.toLowerCase()==="z"&&!event.shiftKey){event.preventDefault();undo();}
-    else if(command&&(event.key.toLowerCase()==="z"&&event.shiftKey||event.key.toLowerCase()==="y")){event.preventDefault();redo();}
-    else if(command&&event.key.toLowerCase()==="k"){event.preventDefault();openCommands();}
-    else if(command&&event.altKey&&event.key.toLowerCase()==="n"){event.preventDefault();openNewPage();}
-    else if(command&&event.key.toLowerCase()==="d"){event.preventDefault();duplicateSelected();}
-    else if(event.altKey&&event.key==="ArrowUp"){event.preventDefault();moveIndex(state.selected,"up");}
-    else if(event.altKey&&event.key==="ArrowDown"){event.preventDefault();moveIndex(state.selected,"down");}
-    else if((event.key==="Delete"||event.key==="Backspace")&&state.selected){event.preventDefault();deleteSelected();}
-    else if(event.key==="Escape"){ $("#elementPicker").hidden=true;$("#commandPalette").hidden=true; }
-  });
+  window.addEventListener("keydown",handleEditorKey);
 }
 function undo() { const previous=state.undo.pop();if(!previous)return;state.redo.push(snapshot());state.raw=previous.raw;state.blocks=clone(previous.blocks);state.markdownNodes=getMarkdownNodes(state.raw);state.selected=previous.selected;$("#markdownEditor").value=state.raw;dirty();renderLayers();renderInspector();renderTimeline();renderHistory(); }
 function redo() { const next=state.redo.pop();if(!next)return;state.undo.push(snapshot());state.raw=next.raw;state.blocks=clone(next.blocks);state.markdownNodes=getMarkdownNodes(state.raw);state.selected=next.selected;$("#markdownEditor").value=state.raw;dirty();renderLayers();renderInspector();renderTimeline();renderHistory(); }
@@ -1076,7 +1202,7 @@ async function uploadAsset(file) {
     if(current?.type===type)updateNode(current.id,(target)=>{target.props ||= {};if(type==="link"){target.props.href=asset.url;target.props.text ||= file.name;}else{target.props.src=asset.url;if(type==="image"&&!target.props.alt)target.props.alt=file.name;}});
     else if(type==="link"){insertElement("link");const node=findNode(state.selected)?.node;if(node)updateNode(node.id,(target)=>{target.props.href=asset.url;target.props.text=file.name;});}
     else {insertElement(type);const node=findNode(state.selected)?.node;if(node)updateNode(node.id,(target)=>{target.props.src=asset.url;if(type==="image")target.props.alt=file.name;});}
-    await openAssets();setSaveState(file.name+" · "+t("saved"));
+    await openAssets();setSaveState(`${file.name}: ${t("saved")}`);
   } catch(error) { setSaveState(error.message,"error"); }
   finally { input.disabled=false; }
 }

@@ -228,8 +228,9 @@ export function renderMarkdown(markdown, options = {}) {
       }
       i++; // skip closing ```
       const langAttr = lang ? ` class="language-${escapeHtml(lang)}" data-lang="${escapeHtml(lang)}"` : "";
+      const copyControl = options.copyCode === false ? "" : `<button type="button" class="ep-code-copy" data-copy-code aria-label="Copy code"><svg class="ep-icon" aria-hidden="true" focusable="false"><use data-ep-icon="copy"></use></svg></button>`;
       html.push(
-        `<div class="ep-code-block"${editorAttrs(start)}><div class="ep-code-bar"><span class="ep-code-lang">${escapeHtml(lang || "text")}</span><button type="button" class="ep-btn ep-btn--ghost ep-btn--sm" data-copy-code>复制</button></div><pre><code${langAttr}>${escapeHtml(buf.join("\n"))}</code></pre></div>`
+        `<div class="ep-code-block"${editorAttrs(start)}><div class="ep-code-bar"><span class="ep-code-lang">${escapeHtml(lang || "text")}</span>${copyControl}</div><pre><code${langAttr}>${escapeHtml(buf.join("\n"))}</code></pre></div>`
       );
       continue;
     }

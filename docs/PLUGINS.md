@@ -46,16 +46,28 @@ plugins: {
       {
         id: "site-metrics",
         title: "Site metrics",
+        provider: "Example Metrics",
         category: "analytics",
-        description: "Measure visits to improve the site.",
+        purpose: "Measure visits to improve the site.",
         src: "https://metrics.example.net/client.js"
+      }
+    ],
+    disclosures: [
+      {
+        id: "video-embed",
+        title: "Video player",
+        provider: "Example Video",
+        category: "preferences",
+        purpose: "Play an embedded video after you allow this service."
       }
     ]
   }
 }
 ```
 
-The plugin separates required storage from the optional purposes Preferences, Analytics, Targeted advertising, and Sale or sharing of personal information. Optional categories start off. The banner gives Accept all and Reject all actions equal visual weight; the settings panel lets visitors choose by purpose. The persistent Privacy settings control reopens the panel so choices can be withdrawn or changed. Changing the `version` invalidates a prior local choice and prompts again when the banner is enabled.
+The `services` array registers scripts that may be loaded after consent. Each entry needs a stable `id`, a category, and a secure `https` `src`; `provider` and `purpose` describe the vendor and use. The `disclosures` array is metadata only and never loads code. Use it for services that need to be identified before visitors choose, including embeds that are activated by another site module.
+
+The panel separates required first-party privacy-choice storage from the optional purposes Preferences, Analytics, Targeted advertising, and Sale or sharing of personal information. It names configured services and their providers and purposes. If no analytics entry exists, it explicitly says no analytics provider is configured and no analytics or tracking script runs. Optional categories start off. The banner gives Accept all and Reject all actions equal visual weight; the settings panel lets visitors choose by purpose. The persistent Privacy settings control reopens the panel so choices can be withdrawn or changed. Changing the `version` invalidates a prior local choice and prompts again when the banner is enabled.
 
 The browser stores one local preference record per site and policy version. It includes the optional category choices, an explicit `saved` or `unanswered` decision, timestamps, expiry, schema version, and whether the browser exposed GPC. This is a per-browser preference snapshot, not a server-side consent receipt or an immutable audit log. If browser storage is unavailable, optional services remain off after the page reloads.
 
@@ -100,6 +112,6 @@ plugins: {
 }
 ```
 
-When enabled, the static build stores image, source, video, audio, and iframe URLs in inert `data-ep-media-*` attributes and removes them from request-triggering attributes. A no-JavaScript page keeps readable text and shows safe, direct links to those media files. In low mode, media stays unloaded until the reader uses the data-saver control; returning to full mode restores media URLs. Auto mode checks the browser's `saveData` preference and `slow-2g`/`2g` connection hint when available. The control can also be changed with `Alt+Shift+D` and remembers an explicit reader choice for that site.
+When enabled, the static build stores image, source, video, audio, and iframe URLs in inert `data-ep-media-*` attributes and removes them from request-triggering attributes. A no-JavaScript page keeps readable text and shows safe, direct links to those media files. Auto mode checks the browser's `saveData` preference and `slow-2g`/`2g` connection hint when available. Explicit choices are remembered per site in local storage.
 
-The plugin keeps page text, navigation, and Search usable. In low mode its CSS removes decorative backgrounds, shadows, filters, transitions, and animations. The runtime and stylesheet are fingerprinted and are added only when the site plugin is enabled. Normal mode restores URLs that the build deferred; it cannot stop a trusted client module from creating its own requests. Custom CSS backgrounds and resources already fetched before a low-data preference is applied are outside the plugin's control. Test request counts on each site's actual theme and media before relying on a given reduction.
+Full mode has no persistent data-saver control. If the document's `load` event is still pending after about 4.5 seconds, a temporary text-first option lets the reader reload in low mode. Low mode uses an intentional placeholder for every deferred image, provides an individual load and retry control, and adds a footer link back to the full version. Its CSS removes decorative backgrounds, shadows, filters, transitions, and animations. The runtime and stylesheet are emitted only when the site plugin is enabled. Normal mode restores URLs that the build deferred; it cannot stop a trusted client module from creating its own requests. Custom CSS backgrounds and resources already fetched before a low-data preference is applied are outside the plugin's control. Test request counts on each site's actual theme and media before relying on a given reduction.
