@@ -307,6 +307,15 @@ export async function startEditorServer(config, options = {}) {
         res.end(body);
         return;
       }
+      if (url.pathname.startsWith("/_edgepress/locales/")) {
+        const name = decodeURIComponent(url.pathname.slice("/_edgepress/locales/".length));
+        if (!/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*\.js$/i.test(name)) return json(res, { error: "invalid_locale_bundle" }, 404);
+        const file = join(EDITOR_DIR, "locales", name);
+        const body = await readFile(file);
+        res.writeHead(200, { "Content-Type": MIME[extname(file)], "Content-Length": body.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+        res.end(body);
+        return;
+      }
       if (url.pathname === "/__edgepress/api/project" && method === "GET") {
         return json(res, { title: config.site?.title || "EdgePress", language: config.site?.language || "en", url: config.site?.url || "" });
       }
@@ -390,6 +399,9 @@ export async function startEditorServer(config, options = {}) {
         const raw = `---\ntitle: ${JSON.stringify(title)}\nlang: ${language}\n${kind === "posts" ? `date: ${date}\nurl: /posts/${slug}/\n` : `url: /${slug}/\n`}---\n\n`;
         await atomicWrite(target, raw);
         await buildSite(config, cwd);
+        const previewConfig = { ...config, build: { ...config.build, outputDir: previewDir, cacheDir } };
+        await buildSite(previewConfig, cwd, { overrides: new Map(drafts), editorPreview: true });
+        previewGeneration++;
         return json(res, await readDocument(file, contentDir), 201);
       }
       if (url.pathname === "/__edgepress/api/documents" && method === "GET") {

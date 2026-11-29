@@ -6,9 +6,6 @@
       ? { copy: "コードをコピー", copied: "コードをコピーしました", copyFailed: "コピーできませんでした" }
       : { copy: "Copy code", copied: "Code copied", copyFailed: "Copy failed" };
 
-  document.querySelectorAll("[data-privacy-settings]").forEach((button) => button.addEventListener("click", () => {
-    window.dispatchEvent(new CustomEvent("edgepress:privacy-settings"));
-  }));
   document.querySelectorAll("[data-copy-code]").forEach((button) => {
     button.setAttribute("aria-label", strings.copy);
     button.addEventListener("click", async () => {

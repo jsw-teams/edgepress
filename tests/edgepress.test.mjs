@@ -615,6 +615,47 @@ test("Studio plugin settings stay outside page metadata and reject invalid plugi
   }
 });
 
+test("New Studio pages are immediately available in the live preview", async () => {
+  const siteDir = await mkdtemp(join(tmpdir(), "edgepress-new-page-preview-"));
+  const rootTemp = `${resolve(tmpdir())}${sep}`;
+  assert.ok(resolve(siteDir).startsWith(rootTemp), "preview fixture must stay in the temp directory");
+  let studio;
+  try {
+    await mkdir(resolve(siteDir, "content/pages"), { recursive: true });
+    await writeFile(resolve(siteDir, "content/pages/home.md"), "---\ntitle: Home\nlang: en\nurl: /\nhomepage: true\n---\n\n# Home\n");
+    const config = {
+      ...baseConfig,
+      site: { ...baseConfig.site, language: "en" },
+      build: { ...baseConfig.build, contentDir: "content", themesDir: resolve(root, "themes"), outputDir: "dist", cacheDir: ".edgepress-cache" }
+    };
+    studio = await startEditorServer(config, { cwd: siteDir, port: 0 });
+    const baseUrl = `http://${studio.host}:${studio.port}`;
+    for (const locale of ["en", "zh-CN", "zh-TW", "ja"]) {
+      const localeResponse = await fetch(`${baseUrl}/_edgepress/locales/${locale}.js`);
+      assert.equal(localeResponse.status, 200, `${locale} editor language bundle should be served`);
+      assert.match(localeResponse.headers.get("content-type") || "", /javascript/);
+      assert.match(await localeResponse.text(), /export default/);
+    }
+    const invalidLocaleResponse = await fetch(`${baseUrl}/_edgepress/locales/evil%2Fname.js`);
+    assert.equal(invalidLocaleResponse.status, 404, "invalid locale bundle paths must not be served");
+    const createdResponse = await fetch(`${baseUrl}/__edgepress/api/new`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Preview route check", kind: "page", language: "en" })
+    });
+    assert.equal(createdResponse.status, 201);
+    const created = await createdResponse.json();
+    assert.equal(created.url, "/preview-route-check/");
+    const previewResponse = await fetch(`${baseUrl}${created.url}?__edgepress_preview=1&v=1`);
+    assert.equal(previewResponse.status, 200);
+    const previewHtml = await previewResponse.text();
+    assert.match(previewHtml, /Preview route check/);
+    assert.doesNotMatch(previewHtml, /Preview page not found/);
+  } finally {
+    await studio?.close();
+    await rm(siteDir, { recursive: true, force: true });
+  }
+});
+
 test("Custom theme inheritance + token overrides + slots work without a bundled secondary theme", async () => {
   const outDir = resolve(root, ".test-dist-child");
   const themesDir = resolve(root, ".test-themes");

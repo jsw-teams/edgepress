@@ -173,14 +173,22 @@
   root.append(banner, layer);
   document.body.append(root);
 
-  const privacyButton = make("button", "ep-consent-manage", ui.manage);
-  privacyButton.type = "button";
-  privacyButton.dataset.consentOpen = "";
   const footerNav = document.querySelector(".ep-footer nav");
-  if (footerNav) footerNav.append(privacyButton);
-  else {
+  const footer = footerNav || document.querySelector(".ep-footer");
+  const existingPrivacyButtons = footer ? [...footer.querySelectorAll("[data-privacy-settings], [data-consent-open]")] : [];
+  const privacyButton = existingPrivacyButtons.shift() || make("button", "ep-consent-manage", ui.manage);
+  for (const duplicate of existingPrivacyButtons) duplicate.remove();
+  privacyButton.classList.add("ep-consent-manage");
+  privacyButton.textContent = ui.manage;
+  privacyButton.setAttribute("aria-label", ui.manage);
+  privacyButton.dataset.consentOpen = "";
+  if (privacyButton.localName === "button") privacyButton.type = "button";
+  if (!privacyButton.isConnected) {
+    if (footerNav) footerNav.append(privacyButton);
+    else {
     privacyButton.classList.add("ep-consent-launcher");
     document.body.append(privacyButton);
+    }
   }
 
   const gpcActive = navigator.globalPrivacyControl === true;
@@ -334,7 +342,10 @@
     else if (action === "save") saveChoice();
     else if (event.target.closest("[data-consent-close]")) closePanel();
   });
-  privacyButton.addEventListener("click", openPanel);
+  privacyButton.addEventListener("click", (event) => {
+    if (privacyButton.localName === "a") event.preventDefault();
+    openPanel(event);
+  });
   window.addEventListener("edgepress:privacy-settings", () => openPanel({ currentTarget: privacyButton }));
   document.addEventListener("keydown", (event) => {
     if (layer.hidden) return;
