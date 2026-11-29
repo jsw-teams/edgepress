@@ -88,10 +88,10 @@ function buildNavHtml(navItems, currentPath) {
 }
 
 const UI_STRINGS = {
-  en: { latest:"Recent writing", readMinutes:"min read", contents:"On this page", archive:"Archive", archiveCountPrefix:"Browse", archiveCountSuffix:"published posts", search:"Search", openSearch:"Open site search", searchLabel:"Search this site", searchPlaceholder:"Title, tag, or keyword", close:"Close", navigation:"Primary navigation", resources:"Site resources", rss:"RSS feed", sitemap:"Sitemap", privacy:"Privacy choices" },
-  "zh-CN": { latest:"近期文章", readMinutes:"分钟阅读", contents:"本页目录", archive:"文章归档", archiveCountPrefix:"共收录", archiveCountSuffix:"篇文章", search:"搜索", openSearch:"打开站内搜索", searchLabel:"搜索本站内容", searchPlaceholder:"输入标题、标签或关键词", close:"关闭", navigation:"主导航", resources:"站点资源", rss:"RSS 订阅", sitemap:"站点地图", privacy:"隐私选项" },
-  "zh-TW": { latest:"近期文章", readMinutes:"分鐘閱讀", contents:"本頁目錄", archive:"文章歸檔", archiveCountPrefix:"共收錄", archiveCountSuffix:"篇文章", search:"搜尋", openSearch:"開啟站內搜尋", searchLabel:"搜尋本站內容", searchPlaceholder:"輸入標題、標籤或關鍵字", close:"關閉", navigation:"主導覽", resources:"網站資源", rss:"RSS 訂閱", sitemap:"網站地圖", privacy:"隱私選項" },
-  ja: { latest:"最近の記事", readMinutes:"分で読めます", contents:"目次", archive:"記事一覧", archiveCountPrefix:"公開記事", archiveCountSuffix:"件", search:"検索", openSearch:"サイト内検索を開く", searchLabel:"サイト内を検索", searchPlaceholder:"タイトル、タグ、キーワード", close:"閉じる", navigation:"メインナビゲーション", resources:"サイト情報", rss:"RSS", sitemap:"サイトマップ", privacy:"プライバシー設定" }
+  en: { latest:"Recent writing", readMinutes:"min read", contents:"On this page", archive:"Archive", archiveCountPrefix:"Browse", archiveCountSuffix:"published posts", search:"Search", openSearch:"Open site search", searchLabel:"Search this site", searchPlaceholder:"Title, tag, or keyword", close:"Close", navigation:"Primary navigation", resources:"Site resources", rss:"RSS feed", sitemap:"Sitemap", privacy:"Privacy choices", dataSaverOff:"Data saver: off", dataSaverOn:"Data saver: on · load media" },
+  "zh-CN": { latest:"近期文章", readMinutes:"分钟阅读", contents:"本页目录", archive:"文章归档", archiveCountPrefix:"共收录", archiveCountSuffix:"篇文章", search:"搜索", openSearch:"打开站内搜索", searchLabel:"搜索本站内容", searchPlaceholder:"输入标题、标签或关键词", close:"关闭", navigation:"主导航", resources:"站点资源", rss:"RSS 订阅", sitemap:"站点地图", privacy:"隐私选项", dataSaverOff:"省流：关闭", dataSaverOn:"省流：开启 · 加载媒体" },
+  "zh-TW": { latest:"近期文章", readMinutes:"分鐘閱讀", contents:"本頁目錄", archive:"文章歸檔", archiveCountPrefix:"共收錄", archiveCountSuffix:"篇文章", search:"搜尋", openSearch:"開啟站內搜尋", searchLabel:"搜尋本站內容", searchPlaceholder:"輸入標題、標籤或關鍵字", close:"關閉", navigation:"主導覽", resources:"網站資源", rss:"RSS 訂閱", sitemap:"網站地圖", privacy:"隱私選項", dataSaverOff:"省流：關閉", dataSaverOn:"省流：開啟・載入媒體" },
+  ja: { latest:"最近の記事", readMinutes:"分で読めます", contents:"目次", archive:"記事一覧", archiveCountPrefix:"公開記事", archiveCountSuffix:"件", search:"検索", openSearch:"サイト内検索を開く", searchLabel:"サイト内を検索", searchPlaceholder:"タイトル、タグ、キーワード", close:"閉じる", navigation:"メインナビゲーション", resources:"サイト情報", rss:"RSS", sitemap:"サイトマップ", privacy:"プライバシー設定", dataSaverOff:"省データ：オフ", dataSaverOn:"省データ：オン・媒体を読込む" }
 };
 
 function selectLocaleValue(value, locale, fallback = []) {
@@ -124,6 +124,33 @@ function pageDirection(language, configured) {
   return /^(?:ar|fa|he|ur|ps|ku|sd)(?:-|$)/i.test(String(language || "")) ? "rtl" : "ltr";
 }
 
+function deferPageMedia(html) {
+  const attrPattern = (name) => new RegExp("\\s" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i");
+  const decodeAttribute = (value) => value
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&#x27;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">");
+  const getAttr = (tag, name) => {
+    const match = tag.match(attrPattern(name));
+    return match ? decodeAttribute(match[1] ?? match[2] ?? match[3] ?? "") : null;
+  };
+  const removeAttr = (tag, name) => tag.replace(attrPattern(name), "");
+  const eligible = (value) => value !== null && value !== "" && !/^(?:data:|blob:|#)/i.test(value);
+  return html.replace(/<(?:img|source|video|audio|iframe)\b[^>]*>/gi, (tag) => {
+    const name = tag.match(/^<\s*([a-z]+)/i)?.[1]?.toLowerCase();
+    const attrs = name === "img" || name === "source" ? ["src", "srcset"] : name === "video" ? ["src", "poster"] : ["src"];
+    const saved = attrs.map((attr) => [attr, getAttr(tag, attr)]).filter(([, value]) => eligible(value));
+    if (!saved.length || /\sdata-ep-media-(?:src|srcset|poster)=/i.test(tag) || /\sdata-ep-essential(?:\s|=|\/?>)/i.test(tag) || /\sfetchpriority\s*=\s*["']high["']/i.test(tag)) return tag;
+    let output = tag;
+    for (const [attr] of saved) output = removeAttr(output, attr);
+    if ((name === "video" || name === "audio") && getAttr(output, "preload") === null) output = output.replace(/(\s*\/?>)$/, ' preload="none"$1');
+    const mediaAttrs = saved.map(([attr, value]) => ' data-ep-media-' + attr + '="' + escapeHtml(value) + '"').join("");
+    output = output.replace(/(\s*\/?>)$/, mediaAttrs + "$1");
+    return output + "<noscript>" + tag + "</noscript>";
+  });
+}
 function routeAssetTags(entries, kind, route) {
   if (entries === undefined) return "";
   const field = kind === "module" ? "src" : "href";
@@ -167,6 +194,16 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     ? { siteId: config.site.url || config.site.title, version: Number(consentSource.version) || 1, expiryDays: Number(consentSource.expiryDays) || 180, showBanner: consentSource.showBanner !== false, banner: consentSource.banner || "", message: consentSource.message || "", services: Array.isArray(consentSource.services) ? consentSource.services : [] }
     : null;
   const consentData = consentPayload ? Buffer.from(JSON.stringify(consentPayload), "utf8").toString("base64") : "";
+  const dataSaverSource = config.privacy?.dataSaver || null;
+  const dataSaverEnabled = dataSaverSource?.enabled === true;
+  const siteSearchEnabled = config.site?.search?.enabled !== false;
+  const dataSaverMode = ["auto", "low", "normal"].includes(dataSaverSource?.mode) ? dataSaverSource.mode : "auto";
+  const dataSaverPayload = dataSaverEnabled ? {
+    siteId: config.site.url || config.site.title,
+    mode: dataSaverMode,
+    labels: dataSaverSource.labels && typeof dataSaverSource.labels === "object" ? dataSaverSource.labels : {}
+  } : null;
+  const dataSaverData = dataSaverPayload ? Buffer.from(JSON.stringify(dataSaverPayload), "utf8").toString("base64") : "";
   const concurrency = config.build?.concurrency || 8;
 
   await mkdir(outputDir, { recursive: true });
@@ -277,14 +314,21 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         blocks = JSON.parse(blocksRaw);
       }
     }
-    const hash = sha256(`${CONTENT_RENDER_CACHE_VERSION}\0${raw}\0${blocksRaw}\0${componentStamp}`);
+    const hash = options.editorPreview === true
+      ? sha256(`studio\0${raw}\0${blocksRaw}\0${componentStamp}`)
+      : sha256(`${CONTENT_RENDER_CACHE_VERSION}\0${raw}\0${blocksRaw}\0${componentStamp}`);
     const slug = basename(file, ".md");
     let parsed = renderCache[hash];
     if (!parsed) {
       const contentAst = createContentAst(body, blocks);
+      let markdownPart = 0;
       const rendered = renderContentAst(
         contentAst,
-        renderMarkdown,
+        (source) => {
+          const editorPrefix = options.editorPreview === true ? `md-${markdownPart}-` : "";
+          markdownPart++;
+          return renderMarkdown(source, editorPrefix ? { editorPrefix } : {});
+        },
         (layout) => renderElementTree(layout, { breakpoints: config.design?.breakpoints, components })
       );
       const plain = body.replaceAll(ELEMENTS_MARKER, " ").replace(/[#*`>\[\]()_-]/g, " ").replace(/\s+/g, " ").trim();
@@ -380,7 +424,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     runtimeAssets.push(file);
     return `/assets/${file}`;
   };
-  if (usesInteractions || usesAnimations || usesBindings || consentEnabled) await mkdir(runtimeOut, { recursive: true });
+  if (usesInteractions || usesAnimations || usesBindings || consentEnabled || dataSaverEnabled) await mkdir(runtimeOut, { recursive: true });
   const runtimeUrls = {};
   if (usesInteractions) runtimeUrls.interactions = await writeRuntime("interactions", new URL("./runtime/interactions.js", import.meta.url));
   if (usesAnimations) runtimeUrls.animations = await writeRuntime("animations", new URL("./runtime/animations.js", import.meta.url));
@@ -388,6 +432,10 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   if (consentEnabled) {
     runtimeUrls.consent = await writeRuntime("consent", new URL("./plugins/consent/manager.js", import.meta.url));
     runtimeUrls.consentCss = await writeRuntime("consent", new URL("./plugins/consent/manager.css", import.meta.url), "css");
+  }
+  if (dataSaverEnabled) {
+    runtimeUrls.dataSaver = await writeRuntime("data-saver", new URL("./runtime/data-saver.js", import.meta.url));
+    runtimeUrls.dataSaverCss = await writeRuntime("data-saver", new URL("./runtime/data-saver.css", import.meta.url), "css");
   }
   await writeFile(runtimeManifestFile, JSON.stringify(runtimeAssets), "utf8");
   const homepageLanguage = config.i18n?.defaultLanguage || config.site.defaultLanguage || config.site.language || "en";
@@ -404,7 +452,9 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     direction: pageDirection(config.site.language, config.site.direction),
     brandMark: config.site.brandMark || String(config.site.title || "E").slice(0, 1),
     footerHtml: config.site.footerHtml || "",
+    search: { enabled: siteSearchEnabled },
     consent: { enabled: consentEnabled, data: consentData, cssTag: consentEnabled ? `<link rel="stylesheet" href="${runtimeUrls.consentCss}">` : "", scriptTag: consentEnabled ? `<script defer src="${runtimeUrls.consent}"></script>` : "" },
+    dataSaver: { enabled: dataSaverEnabled, data: dataSaverData },
     themeName: theme.name,
     themeChain: theme.chain.join(" -> "),
     postCount: posts.length,
@@ -429,6 +479,10 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const routeModules = routeAssetTags(config.site.clientModules, "module", relUrl);
     const localPosts = posts.filter((post) => post.lang === language);
     const localPages = regularPages.filter((page) => page.lang === language);
+    const dataSaverLabels = { ...uiFor(language), ...(selectLocaleValue(dataSaverSource?.labels, language, {}) || {}) };
+    const pageDataSaver = dataSaverEnabled
+      ? { ...siteBase.dataSaver, data: Buffer.from(JSON.stringify({ ...dataSaverPayload, labels: dataSaverLabels }), "utf8").toString("base64"), labels: dataSaverLabels }
+      : siteBase.dataSaver;
     let html = await theme.render(layoutName, {
       site: {
         ...siteBase,
@@ -436,10 +490,11 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         defaultLanguage,
         direction: pageDirection(language, config.i18n?.directions?.[language] || config.site.direction),
         ui: uiFor(language),
+        dataSaver: pageDataSaver,
         postCount: localPosts.length,
         pageCount: localPages.length,
         navHtml: buildNavHtml(selectLocaleValue(config.navigation, language, []), relUrl),
-        searchIndexUrl: language === defaultLanguage ? "/search-index.json" : `/search-index/${encodeURIComponent(language)}.json`,
+        searchIndexUrl: siteSearchEnabled ? (language === defaultLanguage ? "/search-index.json" : `/search-index/${encodeURIComponent(language)}.json`) : "",
         rssHref: language === defaultLanguage ? "/rss.xml" : `/rss/${encodeURIComponent(language)}.xml`,
         stylesheetTags: [stylesheetTags, routeStylesheets].filter(Boolean).join("\n"),
         scriptTags: [scriptTags, routeModules].filter(Boolean).join("\n")
@@ -448,10 +503,21 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       posts: localPosts,
       recentPosts: localPosts.slice(0, 6)
     });
+    let hasDeferredMedia = false;
+    if (dataSaverEnabled) {
+      html = deferPageMedia(html);
+      hasDeferredMedia = html.includes("data-ep-media-");
+      if (hasDeferredMedia) {
+        html = html.replace(/<\/head\s*>/i, `<link rel="stylesheet" href="${runtimeUrls.dataSaverCss}">\n</head>`);
+      } else {
+        html = html.replace(/<button\b[^>]*data-ep-data-saver-toggle\b[^>]*>[\s\S]*?<\/button>/i, "");
+      }
+    }
     const runtimeTags = [
       pageData.usesInteractions ? `<script defer src="${runtimeUrls.interactions}"></script>` : "",
       pageData.usesAnimations ? `<script defer src="${runtimeUrls.animations}"></script>` : "",
-      pageData.usesBindings ? `<script defer src="${runtimeUrls.bindings}"></script>` : ""
+      pageData.usesBindings ? `<script defer src="${runtimeUrls.bindings}"></script>` : "",
+      hasDeferredMedia ? `<script defer src="${runtimeUrls.dataSaver}"></script>` : ""
     ].filter(Boolean).join("\n");
     if (runtimeTags) html = html.replace(/<\/body\s*>/i, `${runtimeTags}\n</body>`);
     await writeFile(join(targetDir, "index.html"), html, "utf8");
@@ -522,16 +588,20 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     await writeFile(target, rss, "utf8");
   };
   const defaultDocs = [...posts, ...pages].filter((doc) => doc.lang === defaultLanguage);
-  await writeFile(join(outputDir, "search-index.json"), JSON.stringify(indexFor(defaultDocs)), "utf8");
+  if (siteSearchEnabled) await writeFile(join(outputDir, "search-index.json"), JSON.stringify(indexFor(defaultDocs)), "utf8");
+  else {
+    await rm(join(outputDir, "search-index.json"), { force: true });
+    await rm(join(outputDir, "search-index"), { recursive: true, force: true });
+  }
   await writeFeed(defaultLanguage, posts.filter((post) => post.lang === defaultLanguage), join(outputDir, "rss.xml"));
-  if (languages.some((language) => language !== defaultLanguage && /^[A-Za-z0-9-]{1,64}$/.test(language))) {
+  if (siteSearchEnabled && languages.some((language) => language !== defaultLanguage && /^[A-Za-z0-9-]{1,64}$/.test(language))) {
     await mkdir(join(outputDir, "search-index"), { recursive: true });
     await mkdir(join(outputDir, "rss"), { recursive: true });
   }
   for (const language of languages) {
     if (language === defaultLanguage || !/^[A-Za-z0-9-]{1,64}$/.test(language)) continue;
     const localizedDocs = [...posts, ...pages].filter((doc) => doc.lang === language);
-    await writeFile(join(outputDir, "search-index", `${language}.json`), JSON.stringify(indexFor(localizedDocs)), "utf8");
+    if (siteSearchEnabled) await writeFile(join(outputDir, "search-index", `${language}.json`), JSON.stringify(indexFor(localizedDocs)), "utf8");
     await writeFeed(language, posts.filter((post) => post.lang === language), join(outputDir, "rss", `${language}.xml`));
   }
 

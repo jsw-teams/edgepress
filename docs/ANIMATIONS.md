@@ -2,6 +2,8 @@
 
 Animations use the browser Web Animations API. A page without animations does not receive the animation runtime. Motion settings are stored on the element, not as a special animation block.
 
+In Studio, start with the animated fade-and-rise, soft-scale, or slide-in examples. Selecting one applies working keyframes to the element; the Preview button runs the same runtime used by the page. Trigger and duration stay in the simple panel. Use **Advanced timeline settings** only when you need custom tracks, keyframes, easing curves, labels, or nested timelines. These examples are editor previews, not fixed production templates.
+
 ```json
 {
   "id": "title-motion",

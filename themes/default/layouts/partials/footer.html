@@ -5,11 +5,11 @@
     <nav aria-label="{{site.ui.resources}}"><a href="{{site.rssHref}}">{{site.ui.rss}}</a><span aria-hidden="true"> · </span><a href="/sitemap.xml">{{site.ui.sitemap}}</a>{{#if site.consent.enabled}}<button type="button" class="ep-btn ep-btn--ghost ep-btn--sm" data-privacy-settings>{{site.ui.privacy}}</button>{{/if}}</nav>
   </div>
 </footer>
-<div class="ep-backdrop" data-ep-backdrop></div>
+{{#if site.search.enabled}}<div class="ep-backdrop" data-ep-backdrop></div>
 <aside class="ep-drawer" data-search-drawer role="dialog" aria-modal="true" aria-hidden="true" aria-label="{{site.ui.search}}" inert>
   <div class="ep-drawer-header"><strong>{{site.ui.search}}</strong><button type="button" class="ep-btn ep-btn--ghost ep-btn--sm" data-close-drawer>{{site.ui.close}}</button></div>
   <div class="ep-drawer-body"><label for="ep-search-input">{{site.ui.searchLabel}}</label><input id="ep-search-input" type="search" class="ep-input" data-search-input placeholder="{{site.ui.searchPlaceholder}}" autocomplete="off"><div data-search-results aria-live="polite"></div></div>
-</aside>
+</aside>{{/if}}
 {{#if site.consent.enabled}}
 {{{site.consent.cssTag}}}
 <div data-edgepress-consent data-config="{{site.consent.data}}"></div>

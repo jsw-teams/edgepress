@@ -61,6 +61,12 @@
   document.addEventListener("dblclick", (event) => {
     if (!editing) return;
     const node = blockFromEvent(event);
+    if (node?.dataset.epType === "markdown") {
+      event.preventDefault();
+      select(node);
+      announce({ type: "edgepress:markdown-edit", id: node.dataset.epId });
+      return;
+    }
     if (!node || !["heading", "text", "button", "link"].includes(node.dataset.epType)) return;
     event.preventDefault();
     select(node);
@@ -75,6 +81,17 @@
       placeOverlay();
     };
     node.addEventListener("blur", finish, { once: true });
+  }, true);
+
+  document.addEventListener("keydown", (event) => {
+    if (!editing || !selected || event.target.closest?.("input,textarea,select,button,[contenteditable=true]")) return;
+    if ((event.key === "Delete" || event.key === "Backspace") && !event.metaKey && !event.ctrlKey) {
+      event.preventDefault();
+      announce({ type: "edgepress:delete", id: selected.dataset.epId });
+    } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "d") {
+      event.preventDefault();
+      announce({ type: "edgepress:duplicate", id: selected.dataset.epId });
+    }
   }, true);
 
   document.addEventListener("pointerdown", (event) => {

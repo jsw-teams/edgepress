@@ -84,7 +84,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .tree-type { width: 20px; color: var(--studio-muted); font-family: ui-monospace, monospace; font-size: 10px; text-align: center; }
 .tree-indent { flex: 0 0 auto; width: var(--indent, 0px); }
 .tree-actions { display: flex; gap: 2px; margin-left: auto; opacity: 0; }
-.tree-item:hover .tree-actions, .tree-item:focus-within .tree-actions { opacity: 1; }
+.tree-item:hover .tree-actions, .tree-item:focus-within .tree-actions, .tree-item.is-selected .tree-actions { opacity: 1; }
 .tree-actions button { width: 24px; height: 24px; border: 0; border-radius: 4px; background: transparent; color: var(--studio-muted); }
 .tree-actions button:hover { background: var(--studio-surface); color: var(--studio-danger); }
 .pane-hint { color: var(--studio-muted); font-size: 12px; }
@@ -132,6 +132,23 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .inspector-section { display: grid; gap: 10px; padding: 4px 0 15px; border-bottom: 1px solid var(--studio-border); }
 .inspector-section + .inspector-section { padding-top: 14px; }
 .inspector-section h3 { margin: 0; font-size: 12px; }
+.motion-preset-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.motion-preset { min-width: 0; padding: 7px; border: 1px solid var(--studio-border); border-radius: 8px; color: var(--studio-text); background: var(--studio-surface); text-align: start; cursor: pointer; }
+.motion-preset:hover, .motion-preset:focus-visible { border-color: var(--studio-focus); outline: 2px solid color-mix(in srgb, var(--studio-focus) 24%, transparent); }
+.motion-preset strong { display: block; overflow: hidden; font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.motion-demo { display: grid; place-items: center; height: 44px; margin-bottom: 6px; overflow: hidden; border-radius: 5px; background: color-mix(in srgb, var(--studio-focus) 8%, var(--studio-surface)); }
+.motion-demo i { display: block; width: 15px; height: 15px; border-radius: 4px; background: var(--studio-focus); animation: ep-motion-sample 1.8s ease-in-out infinite alternate; }
+.motion-demo[data-preset="fade"] i { animation-name: ep-motion-fade; }
+.motion-demo[data-preset="scale"] i { animation-name: ep-motion-scale; }
+.motion-demo[data-preset="slide"] i { animation-name: ep-motion-slide; }
+@keyframes ep-motion-fade { from { opacity: .2; transform: translateY(8px); } to { opacity: 1; transform: translateY(-3px); } }
+@keyframes ep-motion-scale { from { opacity: .45; transform: scale(.7); } to { opacity: 1; transform: scale(1.15); } }
+@keyframes ep-motion-slide { from { opacity: .3; transform: translateX(-10px); } to { opacity: 1; transform: translateX(10px); } }
+.motion-duration { display: grid; grid-template-columns: auto minmax(60px, 1fr) auto; gap: 8px; align-items: center; font-size: 12px; }
+.motion-duration input { width: 100%; accent-color: var(--studio-focus); }
+.motion-duration output { min-width: 48px; color: var(--studio-muted); text-align: end; }
+.motion-advanced { display: grid; gap: 12px; padding-top: 12px; }
+@media (prefers-reduced-motion: reduce) { .motion-demo i { animation: none; } }
 .form-field { display: grid; gap: 5px; min-width: 0; color: var(--studio-muted); font-size: 11px; font-weight: 650; }
 .form-field input, .form-field select, .form-field textarea { width: 100%; min-width: 0; min-height: 34px; padding: 6px 8px; border: 1px solid var(--studio-border); border-radius: 5px; background: var(--studio-surface); color: var(--studio-text); font-size: 12px; }
 .form-field textarea { min-height: 76px; resize: vertical; }
@@ -193,6 +210,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .canvas-stage iframe { min-height: 200px; }
   .inspector { inset-block-start: 105px; }
   .markdown-dock, .timeline-dock { max-height: 45vh; }
+  .motion-preset-grid { grid-template-columns: repeat(3, minmax(70px, 1fr)); }
+  .motion-preset { padding: 5px; }
+  .motion-preset strong { font-size: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }

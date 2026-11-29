@@ -105,7 +105,7 @@ async function readDocument(relativeFile, contentDir) {
   const sidecar = blockReference(data, file);
   let blocks = null;
   if (sidecar) blocks = JSON.parse(await readFile(sidecar, "utf8"));
-  return { file: relativeFile.replace(/\\/g, "/"), kind, title: data.title || basename(file, ".md"), url: routeFor(file, kind, data), language: data.lang || "", raw, body, blocks, contentAst: createContentAst(body, blocks), blocksFile: sidecar ? relative(contentDir, sidecar).replace(/\\/g, "/") : "" };
+  return { file: relativeFile.replace(/\\/g, "/"), kind, title: data.title || basename(file, ".md"), url: routeFor(file, kind, data), language: data.lang || "", homepage: data.homepage === true, raw, body, blocks, contentAst: createContentAst(body, blocks), blocksFile: sidecar ? relative(contentDir, sidecar).replace(/\\/g, "/") : "" };
 }
 
 async function readRequestBody(req) {
@@ -162,7 +162,7 @@ export async function startEditorServer(config, options = {}) {
   let buildQueue = Promise.resolve();
 
   await buildSite(config, cwd);
-  await buildSite({ ...config, build: { ...config.build, outputDir: previewDir, cacheDir } }, cwd);
+  await buildSite({ ...config, build: { ...config.build, outputDir: previewDir, cacheDir } }, cwd, { editorPreview: true });
 
   function localOrigin(req) {
     const origin = req.headers.origin;
@@ -181,7 +181,7 @@ export async function startEditorServer(config, options = {}) {
     const record = { raw, blocks };
     drafts.set(fullPath, record);
     const previewConfig = { ...config, build: { ...config.build, outputDir: previewDir, cacheDir } };
-    buildQueue = buildQueue.catch(() => {}).then(() => buildSite(previewConfig, cwd, { overrides: new Map([[fullPath, record]]) }));
+    buildQueue = buildQueue.catch(() => {}).then(() => buildSite(previewConfig, cwd, { overrides: new Map([[fullPath, record]]), editorPreview: true }));
     await buildQueue;
     previewGeneration++;
     return previewGeneration;
@@ -205,6 +205,10 @@ export async function startEditorServer(config, options = {}) {
     }
     await atomicWrite(fullPath, nextRaw);
     drafts.delete(fullPath);
+    await buildSite(config, cwd);
+    const previewConfig = { ...config, build: { ...config.build, outputDir: previewDir, cacheDir } };
+    await buildSite(previewConfig, cwd, { editorPreview: true });
+    previewGeneration++;
     return readDocument(relativeFile, contentDir);
   }
 
@@ -214,13 +218,13 @@ export async function startEditorServer(config, options = {}) {
     if (url.pathname.startsWith("/__edgepress/api/") && !localOrigin(req)) return json(res, { error: "cross_origin_denied" }, 403);
 
     try {
-      if (url.pathname === "/" || url.pathname === "/_edgepress/") {
+      if ((url.pathname === "/" || url.pathname === "/_edgepress/") && !url.searchParams.has("__edgepress_preview")) {
         const page = await readFile(join(EDITOR_DIR, "index.html"));
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Length": page.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
         res.end(page);
         return;
       }
-      if (["/_edgepress/editor.js", "/_edgepress/editor.css", "/_edgepress/bridge.js"].includes(url.pathname)) {
+      if (["/_edgepress/editor.js", "/_edgepress/editor.css", "/_edgepress/bridge.js", "/_edgepress/markdown.js"].includes(url.pathname)) {
         const file = join(EDITOR_DIR, url.pathname.split("/").at(-1));
         const body = await readFile(file);
         res.writeHead(200, { "Content-Type": MIME[extname(file)], "Content-Length": body.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
@@ -304,10 +308,10 @@ export async function startEditorServer(config, options = {}) {
         for (const kind of ["pages", "posts"]) {
           for (const name of await listFiles(join(contentDir, kind))) {
             const record = await readDocument(`${kind}/${name}`, contentDir);
-            records.push({ file: record.file, kind: record.kind, title: record.title, url: record.url, language: record.language, hasElements: Boolean(record.blocks) });
+            records.push({ file: record.file, kind: record.kind, title: record.title, url: record.url, language: record.language, homepage: record.homepage, hasElements: Boolean(record.blocks) });
           }
         }
-        return json(res, records.sort((a, b) => a.kind.localeCompare(b.kind) || a.title.localeCompare(b.title, undefined, { sensitivity: "base" })));
+        return json(res, records.sort((a, b) => Number(b.homepage) - Number(a.homepage) || a.kind.localeCompare(b.kind) || a.title.localeCompare(b.title, undefined, { sensitivity: "base" })));
       }
       if (url.pathname === "/__edgepress/api/document" && method === "GET") {
         const relativeFile = safeRelativePath(url.searchParams.get("file"));
@@ -329,20 +333,35 @@ export async function startEditorServer(config, options = {}) {
         }
         const generation = await updatePreview(relativeFile, raw, blocks);
         const { data: frontmatter } = parseFrontmatter(raw);
-        return json(res, { generation, preview: `/_edgepress/preview?path=${encodeURIComponent(routeFor(relativeFile, documentKind(relativeFile), frontmatter))}&v=${generation}` });
+        const preview = new URL(routeFor(relativeFile, documentKind(relativeFile), frontmatter), `http://${host}:${port}`);
+        preview.searchParams.set("__edgepress_preview", "1");
+        preview.searchParams.set("v", String(generation));
+        return json(res, { generation, preview: `${preview.pathname}${preview.search}` });
       }
       if (url.pathname === "/__edgepress/api/save" && method === "POST") {
         const data = JSON.parse(await readRequestBody(req));
         const relativeFile = safeRelativePath(data.file);
         if (!relativeFile || typeof data.raw !== "string") return json(res, { error: "invalid_document" }, 400);
         const record = await saveDocument(relativeFile, data.raw, data.blocks ?? null);
-        await buildSite(config, cwd);
         const { data: frontmatter } = parseFrontmatter(record.raw);
         return json(res, { saved: true, ...record, url: record.url || routeFor(relativeFile, record.kind, frontmatter) });
       }
       if (url.pathname === "/__edgepress/api/build" && method === "POST") {
         const result = await buildSite(config, cwd);
         return json(res, { built: true, durationMs: result.durationMs, postsCount: result.postsCount, pagesCount: result.pagesCount });
+      }
+      if (url.searchParams.has("__edgepress_preview")) {
+        const file = await resolveStatic(previewDir, url.pathname);
+        if (!file) { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("Preview page not found"); return; }
+        let html = await readFile(file, "utf8");
+        html = html.replace(/(?<![A-Za-z0-9_/:.])\/assets\//g, "/_edgepress/preview-assets/");
+        const routing = `<script>(()=>{const marker="__edgepress_preview";for(const method of ["pushState","replaceState"]){const original=history[method].bind(history);history[method]=function(state,title,url){if(url){const next=new URL(url,location.href);if(next.origin===location.origin&&!next.pathname.startsWith("/_edgepress/")){next.searchParams.set(marker,"1");url=next.pathname+next.search+next.hash}}return original(state,title,url)}}document.addEventListener("click",event=>{const link=event.target.closest?.("a[href]");if(!link)return;const next=new URL(link.href,location.href);if(next.origin===location.origin&&!next.hash&&!next.pathname.startsWith("/_edgepress/")){next.searchParams.set(marker,"1");link.href=next.href}},true)})();</script>`;
+        html = html.replace(/<\/head\s*>/i, `${routing}</head>`);
+        html = html.replace(/<\/body\s*>/i, '<script defer src="/_edgepress/bridge.js"></script></body>');
+        const body = Buffer.from(html);
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Length": body.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+        res.end(body);
+        return;
       }
       if (url.pathname === "/_edgepress/preview") {
         const path = url.searchParams.get("path") || "/";

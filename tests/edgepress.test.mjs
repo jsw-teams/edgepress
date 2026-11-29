@@ -7,6 +7,7 @@ import { buildSite } from "../src/build.js";
 import { startStaticServer } from "../src/server.js";
 import { parseFrontmatter, renderMarkdown, createContentAst, serializeContentAst, renderContentAst, ELEMENTS_MARKER } from "../src/content.js";
 import { renderElementTree } from "../src/blocks.js";
+import { duplicateMarkdownNode, getMarkdownNodes, replaceMarkdownNode } from "../src/editor/markdown.js";
 
 const root = resolve(process.cwd());
 
@@ -18,6 +19,50 @@ test("Markdown parser extracts frontmatter, headings TOC, tables, and code block
   assert.equal(toc.length, 1);
   assert.equal(toc[0].text, "Intro");
   assert.ok(html.includes("<strong>world</strong>"));
+});
+
+test("Markdown canvas blocks preserve source edits, deletion, and duplication", () => {
+  const raw = `---\ntitle: Editable\n---\n\n# Title\n\nA **paragraph**.\n\n${ELEMENTS_MARKER}\n\n## End`;
+  const nodes = getMarkdownNodes(raw);
+  assert.deepEqual(nodes.map((node) => node.kind), ["heading", "paragraph", "heading"]);
+  assert.equal(nodes[0].id, "md-0-1");
+  assert.equal(nodes[1].source, "A **paragraph**.");
+  const edited = replaceMarkdownNode(raw, nodes[1], "A changed paragraph.");
+  assert.match(edited, /A changed paragraph\./);
+  assert.equal(getMarkdownNodes(edited).length, 3);
+  const duplicated = duplicateMarkdownNode(edited, getMarkdownNodes(edited)[1]);
+  assert.equal(getMarkdownNodes(duplicated).filter((node) => node.source === "A changed paragraph.").length, 2);
+  const deleted = replaceMarkdownNode(duplicated, getMarkdownNodes(duplicated)[1], "");
+  assert.equal(getMarkdownNodes(deleted).filter((node) => node.source === "A changed paragraph.").length, 1);
+});
+
+test("Studio builds expose Markdown selection IDs only in the preview output", async () => {
+  const outDir = resolve(root, ".test-dist-editor-markdown");
+  const contentDir = resolve(root, ".test-content-editor-markdown");
+  try {
+    await mkdir(resolve(contentDir, "pages"), { recursive: true });
+    await writeFile(resolve(contentDir, "pages/home.md"), `---\ntitle: Studio page\nlang: en\nurl: /\nhomepage: true\n---\n\n# Studio title\n\nA paragraph.`);
+    const config = { ...baseConfig, site: { ...baseConfig.site, language: "en", search: { enabled: false } }, build: { ...baseConfig.build, contentDir, outputDir: outDir } };
+    await buildSite(config, root, { editorPreview: true });
+    const preview = await readFile(resolve(outDir, "index.html"), "utf8");
+    assert.match(preview, /data-ep-id="md-0-1" data-ep-type="markdown"/);
+    assert.doesNotMatch(preview, /data-search-drawer|data-open-search|ep-search-index/);
+    await assert.rejects(readFile(resolve(outDir, "search-index.json"), "utf8"), { code: "ENOENT" });
+    const rss = await readFile(resolve(outDir, "rss.xml"), "utf8");
+    assert.match(rss, /<rss/);
+
+    const productionDir = resolve(root, ".test-dist-editor-markdown-production");
+    try {
+      await buildSite({ ...config, build: { ...config.build, outputDir: productionDir } }, root);
+      const production = await readFile(resolve(productionDir, "index.html"), "utf8");
+      assert.doesNotMatch(production, /data-ep-type="markdown"/);
+    } finally {
+      await rm(productionDir, { recursive: true, force: true });
+    }
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+    await rm(contentDir, { recursive: true, force: true });
+  }
 });
 
 test("Markdown and visual elements share a source-preserving document AST", () => {
@@ -134,6 +179,53 @@ test("Trusted site stylesheets and client modules load only on their configured 
     );
   } finally {
     await rm(outDir, { recursive: true, force: true });
+  }
+});
+
+test("Data saver defers page media requests, keeps a manual control, and preserves no-script media", async () => {
+  const outDir = resolve(root, ".test-dist-data-saver");
+  const contentDir = resolve(root, ".test-content-data-saver");
+  try {
+    await mkdir(resolve(contentDir, "pages"), { recursive: true });
+    await writeFile(resolve(contentDir, "pages/home-en.md"), [
+      "---", "title: Media fixture", "lang: en", "url: /", "homepage: true", "blocks: home-en.blocks.json", "---", "",
+      "## Images and media", "",
+      "![Notebook](https://media.example/notebook.webp?width=900&fit=cover)"
+    ].join("\n"));
+    await writeFile(resolve(contentDir, "pages/home-zh-CN.md"), [
+      "---", "title: 媒体示例", "lang: zh-CN", "url: /zh-cn/", "homepage: true", "blocks: home-en.blocks.json", "---", "",
+      "## 图片与媒体"
+    ].join("\n"));
+    await writeFile(resolve(contentDir, "pages/home-en.blocks.json"), JSON.stringify({ version: 1, elements: [
+      { id: "data-saver-video", type: "video", props: { src: "https://media.example/intro.mp4", poster: "https://media.example/intro.webp" } },
+      { id: "data-saver-audio", type: "audio", props: { src: "https://media.example/theme.mp3" } }
+    ] }));
+    const config = {
+      ...baseConfig,
+      site: { ...baseConfig.site, url: "https://data-saver.example", language: "en" },
+      privacy: { ...baseConfig.privacy, dataSaver: { enabled: true, mode: "auto" } },
+      i18n: { defaultLanguage: "en" },
+      build: { ...baseConfig.build, contentDir, outputDir: outDir }
+    };
+    await buildSite(config, root);
+    const html = await readFile(resolve(outDir, "index.html"), "utf8");
+    assert.match(html, /data-ep-data-saver-toggle[^>]*hidden/);
+    assert.match(html, /<img[^>]*data-ep-media-src="https:\/\/media\.example\/notebook\.webp\?width=900&amp;fit=cover"/);
+    assert.doesNotMatch(html.match(/<img[^>]*>/)?.[0] || "", /\ssrc="https:\/\/media\.example\/notebook\.webp/);
+    assert.match(html, /<noscript><img[^>]*src="https:\/\/media\.example\/notebook\.webp\?width=900&amp;fit=cover"/);
+    assert.match(html, /<video[^>]*preload="none"[^>]*data-ep-media-src="https:\/\/media\.example\/intro\.mp4"[^>]*data-ep-media-poster="https:\/\/media\.example\/intro\.webp"/);
+    assert.match(html, /<audio[^>]*preload="none"[^>]*data-ep-media-src="https:\/\/media\.example\/theme\.mp3"/);
+    assert.match(html, /ep-data-saver\.[a-f0-9]+\.js/);
+    assert.match(html, /ep-data-saver\.[a-f0-9]+\.css/);
+    assert.match(await readFile(resolve(outDir, "assets", html.match(/ep-data-saver\.([a-f0-9]+)\.js/)?.[0]), "utf8"), /navigator\.connection/);
+    const chinese = await readFile(resolve(outDir, "zh-cn/index.html"), "utf8");
+    const dataConfig = chinese.match(/data-ep-data-saver-toggle[^>]*data-config="([^"]+)"/)?.[1];
+    const localizedLabels = JSON.parse(Buffer.from(dataConfig, "base64").toString("utf8")).labels;
+    assert.equal(localizedLabels.dataSaverOff, "省流：关闭");
+    assert.equal(localizedLabels.dataSaverOn, "省流：开启 · 加载媒体");
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+    await rm(contentDir, { recursive: true, force: true });
   }
 });
 

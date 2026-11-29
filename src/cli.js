@@ -79,7 +79,7 @@ async function cmdNew() {
   const kind = arg1 === "page" ? "page" : "post";
   const title = arg1 === "page" || arg1 === "post" ? arg2 : arg1;
   if (!title) {
-    console.log("用法: npm run new -- \"我的第一篇文章\"  或  npm run new -- page \"关于我\"");
+    console.log("用法: edgepress new \"我的第一篇文章\"  或  edgepress new page \"关于我\"");
     process.exit(1);
   }
   const today = new Date().toISOString().slice(0, 10);
@@ -117,7 +117,7 @@ async function cmdTheme() {
   if (sub === "create") {
     const name = arg2;
     if (!name || !/^[a-z0-9-]+$/.test(name)) {
-      console.error("请提供小写字母/数字/短横线组成的主题名，例如: npm run theme -- create my-theme");
+      console.error("请提供小写字母/数字/短横线组成的主题名，例如: edgepress theme create my-theme");
       process.exit(1);
     }
     const blank = arg3 === "--blank";
@@ -203,13 +203,13 @@ switch (cmd) {
     console.log(`EdgePress ${edgepressVersion} — Markdown 优先的轻量静态网站构建器
 
 常用命令:
-  npm run s                            打开本地可视化编辑器与实时预览 (http://127.0.0.1:8788)
-  npm run dev                          构建并启动静态预览 (http://127.0.0.1:8787)
-  npm run build                        增量构建生产静态站点到 dist/
-  npm run serve                        直接启动高并发 LRU+Gzip 生产静态服务器
-  npm run new -- "文章标题"             新建 Markdown 文章
-  npm run theme -- list                列出已安装主题
-  npm run theme -- create my-theme     一键生成高自由度子主题脚手架
-  npm run bench                        冷/热构建耗时与内存自测
+  edgepress s                          打开本地可视化编辑器与实时预览 (http://127.0.0.1:8788)
+  edgepress dev                        构建并启动静态预览 (http://127.0.0.1:8787)
+  edgepress build                      增量构建生产静态站点到 dist/
+  edgepress serve                      直接启动高并发 LRU+Gzip 生产静态服务器
+  edgepress new "文章标题"               新建 Markdown 文章
+  edgepress theme list                 列出已安装主题
+  edgepress theme create my-theme      一键生成高自由度子主题脚手架
+  edgepress bench                      冷/热构建耗时与内存自测
   npm test                             运行自动化测试`);
 }

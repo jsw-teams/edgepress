@@ -6,7 +6,7 @@
 {{{page.hreflangHtml}}}
 <link rel="alternate" type="application/rss+xml" title="{{site.title}} RSS" href="/rss.xml">
 <meta name="ep-default-language" content="{{site.defaultLanguage}}">
-<meta name="ep-search-index" content="{{site.searchIndexUrl}}">
+{{#if site.search.enabled}}<meta name="ep-search-index" content="{{site.searchIndexUrl}}">{{/if}}
 {{{site.stylesheetTags}}}
 {{{themeTokensStyle}}}
 {{{site.scriptTags}}}

@@ -7,8 +7,8 @@ Edit `site.config.js` with the real title, URL, language, navigation, theme toke
 ## 2. Write Markdown
 
 ```sh
-npm run new -- "A post"
-npm run new -- page "About"
+edgepress new "A post"
+edgepress new page "About"
 ```
 
 Posts go under `content/posts/`; pages go under `content/pages/`. Markdown supports headings, paragraphs, links, images, quotes, ordered and unordered lists, tables, and fenced code. Set `url` in frontmatter when a site needs a specific legacy route.
@@ -16,7 +16,7 @@ Posts go under `content/posts/`; pages go under `content/pages/`. Markdown suppo
 ## 3. Use Studio
 
 ```sh
-npm run s
+edgepress s
 ```
 
 Open the printed loopback URL. Create a page, edit Markdown, add visual elements, arrange elements in containers, and set responsive properties. Save a selected element as a component to reuse its structure. Interaction and animation controls are available as separate element tasks. Unsaved changes render in an isolated preview; Save writes source files and rebuilds `dist/`.
@@ -24,8 +24,8 @@ Open the printed loopback URL. Create a page, edit Markdown, add visual elements
 ## 4. Build and inspect
 
 ```sh
-npm run build
-npm run serve
+edgepress build
+edgepress serve
 ```
 
 Inspect `dist/` for page routes, fingerprinted assets, RSS, sitemap, and search indexes. Test the final URLs and any site-specific camera, OCR, media, or client modules in an actual browser before deploying.

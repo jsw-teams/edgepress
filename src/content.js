@@ -171,13 +171,15 @@ function renderInline(text) {
 
   // 2. 图片 ![alt](url)
   out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, src) => {
-    const safeSrc = /^(?:https?:\/\/|\/|\.\/|\.\.\/)/i.test(src) ? src : "#";
-    return `<img src="${escapeHtml(safeSrc)}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async">`;
+    const decodedSrc = decodeEscapedInline(src);
+    const safeSrc = /^(?:https?:\/\/|\/|\.\/|\.\.\/)/i.test(decodedSrc) ? decodedSrc : "#";
+    return `<img src="${escapeHtml(safeSrc)}" alt="${escapeHtml(decodeEscapedInline(alt))}" loading="lazy" decoding="async">`;
   });
 
   // 3. 链接 [label](url)
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, href) => {
-    const safeHref = /^(?:https?:\/\/|\/|#|mailto:|tel:|\.\/|\.\.\/)/i.test(href) ? href : "#";
+    const decodedHref = decodeEscapedInline(href);
+    const safeHref = /^(?:https?:\/\/|\/|#|mailto:|tel:|\.\/|\.\.\/)/i.test(decodedHref) ? decodedHref : "#";
     const isExt = /^https?:\/\//i.test(safeHref);
     return `<a href="${escapeHtml(safeHref)}"${isExt ? ' target="_blank" rel="noopener noreferrer"' : ""}>${label}</a>`;
   });
@@ -192,11 +194,18 @@ function renderInline(text) {
   return out;
 }
 
-export function renderMarkdown(markdown) {
+function decodeEscapedInline(value) {
+  return String(value).replace(/&amp;/gi, "&").replace(/&quot;/gi, '"').replace(/&#39;|&#x27;/gi, "'").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">");
+}
+
+export function renderMarkdown(markdown, options = {}) {
   const lines = String(markdown || "").replace(/\r\n/g, "\n").split("\n");
   const html = [];
   const toc = [];
   let i = 0;
+  const editorAttrs = (line) => options.editorPrefix
+    ? ` data-ep-id="${escapeHtml(`${options.editorPrefix}${line}`)}" data-ep-type="markdown"`
+    : "";
 
   while (i < lines.length) {
     const line = lines[i];
@@ -209,6 +218,7 @@ export function renderMarkdown(markdown) {
 
     // 代码块 ```lang
     if (line.trim().startsWith("```")) {
+      const start = i;
       const lang = line.trim().slice(3).trim();
       const buf = [];
       i++;
@@ -219,7 +229,7 @@ export function renderMarkdown(markdown) {
       i++; // skip closing ```
       const langAttr = lang ? ` class="language-${escapeHtml(lang)}" data-lang="${escapeHtml(lang)}"` : "";
       html.push(
-        `<div class="ep-code-block"><div class="ep-code-bar"><span class="ep-code-lang">${escapeHtml(lang || "text")}</span><button type="button" class="ep-btn ep-btn--ghost ep-btn--sm" data-copy-code>复制</button></div><pre><code${langAttr}>${escapeHtml(buf.join("\n"))}</code></pre></div>`
+        `<div class="ep-code-block"${editorAttrs(start)}><div class="ep-code-bar"><span class="ep-code-lang">${escapeHtml(lang || "text")}</span><button type="button" class="ep-btn ep-btn--ghost ep-btn--sm" data-copy-code>复制</button></div><pre><code${langAttr}>${escapeHtml(buf.join("\n"))}</code></pre></div>`
       );
       continue;
     }
@@ -233,24 +243,26 @@ export function renderMarkdown(markdown) {
       if (level >= 2 && level <= 3) {
         toc.push({ level, id, text: rawTitle.replace(/[*`]/g, "") });
       }
-      html.push(`<h${level} id="${id}">${renderInline(rawTitle)}</h${level}>`);
+      html.push(`<h${level} id="${id}"${editorAttrs(i)}>${renderInline(rawTitle)}</h${level}>`);
       i++;
       continue;
     }
 
     // 引用 >
     if (line.trim().startsWith("> ")) {
+      const start = i;
       const buf = [];
       while (i < lines.length && lines[i].trim().startsWith("> ")) {
         buf.push(lines[i].trim().slice(2));
         i++;
       }
-      html.push(`<blockquote><p>${renderInline(buf.join(" "))}</p></blockquote>`);
+      html.push(`<blockquote${editorAttrs(start)}><p>${renderInline(buf.join(" "))}</p></blockquote>`);
       continue;
     }
 
     // Markdown 表格
     if (line.includes("|") && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i + 1])) {
+      const start = i;
       const parseRow = (row) =>
         row
           .trim()
@@ -268,33 +280,36 @@ export function renderMarkdown(markdown) {
       const tbody = `<tbody>${rows
         .map((r) => `<tr>${r.map((c) => `<td>${renderInline(c)}</td>`).join("")}</tr>`)
         .join("")}</tbody>`;
-      html.push(`<div class="ep-table-wrap"><table class="ep-table">${thead}${tbody}</table></div>`);
+      html.push(`<div class="ep-table-wrap"${editorAttrs(start)}><table class="ep-table">${thead}${tbody}</table></div>`);
       continue;
     }
 
     // 无序列表 - / *
     if (/^\s*[-*]\s+/.test(line)) {
+      const start = i;
       const items = [];
       while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
         items.push(`<li>${renderInline(lines[i].replace(/^\s*[-*]\s+/, ""))}</li>`);
         i++;
       }
-      html.push(`<ul>${items.join("")}</ul>`);
+      html.push(`<ul${editorAttrs(start)}>${items.join("")}</ul>`);
       continue;
     }
 
     // 有序列表 1.
     if (/^\s*\d+\.\s+/.test(line)) {
+      const start = i;
       const items = [];
       while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
         items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+\.\s+/, ""))}</li>`);
         i++;
       }
-      html.push(`<ol>${items.join("")}</ol>`);
+      html.push(`<ol${editorAttrs(start)}>${items.join("")}</ol>`);
       continue;
     }
 
     // 普通段落
+    const start = i;
     const para = [];
     while (
       i < lines.length &&
@@ -308,7 +323,7 @@ export function renderMarkdown(markdown) {
       para.push(lines[i].trim());
       i++;
     }
-    html.push(`<p>${renderInline(para.join(" "))}</p>`);
+    html.push(`<p${editorAttrs(start)}>${renderInline(para.join(" "))}</p>`);
   }
 
   return { html: html.join("\n"), toc };

@@ -24,7 +24,7 @@ Variables live in `themes/default/assets/tokens.css`. They cover brand, surface,
 ## Create a custom theme
 
 ```sh
-npm run theme -- create my-brand
+edgepress theme create my-brand
 ```
 
 The command creates `themes/my-brand/`, extending `default`. Override a layout or partial by adding a file at the same relative path. CSS files in the theme's `assets/` directory are collected and fingerprinted by the builder.

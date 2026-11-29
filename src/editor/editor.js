@@ -1,3 +1,5 @@
+import { duplicateMarkdownNode, getMarkdownNodes, replaceMarkdownNode } from "./markdown.js";
+
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const clone = (value) => value === undefined ? undefined : structuredClone(value);
@@ -18,8 +20,11 @@ Object.assign(words["zh-TW"], { flowDirection:"排列方向", wrap:"自動換行
 Object.assign(words.en, { start:"Start (ms)", fieldName:"Field", eventName:"Event name", operator:"Operator", mode:"Run mode", query:"Query", attributeName:"Attribute name", thenActions:"After this action (JSON)", actions:{...words.en.actions,setAttribute:"Set attribute",module:"Call trusted module",group:"Action group",branch:"Condition branch",delay:"Wait"} });
 Object.assign(words["zh-CN"], { start:"开始时间（毫秒）", fieldName:"字段", eventName:"事件名称", operator:"比较方式", mode:"执行方式", query:"查询条件", attributeName:"属性名称", thenActions:"完成后执行（JSON）", actions:{...words["zh-CN"].actions,setAttribute:"设置属性",module:"调用可信模块",group:"动作组",branch:"条件分支",delay:"等待"} });
 Object.assign(words["zh-TW"], { start:"開始時間（毫秒）", fieldName:"欄位", eventName:"事件名稱", operator:"比較方式", mode:"執行方式", query:"搜尋條件", attributeName:"屬性名稱", thenActions:"完成後執行（JSON）", actions:{...words["zh-TW"].actions,setAttribute:"設定屬性",module:"呼叫可信模組",group:"動作群組",branch:"條件分支",delay:"等待"} });
+Object.assign(words.en, { markdownSource:"Markdown source", markdownElementHint:"This rendered block is selected on the canvas. Edit its Markdown here, then save and reopen it as usual.", markdownDesignHint:"Markdown content supports text editing here. Add an element block to configure layout, states, interactions, or animation.", motionPresets:"Motion examples", motionPresetsHint:"Preview a small example, then apply it to the selected element.", presetFade:"Fade and rise", presetScale:"Soft scale", presetSlide:"Slide in", previewMotion:"Preview", applyMotion:"Apply", advancedTimeline:"Advanced timeline settings", motionTrigger:"Play when", motionDuration:"Duration", deleteSelected:"Delete selected element", insertHint:"Select an element on the canvas or in the layer list to edit it." });
+Object.assign(words["zh-CN"], { markdownSource:"Markdown 源内容", markdownElementHint:"已选中画布中的这段内容。可在此修改 Markdown，之后照常保存并再次打开编辑。", markdownDesignHint:"Markdown 内容可在此编辑文字。需要布局、状态、交互或动画时，请添加元素块。", motionPresets:"动画示例", motionPresetsHint:"先预览小样，再将效果应用到选中元素。", presetFade:"淡入上移", presetScale:"柔和缩放", presetSlide:"侧边进入", previewMotion:"预览", applyMotion:"应用", advancedTimeline:"高级时间轴设置", motionTrigger:"播放时机", motionDuration:"动画时长", deleteSelected:"删除选中元素", insertHint:"在画布或图层列表中选中元素即可编辑。" });
+Object.assign(words["zh-TW"], { markdownSource:"Markdown 原始內容", markdownElementHint:"已選取畫布中的這段內容。可在此修改 Markdown，之後照常儲存並再次開啟編輯。", markdownDesignHint:"Markdown 內容可在此編輯文字。需要版面、狀態、互動或動畫時，請新增元素區塊。", motionPresets:"動畫範例", motionPresetsHint:"先預覽小樣，再將效果套用至選取元素。", presetFade:"淡入上移", presetScale:"柔和縮放", presetSlide:"側邊進入", previewMotion:"預覽", applyMotion:"套用", advancedTimeline:"進階時間軸設定", motionTrigger:"播放時機", motionDuration:"動畫時間", deleteSelected:"刪除選取元素", insertHint:"在畫布或圖層清單中選取元素即可編輯。" });
 
-const state = { locale: "en", project: {}, docs: [], current: null, raw: "", blocks: null, selected: null, task: "properties", viewport: "desktop", pane: "pagesPane", assets: [], components: [], dirty: false, previewMode: false, previewSeq: 0, draftTimer: 0, undo: [], redo: [], editBefore: null, multi: new Set(), draggedId: null };
+const state = { locale: "en", project: {}, docs: [], current: null, raw: "", blocks: null, markdownNodes: [], selected: null, task: "properties", viewport: "desktop", pane: "pagesPane", assets: [], components: [], dirty: false, previewMode: false, motionAdvanced: false, previewSeq: 0, draftTimer: 0, undo: [], redo: [], editBefore: null, multi: new Set(), draggedId: null };
 const elementTypes = ["container","section","heading","text","link","button","image","video","audio","list","item","divider","spacer","input","textarea","select","option","custom","component"];
 for (const locale of ["en","zh-CN","zh-TW"]) Object.assign(words[locale].triggers, { statechange: locale === "en" ? "State changes" : locale === "zh-CN" ? "状态变化" : "狀態變更" });
 const actionTypes = ["show","hide","toggleVisibility","setState","toggleState","setText","setData","filter","sort","setStyle","setAttribute","focus","scrollTo","playAnimation","pauseAnimation","reverseAnimation","dispatch","navigate","submit","module","delay","group","branch"];
@@ -75,20 +80,26 @@ function clean() {
 function makeId() { return `ep-${crypto.randomUUID?.() || Math.random().toString(36).slice(2, 12)}`; }
 function currentElements() { return state.blocks?.elements || []; }
 function ensureBlocks() { state.blocks ||= { version: 1, design: { breakpoints: { mobile: 640, tablet: 960 } }, elements: [] }; return state.blocks; }
-function findNode(id, list = currentElements(), parent = null) {
+function findElementNode(id, list = currentElements(), parent = null) {
   for (let index = 0; index < list.length; index++) {
     const node = list[index];
     if (node.id === id) return { node, parent: list, index, owner: parent };
-    const result = findNode(id, Array.isArray(node.children) ? node.children : [], node);
+    const result = findElementNode(id, Array.isArray(node.children) ? node.children : [], node);
     if (result) return result;
   }
   return null;
+}
+function findNode(id) {
+  const element = findElementNode(id);
+  if (element) return element;
+  const index = state.markdownNodes.findIndex((node) => node.id === id);
+  return index < 0 ? null : { node: state.markdownNodes[index], index, markdown: true };
 }
 function allNodes(list = currentElements(), out = []) { for (const node of list) { out.push(node); if (Array.isArray(node.children)) allNodes(node.children, out); } return out; }
 function setText(el, value) { el.textContent = String(value ?? ""); }
 function setSaveState(value, kind = "") { const el = $("#saveState"); el.textContent = value; el.dataset.state = kind; }
 function routePath(route) { try { return new URL(route || "/", location.origin).pathname; } catch { return "/"; } }
-function previewUrl(route, version = Date.now()) { return `/_edgepress/preview?path=${encodeURIComponent(routePath(route))}&v=${version}`; }
+function previewUrl(route, version = Date.now()) { return `${routePath(route)}?__edgepress_preview=1&v=${version}`; }
 function renderHistory() {
   $("#undoButton").disabled = state.undo.length === 0;
   $("#redoButton").disabled = state.redo.length === 0;
@@ -127,17 +138,27 @@ function renderLayers(filter = $("#layerSearch").value || "") {
     }
   }
   visit(currentElements());
-  for (const { node, depth, label } of nodes) {
+  for (const node of state.markdownNodes) {
+    const label = node.label || node.source;
+    if (`markdown ${node.kind} ${label} ${node.source}`.toLowerCase().includes(filter.toLowerCase())) nodes.push({ node, depth: 0, label, markdown: true });
+  }
+  for (const { node, depth, label, markdown = false } of nodes) {
     const row = document.createElement("div");
     row.className = `tree-item${state.selected === node.id ? " is-selected" : ""}`;
-    row.draggable = true; row.dataset.id = node.id;
+    row.draggable = !markdown; row.dataset.id = node.id;
     const indent = document.createElement("span"); indent.className = "tree-indent"; indent.style.setProperty("--indent", `${Math.min(depth, 10) * 13}px`);
-    const type = document.createElement("span"); type.className = "tree-type"; type.textContent = node.type.slice(0, 3);
-    const name = document.createElement("span"); name.className = "tree-label"; name.textContent = label; name.title = `${node.type} · ${node.id}`;
+    const type = document.createElement("span"); type.className = "tree-type"; type.textContent = markdown ? (node.kind === "heading" ? "H" : "MD") : node.type.slice(0, 3);
+    const name = document.createElement("span"); name.className = "tree-label"; name.textContent = label; name.title = `${markdown ? `Markdown ${node.kind}` : node.type} · ${node.id}`;
     const actions = document.createElement("span"); actions.className = "tree-actions";
-    const up = document.createElement("button"); up.type = "button"; up.dataset.move = "up"; up.dataset.id = node.id; up.textContent = "↑"; up.title = t("moveUp");
-    const down = document.createElement("button"); down.type = "button"; down.dataset.move = "down"; down.dataset.id = node.id; down.textContent = "↓"; down.title = t("moveDown");
-    actions.append(up, down); row.append(indent, type, name, actions); list.append(row);
+    if (!markdown) {
+      const up = document.createElement("button"); up.type = "button"; up.dataset.move = "up"; up.dataset.id = node.id; up.textContent = "↑"; up.title = t("moveUp");
+      const down = document.createElement("button"); down.type = "button"; down.dataset.move = "down"; down.dataset.id = node.id; down.textContent = "↓"; down.title = t("moveDown");
+      actions.append(up, down);
+    }
+    const duplicate = document.createElement("button"); duplicate.type = "button"; duplicate.dataset.duplicate = node.id; duplicate.textContent = "⧉"; duplicate.title = t("duplicate"); duplicate.setAttribute("aria-label", t("duplicate"));
+    const remove = document.createElement("button"); remove.type = "button"; remove.dataset.delete = node.id; remove.textContent = "×"; remove.title = t("delete"); remove.setAttribute("aria-label", t("delete"));
+    actions.append(duplicate, remove);
+    row.append(indent, type, name, actions); list.append(row);
   }
   if (!nodes.length) { const empty = document.createElement("p"); empty.className = "empty-note"; empty.textContent = t("empty"); list.append(empty); }
   renderHistory();
@@ -171,10 +192,10 @@ function setPane(name) {
 }
 function setTask(name) {
   state.task = name;
+  state.motionAdvanced = false;
   for (const button of $$(".task-tabs [data-task]")) button.classList.toggle("is-active", button.dataset.task === name);
   renderInspector();
-  if (name === "animation" && findNode(state.selected)?.node.animation) { $("#timelineDock").hidden = false; $(".canvas-area").classList.add("has-timeline"); renderTimeline(); scheduleFrameSeek($("#timelineScrubber").value); }
-  else { $("#timelineDock").hidden = true; $(".canvas-area").classList.remove("has-timeline"); }
+  $("#timelineDock").hidden = true; $(".canvas-area").classList.remove("has-timeline");
 }
 function selectionFromFrame(id) {
   state.selected = id || null; state.multi.clear();
@@ -223,9 +244,21 @@ function renderInspector() {
   const body = $("#inspectorBody"); body.replaceChildren();
   const found = state.selected ? findNode(state.selected) : null;
   const node = found?.node;
-  setText($("#inspectorTitle"), node ? (words[state.locale]?.elements?.[node.type] || node.type) : (state.current?.title || t("nothingSelected")));
+  setText($("#inspectorTitle"), found?.markdown ? node.label : node ? (words[state.locale]?.elements?.[node.type] || node.type) : (state.current?.title || t("nothingSelected")));
   if (!node) {
     const note = document.createElement("p"); note.className = "empty-note"; note.textContent = state.current ? t("siteSettingsHint") : t("selectPage"); body.append(note); return;
+  }
+  if (found.markdown) {
+    if (state.task === "interactions" || state.task === "animation") {
+      const note = document.createElement("p"); note.className = "empty-note"; note.textContent = t("markdownDesignHint"); body.append(note); return;
+    }
+    const content = section(t("markdownContent"));
+    const hint = document.createElement("p"); hint.className = "empty-note"; hint.textContent = t("markdownElementHint"); content.append(hint);
+    content.append(field(t("markdownSource"), node.source, (value) => updateMarkdownSelection(node.id, value), { multiline: true }));
+    const actions = document.createElement("div"); actions.className = "inspector-actions";
+    const duplicate = document.createElement("button"); duplicate.type = "button"; duplicate.className = "button"; duplicate.textContent = t("duplicate"); duplicate.addEventListener("click", duplicateSelected);
+    const remove = document.createElement("button"); remove.type = "button"; remove.className = "button danger"; remove.textContent = t("delete"); remove.addEventListener("click", deleteSelected);
+    actions.append(duplicate, remove); body.append(content, actions); return;
   }
   if (state.task === "interactions") { renderInteractionPanel(body, node); return; }
   if (state.task === "animation") { renderAnimationPanel(body, node); return; }
@@ -560,11 +593,68 @@ function renderNestedTimelines(parent, node, path = [], depth = 0) {
     target.children ||= [];target.children.push({id:makeId(),name:t("nestedTimelines")+" "+(target.children.length+1),offset:0,duration:childDuration,tracks:[defaultNestedTrack(depth,childDuration)],children:[]});
   })); parent.append(add);
 }
-function renderAnimationPanel(parent, node) {
-  if (!node.animation) {
-    const intro = document.createElement("p"); intro.className="empty-note";intro.textContent=t("animationHint");parent.append(intro);
-    const add = document.createElement("button");add.type="button";add.className="button button-primary button-wide";add.textContent=`＋ ${t("addAnimation")}`;add.addEventListener("click",()=>mutate(()=>ensureAnimation(node)));parent.append(add);return;
+function makeMotionPreset(node, preset, duration = 700, trigger = "enterView") {
+  const motion = {
+    fade: [{ property: "opacity", from: "0", to: "1" }, { property: "transform", from: "translateY(20px)", to: "translateY(0)" }],
+    scale: [{ property: "opacity", from: "0", to: "1" }, { property: "transform", from: "scale(0.94)", to: "scale(1)" }],
+    slide: [{ property: "opacity", from: "0", to: "1" }, { property: "transform", from: "translateX(24px)", to: "translateX(0)" }]
+  }[preset] || [];
+  return {
+    id: node.animation?.id || makeId(),
+    trigger: { type: trigger },
+    playback: { speed: node.animation?.playback?.speed || 1, repeat: 1, direction: "normal", fill: "both", easing: "ease-out" },
+    timeline: {
+      duration,
+      labels: { start: 0, end: duration },
+      tracks: motion.map(({ property, from, to }) => ({ id: makeId(), target: "self", property, easing: "ease-out", keyframes: [{ offset: 0, value: from }, { offset: 1, value: to }] }))
+    }
+  };
+}
+function renderMotionPresets(parent, node) {
+  const gallery = document.createElement("div"); gallery.className = "motion-preset-grid";
+  for (const [preset, label] of [["fade", t("presetFade")], ["scale", t("presetScale")], ["slide", t("presetSlide")]]) {
+    const button = document.createElement("button"); button.type = "button"; button.className = "motion-preset"; button.dataset.preset = preset;
+    const demo = document.createElement("span"); demo.className = "motion-demo"; demo.dataset.preset = preset; demo.setAttribute("aria-hidden", "true");
+    const dot = document.createElement("i"); demo.append(dot);
+    const title = document.createElement("strong"); title.textContent = label;
+    button.append(demo, title);
+    button.addEventListener("click", () => mutate(() => { node.animation = makeMotionPreset(node, preset, Number(node.animation?.timeline?.duration) || 700, node.animation?.trigger?.type || "enterView"); }));
+    gallery.append(button);
   }
+  parent.append(gallery);
+}
+function renderAnimationPanel(parent, node) {
+  const intro = document.createElement("p"); intro.className = "empty-note"; intro.textContent = t("motionPresetsHint"); parent.append(intro);
+  renderMotionPresets(parent, node);
+  if (!node.animation) return;
+
+  const quick = section(t("motion"));
+  const trigger = field(t("motionTrigger"), node.animation.trigger?.type || "enterView", (value) => updateNode(node.id, (target) => {
+    const animation = ensureAnimation(target); animation.trigger ||= {}; animation.trigger.type = value;
+    if (value === "scroll") animation.driver = { type: "scroll", start: "top bottom", end: "bottom top", scrub: true }; else delete animation.driver;
+  }), { options: ["enterView", "load", "click", "hover", "manual", "scroll"].map((value) => ({ value, label: words[state.locale]?.triggers?.[value] || value })) });
+  quick.append(trigger);
+  const durationLabel = document.createElement("label"); durationLabel.className = "motion-duration";
+  const durationText = document.createElement("span"); durationText.textContent = t("motionDuration");
+  const durationInput = document.createElement("input"); durationInput.type = "range"; durationInput.min = "150"; durationInput.max = "2000"; durationInput.step = "50"; durationInput.value = String(Math.max(150, Math.min(2000, Number(node.animation.timeline?.duration) || 700)));
+  const durationValue = document.createElement("output"); durationValue.textContent = `${durationInput.value} ms`;
+  durationInput.addEventListener("input", () => { durationValue.textContent = `${durationInput.value} ms`; updateNode(node.id, (target) => { ensureAnimation(target).timeline.duration = Number(durationInput.value); }); });
+  durationLabel.append(durationText, durationInput, durationValue); quick.append(durationLabel);
+  const preview = document.createElement("button"); preview.type = "button"; preview.className = "button button-primary"; preview.textContent = t("previewMotion");
+  preview.addEventListener("click", () => $("#previewFrame").contentWindow?.postMessage({ type: "edgepress:play", id: node.id }, location.origin)); quick.append(preview);
+  parent.append(quick);
+
+  const advancedToggle = document.createElement("button"); advancedToggle.type = "button"; advancedToggle.className = "button button-wide"; advancedToggle.textContent = t("advancedTimeline");
+  const advanced = document.createElement("div"); advanced.className = "motion-advanced"; advanced.hidden = !state.motionAdvanced;
+  advancedToggle.addEventListener("click", () => {
+    state.motionAdvanced = !state.motionAdvanced; advanced.hidden = !state.motionAdvanced;
+    $("#timelineDock").hidden = !state.motionAdvanced; $(".canvas-area").classList.toggle("has-timeline", state.motionAdvanced);
+    if (state.motionAdvanced) { renderTimeline(); scheduleFrameSeek($("#timelineScrubber").value); }
+  });
+  renderAnimationAdvanced(advanced, node);
+  parent.append(advancedToggle, advanced);
+}
+function renderAnimationAdvanced(parent, node) {
   const animation = node.animation;
   const timeline = animation.timeline;
   const settings = section(t("animationSettings"));
@@ -633,7 +723,7 @@ function renderAnimationPanel(parent, node) {
 function renderTimeline() {
   const dock=$("#timelineDock");
   const node=findNode(state.selected)?.node;
-  if (!node?.animation) { $("#trackList").replaceChildren(); $("#timelineLabels").replaceChildren(); dock.hidden=true; $(".canvas-area").classList.remove("has-timeline"); return; }
+  if (!node?.animation || state.task !== "animation" || !state.motionAdvanced) { $("#trackList").replaceChildren(); $("#timelineLabels").replaceChildren(); dock.hidden=true; $(".canvas-area").classList.remove("has-timeline"); return; }
   const timeline=node.animation.timeline||{};
   const tracks=collectTimelineTracks(timeline);
   const duration=Math.max(1,Number(timeline.duration)||700);
@@ -704,15 +794,38 @@ function moveElement(sourceId,targetId,asChild=false) {
     if(asChild){fresh.node.children ||= [];fresh.node.children.push(node);}else fresh.parent.splice(fresh.index,0,node);
   });
 }
-function moveIndex(id,direction){const found=findNode(id);if(!found)return;const next=found.index+(direction==="up"?-1:1);if(next<0||next>=found.parent.length)return;mutate(()=>{const [node]=found.parent.splice(found.index,1);found.parent.splice(next,0,node);});}
+function moveIndex(id,direction){const found=findNode(id);if(!found||found.markdown)return;const next=found.index+(direction==="up"?-1:1);if(next<0||next>=found.parent.length)return;mutate(()=>{const [node]=found.parent.splice(found.index,1);found.parent.splice(next,0,node);});}
 function duplicateTree(source) {
   const copy=clone(source), ids=new Map();
   const collect=(node)=>{const previous=node.id;node.id=makeId();ids.set(previous,node.id);for(const child of node.children||[])collect(child);};collect(copy);
   const rewrite=(value)=>{if(typeof value==="string"&&value.startsWith("#")&&ids.has(value.slice(1)))return `#${ids.get(value.slice(1))}`;if(Array.isArray(value))return value.map(rewrite);if(value&&typeof value==="object")return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,rewrite(item)]));return value;};
   const update=(node)=>{node.interactions=rewrite(node.interactions);node.animation=rewrite(node.animation);node.bindings=rewrite(node.bindings);for(const child of node.children||[])update(child);};update(copy);return copy;
 }
-function duplicateSelected() { const found=findNode(state.selected);if(!found)return;mutate(()=>{const copy=duplicateTree(found.node);found.parent.splice(found.index+1,0,copy);state.selected=copy.id;}); }
-function deleteSelected() { const found=findNode(state.selected);if(!found)return;mutate(()=>{found.parent.splice(found.index,1);state.selected=null;}); }
+function updateMarkdownSelection(id, source) {
+  const found = findNode(id);
+  if (!found?.markdown) return;
+  const before = snapshot();
+  state.raw = replaceMarkdownNode(state.raw, found.node, source);
+  state.markdownNodes = getMarkdownNodes(state.raw);
+  state.selected = state.markdownNodes.find((node) => node.id === id)?.id || null;
+  commitHistory(before); dirty(); renderLayers();
+  if (!state.selected) renderInspector();
+  if (!$("#markdownDock").hidden) $("#markdownEditor").value = state.raw;
+}
+function duplicateSelected() {
+  const found=findNode(state.selected);if(!found)return;
+  if(found.markdown){
+    const before=snapshot();state.raw=duplicateMarkdownNode(state.raw,found.node);state.markdownNodes=getMarkdownNodes(state.raw);
+    state.selected=state.markdownNodes.find((node)=>node.start>found.node.start&&node.source===found.node.source)?.id||found.node.id;
+    commitHistory(before);dirty();renderLayers();renderInspector();return;
+  }
+  mutate(()=>{const copy=duplicateTree(found.node);found.parent.splice(found.index+1,0,copy);state.selected=copy.id;});
+}
+function deleteSelected() {
+  const found=findNode(state.selected);if(!found)return;
+  if(found.markdown){const before=snapshot();state.raw=replaceMarkdownNode(state.raw,found.node,"");state.markdownNodes=getMarkdownNodes(state.raw);state.selected=null;commitHistory(before);dirty();renderLayers();renderInspector();if(!$("#markdownDock").hidden)$("#markdownEditor").value=state.raw;return;}
+  mutate(()=>{found.parent.splice(found.index,1);state.selected=null;});
+}
 async function pushDraft() {
   if(!state.current)return;
   const sequence=++state.previewSeq;setSaveState(t("rendering"),"dirty");
@@ -727,7 +840,7 @@ async function save() {
   clearTimeout(state.draftTimer);setSaveState(t("saving"));
   try {
     const result=await request("/__edgepress/api/save",{method:"POST",body:JSON.stringify({file:state.current.file,raw:state.raw,blocks:state.blocks})});
-    state.current=result;state.raw=result.raw;state.blocks=result.blocks;state.undo=[];state.redo=[];clean();renderDocumentList();renderLayers();renderInspector();
+    state.current=result;state.raw=result.raw;state.blocks=result.blocks;state.markdownNodes=getMarkdownNodes(state.raw);state.undo=[];state.redo=[];clean();renderDocumentList();renderLayers();renderInspector();
     await reloadPreview(result.url);
   } catch(error) { setSaveState(error.message,"error"); }
 }
@@ -738,7 +851,7 @@ async function loadDocument(file, force = false) {
   if(!force&&state.dirty&&!confirm(t("discardChanges")))return;
   try {
     const doc=await request(`/__edgepress/api/document?file=${encodeURIComponent(file)}`);
-    state.current=doc;state.raw=doc.raw;state.blocks=doc.blocks;state.selected=null;state.multi.clear();state.undo=[];state.redo=[];clean();
+    state.current=doc;state.raw=doc.raw;state.blocks=doc.blocks;state.markdownNodes=getMarkdownNodes(state.raw);state.selected=null;state.multi.clear();state.undo=[];state.redo=[];clean();
     $("#canvasPageTitle").textContent=doc.title;$("#markdownEditor").value=doc.raw;$("#emptyState").hidden=true;$("#previewFrame").hidden=false;
     renderDocumentList($("#pageSearch").value);renderLayers();renderInspector();renderTimeline();
     await reloadPreview(doc.url);
@@ -783,7 +896,7 @@ function installListeners() {
   $("#leftPanel");
   for(const button of $$(".left-tabs [data-pane]"))button.addEventListener("click",()=>setPane(button.dataset.pane));
   for(const button of $$(".task-tabs [data-task]"))button.addEventListener("click",()=>setTask(button.dataset.task));
-  $("#layerList").addEventListener("click",(event)=>{const move=event.target.closest("[data-move]");if(move){moveIndex(move.dataset.id,move.dataset.move);return;}const row=event.target.closest("[data-id]");if(row){selectionFromFrame(row.dataset.id);setTask("properties");}});
+  $("#layerList").addEventListener("click",(event)=>{const remove=event.target.closest("[data-delete]");if(remove){selectionFromFrame(remove.dataset.delete);deleteSelected();return;}const duplicate=event.target.closest("[data-duplicate]");if(duplicate){selectionFromFrame(duplicate.dataset.duplicate);duplicateSelected();return;}const move=event.target.closest("[data-move]");if(move){moveIndex(move.dataset.id,move.dataset.move);return;}const row=event.target.closest("[data-id]");if(row){selectionFromFrame(row.dataset.id);setTask("properties");}});
   $("#layerList").addEventListener("dragstart",(event)=>{const row=event.target.closest("[data-id]");if(row){state.draggedId=row.dataset.id;event.dataTransfer.setData("text/plain",state.draggedId);event.dataTransfer.effectAllowed="move";}});
   $("#layerList").addEventListener("dragover",(event)=>{if(event.target.closest("[data-id]"))event.preventDefault();});
   $("#layerList").addEventListener("drop",(event)=>{const row=event.target.closest("[data-id]");if(!row||!state.draggedId)return;event.preventDefault();const target=findNode(row.dataset.id);moveElement(state.draggedId,row.dataset.id,Boolean(target&&["container","section","list","component"].includes(target.node.type)));state.draggedId=null;});
@@ -798,7 +911,7 @@ function installListeners() {
   $("#newPageButton").addEventListener("click",openNewPage);$("#addPageInline").addEventListener("click",openNewPage);$("#emptyNewPage").addEventListener("click",openNewPage);
   $("#newPageForm").addEventListener("submit",(event)=>{event.preventDefault();createPage();});
   $("#markdownTab").addEventListener("click",openMarkdown);$("#visualTab").addEventListener("click",()=>{$("#markdownDock").hidden=true;$(".canvas-area").classList.remove("has-markdown");});$("#closeMarkdown").addEventListener("click",()=>{$("#markdownDock").hidden=true;$(".canvas-area").classList.remove("has-markdown");});
-  $("#markdownEditor").addEventListener("focus",beginFieldEdit);$("#markdownEditor").addEventListener("input",(event)=>{state.raw=event.target.value;dirty();});$("#markdownEditor").addEventListener("change",endFieldEdit);$("#markdownEditor").addEventListener("blur",endFieldEdit);
+  $("#markdownEditor").addEventListener("focus",beginFieldEdit);$("#markdownEditor").addEventListener("input",(event)=>{state.raw=event.target.value;state.markdownNodes=getMarkdownNodes(state.raw);dirty();renderLayers();});$("#markdownEditor").addEventListener("change",endFieldEdit);$("#markdownEditor").addEventListener("blur",endFieldEdit);
   $("#saveButton").addEventListener("click",save);$("#undoButton").addEventListener("click",undo);$("#redoButton").addEventListener("click",redo);$("#buildButton").addEventListener("click",runBuild);$("#previewButton").addEventListener("click",()=>{state.previewMode=!state.previewMode;const button=$("#previewButton");button.textContent=t(state.previewMode?"edit":"preview");button.dataset.mode=state.previewMode?"preview":"edit";$("#previewFrame").contentWindow?.postMessage({type:"edgepress:mode",mode:state.previewMode?"preview":"edit"},location.origin);});
   $("#motionButton").addEventListener("click",()=>setTask("animation"));$("#playTimeline").addEventListener("click",()=>$("#previewFrame").contentWindow?.postMessage({type:"edgepress:play",id:state.selected},location.origin));$("#pauseTimeline").addEventListener("click",()=>$("#previewFrame").contentWindow?.postMessage({type:"edgepress:pause",id:state.selected},location.origin));$("#reverseTimeline").addEventListener("click",()=>$("#previewFrame").contentWindow?.postMessage({type:"edgepress:reverse",id:state.selected},location.origin));$("#timelineScrubber").addEventListener("input",(event)=>scheduleFrameSeek(event.target.value));
   $("#closeTimeline").addEventListener("click",()=>{$("#timelineDock").hidden=true;$(".canvas-area").classList.remove("has-timeline");});
@@ -813,6 +926,13 @@ function installListeners() {
     if(event.origin!==location.origin||event.source!==$("#previewFrame").contentWindow)return;
     const data=event.data||{};
     if(data.type==="edgepress:select")selectionFromFrame(data.id);
+    if(data.type==="edgepress:markdown-edit"){
+      selectionFromFrame(data.id);setTask("properties");$(".inspector").classList.add("is-open");
+      requestAnimationFrame(()=>$("#inspectorBody textarea")?.focus());
+    }
+    if(data.type==="edgepress:delete"||data.type==="edgepress:duplicate"){
+      selectionFromFrame(data.id);if(data.type==="edgepress:delete")deleteSelected();else duplicateSelected();
+    }
     if(data.type==="edgepress:text"){
       const node=findNode(data.id)?.node;
       if(node&&node.props.text!==data.text){const before=snapshot();node.props.text=data.text;commitHistory(before);dirty();renderLayers();renderInspector();}
@@ -843,8 +963,8 @@ function installListeners() {
     else if(event.key==="Escape"){ $("#elementPicker").hidden=true;$("#commandPalette").hidden=true; }
   });
 }
-function undo() { const previous=state.undo.pop();if(!previous)return;state.redo.push(snapshot());state.raw=previous.raw;state.blocks=clone(previous.blocks);state.selected=previous.selected;$("#markdownEditor").value=state.raw;dirty();renderLayers();renderInspector();renderTimeline();renderHistory(); }
-function redo() { const next=state.redo.pop();if(!next)return;state.undo.push(snapshot());state.raw=next.raw;state.blocks=clone(next.blocks);state.selected=next.selected;$("#markdownEditor").value=state.raw;dirty();renderLayers();renderInspector();renderTimeline();renderHistory(); }
+function undo() { const previous=state.undo.pop();if(!previous)return;state.redo.push(snapshot());state.raw=previous.raw;state.blocks=clone(previous.blocks);state.markdownNodes=getMarkdownNodes(state.raw);state.selected=previous.selected;$("#markdownEditor").value=state.raw;dirty();renderLayers();renderInspector();renderTimeline();renderHistory(); }
+function redo() { const next=state.redo.pop();if(!next)return;state.undo.push(snapshot());state.raw=next.raw;state.blocks=clone(next.blocks);state.markdownNodes=getMarkdownNodes(state.raw);state.selected=next.selected;$("#markdownEditor").value=state.raw;dirty();renderLayers();renderInspector();renderTimeline();renderHistory(); }
 async function openAssets() { try{state.assets=await request("/__edgepress/api/assets");renderAssets();}catch(error){setSaveState(error.message,"error");} }
 async function openComponents() { try{state.components=await request("/__edgepress/api/components");renderComponents();}catch(error){setSaveState(error.message,"error");} }
 async function uploadAsset(file) {

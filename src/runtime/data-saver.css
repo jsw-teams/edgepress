@@ -1,0 +1,4 @@
+.ep-data-saver-control[hidden] { display: none; }
+.ep-data-saver-control { white-space: nowrap; }
+.ep-data-saver-control[aria-pressed="true"] { border-color: var(--ep-color-accent); color: var(--ep-color-text); }
+@media (max-width: 640px) { .ep-data-saver-control { padding-inline: 7px; font-size: .75rem; } }
