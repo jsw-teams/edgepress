@@ -3,7 +3,7 @@
  * EdgePress v2 零依赖小白极简 CLI
  * 命令：dev | build | serve | new <post|page> <title> | theme <list|create> | clean | doctor | bench
  */
-import { mkdir, readdir, writeFile, rm } from "node:fs/promises";
+import { mkdir, readdir, writeFile, rm, readFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { buildSite } from "./build.js";
@@ -11,6 +11,7 @@ import { startStaticServer } from "./server.js";
 import { startEditorServer } from "./editor/server.js";
 
 const [, , cmd = "help", arg1, arg2, arg3] = process.argv;
+const { version: edgepressVersion } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 
 async function loadConfig() {
   const cfgPath = resolve(process.cwd(), "site.config.js");
@@ -199,7 +200,7 @@ switch (cmd) {
     await cmdBench();
     break;
   default:
-    console.log(`EdgePress ${"2026.11.3"} — Markdown 优先的轻量静态网站构建器
+    console.log(`EdgePress ${edgepressVersion} — Markdown 优先的轻量静态网站构建器
 
 常用命令:
   npm run s                            打开本地可视化编辑器与实时预览 (http://127.0.0.1:8788)

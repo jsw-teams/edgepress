@@ -107,11 +107,22 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .timeline-actions { display: flex; align-items: center; gap: 2px; }
 .timeline-control { display: grid; grid-template-columns: 54px minmax(80px, 1fr) 54px; align-items: center; gap: 10px; padding: 4px 14px 10px; color: var(--studio-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .timeline-control input { width: 100%; accent-color: var(--studio-accent); }
+.timeline-labels { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 14px 8px; }
+.timeline-label-chip { border: 1px solid var(--studio-border); border-radius: 999px; padding: 2px 7px; color: var(--studio-muted); font-size: 10px; font-variant-numeric: tabular-nums; }
 .track-list { display: grid; gap: 4px; padding: 6px 14px 12px; }
 .track-row { display: grid; grid-template-columns: minmax(90px, 180px) 1fr; gap: 8px; min-height: 27px; border-top: 1px solid var(--studio-border); color: var(--studio-muted); font-size: 11px; }
 .track-title { align-self: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .track-lane { position: relative; display: flex; align-items: center; gap: 8px; background-image: linear-gradient(to right, transparent calc(100% - 1px), var(--studio-border) calc(100% - 1px)); background-size: 10% 100%; }
-.keyframe { width: 9px; height: 9px; transform: rotate(45deg); border: 1px solid var(--studio-accent); background: var(--studio-surface); }
+.keyframe { position: absolute; top: 50%; width: 9px; height: 9px; transform: translateY(-50%) rotate(45deg); border: 1px solid var(--studio-accent); background: var(--studio-surface); cursor: grab; }
+.keyframe { z-index: 2; }
+.timeline-playhead { position: absolute; z-index: 1; inset-block: 0; width: 1px; background: var(--studio-accent); pointer-events: none; }
+.easing-curve-editor { display: grid; grid-template-columns: 90px minmax(0, 1fr); align-items: center; gap: 10px; }
+.easing-curve-editor svg { display: block; width: 90px; height: 90px; border-radius: 5px; background: linear-gradient(135deg, transparent calc(50% - .5px), var(--studio-border) 50%, transparent calc(50% + .5px)), var(--studio-subtle); }
+.easing-curve-editor path { fill: none; stroke: var(--studio-accent); stroke-width: 2; }
+.easing-curve-editor line { stroke: var(--studio-muted); stroke-width: 1; }
+.easing-control-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.easing-control-grid .form-field { font-size: 10px; }
+.easing-control-grid .form-field input { min-height: 30px; padding: 4px 5px; }
 .inspector-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 62px; padding: 10px 12px; border-bottom: 1px solid var(--studio-border); }
 .inspector-heading h2 { margin-top: 2px; overflow-wrap: anywhere; }
 .eyebrow { color: var(--studio-muted); font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
@@ -175,7 +186,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   .left-panel { position: fixed; z-index: 7; inset: 105px auto 0 0; width: min(270px, calc(100vw - 56px)); transform: translateX(-102%); transition: transform .18s ease; box-shadow: 10px 0 28px #0002; }
   .left-panel.is-open { transform: translateX(0); }
   .canvas-toolbar { gap: 5px; padding-inline: 5px; }
-  .canvas-toolbar .viewport-switch button { padding-inline: 5px; }
+  .canvas-toolbar .viewport-switch button { padding-inline: 2px; font-size: 10px; }
   .canvas-toolbar .tab { padding-inline: 6px; }
   .canvas-toolbar #motionButton { display: none; }
   .canvas-stage { padding: 5px; }
@@ -192,5 +203,5 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .track-lane { display: block; min-width: 100px; min-height: 27px; }
 .keyframe { position: absolute; inset-block-start: 50%; margin: 0; transform: translate(-50%, -50%) rotate(45deg); cursor: grab; }
 .keyframe:active { cursor: grabbing; }
-.timeline-ruler { position: relative; display: grid; grid-template-columns: minmax(90px, 180px) 1fr; gap: 8px; height: 18px; color: var(--studio-muted); font-size: 10px; }
+.timeline-ruler { position: relative; display: block; height: 18px; margin-inline-start: 188px; color: var(--studio-muted); font-size: 10px; }
 .timeline-ruler span:not(:first-child) { position: absolute; inset-block-start: 0; transform: translateX(-50%); }

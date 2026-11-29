@@ -1,6 +1,6 @@
 {
   "name": "edgepress",
-  "version": "2026.11.3",
+  "version": "2026.11.4",
   "description": "Lightweight static site generator with a Markdown-first visual editor and composable design system.",
   "license": "MIT",
   "type": "module",

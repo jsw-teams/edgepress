@@ -5,6 +5,80 @@
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
+  function springLinear(easing, owner, id, property) {
+    const match = String(easing || "").match(/^spring\(([^)]*)\)$/i);
+    if (!match) return String(easing || "ease");
+    const values = match[1].split(",").map((value) => Number(value.trim()));
+    if (values.length !== 4 || values.some((value) => !Number.isFinite(value))) {
+      owner.dispatchEvent(new CustomEvent("ep:animationerror", { bubbles: true, detail: { id, property, message: "Spring easing requires mass, stiffness, damping, and velocity." } }));
+      return "ease-out";
+    }
+    const [massValue, stiffnessValue, dampingValue, velocityValue] = values;
+    if (massValue <= 0 || stiffnessValue <= 0 || dampingValue < 0) {
+      owner.dispatchEvent(new CustomEvent("ep:animationerror", { bubbles: true, detail: { id, property, message: "Spring mass and stiffness must be positive; damping cannot be negative." } }));
+      return "ease-out";
+    }
+    if (typeof CSS === "undefined" || typeof CSS.supports !== "function" || !CSS.supports("animation-timing-function", "linear(0, 1)")) {
+      owner.dispatchEvent(new CustomEvent("ep:animationerror", { bubbles: true, detail: { id, property, message: "This browser cannot play spring easing; ease-out is used instead." } }));
+      return "ease-out";
+    }
+
+    const mass = clamp(massValue, 0.05, 20);
+    const stiffness = clamp(stiffnessValue, 1, 2000);
+    const damping = clamp(dampingValue, 0, 300);
+    const velocity = clamp(velocityValue, -100, 100);
+    const naturalFrequency = Math.sqrt(stiffness / mass);
+    const ratio = damping / (2 * Math.sqrt(stiffness * mass));
+    const sample = (time) => {
+      if (ratio < 0.9999) {
+        const dampedFrequency = naturalFrequency * Math.sqrt(1 - ratio * ratio);
+        const b = (velocity - ratio * naturalFrequency) / dampedFrequency;
+        const decay = Math.exp(-ratio * naturalFrequency * time);
+        const cosine = Math.cos(dampedFrequency * time);
+        const sine = Math.sin(dampedFrequency * time);
+        const offset = decay * (-cosine + b * sine);
+        const derivative = decay * (ratio * naturalFrequency * (cosine - b * sine) + dampedFrequency * (sine + b * cosine));
+        return [1 + offset, derivative];
+      }
+      if (ratio <= 1.0001) {
+        const b = velocity - naturalFrequency;
+        const decay = Math.exp(-naturalFrequency * time);
+        const offset = decay * (-1 + b * time);
+        return [1 + offset, decay * (b + naturalFrequency - naturalFrequency * b * time)];
+      }
+      const root = Math.sqrt(ratio * ratio - 1);
+      const first = -naturalFrequency * (ratio - root);
+      const second = -naturalFrequency * (ratio + root);
+      const a = (velocity + second) / (first - second);
+      const b = -1 - a;
+      const firstTerm = a * Math.exp(first * time);
+      const secondTerm = b * Math.exp(second * time);
+      return [1 + firstTerm + secondTerm, first * firstTerm + second * secondTerm];
+    };
+
+    const step = 1 / 240;
+    let duration = 0;
+    let settled = 0;
+    for (let time = step; time <= 8; time += step) {
+      const [position, speed] = sample(time);
+      if (Math.abs(1 - position) < 0.008 && Math.abs(speed) < 0.04) settled += 1;
+      else settled = 0;
+      if (settled >= 12) { duration = time; break; }
+    }
+    if (!duration) duration = clamp((Math.PI * 4) / Math.max(0.1, naturalFrequency), 0.35, 8);
+    const stops = [];
+    const count = 32;
+    for (let index = 0; index <= count; index++) {
+      const progress = index / count;
+      const position = index === count ? 1 : sample(progress * duration)[0];
+      stops.push((Number.isFinite(position) ? position : progress).toFixed(4) + (index ? " " + (progress * 100).toFixed(2) + "%" : ""));
+    }
+    const curve = "linear(" + stops.join(", ") + ")";
+    if (CSS.supports("animation-timing-function", curve)) return curve;
+    owner.dispatchEvent(new CustomEvent("ep:animationerror", { bubbles: true, detail: { id, property, message: "The generated spring curve is unsupported; ease-out is used instead." } }));
+    return "ease-out";
+  }
+
   function targetsFor(spec, owner) {
     if (!spec || spec === "self") return [owner];
     if (spec === "parent") return owner.parentElement ? [owner.parentElement] : [];
@@ -30,7 +104,7 @@
   function collectTracks(config, offset = 0, output = []) {
     const timeline = config.timeline || config;
     const base = Number(timeline.offset ?? offset) || 0;
-    for (const track of timeline.tracks || []) output.push({ ...track, start: base + (Number(track.start) || 0) });
+    for (const track of timeline.tracks || []) output.push({ ...track, start: base + (Number(track.start) || 0), duration: Number(track.duration) || Number(timeline.duration) || undefined });
     for (const child of timeline.children || []) collectTracks(child, base + (Number(child.offset) || 0), output);
     return output;
   }
@@ -84,13 +158,13 @@
     return true;
   }
 
-  function makeKeyframes(track) {
+  function makeKeyframes(track, owner, id) {
     return (Array.isArray(track.keyframes) ? track.keyframes : [])
       .map((frame) => {
         const raw = Number(frame.offset ?? frame.at ?? 0);
         const offset = clamp(raw > 1 ? raw / 100 : raw, 0, 1);
         const frameData = { offset, [track.property]: frame.value };
-        if (frame.easing) frameData.easing = String(frame.easing);
+        if (frame.easing) frameData.easing = springLinear(frame.easing, owner, id, track.property);
         if (frame.composite && ["replace", "add", "accumulate"].includes(frame.composite)) frameData.composite = frame.composite;
         return frameData;
       })
@@ -131,7 +205,7 @@
       animationsCreated = true;
       for (const track of tracks) {
         if (!/^(?:--[a-zA-Z0-9_-]+|[a-zA-Z][a-zA-Z0-9-]*)$/.test(track.property || "")) continue;
-        const keyframes = makeKeyframes(track);
+        const keyframes = makeKeyframes(track, owner, id);
         if (keyframes.length < 2) continue;
         const targets = targetsFor(track.target || "self", owner);
         for (let index = 0; index < targets.length; index++) {
@@ -144,7 +218,7 @@
               iterations: config.playback?.repeat === "infinite" ? Infinity : Math.max(1, Number(config.playback?.repeat ?? config.repeat) || 1),
               direction: ["normal", "reverse", "alternate", "alternate-reverse"].includes(config.playback?.direction || config.direction) ? (config.playback?.direction || config.direction) : "normal",
               fill: ["none", "forwards", "backwards", "both"].includes(config.playback?.fill || config.fill) ? (config.playback?.fill || config.fill) : "both",
-              easing: track.easing || config.playback?.easing || config.easing || "ease"
+              easing: springLinear(track.easing || config.playback?.easing || config.easing || "ease", owner, id, track.property)
             });
             animation.pause();
             if (!rememberProperty(element, track.property, animation, track.conflict || config.conflict || "replace")) {

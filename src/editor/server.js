@@ -349,9 +349,19 @@ export async function startEditorServer(config, options = {}) {
         const file = await resolveStatic(previewDir, path);
         if (!file) { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("Preview page not found"); return; }
         let html = await readFile(file, "utf8");
+        html = html.replace(/(?<![A-Za-z0-9_/:.])\/assets\//g, "/_edgepress/preview-assets/");
         html = html.replace(/<\/body\s*>/i, '<script defer src="/_edgepress/bridge.js"></script></body>');
         const body = Buffer.from(html);
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Length": body.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+        res.end(body);
+        return;
+      }
+      if (url.pathname.startsWith("/_edgepress/preview-assets/")) {
+        const assetPath = "/assets/" + url.pathname.slice("/_edgepress/preview-assets/".length);
+        const file = await resolveStatic(previewDir, assetPath);
+        if (!file) { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("Preview asset not found"); return; }
+        const body = await readFile(file);
+        res.writeHead(200, { "Content-Type": MIME[extname(file)] || "application/octet-stream", "Content-Length": body.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
         res.end(body);
         return;
       }

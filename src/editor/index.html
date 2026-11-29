@@ -91,8 +91,9 @@
           <textarea id="markdownEditor" spellcheck="false" aria-label="Markdown source"></textarea>
         </section>
         <section class="timeline-dock" id="timelineDock" hidden>
-          <div class="dock-heading"><div><h2 data-i18n="timeline">Animation timeline</h2><p data-i18n="timelineHint">Scrub the playhead to preview the selected animation.</p></div><div class="timeline-actions"><button class="text-button" id="reverseTimeline" type="button" data-i18n="reverse">Reverse</button><button class="text-button" id="playTimeline" type="button" data-i18n="play">Play</button><button class="text-button" id="closeTimeline" type="button" data-i18n="close">Close</button></div></div>
-          <div class="timeline-control"><span id="timelineTime">0%</span><input id="timelineScrubber" type="range" min="0" max="1000" value="0" aria-label="Animation progress"><span id="timelineDuration">100%</span></div>
+          <div class="dock-heading"><div><h2 data-i18n="timeline">Animation timeline</h2><p data-i18n="timelineHint">Scrub the playhead to preview the selected animation.</p></div><div class="timeline-actions"><button class="text-button" id="reverseTimeline" type="button" data-i18n="reverse">Reverse</button><button class="text-button" id="playTimeline" type="button" data-i18n="play">Play</button><button class="text-button" id="pauseTimeline" type="button" data-i18n="pause">Pause</button><button class="text-button" id="closeTimeline" type="button" data-i18n="close">Close</button></div></div>
+          <div class="timeline-control"><span id="timelineTime">0 ms</span><input id="timelineScrubber" type="range" min="0" max="1000" value="0" aria-label="Animation progress"><span id="timelineDuration">700 ms</span></div>
+          <div class="timeline-labels" id="timelineLabels"></div>
           <div class="track-list" id="trackList"></div>
         </section>
       </main>

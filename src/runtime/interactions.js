@@ -4,6 +4,7 @@
   const completed = new WeakMap();
   const observerByNode = new Map();
   const viewportObservers = new Set();
+  const layoutMotion = new WeakMap();
   const customByNode = new WeakMap();
   const scrollValues = new WeakMap();
   const lifetime = new AbortController();
@@ -117,19 +118,94 @@
     return value;
   }
 
+  function cancelLayoutMotion(node) {
+    const animation = layoutMotion.get(node);
+    if (!animation) return;
+    animation.onfinish = null;
+    animation.oncancel = null;
+    animation.cancel();
+    layoutMotion.delete(node);
+  }
+
+  function animateLayout(node, from, { duration = 240, opacityFrom, opacityTo, onfinish } = {}) {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || typeof node.animate !== "function") {
+      onfinish?.();
+      return;
+    }
+    const to = node.getBoundingClientRect();
+    const x = from ? from.left - to.left : 0;
+    const y = from ? from.top - to.top : 0;
+    const individualTranslate = typeof CSS !== "undefined" && CSS.supports?.("translate", "1px 1px");
+    const individualScale = typeof CSS !== "undefined" && CSS.supports?.("scale", "1");
+    const position = individualTranslate ? "translate" : "transform";
+    const moved = from && Math.abs(x) + Math.abs(y) >= 1;
+    const resized = from && to.width > 0 && to.height > 0 && (Math.abs(from.width - to.width) >= 1 || Math.abs(from.height - to.height) >= 1);
+    const frames = [{}, {}];
+    if (moved) {
+      frames[0][position] = individualTranslate ? String(x) + "px " + String(y) + "px" : "translate(" + x + "px, " + y + "px)";
+      frames[1][position] = individualTranslate ? "0px 0px" : "translate(0, 0)";
+    }
+    if (resized && individualScale) {
+      frames[0].scale = (from.width / to.width) + " " + (from.height / to.height);
+      frames[1].scale = "1 1";
+    }
+    if (opacityFrom !== undefined) frames[0].opacity = opacityFrom;
+    if (opacityTo !== undefined) frames[1].opacity = opacityTo;
+    if (!moved && !(resized && individualScale) && opacityFrom === undefined) { onfinish?.(); return; }
+    cancelLayoutMotion(node);
+    try {
+      const animation = node.animate(frames, { duration: Math.max(80, Number(duration) || 240), easing: "cubic-bezier(0.2, 0, 0, 1)" });
+      layoutMotion.set(node, animation);
+      animation.onfinish = () => {
+        if (layoutMotion.get(node) !== animation) return;
+        layoutMotion.delete(node);
+        animation.cancel();
+        onfinish?.();
+      };
+      animation.oncancel = () => { if (layoutMotion.get(node) === animation) layoutMotion.delete(node); };
+    } catch { onfinish?.(); }
+  }
+
   function filterCollection(container, action, event, origin) {
     const query = String(actionValue(action.value ?? "{{event.value}}", event, origin) ?? "").trim().toLocaleLowerCase();
     const field = String(action.field || "text");
     const operator = action.operator || "contains";
-    for (const item of container.children) {
+    const children = [...container.children];
+    const before = new Map(children.map((item) => [item, item.getBoundingClientRect()]));
+    const wasVisible = new Map(children.map((item) => [item, !item.hidden && item.dataset.epFilterTargetHidden !== "true"]));
+    const opacity = new Map(children.map((item) => [item, Number.parseFloat(getComputedStyle(item).opacity) || 1]));
+    const nextVisibility = new Map();
+    for (const item of children) {
       const attribute = field.startsWith("data-") ? field : "data-" + field;
       const value = field === "text" ? item.textContent : item.getAttribute(attribute);
       const candidate = String(value || "").toLocaleLowerCase();
       const visible = !query || (operator === "equals" ? candidate === query : candidate.includes(query));
       if (!Object.hasOwn(item.dataset, "epFilterOriginalHidden")) item.dataset.epFilterOriginalHidden = String(item.hidden);
       const hidden = !visible || item.dataset.epFilterOriginalHidden === "true";
-      item.hidden = hidden;
+      nextVisibility.set(item, !hidden);
+      item.dataset.epFilterTargetHidden = String(hidden);
       item.setAttribute("aria-hidden", String(hidden));
+      item.inert = hidden;
+      if (!hidden) item.hidden = false;
+      else if (!wasVisible.get(item)) item.hidden = true;
+    }
+    for (const item of children) {
+      const visible = nextVisibility.get(item);
+      cancelLayoutMotion(item);
+      if (!visible) {
+        if (wasVisible.get(item)) {
+          item.hidden = false;
+          animateLayout(item, null, {
+            duration: action.duration || 180,
+            opacityFrom: opacity.get(item),
+            opacityTo: 0,
+            onfinish: () => { if (item.dataset.epFilterTargetHidden === "true") item.hidden = true; }
+          });
+        }
+        continue;
+      }
+      if (wasVisible.get(item)) animateLayout(item, before.get(item), { duration: action.duration || 240 });
+      else animateLayout(item, before.get(item), { duration: action.duration || 200, opacityFrom: opacity.get(item) < 1 ? opacity.get(item) : 0, opacityTo: 1 });
     }
   }
 
@@ -146,14 +222,7 @@
     });
     children.forEach((node) => container.append(node));
     if (matchMedia("(prefers-reduced-motion: reduce)").matches || typeof Element.prototype.animate !== "function") return;
-    for (const node of children) {
-      const from = before.get(node);
-      const to = node.getBoundingClientRect();
-      const x = from.left - to.left, y = from.top - to.top;
-      if (Math.abs(x) + Math.abs(y) < 1) continue;
-      const animation = node.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "translate(0, 0)" }], { duration: Math.max(80, Number(action.duration) || 240), easing: "ease-out" });
-      animation.onfinish = () => animation.cancel();
-    }
+    for (const node of children) animateLayout(node, before.get(node), { duration: action.duration || 240 });
   }
 
   async function runAction(action, origin, signal, depth = 0, event = null) {
