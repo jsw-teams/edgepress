@@ -390,7 +390,10 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     runtimeUrls.consentCss = await writeRuntime("consent", new URL("./plugins/consent/manager.css", import.meta.url), "css");
   }
   await writeFile(runtimeManifestFile, JSON.stringify(runtimeAssets), "utf8");
-  const homePage = pages.find((page) => page.homepage);
+  const homepageLanguage = config.i18n?.defaultLanguage || config.site.defaultLanguage || config.site.language || "en";
+  const homePages = pages.filter((page) => page.homepage);
+  const homePage = homePages.find((page) => page.lang === homepageLanguage) || homePages[0];
+  const localizedHomePages = homePages.filter((page) => page !== homePage);
   const regularPages = pages.filter((page) => !page.homepage);
 
   // 5. 构建页面公共上下文
@@ -467,6 +470,16 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         usesInteractions: Boolean(homePage?.usesInteractions),
         usesAnimations: Boolean(homePage?.usesAnimations)
       }),
+    ...localizedHomePages.map((page) => () => emitPage(page.url, "home", {
+      ...page,
+      title: page.title || `${config.site.title} · ${config.site.tagline}`,
+      heading: page.title || config.site.title,
+      description: page.summary || config.site.description,
+      url: page.url,
+      hasToc: Boolean(page.toc?.length),
+      usesInteractions: Boolean(page.usesInteractions),
+      usesAnimations: Boolean(page.usesAnimations)
+    })),
     () =>
       emitPage("/archives/", "archive", {
         title: `${uiFor(config.site.language).archive} · ${config.site.title}`,

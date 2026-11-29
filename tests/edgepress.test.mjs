@@ -61,6 +61,31 @@ test("Element insertion markers stay out of the generated page description", asy
   }
 });
 
+test("Localized homepage variants are emitted at their configured language routes", async () => {
+  const outDir = resolve(root, ".test-dist-localized-home");
+  const contentDir = resolve(root, ".test-content-localized-home");
+  try {
+    await mkdir(resolve(contentDir, "pages"), { recursive: true });
+    await writeFile(resolve(contentDir, "pages/home-en.md"), `---\ntitle: English home\nlang: en\nurl: /\nhomepage: true\n---\n\n# English home`);
+    await writeFile(resolve(contentDir, "pages/home-zh.md"), `---\ntitle: Singapore home\nlang: zh-SG\nurl: /zh-sg/\nhomepage: true\n---\n\n# Singapore home`);
+    const config = {
+      ...baseConfig,
+      site: { ...baseConfig.site, language: "en" },
+      i18n: { defaultLanguage: "en" },
+      build: { ...baseConfig.build, contentDir, outputDir: outDir }
+    };
+    await buildSite(config, root);
+    const english = await readFile(resolve(outDir, "index.html"), "utf8");
+    const singapore = await readFile(resolve(outDir, "zh-sg/index.html"), "utf8");
+    assert.match(english, /<h1\b[^>]*>English home<\/h1>/);
+    assert.match(singapore, /<html lang="zh-SG"/);
+    assert.match(singapore, /<h1\b[^>]*>Singapore home<\/h1>/);
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+    await rm(contentDir, { recursive: true, force: true });
+  }
+});
+
 test("Default theme builds a responsive, brandable site without a fixed theme switcher", async () => {
   const outDir = resolve(root, ".test-dist-default");
   try {

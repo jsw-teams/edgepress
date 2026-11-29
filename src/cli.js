@@ -199,7 +199,7 @@ switch (cmd) {
     await cmdBench();
     break;
   default:
-    console.log(`EdgePress ${"2026.11.2"} — Markdown 优先的轻量静态网站构建器
+    console.log(`EdgePress ${"2026.11.3"} — Markdown 优先的轻量静态网站构建器
 
 常用命令:
   npm run s                            打开本地可视化编辑器与实时预览 (http://127.0.0.1:8788)
