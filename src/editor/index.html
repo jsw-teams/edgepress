@@ -27,6 +27,7 @@
         <button class="button button-primary" id="saveButton" type="button" data-i18n="save">Save</button>
         <button class="button" id="previewButton" type="button" data-i18n="preview">Preview</button>
         <button class="button" id="buildButton" type="button" data-i18n="build">Build</button>
+        <button class="button" id="pluginSettingsButton" type="button" data-i18n="sitePlugins">Site plugins</button>
         <button class="button button-icon" id="commandButton" type="button" aria-label="Commands" title="Ctrl+K">⌕</button>
       </div>
     </header>
@@ -127,6 +128,34 @@
         <label class="form-field"><span data-i18n="pageTitle">Page title</span><input id="newPageTitle" maxlength="120" required></label>
         <div class="dialog-actions"><button class="button" value="cancel" data-i18n="cancel">Cancel</button><button class="button button-primary" id="createPageSubmit" value="default" data-i18n="createPage">Create page</button></div>
       </form>
+    </dialog>
+
+    <dialog id="pluginSettingsDialog" class="dialog plugin-settings-dialog" aria-labelledby="pluginSettingsTitle">
+      <div class="popup-heading"><div><span class="eyebrow" data-i18n="siteSettings">Site settings</span><h2 id="pluginSettingsTitle" data-i18n="sitePlugins">Site plugins</h2></div><button class="button button-icon" id="closePluginSettings" type="button" aria-label="Close">×</button></div>
+      <p class="empty-note" data-i18n="pluginSettingsHint">These settings apply to the static site, outside the page element tree.</p>
+      <section class="plugin-setting-group">
+        <label class="plugin-setting-row"><span><strong data-i18n="pluginSearch">Search</strong><small data-i18n="pluginSearchHint">Build a static index and on-demand search UI.</small></span><input id="pluginSearchEnabled" type="checkbox"></label>
+        <label class="form-field"><span data-i18n="pluginSearchLimit">Maximum results</span><input id="pluginSearchLimit" type="number" min="1" max="30" step="1"></label>
+      </section>
+      <section class="plugin-setting-group">
+        <label class="plugin-setting-row"><span><strong data-i18n="pluginRss">RSS feed</strong><small data-i18n="pluginRssHint">Generate RSS files and show feed links when a public site URL is configured.</small></span><input id="pluginRssEnabled" type="checkbox"></label>
+      </section>
+      <section class="plugin-setting-group">
+        <label class="plugin-setting-row"><span><strong data-i18n="pluginSitemap">Sitemap</strong><small data-i18n="pluginSitemapHint">Generate sitemap.xml and show its link when a public site URL is configured.</small></span><input id="pluginSitemapEnabled" type="checkbox"></label>
+      </section>
+      <section class="plugin-setting-group">
+        <label class="plugin-setting-row"><span><strong data-i18n="pluginConsent">Privacy choices</strong><small data-i18n="pluginConsentHint">Optional scripts stay off until a purpose is selected.</small></span><input id="pluginConsentEnabled" type="checkbox"></label>
+        <div class="plugin-setting-fields"><label class="form-field"><span data-i18n="pluginConsentVersion">Preference version</span><input id="pluginConsentVersion" type="number" min="1" step="1"></label><label class="form-field"><span data-i18n="pluginConsentExpiry">Preference expiry (days)</span><input id="pluginConsentExpiry" type="number" min="1" max="730" step="1"></label></div>
+        <label class="plugin-setting-row"><span><strong data-i18n="pluginConsentBanner">Show choices banner</strong><small data-i18n="pluginConsentBannerHint">Visitors can always reopen settings from the footer.</small></span><input id="pluginConsentBanner" type="checkbox"></label>
+      </section>
+      <section class="plugin-setting-group">
+        <label class="plugin-setting-row"><span><strong data-i18n="pluginToc">Table of contents</strong><small data-i18n="pluginTocHint">Enable the plugin globally; authors opt in per article.</small></span><input id="pluginTocEnabled" type="checkbox"></label>
+      </section>
+      <section class="plugin-setting-group">
+        <label class="plugin-setting-row"><span><strong data-i18n="pluginDataSaver">Data saver</strong><small data-i18n="pluginDataSaverHint">Keep text and navigation available while media waits to load.</small></span><input id="pluginDataSaverEnabled" type="checkbox"></label>
+        <label class="form-field"><span data-i18n="pluginDataSaverMode">Default behavior</span><select id="pluginDataSaverMode"><option value="auto" data-i18n="modeAuto">Automatic</option><option value="low" data-i18n="modeLow">Low data</option><option value="normal" data-i18n="modeNormal">Full mode</option></select></label>
+      </section>
+      <div class="plugin-settings-footer"><p id="pluginSettingsStatus" role="status" aria-live="polite"></p><div class="dialog-actions"><button class="button" id="cancelPluginSettings" type="button" data-i18n="cancel">Cancel</button><button class="button button-primary" id="savePluginSettings" type="button" data-i18n="savePlugins">Save site settings</button></div></div>
     </dialog>
   </div>
 </body>

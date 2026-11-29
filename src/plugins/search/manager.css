@@ -1,0 +1,37 @@
+.ep-search-layer[hidden] { display: none !important; }
+.ep-search-layer { position: fixed; z-index: 1100; inset: 0; display: grid; place-items: start center; overflow-y: auto; padding: max(8vh, 32px) 18px 28px; color: var(--ep-color-text, #202820); }
+.ep-search-scrim { position: fixed; inset: 0; background: rgb(11 18 14 / .54); backdrop-filter: blur(5px); animation: ep-search-fade .18s ease-out both; }
+.ep-search-dialog { position: relative; width: min(680px, 100%); max-height: min(780px, 84vh); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--ep-color-border, #dfe3dc); border-radius: 20px; background: var(--ep-color-surface, #fff); box-shadow: 0 24px 80px rgb(0 0 0 / .22); animation: ep-search-enter .2s cubic-bezier(.2,.75,.25,1) both; }
+.ep-search-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 24px 14px; }
+.ep-search-heading h2 { margin: 0; font-size: clamp(1.1rem, 3vw, 1.35rem); line-height: 1.25; }
+.ep-search-eyebrow { margin: 0 0 5px; color: var(--ep-color-muted, #66716a); font-size: .68rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+.ep-search-close { flex: 0 0 auto; width: 38px; height: 38px; border: 1px solid var(--ep-color-border, #dfe3dc); border-radius: 11px; background: var(--ep-color-surface, #fff); color: var(--ep-color-muted, #66716a); font: inherit; font-size: .78rem; cursor: pointer; }
+.ep-search-close:hover, .ep-search-close:focus-visible { border-color: var(--ep-color-brand, #315f4a); color: var(--ep-color-brand, #315f4a); }
+.ep-search-form { display: flex; align-items: center; gap: 12px; min-height: 58px; margin: 0 20px; padding: 0 16px; border: 1px solid var(--ep-color-border, #dfe3dc); border-radius: 14px; background: var(--ep-color-canvas, #f7f6f2); transition: border-color .16s ease, box-shadow .16s ease, background .16s ease; }
+.ep-search-form:focus-within { border-color: var(--ep-color-brand, #315f4a); background: var(--ep-color-surface, #fff); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ep-color-brand, #315f4a) 14%, transparent); }
+.ep-search-symbol { color: var(--ep-color-brand, #315f4a); font-size: 1.65rem; line-height: 1; }
+.ep-search-form input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; font-size: 1rem; }
+.ep-search-form input::placeholder { color: var(--ep-color-muted, #66716a); opacity: .85; }
+.ep-search-shortcut, .ep-search-keys kbd, .ep-search-trigger-key { padding: 3px 6px; border: 1px solid var(--ep-color-border, #dfe3dc); border-radius: 6px; background: var(--ep-color-surface, #fff); color: var(--ep-color-muted, #66716a); font: 600 .65rem/1.35 var(--ep-font-mono, ui-monospace, monospace); white-space: nowrap; }
+.ep-search-status { min-height: 24px; margin: 15px 24px 7px; color: var(--ep-color-muted, #66716a); font-size: .8rem; }
+.ep-search-status.is-loading::before { display: inline-block; width: 12px; height: 12px; margin-inline-end: 9px; border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%; vertical-align: -2px; content: ""; animation: ep-search-spin .75s linear infinite; }
+.ep-search-status.is-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: #a23b2a; }
+.ep-search-retry { flex: 0 0 auto; min-height: 32px; padding: 5px 10px; border: 1px solid currentColor; border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.ep-search-results { display: grid; gap: 8px; min-height: 56px; padding: 2px 20px 18px; overflow: auto; overscroll-behavior: contain; }
+.ep-search-result { display: grid; gap: 5px; padding: 13px 15px; border: 1px solid transparent; border-radius: 12px; color: inherit; text-decoration: none; transition: border-color .14s ease, background .14s ease, transform .14s ease; }
+.ep-search-result:hover, .ep-search-result:focus-visible, .ep-search-result.is-active { border-color: color-mix(in srgb, var(--ep-color-brand, #315f4a) 28%, var(--ep-color-border, #dfe3dc)); outline: 0; background: color-mix(in srgb, var(--ep-color-brand, #315f4a) 6%, var(--ep-color-surface, #fff)); }
+.ep-search-result.is-active { transform: translateX(2px); }
+.ep-search-result-title { color: var(--ep-color-text, #202820); font-size: .98rem; line-height: 1.4; }
+.ep-search-result-summary { display: -webkit-box; overflow: hidden; color: var(--ep-color-muted, #66716a); font-size: .82rem; line-height: 1.55; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ep-search-result-meta { color: var(--ep-color-muted, #66716a); font-size: .7rem; }
+.ep-search-footer { display: flex; justify-content: space-between; gap: 12px; padding: 13px 24px; border-top: 1px solid var(--ep-color-border, #dfe3dc); color: var(--ep-color-muted, #66716a); font-size: .68rem; }
+.ep-search-keys { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.ep-search-trigger { gap: 10px; }
+.ep-search-trigger-floating { position: fixed; z-index: 49; inset: 12px 12px auto auto; box-shadow: 0 4px 18px rgb(0 0 0 / .12); }
+.ep-search-trigger-key { opacity: .8; }
+.ep-search-visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+@keyframes ep-search-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ep-search-enter { from { opacity: 0; transform: translateY(-9px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes ep-search-spin { to { transform: rotate(1turn); } }
+@media (max-width: 600px) { .ep-search-layer { align-items: end; padding: 10px; } .ep-search-dialog { max-height: min(88vh, 780px); border-radius: 18px; } .ep-search-heading { padding: 18px 18px 12px; } .ep-search-form { margin-inline: 14px; } .ep-search-status { margin-inline: 18px; } .ep-search-results { padding-inline: 14px; } .ep-search-footer { padding-inline: 18px; } .ep-search-keys { display: none; } }
+@media (prefers-reduced-motion: reduce) { .ep-search-scrim, .ep-search-dialog, .ep-search-status.is-loading::before { animation: none !important; } .ep-search-form, .ep-search-result { transition: none !important; } .ep-search-result.is-active { transform: none; } }

@@ -24,12 +24,41 @@ Object.assign(words.en, { markdownSource:"Markdown source", markdownElementHint:
 Object.assign(words["zh-CN"], { markdownSource:"Markdown 源内容", markdownElementHint:"已选中画布中的这段内容。可在此修改 Markdown，之后照常保存并再次打开编辑。", markdownDesignHint:"Markdown 内容可在此编辑文字。需要布局、状态、交互或动画时，请添加元素块。", motionPresets:"动画示例", motionPresetsHint:"先预览小样，再将效果应用到选中元素。", presetFade:"淡入上移", presetScale:"柔和缩放", presetSlide:"侧边进入", previewMotion:"预览", applyMotion:"应用", advancedTimeline:"高级时间轴设置", motionTrigger:"播放时机", motionDuration:"动画时长", deleteSelected:"删除选中元素", insertHint:"在画布或图层列表中选中元素即可编辑。" });
 Object.assign(words["zh-TW"], { markdownSource:"Markdown 原始內容", markdownElementHint:"已選取畫布中的這段內容。可在此修改 Markdown，之後照常儲存並再次開啟編輯。", markdownDesignHint:"Markdown 內容可在此編輯文字。需要版面、狀態、互動或動畫時，請新增元素區塊。", motionPresets:"動畫範例", motionPresetsHint:"先預覽小樣，再將效果套用至選取元素。", presetFade:"淡入上移", presetScale:"柔和縮放", presetSlide:"側邊進入", previewMotion:"預覽", applyMotion:"套用", advancedTimeline:"進階時間軸設定", motionTrigger:"播放時機", motionDuration:"動畫時間", deleteSelected:"刪除選取元素", insertHint:"在畫布或圖層清單中選取元素即可編輯。" });
 
-const state = { locale: "en", project: {}, docs: [], current: null, raw: "", blocks: null, markdownNodes: [], selected: null, task: "properties", viewport: "desktop", pane: "pagesPane", assets: [], components: [], dirty: false, previewMode: false, motionAdvanced: false, previewSeq: 0, draftTimer: 0, undo: [], redo: [], editBefore: null, multi: new Set(), draggedId: null };
+Object.assign(words.en, { siteSettings:"Site settings", sitePlugins:"Site plugins", pluginSettingsHint:"These settings apply to the static site and stay outside the page element tree.", pluginSearch:"Search", pluginSearchHint:"Build a static index and on-demand search interface.", pluginSearchLimit:"Maximum results", pluginConsent:"Privacy choices", pluginConsentHint:"Optional services stay off until a purpose is selected. Vendor scripts remain in site configuration.", pluginConsentVersion:"Preference version", pluginConsentExpiry:"Preference expiry (days)", pluginConsentBanner:"Show choices banner", pluginConsentBannerHint:"Visitors can always reopen settings from the footer.", pluginToc:"Table of contents", pluginTocHint:"Enable the plugin globally; authors opt in per article.", pluginTocArticle:"Show in this article", pluginTocArticleHint:"This updates Markdown frontmatter, not page elements.", pageSettings:"Page settings", enableTocPluginFirst:"Enable the TOC plugin in site settings first.", pluginDataSaver:"Data saver", pluginDataSaverHint:"Keep text and navigation available while media waits to load.", pluginDataSaverMode:"Default behavior", modeAuto:"Automatic", modeLow:"Low data", modeNormal:"Full mode", savePlugins:"Save site settings", savingPlugins:"Saving site settings…", pluginsSaved:"Site settings saved", pluginsError:"Could not save settings." });
+Object.assign(words["zh-CN"], { siteSettings:"站点设置", sitePlugins:"站点插件", pluginSettingsHint:"这些设置应用于静态站点，不会进入页面元素树。", pluginSearch:"站内搜索", pluginSearchHint:"生成静态索引，并按需加载搜索界面。", pluginSearchLimit:"最多显示结果", pluginConsent:"隐私选择", pluginConsentHint:"选择用途前保持可选服务关闭；供应商脚本仍在站点配置中管理。", pluginConsentVersion:"偏好版本", pluginConsentExpiry:"偏好有效期（天）", pluginConsentBanner:"显示选择横幅", pluginConsentBannerHint:"访客可以随时从页脚重新打开设置。", pluginToc:"目录导航", pluginTocHint:"启用插件后，由作者逐篇开启。", pluginTocArticle:"在本文显示目录", pluginTocArticleHint:"此选项写入 Markdown frontmatter，不会成为页面元素。", pageSettings:"页面设置", enableTocPluginFirst:"请先在站点插件中启用目录导航。", pluginDataSaver:"省流模式", pluginDataSaverHint:"保留正文和导航，将媒体请求延迟到需要时。", pluginDataSaverMode:"默认行为", modeAuto:"自动", modeLow:"省流优先", modeNormal:"完整模式", savePlugins:"保存站点设置", savingPlugins:"正在保存站点设置…", pluginsSaved:"站点设置已保存", pluginsError:"无法保存设置。" });
+Object.assign(words["zh-TW"], { siteSettings:"網站設定", sitePlugins:"網站外掛", pluginSettingsHint:"這些設定套用於靜態網站，不會寫入頁面元素樹。", pluginSearch:"站內搜尋", pluginSearchHint:"產生靜態索引，並依需要載入搜尋介面。", pluginSearchLimit:"最多顯示結果", pluginConsent:"隱私選擇", pluginConsentHint:"選擇用途前維持可選服務關閉；供應商指令碼仍在網站設定中管理。", pluginConsentVersion:"偏好版本", pluginConsentExpiry:"偏好有效期（天）", pluginConsentBanner:"顯示選擇橫幅", pluginConsentBannerHint:"訪客可隨時從頁尾重新開啟設定。", pluginToc:"目錄導覽", pluginTocHint:"啟用外掛後，由作者逐篇開啟。", pluginTocArticle:"在本文顯示目錄", pluginTocArticleHint:"此選項寫入 Markdown frontmatter，不會成為頁面元素。", pageSettings:"頁面設定", enableTocPluginFirst:"請先在網站外掛中啟用目錄導覽。", pluginDataSaver:"省流模式", pluginDataSaverHint:"保留內文與導覽，並將媒體請求延遲至需要時。", pluginDataSaverMode:"預設行為", modeAuto:"自動", modeLow:"省流優先", modeNormal:"完整模式", savePlugins:"儲存網站設定", savingPlugins:"正在儲存網站設定…", pluginsSaved:"網站設定已儲存", pluginsError:"無法儲存設定。" });
+words.ja = { siteSettings:"サイト設定", sitePlugins:"サイトプラグイン", pluginSettingsHint:"これらの設定は静的サイトに適用され、ページ要素ツリーには入りません。", pluginSearch:"サイト内検索", pluginSearchHint:"静的インデックスを作成し、検索画面を必要時に読み込みます。", pluginSearchLimit:"表示する最大件数", pluginConsent:"プライバシー設定", pluginConsentHint:"目的が選択されるまで任意サービスは無効です。外部スクリプトはサイト設定で管理します。", pluginConsentVersion:"設定のバージョン", pluginConsentExpiry:"設定の有効期間（日）", pluginConsentBanner:"選択バナーを表示", pluginConsentBannerHint:"フッターからいつでも設定を開き直せます。", pluginToc:"目次", pluginTocHint:"プラグインを有効にし、記事ごとに執筆者が表示を選びます。", pluginTocArticle:"この記事に目次を表示", pluginTocArticleHint:"Markdown の frontmatter を更新します。ページ要素にはなりません。", pageSettings:"ページ設定", enableTocPluginFirst:"サイトプラグインで目次を先に有効にしてください。", pluginDataSaver:"データ節約", pluginDataSaverHint:"本文とナビゲーションを残し、必要になるまでメディアの読み込みを遅らせます。", pluginDataSaverMode:"初期動作", modeAuto:"自動", modeLow:"データ節約", modeNormal:"通常表示", savePlugins:"サイト設定を保存", savingPlugins:"サイト設定を保存中…", pluginsSaved:"サイト設定を保存しました", pluginsError:"設定を保存できませんでした。" };
+Object.assign(words.en, { pluginRss:"RSS feed", pluginRssHint:"Generate RSS files and show feed links when a public site URL is configured.", pluginSitemap:"Sitemap", pluginSitemapHint:"Generate sitemap.xml and show its link when a public site URL is configured." });
+Object.assign(words["zh-CN"], { pluginRss:"RSS 订阅", pluginRssHint:"配置公开站点网址后，生成 RSS 文件并显示订阅链接。", pluginSitemap:"站点地图", pluginSitemapHint:"配置公开站点网址后，生成 sitemap.xml 并显示链接。" });
+Object.assign(words["zh-TW"], { pluginRss:"RSS 訂閱", pluginRssHint:"設定公開網站網址後，產生 RSS 檔案並顯示訂閱連結。", pluginSitemap:"網站地圖", pluginSitemapHint:"設定公開網站網址後，產生 sitemap.xml 並顯示連結。" });
+Object.assign(words.ja, { pluginRss:"RSS フィード", pluginRssHint:"公開サイト URL を設定すると RSS ファイルを生成し、リンクを表示します。", pluginSitemap:"サイトマップ", pluginSitemapHint:"公開サイト URL を設定すると sitemap.xml を生成し、リンクを表示します。" });
+
+const state = { locale: "en", project: {}, pluginSettings: {}, docs: [], current: null, raw: "", blocks: null, markdownNodes: [], selected: null, task: "properties", viewport: "desktop", pane: "pagesPane", assets: [], components: [], dirty: false, previewMode: false, motionAdvanced: false, previewSeq: 0, draftTimer: 0, undo: [], redo: [], editBefore: null, multi: new Set(), draggedId: null };
 const elementTypes = ["container","section","heading","text","link","button","image","video","audio","list","item","divider","spacer","input","textarea","select","option","custom","component"];
 for (const locale of ["en","zh-CN","zh-TW"]) Object.assign(words[locale].triggers, { statechange: locale === "en" ? "State changes" : locale === "zh-CN" ? "状态变化" : "狀態變更" });
 const actionTypes = ["show","hide","toggleVisibility","setState","toggleState","setText","setData","filter","sort","setStyle","setAttribute","focus","scrollTo","playAnimation","pauseAnimation","reverseAnimation","dispatch","navigate","submit","module","delay","group","branch"];
 
 function t(key) { return words[state.locale]?.[key] ?? words.en[key] ?? key; }
+function frontmatterBoolean(raw, key) {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(String(raw));
+  if (!match) return false;
+  const escaped = String(key).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const value = match[1].match(new RegExp(`^\\s*${escaped}\\s*:\\s*(true|false)\\s*$`, "m"));
+  return value?.[1] === "true";
+}
+function setFrontmatterBoolean(raw, key, value) {
+  const source = String(raw);
+  const property = `${key}: ${value ? "true" : "false"}`;
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(source);
+  if (!match) return `---\n${property}\n---\n\n${source}`;
+  const escaped = String(key).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const line = new RegExp(`^\\s*${escaped}\\s*:`, "m");
+  const lines = match[1].split(/\r?\n/);
+  const index = lines.findIndex((item) => line.test(item));
+  if (index >= 0) lines[index] = property;
+  else lines.push(property);
+  return `---\n${lines.join("\n")}\n---${match[0].slice(match[0].lastIndexOf("---") + 3)}${source.slice(match[0].length)}`;
+}
 function applyTranslations() {
   document.documentElement.lang = state.locale;
   for (const node of $$('[data-i18n]')) node.textContent = t(node.dataset.i18n);
@@ -245,8 +274,25 @@ function renderInspector() {
   const found = state.selected ? findNode(state.selected) : null;
   const node = found?.node;
   setText($("#inspectorTitle"), found?.markdown ? node.label : node ? (words[state.locale]?.elements?.[node.type] || node.type) : (state.current?.title || t("nothingSelected")));
+  if (state.current?.kind === "post") {
+    const settings = section(t("pageSettings"));
+    const row = document.createElement("label"); row.className = "plugin-setting-row";
+    const copy = document.createElement("span"); copy.append(document.createElement("strong"), document.createElement("small"));
+    copy.children[0].textContent = t("pluginTocArticle");
+    copy.children[1].textContent = state.pluginSettings.toc?.enabled ? t("pluginTocArticleHint") : t("enableTocPluginFirst");
+    const toggle = document.createElement("input"); toggle.type = "checkbox"; toggle.checked = frontmatterBoolean(state.raw, "toc"); toggle.disabled = state.pluginSettings.toc?.enabled !== true;
+    toggle.addEventListener("change", () => {
+      const before = snapshot();
+      state.raw = setFrontmatterBoolean(state.raw, "toc", toggle.checked);
+      state.markdownNodes = getMarkdownNodes(state.raw);
+      commitHistory(before); dirty(); renderLayers(); renderInspector();
+      if (!$("#markdownDock").hidden) $("#markdownEditor").value = state.raw;
+    });
+    row.append(copy, toggle); settings.append(row); body.append(settings);
+  }
   if (!node) {
-    const note = document.createElement("p"); note.className = "empty-note"; note.textContent = state.current ? t("siteSettingsHint") : t("selectPage"); body.append(note); return;
+    const note = document.createElement("p"); note.className = "empty-note"; note.textContent = state.current ? t("siteSettingsHint") : t("selectPage"); body.append(note);
+    return;
   }
   if (found.markdown) {
     if (state.task === "interactions" || state.task === "animation") {
@@ -885,6 +931,56 @@ function renderCommands(filter="") {
   for(const [label,_,shortcut,run] of commands){const button=document.createElement("button");button.type="button";button.className="command-item";const name=document.createElement("span");name.textContent=t(label);const hint=document.createElement("small");hint.textContent=shortcut;button.append(name,hint);button.addEventListener("click",()=>{$("#commandPalette").hidden=true;run();});box.append(button);}
 }
 function openNewPage() { const dialog=$("#newPageDialog"); if(dialog.showModal)dialog.showModal();else dialog.setAttribute("open",""); $("#newPageTitle").focus(); }
+async function openPluginSettings() {
+  const dialog = $("#pluginSettingsDialog");
+  const status = $("#pluginSettingsStatus");
+  status.textContent = ""; status.dataset.state = "";
+  try {
+    const settings = await request("/__edgepress/api/plugins");
+    state.pluginSettings = settings;
+    $("#pluginSearchEnabled").checked = settings.search.enabled;
+    $("#pluginSearchLimit").value = settings.search.maxResults;
+    $("#pluginRssEnabled").checked = settings.rss.enabled;
+    $("#pluginSitemapEnabled").checked = settings.sitemap.enabled;
+    $("#pluginConsentEnabled").checked = settings.consent.enabled;
+    $("#pluginConsentVersion").value = settings.consent.version;
+    $("#pluginConsentExpiry").value = settings.consent.expiryDays;
+    $("#pluginConsentBanner").checked = settings.consent.showBanner;
+    $("#pluginTocEnabled").checked = settings.toc.enabled;
+    $("#pluginDataSaverEnabled").checked = settings.dataSaver.enabled;
+    $("#pluginDataSaverMode").value = settings.dataSaver.mode;
+    renderInspector();
+    if (dialog.showModal) dialog.showModal(); else dialog.setAttribute("open", "");
+  } catch (error) {
+    status.textContent = `${t("pluginsError")} ${error.message}`; status.dataset.state = "error";
+  }
+}
+async function savePluginSettings() {
+  const button = $("#savePluginSettings");
+  const status = $("#pluginSettingsStatus");
+  button.disabled = true; status.textContent = t("savingPlugins"); status.dataset.state = "";
+  try {
+    clearTimeout(state.draftTimer);
+    if (state.dirty) await pushDraft();
+    const settings = {
+      search: { enabled: $("#pluginSearchEnabled").checked, maxResults: Number($("#pluginSearchLimit").value) || 8 },
+      rss: { enabled: $("#pluginRssEnabled").checked },
+      sitemap: { enabled: $("#pluginSitemapEnabled").checked },
+      consent: { enabled: $("#pluginConsentEnabled").checked, version: Number($("#pluginConsentVersion").value) || 1, expiryDays: Number($("#pluginConsentExpiry").value) || 180, showBanner: $("#pluginConsentBanner").checked },
+      toc: { enabled: $("#pluginTocEnabled").checked },
+      dataSaver: { enabled: $("#pluginDataSaverEnabled").checked, mode: $("#pluginDataSaverMode").value }
+    };
+    const result = await request("/__edgepress/api/plugins", { method: "PUT", body: JSON.stringify(settings) });
+    state.pluginSettings = result.settings;
+    status.textContent = `${t("pluginsSaved")} · ${result.durationMs} ms`;
+    if (state.current) {
+      renderInspector();
+      await reloadPreview(state.current.url);
+    }
+  } catch (error) {
+    status.textContent = `${t("pluginsError")} ${error.message}`; status.dataset.state = "error";
+  } finally { button.disabled = false; }
+}
 function openMarkdown() { $("#markdownDock").hidden=false;$(".canvas-area").classList.add("has-markdown");$("#markdownEditor").value=state.raw;$("#markdownEditor").focus(); }
 async function runBuild() { const button=$("#buildButton");button.disabled=true;setSaveState(t("building"));try{const result=await request("/__edgepress/api/build",{method:"POST",body:"{}"});setSaveState(`${t("built")} · ${result.durationMs} ms`);if(state.current&&!state.dirty)await reloadPreview(state.current.url);}catch(error){setSaveState(error.message,"error");}finally{button.disabled=false;} }
 function installListeners() {
@@ -909,6 +1005,7 @@ function installListeners() {
   $("#elementSearch").addEventListener("input",(event)=>renderElementOptions(event.target.value));
   $("#closeElementPicker").addEventListener("click",()=>$("#elementPicker").hidden=true);
   $("#newPageButton").addEventListener("click",openNewPage);$("#addPageInline").addEventListener("click",openNewPage);$("#emptyNewPage").addEventListener("click",openNewPage);
+  $("#pluginSettingsButton").addEventListener("click",openPluginSettings);$("#closePluginSettings").addEventListener("click",()=>$("#pluginSettingsDialog").close());$("#cancelPluginSettings").addEventListener("click",()=>$("#pluginSettingsDialog").close());$("#savePluginSettings").addEventListener("click",savePluginSettings);
   $("#newPageForm").addEventListener("submit",(event)=>{event.preventDefault();createPage();});
   $("#markdownTab").addEventListener("click",openMarkdown);$("#visualTab").addEventListener("click",()=>{$("#markdownDock").hidden=true;$(".canvas-area").classList.remove("has-markdown");});$("#closeMarkdown").addEventListener("click",()=>{$("#markdownDock").hidden=true;$(".canvas-area").classList.remove("has-markdown");});
   $("#markdownEditor").addEventListener("focus",beginFieldEdit);$("#markdownEditor").addEventListener("input",(event)=>{state.raw=event.target.value;state.markdownNodes=getMarkdownNodes(state.raw);dirty();renderLayers();});$("#markdownEditor").addEventListener("change",endFieldEdit);$("#markdownEditor").addEventListener("blur",endFieldEdit);
@@ -991,9 +1088,9 @@ async function saveComponent() {
 function openCommands() { $("#commandPalette").hidden=false;$("#commandSearch").value="";renderCommands();$("#commandSearch").focus(); }
 async function init() {
   try {
-    state.project=await request("/__edgepress/api/project");
+    [state.project,state.pluginSettings]=await Promise.all([request("/__edgepress/api/project"),request("/__edgepress/api/plugins")]);
     const tag=String(state.project.language||"en").toLowerCase();
-    state.locale=tag.startsWith("zh-tw")||tag.startsWith("zh-hant")?"zh-TW":tag.startsWith("zh")?"zh-CN":"en";
+    state.locale=tag.startsWith("zh-tw")||tag.startsWith("zh-hant")?"zh-TW":tag.startsWith("zh")?"zh-CN":tag.startsWith("ja")?"ja":"en";
     applyTranslations();installListeners();renderElementOptions();
     await Promise.all([openAssets(),openComponents()]);
     await refreshDocuments();

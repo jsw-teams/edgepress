@@ -4,9 +4,8 @@
 <meta name="description" content="{{page.description}}">
 {{#if page.canonical}}<link rel="canonical" href="{{page.canonical}}">{{/if}}
 {{{page.hreflangHtml}}}
-<link rel="alternate" type="application/rss+xml" title="{{site.title}} RSS" href="/rss.xml">
+{{#if site.hasRss}}<link rel="alternate" type="application/rss+xml" title="{{site.title}} RSS" href="{{site.rssHref}}">{{/if}}
 <meta name="ep-default-language" content="{{site.defaultLanguage}}">
-{{#if site.search.enabled}}<meta name="ep-search-index" content="{{site.searchIndexUrl}}">{{/if}}
 {{{site.stylesheetTags}}}
 {{{themeTokensStyle}}}
 {{{site.scriptTags}}}

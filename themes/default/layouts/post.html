@@ -14,9 +14,6 @@
         <article class="ep-prose">{{{page.html}}}{{slot:afterPost}}</article>
         <aside>
           {{slot:sidebar}}
-          {{#if page.hasToc}}
-          <nav class="ep-toc" aria-label="{{site.ui.contents}}"><div class="ep-toc-title">{{site.ui.contents}}</div><ul>{{#each page.toc}}<li class="level-{{level}}"><a href="#{{id}}">{{text}}</a></li>{{/each}}</ul></nav>
-          {{/if}}
         </aside>
       </div>
     </div>

@@ -1,17 +1,18 @@
 # Data saver
 
-Data saver is an opt-in site feature. It adds a small control to pages with media and moves media URLs out of active `src`, `srcset`, and `poster` attributes during the build. That prevents the browser from fetching those resources before the reader chooses a mode.
+Data saver is an optional, site-level plugin. It is configured outside the Markdown page and element tree, and writes only static HTML, CSS, and JavaScript. It does not create a page Worker or an edge-rendering function.
 
 ```js
 export default {
-  privacy: {
+  plugins: {
     dataSaver: {
       enabled: true,
-      mode: "auto",
+      mode: "auto", // auto, low, or normal
       labels: {
-        hak: {
-          dataSaverOff: "省流模式：关闭",
-          dataSaverOn: "省流模式：开启 · 加载媒体"
+        "zh-CN": {
+          dataSaverOff: "省流：关闭",
+          dataSaverOn: "省流：开启 · 加载媒体",
+          dataSaverManualLoad: "手动打开媒体"
         }
       }
     }
@@ -19,10 +20,12 @@ export default {
 };
 ```
 
-`mode` accepts `auto`, `low`, or `normal`. `auto` checks `navigator.connection.saveData` and the `slow-2g` or `2g` connection hint when the browser exposes them. A reader's explicit choice is saved locally for that site. In low-data mode, images, video, audio, posters, and iframe sources stay deferred. Selecting the control loads the page's media; selecting it again enables low-data mode for later media requests.
+The old `privacy.dataSaver` configuration is still recognized. Studio stores general plugin preferences in `site.plugins.json`; vendor service URLs and credentials are not part of the plugin settings UI.
 
-The runtime is included only on pages that contain deferred media. It does not delay the page or block text, navigation, search, or core interactions. Brand marks and images with `data-ep-essential` or `fetchpriority="high"` remain available. Elements emitted into the built HTML can use the same `data-ep-essential` attribute.
+When enabled, the build moves image `src`/`srcset`, video `src`/`poster`, audio `src`, source `src`/`srcset`, and iframe `src` values into inert `data-ep-media-*` attributes. The browser therefore cannot request those resources until the runtime restores them. In `auto` mode, the plugin checks `navigator.connection.saveData` and the `slow-2g`/`2g` hint where supported. An explicit low-data choice keeps media deferred. Turning Data saver off restores media; the reader can also press `Alt+Shift+D`. Explicit choices are saved locally per site.
 
-The build also preserves each original media element inside `<noscript>` so pages keep their media when JavaScript is disabled. Data saver is independent of cookie consent and `prefers-reduced-motion`.
+The full page keeps readable article text, navigation, and Search. Low-data CSS removes decorative background images, shadows, filters, transitions, and animations. It does not hide a media element after it has downloaded: network URLs are removed from request-triggering attributes first. Pages without JavaScript retain text and navigation and show localized direct links for eligible media URLs. Browser-native preferences-reduced-motion remains respected independently.
 
-Data saver currently handles URLs present in the built HTML. A trusted client module that creates new media elements at runtime owns its own loading behavior.
+Media tagged with `data-ep-essential` or `fetchpriority="high"` stays available. The builder can defer media URLs it sees in the generated HTML. It cannot control trusted client modules that create media requests on their own, resources already fetched before the preference is known, or custom CSS backgrounds that a browser downloads before the low-data state applies. Low-data CSS disables non-essential backgrounds after its bootstrap runs; themes that rely on them should be checked for early requests. Measure the network requests on the target site and theme before promising a specific byte reduction.
+
+For Search and Consent, see [Built-in plugins and privacy limits](PLUGINS.md).

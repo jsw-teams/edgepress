@@ -1,6 +1,6 @@
 {
   "name": "default",
-  "version": "2026.11.1",
+  "version": "2026.11.2",
   "description": "A neutral, responsive base for Markdown and freely composed element layouts.",
   "slots": ["beforeHeader", "afterHero", "sidebar", "afterPost", "beforeFooter"],
   "tokens": {

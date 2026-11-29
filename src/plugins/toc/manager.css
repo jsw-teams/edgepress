@@ -1,0 +1,10 @@
+.ep-toc { position: sticky; top: var(--ep-space-6, 24px); max-height: calc(100vh - 48px); overflow: auto; padding-inline-start: var(--ep-space-4, 16px); border-inline-start: 1px solid var(--ep-color-border, #dfe3dc); color: var(--ep-color-muted, #66716a); font-size: var(--ep-text-xs, .78rem); }
+.ep-toc-title { margin-block-end: var(--ep-space-2, 8px); color: var(--ep-color-text, #242a25); font-weight: 700; }
+.ep-toc ul { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.ep-toc .level-3 { padding-inline-start: 12px; }
+.ep-toc a { display: block; padding: 3px 5px; border-radius: 5px; color: inherit; line-height: 1.45; text-decoration: none; }
+.ep-toc a:hover, .ep-toc a:focus-visible { color: var(--ep-color-brand, #315f4a); }
+.ep-toc a.is-active { color: var(--ep-color-brand, #315f4a); font-weight: 700; background: color-mix(in srgb, var(--ep-color-brand, #315f4a) 8%, transparent); }
+.ep-toc a:focus-visible { outline: 2px solid var(--ep-color-brand, #315f4a); outline-offset: 2px; }
+@media (max-width: 780px) { .ep-toc { position: static; max-height: none; margin-block: var(--ep-space-8, 32px); } }
+@media (prefers-reduced-motion: reduce) { .ep-toc a { scroll-behavior: auto; } }

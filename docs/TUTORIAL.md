@@ -28,7 +28,7 @@ edgepress build
 edgepress serve
 ```
 
-Inspect `dist/` for page routes, fingerprinted assets, RSS, sitemap, and search indexes. Test the final URLs and any site-specific camera, OCR, media, or client modules in an actual browser before deploying.
+Inspect `dist/` for page routes, fingerprinted assets, search indexes, and—after setting `site.url` to the public HTTP(S) origin—RSS and sitemap files. Test the final URLs and any site-specific camera, OCR, media, or client modules in an actual browser before deploying.
 
 ## 5. Deploy
 

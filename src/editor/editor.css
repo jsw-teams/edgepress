@@ -175,6 +175,20 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .dialog::backdrop { background: #10161388; backdrop-filter: blur(2px); }
 .dialog form { display: grid; gap: 16px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.plugin-settings-dialog { width: min(620px, calc(100vw - 24px)); max-height: min(88vh, 820px); overflow: auto; }
+.plugin-setting-group { display: grid; gap: 10px; margin-top: 14px; padding: 12px; border: 1px solid var(--studio-border); border-radius: 8px; background: var(--studio-subtle); }
+.plugin-setting-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; min-height: 44px; }
+.plugin-setting-row > span { display: grid; gap: 3px; }
+.plugin-setting-row strong { font-size: 12px; }
+.plugin-setting-row small { color: var(--studio-muted); font-size: 11px; line-height: 1.45; }
+.plugin-setting-row input[type="checkbox"] { width: 19px; height: 19px; margin: 0; accent-color: var(--studio-accent); }
+.plugin-setting-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.plugin-settings-dialog .form-field { min-width: 0; }
+.plugin-settings-dialog .form-field input, .plugin-settings-dialog .form-field select { width: 100%; height: 36px; padding: 0 9px; border: 1px solid var(--studio-border); border-radius: 6px; background: var(--studio-surface); color: var(--studio-text); }
+.plugin-settings-footer { position: sticky; bottom: -16px; display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 16px -16px -16px; padding: 12px 16px; border-top: 1px solid var(--studio-border); background: var(--studio-surface); }
+.plugin-settings-footer p { min-height: 1em; margin: 0; color: var(--studio-muted); font-size: 11px; }
+.plugin-settings-footer p[data-state="error"] { color: var(--studio-danger); }
+.plugin-settings-footer .dialog-actions { flex: 0 0 auto; }
 .sr-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
 @media (max-width: 1180px) {
   :root { --panel-left: 218px; --panel-right: 288px; }
@@ -217,6 +231,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+@media (max-width: 520px) { .plugin-setting-fields { grid-template-columns: 1fr; } .plugin-settings-footer { align-items: stretch; flex-direction: column; } .plugin-settings-footer .dialog-actions { justify-content: flex-end; } }
 .asset-upload-label { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
 .asset-upload-label input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
 .asset-upload-label:focus-within { outline: 2px solid var(--studio-accent); outline-offset: 2px; }

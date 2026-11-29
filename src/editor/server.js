@@ -128,6 +128,82 @@ async function atomicWrite(target, value) {
   await rename(temp, target);
 }
 
+const PLUGIN_SETTING_NAMES = ["search", "consent", "rss", "sitemap", "toc", "dataSaver"];
+function isRecord(value) { return Boolean(value && typeof value === "object" && !Array.isArray(value)); }
+
+function validatePluginSettings(value) {
+  if (!isRecord(value) || Object.keys(value).some((key) => !PLUGIN_SETTING_NAMES.includes(key))) throw new Error("Invalid plugin settings");
+  const settings = {};
+  const read = (name) => {
+    if (!Object.hasOwn(value, name)) return null;
+    if (!isRecord(value[name])) throw new Error(`Invalid ${name} settings`);
+    return value[name];
+  };
+  const search = read("search");
+  if (search) {
+    if (typeof search.enabled !== "boolean") throw new Error("Search enabled must be boolean");
+    const maxResults = Number(search.maxResults ?? 8);
+    if (!Number.isInteger(maxResults) || maxResults < 1 || maxResults > 30) throw new Error("Search result limit must be between 1 and 30");
+    settings.search = { enabled: search.enabled, maxResults };
+  }
+  const consent = read("consent");
+  if (consent) {
+    if (typeof consent.enabled !== "boolean") throw new Error("Consent enabled must be boolean");
+    const version = Number(consent.version ?? 1), expiryDays = Number(consent.expiryDays ?? 180);
+    if (!Number.isSafeInteger(version) || version < 1 || !Number.isInteger(expiryDays) || expiryDays < 1 || expiryDays > 730) throw new Error("Consent version or expiry is invalid");
+    if (consent.showBanner !== undefined && typeof consent.showBanner !== "boolean") throw new Error("Consent banner setting must be boolean");
+    settings.consent = { enabled: consent.enabled, version, expiryDays, showBanner: consent.showBanner !== false };
+  }
+  for (const name of ["rss", "sitemap"]) {
+    const plugin = read(name);
+    if (!plugin) continue;
+    if (typeof plugin.enabled !== "boolean") throw new Error(`${name === "rss" ? "RSS" : "Sitemap"} enabled must be boolean`);
+    settings[name] = { enabled: plugin.enabled };
+  }
+  const toc = read("toc");
+  if (toc) {
+    if (typeof toc.enabled !== "boolean") throw new Error("TOC enabled must be boolean");
+    settings.toc = { enabled: toc.enabled };
+  }
+  const dataSaver = read("dataSaver");
+  if (dataSaver) {
+    if (typeof dataSaver.enabled !== "boolean" || !["auto", "low", "normal"].includes(dataSaver.mode)) throw new Error("Data saver settings are invalid");
+    settings.dataSaver = { enabled: dataSaver.enabled, mode: dataSaver.mode };
+  }
+  return settings;
+}
+
+async function currentPluginSettings(config, cwd) {
+  let saved = {};
+  try {
+    const file = resolve(cwd, "site.plugins.json");
+    const info = await stat(file);
+    if (info.size > 64 * 1024) throw new Error("site.plugins.json is larger than 64 KiB");
+    const value = JSON.parse(await readFile(file, "utf8"));
+    if (!isRecord(value) || Object.keys(value).some((key) => !PLUGIN_SETTING_NAMES.includes(key) || !isRecord(value[key]))) throw new Error("site.plugins.json is invalid");
+    saved = value;
+  } catch (error) { if (error.code !== "ENOENT") throw error; }
+  const search = { ...(config.plugins?.search || config.site?.search || {}), ...(saved.search || {}) };
+  const consent = { ...(config.plugins?.consent || config.privacy?.consent || {}), ...(saved.consent || {}) };
+  const rss = { ...(config.plugins?.rss || {}), ...(saved.rss || {}) };
+  const sitemap = { ...(config.plugins?.sitemap || {}), ...(saved.sitemap || {}) };
+  const toc = { ...(config.plugins?.toc || {}), ...(saved.toc || {}) };
+  const dataSaver = { ...(config.plugins?.dataSaver || config.privacy?.dataSaver || {}), ...(saved.dataSaver || {}) };
+  return {
+    search: { enabled: search.enabled !== false, maxResults: Number.isInteger(Number(search.maxResults)) ? Math.max(1, Math.min(30, Number(search.maxResults))) : 8 },
+    consent: {
+      enabled: consent.enabled === true,
+      version: Number.isSafeInteger(Number(consent.version)) && Number(consent.version) > 0 ? Number(consent.version) : 1,
+      expiryDays: Number.isInteger(Number(consent.expiryDays)) ? Math.max(1, Math.min(730, Number(consent.expiryDays))) : 180,
+      showBanner: consent.showBanner !== false
+    },
+    rss: { enabled: rss.enabled !== false },
+    sitemap: { enabled: sitemap.enabled !== false },
+    toc: { enabled: toc.enabled === true },
+    dataSaver: { enabled: dataSaver.enabled === true, mode: ["auto", "low", "normal"].includes(dataSaver.mode) ? dataSaver.mode : "auto" }
+  };
+}
+
 async function resolveStatic(root, rawPath) {
   let pathname;
   try { pathname = decodeURIComponent(rawPath); } catch { return null; }
@@ -233,6 +309,19 @@ export async function startEditorServer(config, options = {}) {
       }
       if (url.pathname === "/__edgepress/api/project" && method === "GET") {
         return json(res, { title: config.site?.title || "EdgePress", language: config.site?.language || "en", url: config.site?.url || "" });
+      }
+      if (url.pathname === "/__edgepress/api/plugins" && method === "GET") {
+        return json(res, await currentPluginSettings(config, cwd));
+      }
+      if (url.pathname === "/__edgepress/api/plugins" && method === "PUT") {
+        const settings = validatePluginSettings(JSON.parse(await readRequestBody(req)));
+        const settingsPath = resolve(cwd, "site.plugins.json");
+        await atomicWrite(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
+        const result = await buildSite(config, cwd);
+        const previewConfig = { ...config, build: { ...config.build, outputDir: previewDir, cacheDir } };
+        await buildSite(previewConfig, cwd, { overrides: new Map(drafts), editorPreview: true });
+        previewGeneration++;
+        return json(res, { saved: true, settings, durationMs: result.durationMs });
       }
       if (url.pathname === "/__edgepress/api/assets" && method === "GET") {
         const staticDir = config.build?.staticDir ? resolve(cwd, config.build.staticDir) : "";

@@ -45,5 +45,6 @@ export default {
     cacheMaxBytes: 16 * 1024 * 1024 // 16MB 有界 LRU 内存 + Gzip 预压缩缓存
   },
   i18n: { defaultLanguage: "zh-CN" },
+  plugins: { search: { enabled: true } },
   privacy: { consent: { enabled: true, showBanner: true, version: 1, expiryDays: 180, services: [] } }
 };

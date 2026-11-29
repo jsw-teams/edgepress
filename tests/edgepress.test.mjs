@@ -1,15 +1,92 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile, rm, mkdir, writeFile, cp } from "node:fs/promises";
-import { resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { readFile, rm, mkdir, writeFile, cp, mkdtemp } from "node:fs/promises";
+import { resolve, join, sep } from "node:path";
+import { tmpdir } from "node:os";
 import baseConfig from "../site.config.js";
 import { buildSite } from "../src/build.js";
+import { createBuiltInPlugins } from "../src/plugins/index.js";
 import { startStaticServer } from "../src/server.js";
+import { startEditorServer } from "../src/editor/server.js";
 import { parseFrontmatter, renderMarkdown, createContentAst, serializeContentAst, renderContentAst, ELEMENTS_MARKER } from "../src/content.js";
 import { renderElementTree } from "../src/blocks.js";
 import { duplicateMarkdownNode, getMarkdownNodes, replaceMarkdownNode } from "../src/editor/markdown.js";
 
 const root = resolve(process.cwd());
+
+test("Built-in plugins localize and normalize their settings", () => {
+  const plugins = createBuiltInPlugins({
+    site: { language: "ja-JP", url: "https://example.test" },
+    plugins: { search: { enabled: true, maxResults: 99 }, rss: { enabled: true }, sitemap: { enabled: true }, toc: { enabled: true }, dataSaver: { enabled: true, mode: "low" } },
+    privacy: { consent: { enabled: true, version: 4, expiryDays: 90 } }
+  });
+  assert.deepEqual(Object.keys(plugins).sort(), ["consent", "dataSaver", "rss", "search", "sitemap", "toc"]);
+  assert.equal(plugins.search.enabled, true);
+  assert.equal(plugins.search.pageConfig("ja-JP", "ja-JP").open, "検索");
+  assert.equal(plugins.search.pageConfig("ja-JP", "ja-JP").maxResults, 30);
+  assert.equal(plugins.search.pageConfig("zh-TW", "zh-CN").indexUrl, "/search-index/zh-TW.json");
+  assert.equal(plugins.consent.pageConfig("zh-CN").acceptAll, "全部接受");
+  assert.equal(plugins.consent.pageConfig("ja-JP").essential, "必須");
+  assert.equal(plugins.consent.pageConfig("en").version, 4);
+  assert.equal(plugins.consent.enabled, true);
+  assert.equal(plugins.rss.enabled, true);
+  assert.equal(plugins.sitemap.enabled, true);
+  assert.equal(plugins.toc.enabled, true);
+  assert.equal(plugins.toc.pageConfig("ja-JP").title, "目次");
+  assert.equal(plugins.dataSaver.enabled, true);
+  assert.equal(plugins.dataSaver.pageConfig("zh-CN", "https://example.test").dataSaverOff, "省流：关闭");
+  assert.equal(plugins.dataSaver.mode, "low");
+  assert.match(plugins.consent.pageConfig("ja-JP").gpc, /保存済みの目的別設定は保持/);
+});
+
+test("edgepress d runs only the configured command from the site root and returns its status", async () => {
+  const siteDir = await mkdtemp(join(tmpdir(), "edgepress-deploy-"));
+  const tempRoot = `${resolve(tmpdir())}${sep}`;
+  assert.ok(resolve(siteDir).startsWith(tempRoot), "deployment fixture must stay in the temp directory");
+  const marker = join(siteDir, "deployment-ran.txt");
+  const script = `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(marker)}, process.cwd()); process.exitCode = 7;`;
+  const config = {
+    deploy: {
+      command: [process.execPath, "--input-type=module", "-e", script]
+    }
+  };
+
+  try {
+    await writeFile(join(siteDir, "site.config.js"), `export default ${JSON.stringify(config)};\n`);
+    for (const alias of ["d", "deploy"]) {
+      const result = spawnSync(process.execPath, [resolve(root, "src/cli.js"), alias], {
+        cwd: siteDir,
+        encoding: "utf8",
+        timeout: 15000
+      });
+      assert.equal(result.error, undefined);
+      assert.equal(result.status, 7);
+      assert.equal(await readFile(marker, "utf8"), siteDir);
+      assert.doesNotMatch(`${result.stdout}${result.stderr}`, /Cloudflare|ESA|secret|token/i);
+    }
+  } finally {
+    await rm(siteDir, { recursive: true, force: true });
+  }
+});
+
+test("edgepress d requires an explicit deployment command", async () => {
+  const siteDir = await mkdtemp(join(tmpdir(), "edgepress-no-deploy-"));
+  assert.ok(resolve(siteDir).startsWith(`${resolve(tmpdir())}${sep}`));
+
+  try {
+    await writeFile(join(siteDir, "site.config.js"), "export default {};\n");
+    const result = spawnSync(process.execPath, [resolve(root, "src/cli.js"), "d"], {
+      cwd: siteDir,
+      encoding: "utf8",
+      timeout: 15000
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /deploy\.command/);
+  } finally {
+    await rm(siteDir, { recursive: true, force: true });
+  }
+});
 
 test("Markdown parser extracts frontmatter, headings TOC, tables, and code blocks", () => {
   const { data, body } = parseFrontmatter(`---\ntitle: "Test"\ntags: [a, b]\n---\n\n## Intro\n\nHello **world**`);
@@ -42,11 +119,12 @@ test("Studio builds expose Markdown selection IDs only in the preview output", a
   try {
     await mkdir(resolve(contentDir, "pages"), { recursive: true });
     await writeFile(resolve(contentDir, "pages/home.md"), `---\ntitle: Studio page\nlang: en\nurl: /\nhomepage: true\n---\n\n# Studio title\n\nA paragraph.`);
-    const config = { ...baseConfig, site: { ...baseConfig.site, language: "en", search: { enabled: false } }, build: { ...baseConfig.build, contentDir, outputDir: outDir } };
+    const config = { ...baseConfig, plugins: { ...baseConfig.plugins, search: { enabled: false } }, site: { ...baseConfig.site, language: "en", search: { enabled: false } }, build: { ...baseConfig.build, contentDir, outputDir: outDir } };
     await buildSite(config, root, { editorPreview: true });
     const preview = await readFile(resolve(outDir, "index.html"), "utf8");
     assert.match(preview, /data-ep-id="md-0-1" data-ep-type="markdown"/);
-    assert.doesNotMatch(preview, /data-search-drawer|data-open-search|ep-search-index/);
+    assert.doesNotMatch(preview, /data-search-drawer|data-open-search|ep-search-config|ep-search-index/);
+    assert.doesNotMatch(preview, /ep-search\.[a-f0-9]+\.(?:js|css)/);
     await assert.rejects(readFile(resolve(outDir, "search-index.json"), "utf8"), { code: "ENOENT" });
     const rss = await readFile(resolve(outDir, "rss.xml"), "utf8");
     assert.match(rss, /<rss/);
@@ -87,6 +165,78 @@ test("Frontmatter canonical URLs are restricted to safe absolute web addresses",
     assert.ok(html.includes('<link rel="canonical" href="https://blog.example.org/canonical-check/">'));
   } finally {
     await rm(outDir, { recursive: true, force: true });
+  }
+});
+
+test("Build omits absolute URL artifacts when the site URL is missing or invalid", async () => {
+  const outputDirs = [resolve(root, ".test-dist-no-site-url"), resolve(root, ".test-dist-invalid-site-url")];
+  const cacheDirs = [resolve(root, ".test-cache-no-site-url"), resolve(root, ".test-cache-invalid-site-url")];
+  const contentDir = resolve(root, ".test-content-no-site-url");
+  try {
+    await mkdir(resolve(contentDir, "pages"), { recursive: true });
+    await mkdir(resolve(contentDir, "posts"), { recursive: true });
+    await writeFile(resolve(contentDir, "pages/home.md"), "---\ntitle: URL-less home\nlang: en\nurl: /\nhomepage: true\n---\n\n# URL-less home\n");
+    await writeFile(resolve(contentDir, "posts/story.md"), "---\ntitle: URL-less story\ndate: 2026-10-10\nlang: en\nurl: /posts/story/\n---\n\n## Story\n\nA story without a published host.\n");
+    const site = { ...baseConfig.site, language: "en" };
+    delete site.url;
+    const base = {
+      ...baseConfig,
+      site,
+      i18n: { defaultLanguage: "en" },
+      build: { ...baseConfig.build, contentDir, outputDir: outputDirs[0], cacheDir: cacheDirs[0] }
+    };
+    await buildSite(base, root);
+    const home = await readFile(resolve(outputDirs[0], "index.html"), "utf8");
+    const story = await readFile(resolve(outputDirs[0], "posts/story/index.html"), "utf8");
+    assert.doesNotMatch(home, /<link rel="canonical"|rel="alternate" type="application\/rss\+xml"|rss\.xml|sitemap\.xml/);
+    assert.doesNotMatch(story, /<link rel="canonical"/);
+    assert.doesNotMatch(story, /rss\.xml|sitemap\.xml/);
+    assert.ok(JSON.parse(await readFile(resolve(outputDirs[0], "search-index.json"), "utf8")).some((doc) => doc.url === "/posts/story/"));
+    await assert.rejects(readFile(resolve(outputDirs[0], "rss.xml"), "utf8"), { code: "ENOENT" });
+    await assert.rejects(readFile(resolve(outputDirs[0], "sitemap.xml"), "utf8"), { code: "ENOENT" });
+    await assert.rejects(readFile(resolve(outputDirs[0], "rss/en.xml"), "utf8"), { code: "ENOENT" });
+
+    await buildSite({
+      ...base,
+      site: { ...site, url: "ftp://not-a-site.example" },
+      build: { ...base.build, outputDir: outputDirs[1], cacheDir: cacheDirs[1] }
+    }, root);
+    const invalid = await readFile(resolve(outputDirs[1], "index.html"), "utf8");
+    assert.doesNotMatch(invalid, /<link rel="canonical"|rss\.xml|sitemap\.xml/);
+    await assert.rejects(readFile(resolve(outputDirs[1], "rss.xml"), "utf8"), { code: "ENOENT" });
+    await assert.rejects(readFile(resolve(outputDirs[1], "sitemap.xml"), "utf8"), { code: "ENOENT" });
+  } finally {
+    for (const path of [...outputDirs, ...cacheDirs, contentDir]) await rm(path, { recursive: true, force: true });
+  }
+});
+
+test("RSS and Sitemap site plugins independently control files and theme links", async () => {
+  const outputDirs = [resolve(root, ".test-dist-rss-off"), resolve(root, ".test-dist-sitemap-off")];
+  const cacheDirs = [resolve(root, ".test-cache-rss-off"), resolve(root, ".test-cache-sitemap-off")];
+  try {
+    await buildSite({
+      ...baseConfig,
+      plugins: { ...baseConfig.plugins, rss: { enabled: false }, sitemap: { enabled: true } },
+      build: { ...baseConfig.build, outputDir: outputDirs[0], cacheDir: cacheDirs[0] }
+    }, root);
+    const rssOffHome = await readFile(resolve(outputDirs[0], "index.html"), "utf8");
+    assert.doesNotMatch(rssOffHome, /application\/rss\+xml|href="\/rss\.xml"|href="\/rss\//);
+    assert.match(rssOffHome, /href="\/sitemap\.xml"/);
+    await assert.rejects(readFile(resolve(outputDirs[0], "rss.xml"), "utf8"), { code: "ENOENT" });
+    assert.match(await readFile(resolve(outputDirs[0], "sitemap.xml"), "utf8"), /<urlset/);
+
+    await buildSite({
+      ...baseConfig,
+      plugins: { ...baseConfig.plugins, rss: { enabled: true }, sitemap: { enabled: false } },
+      build: { ...baseConfig.build, outputDir: outputDirs[1], cacheDir: cacheDirs[1] }
+    }, root);
+    const sitemapOffHome = await readFile(resolve(outputDirs[1], "index.html"), "utf8");
+    assert.match(sitemapOffHome, /application\/rss\+xml|href="\/rss\.xml"/);
+    assert.doesNotMatch(sitemapOffHome, /href="\/sitemap\.xml"/);
+    assert.match(await readFile(resolve(outputDirs[1], "rss.xml"), "utf8"), /<rss/);
+    await assert.rejects(readFile(resolve(outputDirs[1], "sitemap.xml"), "utf8"), { code: "ENOENT" });
+  } finally {
+    for (const path of [...outputDirs, ...cacheDirs]) await rm(path, { recursive: true, force: true });
   }
 });
 
@@ -143,11 +293,61 @@ test("Default theme builds a responsive, brandable site without a fixed theme sw
     const themeCssName = homeHtml.match(/\/assets\/(theme\.[a-f0-9]+\.css)/)?.[1];
     const themeCss = await readFile(resolve(outDir, "assets", themeCssName), "utf8");
     assert.match(themeCss, /\[hidden\]\{display:none\s*!important\}/);
-    assert.ok(homeHtml.includes("data-search-drawer"));
+    assert.match(homeHtml, /meta name="ep-search-config"/);
+    assert.doesNotMatch(homeHtml, /data-search-drawer|data-open-search|ep-search-input/);
+    assert.doesNotMatch(homeHtml, /data-ep-id="[^"]*(?:search|consent)[^"]*"/i);
+    const searchScript = homeHtml.match(/src="\/assets\/(ep-search\.[a-f0-9]+\.js)"/);
+    const searchStyle = homeHtml.match(/href="\/assets\/(ep-search\.[a-f0-9]+\.css)"/);
+    assert.ok(searchScript, "search runtime is registered as a fingerprinted plugin asset");
+    assert.ok(searchStyle, "search stylesheet is registered as a fingerprinted plugin asset");
+    const searchRuntime = await readFile(resolve(outDir, "assets", searchScript[1]), "utf8");
+    assert.match(searchRuntime, /ArrowDown|ArrowUp/);
+    assert.match(searchRuntime, /loadError|ui\.retry/);
+    assert.match(searchRuntime, /aria-modal/);
+    assert.match(homeHtml, /meta name="ep-consent-config"/);
+    assert.match(homeHtml, /<noscript><aside class="ep-consent-noscript"/);
+    assert.doesNotMatch(homeHtml, /data-edgepress-consent/);
+    const consentScript = homeHtml.match(/src="\/assets\/(ep-consent\.[a-f0-9]+\.js)"/);
+    const consentStyle = homeHtml.match(/href="\/assets\/(ep-consent\.[a-f0-9]+\.css)"/);
+    assert.ok(consentScript, "consent runtime is registered as a fingerprinted plugin asset");
+    assert.ok(consentStyle, "consent stylesheet is registered as a fingerprinted plugin asset");
+    const consentRuntime = await readFile(resolve(outDir, "assets", consentScript[1]), "utf8");
+    assert.match(consentRuntime, /globalPrivacyControl/);
+    assert.match(consentRuntime, /schemaVersion/);
+    assert.match(consentRuntime, /function effectiveCategories\(/);
+    assert.match(consentRuntime, /function categoryIsAllowed\(/);
+    assert.match(consentRuntime, /preferences: \{ \.\.\.record\.categories \}/);
+    assert.match(consentRuntime, /if \(!input\.disabled\) choice\[category\] = input\.checked/);
+    assert.doesNotMatch(consentRuntime, /choice\[category\] = false/);
+    const consentCss = await readFile(resolve(outDir, "assets", consentStyle[1]), "utf8");
+    assert.match(consentCss, /prefers-reduced-motion/);
+    assert.doesNotMatch(homeHtml, /ep-toc-config|ep-toc\.[a-f0-9]+\.(?:js|css)|ep-data-saver-config|ep-data-saver(?:-bootstrap)?\.[a-f0-9]+\.(?:js|css)/);
     assert.ok(homeHtml.includes("--ep-color-brand"));
     assert.ok(!homeHtml.includes("data-toggle-theme"));
     const searchIdx = JSON.parse(await readFile(resolve(outDir, "search-index.json"), "utf8"));
     assert.ok(searchIdx.length >= 2);
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+  }
+});
+
+test("Consent is optional and disabled builds omit its runtime, styles, and fallback", async () => {
+  const outDir = resolve(root, ".test-dist-consent-disabled");
+  try {
+    await mkdir(resolve(outDir, "assets"), { recursive: true });
+    await writeFile(resolve(outDir, "assets/ep-consent.000000000000.js"), "old consent runtime");
+    await writeFile(resolve(outDir, "assets/ep-consent.000000000000.css"), "old consent styles");
+    const config = {
+      ...baseConfig,
+      plugins: { ...baseConfig.plugins, consent: { enabled: false } },
+      privacy: { ...baseConfig.privacy, consent: { enabled: false } },
+      build: { ...baseConfig.build, outputDir: outDir }
+    };
+    await buildSite(config, root);
+    const html = await readFile(resolve(outDir, "index.html"), "utf8");
+    assert.doesNotMatch(html, /ep-consent-config|ep-consent\.[a-f0-9]+\.(?:js|css)|ep-consent-noscript/);
+    await assert.rejects(readFile(resolve(outDir, "assets/ep-consent.000000000000.js"), "utf8"), { code: "ENOENT" });
+    await assert.rejects(readFile(resolve(outDir, "assets/ep-consent.000000000000.css"), "utf8"), { code: "ENOENT" });
   } finally {
     await rm(outDir, { recursive: true, force: true });
   }
@@ -182,7 +382,7 @@ test("Trusted site stylesheets and client modules load only on their configured 
   }
 });
 
-test("Data saver defers page media requests, keeps a manual control, and preserves no-script media", async () => {
+test("Data saver defers page media requests and emits its optional runtime", async () => {
   const outDir = resolve(root, ".test-dist-data-saver");
   const contentDir = resolve(root, ".test-content-data-saver");
   try {
@@ -190,7 +390,8 @@ test("Data saver defers page media requests, keeps a manual control, and preserv
     await writeFile(resolve(contentDir, "pages/home-en.md"), [
       "---", "title: Media fixture", "lang: en", "url: /", "homepage: true", "blocks: home-en.blocks.json", "---", "",
       "## Images and media", "",
-      "![Notebook](https://media.example/notebook.webp?width=900&fit=cover)"
+      "![Notebook](https://media.example/notebook.webp?width=900&fit=cover)", "",
+      "![Local note](./media/notes.gif)"
     ].join("\n"));
     await writeFile(resolve(contentDir, "pages/home-zh-CN.md"), [
       "---", "title: 媒体示例", "lang: zh-CN", "url: /zh-cn/", "homepage: true", "blocks: home-en.blocks.json", "---", "",
@@ -202,30 +403,147 @@ test("Data saver defers page media requests, keeps a manual control, and preserv
     ] }));
     const config = {
       ...baseConfig,
-      site: { ...baseConfig.site, url: "https://data-saver.example", language: "en" },
-      privacy: { ...baseConfig.privacy, dataSaver: { enabled: true, mode: "auto" } },
+      site: { ...baseConfig.site, url: "https://data-saver.example", language: "en", logo: "https://media.example/brand.webp" },
+      plugins: { ...baseConfig.plugins, dataSaver: { enabled: true, mode: "auto" } },
       i18n: { defaultLanguage: "en" },
       build: { ...baseConfig.build, contentDir, outputDir: outDir }
     };
     await buildSite(config, root);
     const html = await readFile(resolve(outDir, "index.html"), "utf8");
-    assert.match(html, /data-ep-data-saver-toggle[^>]*hidden/);
-    assert.match(html, /<img[^>]*data-ep-media-src="https:\/\/media\.example\/notebook\.webp\?width=900&amp;fit=cover"/);
-    assert.doesNotMatch(html.match(/<img[^>]*>/)?.[0] || "", /\ssrc="https:\/\/media\.example\/notebook\.webp/);
-    assert.match(html, /<noscript><img[^>]*src="https:\/\/media\.example\/notebook\.webp\?width=900&amp;fit=cover"/);
+    assert.match(html, /meta name="ep-data-saver-config"/);
+    const deferredImage = html.match(/<img[^>]*data-ep-media-src="https:\/\/media\.example\/notebook\.webp\?width=900&amp;fit=cover"[^>]*>/)?.[0] || "";
+    assert.ok(deferredImage);
+    assert.doesNotMatch(deferredImage, /\ssrc="https:\/\/media\.example\/notebook\.webp/);
+    assert.match(html, /<img src="https:\/\/media\.example\/brand\.webp" alt="" data-ep-essential>/);
+    assert.match(html, /<noscript><a class="ep-media-manual-link" href="https:\/\/media\.example\/notebook\.webp\?width=900&amp;fit=cover">Open media: Notebook<\/a><\/noscript>/);
+    assert.match(html, /<noscript><a class="ep-media-manual-link" href="\.\/media\/notes\.gif">Open media: Local note<\/a><\/noscript>/);
     assert.match(html, /<video[^>]*preload="none"[^>]*data-ep-media-src="https:\/\/media\.example\/intro\.mp4"[^>]*data-ep-media-poster="https:\/\/media\.example\/intro\.webp"/);
     assert.match(html, /<audio[^>]*preload="none"[^>]*data-ep-media-src="https:\/\/media\.example\/theme\.mp3"/);
     assert.match(html, /ep-data-saver\.[a-f0-9]+\.js/);
     assert.match(html, /ep-data-saver\.[a-f0-9]+\.css/);
-    assert.match(await readFile(resolve(outDir, "assets", html.match(/ep-data-saver\.([a-f0-9]+)\.js/)?.[0]), "utf8"), /navigator\.connection/);
+    assert.doesNotMatch(html, /data-ep-data-saver-toggle/);
+    assert.match(html, /ep-data-saver-bootstrap\.[a-f0-9]+\.js/);
+    assert.match(await readFile(resolve(outDir, "assets", html.match(/ep-data-saver\.[a-f0-9]+\.js/)?.[0]), "utf8"), /navigator\.connection/);
     const chinese = await readFile(resolve(outDir, "zh-cn/index.html"), "utf8");
-    const dataConfig = chinese.match(/data-ep-data-saver-toggle[^>]*data-config="([^"]+)"/)?.[1];
-    const localizedLabels = JSON.parse(Buffer.from(dataConfig, "base64").toString("utf8")).labels;
+    const dataConfig = chinese.match(/meta name="ep-data-saver-config" content="([^"]+)"/)?.[1];
+    const localizedLabels = JSON.parse(Buffer.from(dataConfig, "base64").toString("utf8"));
     assert.equal(localizedLabels.dataSaverOff, "省流：关闭");
     assert.equal(localizedLabels.dataSaverOn, "省流：开启 · 加载媒体");
+
+    const disabledDir = resolve(root, ".test-dist-data-saver-disabled");
+    const disabledCache = resolve(root, ".test-cache-data-saver-disabled");
+    try {
+      await buildSite({
+        ...config,
+        plugins: { ...config.plugins, dataSaver: { enabled: false, mode: "auto" } },
+        build: { ...config.build, outputDir: disabledDir, cacheDir: disabledCache }
+      }, root);
+      const disabled = await readFile(resolve(disabledDir, "index.html"), "utf8");
+      assert.doesNotMatch(disabled, /ep-data-saver-config|ep-data-saver(?:-bootstrap)?\.[a-f0-9]+\.(?:js|css)|data-ep-media-src/);
+      assert.match(disabled, /<img[^>]*src="https:\/\/media\.example\/notebook\.webp\?width=900&amp;fit=cover"/);
+    } finally {
+      await rm(disabledDir, { recursive: true, force: true });
+      await rm(disabledCache, { recursive: true, force: true });
+    }
   } finally {
     await rm(outDir, { recursive: true, force: true });
     await rm(contentDir, { recursive: true, force: true });
+  }
+});
+
+test("TOC is emitted only for author-enabled articles and stays outside Markdown elements", async () => {
+  const outDir = resolve(root, ".test-dist-toc");
+  const contentDir = resolve(root, ".test-content-toc");
+  const cacheDir = resolve(root, ".test-cache-toc");
+  try {
+    await mkdir(resolve(contentDir, "posts"), { recursive: true });
+    await writeFile(resolve(contentDir, "posts/toc-on.md"), [
+      "---", "title: TOC enabled", "date: 2026-10-02", "lang: en", "url: /toc-on/", "toc: true", "---", "",
+      "## First heading", "", "Text.", "", "### Nested heading", "", "More text."
+    ].join("\n"));
+    await writeFile(resolve(contentDir, "posts/toc-off.md"), [
+      "---", "title: TOC disabled", "date: 2026-10-01", "lang: en", "url: /toc-off/", "---", "",
+      "## Still has a heading", "", "Text."
+    ].join("\n"));
+    const config = {
+      ...baseConfig,
+      plugins: { search: { enabled: false }, consent: { enabled: false }, toc: { enabled: true }, dataSaver: { enabled: false } },
+      privacy: { ...baseConfig.privacy, consent: { enabled: false } },
+      site: { ...baseConfig.site, language: "en" },
+      build: { ...baseConfig.build, contentDir, outputDir: outDir, cacheDir }
+    };
+    await buildSite(config, root);
+    const enabled = await readFile(resolve(outDir, "toc-on/index.html"), "utf8");
+    const disabled = await readFile(resolve(outDir, "toc-off/index.html"), "utf8");
+    assert.match(enabled, /meta name="ep-toc-config"/);
+    assert.match(enabled, /ep-toc\.[a-f0-9]+\.js/);
+    assert.match(enabled, /ep-toc\.[a-f0-9]+\.css/);
+    assert.doesNotMatch(enabled, /class="ep-toc"/);
+    assert.doesNotMatch(disabled, /ep-toc-config|ep-toc\.[a-f0-9]+\.(?:js|css)/);
+    const tocScript = enabled.match(/src="\/assets\/(ep-toc\.[a-f0-9]+\.js)"/)?.[1];
+    const tocRuntime = await readFile(resolve(outDir, "assets", tocScript), "utf8");
+    assert.match(tocRuntime, /IntersectionObserver/);
+    assert.match(tocRuntime, /scrollIntoView/);
+    assert.match(tocRuntime, /aria-current/);
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+    await rm(contentDir, { recursive: true, force: true });
+    await rm(cacheDir, { recursive: true, force: true });
+  }
+});
+
+test("Studio plugin settings stay outside page metadata and reject invalid plugin values", async () => {
+  const siteDir = await mkdtemp(join(tmpdir(), "edgepress-plugin-settings-"));
+  const rootTemp = `${resolve(tmpdir())}${sep}`;
+  assert.ok(resolve(siteDir).startsWith(rootTemp), "plugin settings fixture must stay in the temp directory");
+  let studio;
+  try {
+    await mkdir(resolve(siteDir, "content/pages"), { recursive: true });
+    await writeFile(resolve(siteDir, "content/pages/home.md"), "---\ntitle: Settings fixture\nlang: en\nurl: /\nhomepage: true\n---\n\n# Settings fixture\n");
+    const config = {
+      ...baseConfig,
+      plugins: { search: { enabled: true } },
+      privacy: { consent: { enabled: false } },
+      site: { ...baseConfig.site, language: "en", search: undefined },
+      build: { ...baseConfig.build, contentDir: "content", themesDir: resolve(root, "themes"), outputDir: "dist", cacheDir: ".edgepress-cache" }
+    };
+    studio = await startEditorServer(config, { cwd: siteDir, port: 0 });
+    const baseUrl = `http://${studio.host}:${studio.port}`;
+    const initialResponse = await fetch(`${baseUrl}/__edgepress/api/plugins`);
+    const initial = await initialResponse.json();
+    assert.equal(initial.search.enabled, true);
+    assert.equal(initial.rss.enabled, true);
+    assert.equal(initial.sitemap.enabled, true);
+    assert.equal(initial.toc.enabled, false);
+    const saveResponse = await fetch(`${baseUrl}/__edgepress/api/plugins`, {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ search: { enabled: false, maxResults: 12 }, consent: { enabled: true, version: 2, expiryDays: 90, showBanner: true }, rss: { enabled: false }, sitemap: { enabled: true }, toc: { enabled: true }, dataSaver: { enabled: true, mode: "low" } })
+    });
+    assert.equal(saveResponse.status, 200);
+    const saved = await saveResponse.json();
+    assert.equal(saved.settings.toc.enabled, true);
+    assert.equal(saved.settings.rss.enabled, false);
+    assert.equal(saved.settings.sitemap.enabled, true);
+    assert.match(await readFile(resolve(siteDir, "site.plugins.json"), "utf8"), /"dataSaver"/);
+    const rssOff = await readFile(resolve(siteDir, "site.plugins.json"), "utf8");
+    assert.match(rssOff, /"rss":\s*\{\s*"enabled": false/);
+    assert.match(rssOff, /"sitemap":\s*\{\s*"enabled": true/);
+    const invalidResponse = await fetch(`${baseUrl}/__edgepress/api/plugins`, {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dataSaver: { enabled: true, mode: "remote" } })
+    });
+    assert.equal(invalidResponse.status, 400);
+    assert.match(await invalidResponse.text(), /Data saver settings are invalid/);
+    const output = await readFile(resolve(siteDir, "dist/index.html"), "utf8");
+    assert.match(output, /ep-data-saver-config/);
+    assert.doesNotMatch(output, /ep-toc-config/);
+    assert.doesNotMatch(output, /application\/rss\+xml|href="\/rss\.xml"/);
+    assert.match(output, /href="\/sitemap\.xml"/);
+    await assert.rejects(readFile(resolve(siteDir, "dist/rss.xml"), "utf8"), { code: "ENOENT" });
+    assert.match(await readFile(resolve(siteDir, "dist/sitemap.xml"), "utf8"), /<urlset/);
+  } finally {
+    await studio?.close();
+    await rm(siteDir, { recursive: true, force: true });
   }
 });
 

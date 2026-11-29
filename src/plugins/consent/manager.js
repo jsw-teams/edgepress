@@ -1,134 +1,322 @@
 (() => {
-  const host = document.querySelector("[data-edgepress-consent]");
-  if (!host) return;
-  const strings = {
-    en: { title:"Privacy choices", intro:"Essential storage keeps this site working. Optional services stay off until you choose.", essential:"Essential", preferences:"Preferences", analytics:"Analytics", marketing:"Marketing", required:"Always on", accept:"Accept all", reject:"Reject optional", customize:"Customize", save:"Save choices", close:"Close", banner:"This site uses essential storage and optional services only with your permission.", saved:"Your privacy choices have been saved.", none:"No optional services are currently configured." },
-    "zh-CN": { title:"隐私与 Cookie 选择", intro:"必要存储用于保障网站运行。可选服务会在你选择前保持关闭。", essential:"必要存储", preferences:"偏好设置", analytics:"统计分析", marketing:"营销服务", required:"始终启用", accept:"全部接受", reject:"拒绝可选项", customize:"自定义选择", save:"保存选择", close:"关闭", banner:"本站仅使用必要存储；可选服务会在获得许可后启用。", saved:"隐私选择已保存。", none:"目前没有配置可选服务。" },
-    "zh-TW": { title:"隱私與 Cookie 選項", intro:"必要儲存用於維持網站運作。可選服務會在你選擇前保持關閉。", essential:"必要儲存", preferences:"偏好設定", analytics:"統計分析", marketing:"行銷服務", required:"一律啟用", accept:"全部接受", reject:"拒絕可選項目", customize:"自訂選擇", save:"儲存選項", close:"關閉", banner:"本站僅使用必要儲存；可選服務會在取得許可後啟用。", saved:"隱私選項已儲存。", none:"目前沒有設定可選服務。" },
-    ja: { title:"プライバシー設定", intro:"必須ストレージはサイトの動作に必要です。任意サービスは選択されるまで無効です。", essential:"必須", preferences:"設定", analytics:"分析", marketing:"マーケティング", required:"常に有効", accept:"すべて許可", reject:"任意項目を拒否", customize:"設定を選ぶ", save:"設定を保存", close:"閉じる", banner:"任意サービスは同意を得た場合にのみ有効になります。", saved:"設定を保存しました。", none:"任意サービスは設定されていません。" }
+  const meta = document.querySelector('meta[name="ep-consent-config"]');
+  if (!meta) return;
+
+  function decode(value) {
+    return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(value), (char) => char.charCodeAt(0))));
+  }
+  let config;
+  try { config = decode(meta.content); } catch { return; }
+
+  const ui = config;
+  const optionalCategories = ["preferences", "analytics", "targetedAds", "saleShare"];
+  const forcedOffByGpc = new Set(["targetedAds", "saleShare"]);
+  const storageKey = `edgepress-consent:${String(config.siteId || location.hostname)}`;
+  const make = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
   };
-  const localeTag = document.documentElement.lang || "en";
-  const exact = strings[localeTag] || strings[localeTag.toLowerCase()];
-  const ui = exact || (localeTag.toLowerCase().startsWith("zh-tw") || localeTag.toLowerCase().includes("hant") || localeTag.toLowerCase().startsWith("hak") ? strings["zh-TW"] : localeTag.toLowerCase().startsWith("zh") ? strings["zh-CN"] : localeTag.toLowerCase().startsWith("ja") ? strings.ja : strings.en);
-  let config = {};
-  try {
-    const encoded = host.dataset.config || "e30=";
-    config = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0))));
-  } catch { config = {}; }
-  const services = Array.isArray(config.services) ? config.services.filter((service) => service && /^[a-zA-Z0-9_-]{1,64}$/.test(service.id || "")) : [];
-  const key = `edgepress-consent:${String(config.siteId || location.hostname)}`;
-  let saved = null;
-  let opener = null;
-  try { saved = JSON.parse(localStorage.getItem(key) || "null"); } catch {}
-  if (!saved || saved.version !== Number(config.version || 1) || Number(saved.expiresAt) < Date.now()) saved = null;
-  const allCategories = ["preferences", "analytics", "marketing"];
-  let choice = saved?.categories && typeof saved.categories === "object" ? { ...saved.categories } : Object.fromEntries(allCategories.map((category) => [category, false]));
-  const loaded = new Map();
-  const layer = document.createElement("div");
-  layer.className = "ep-consent-layer";
-  layer.hidden = true;
-  layer.innerHTML = `<div class="ep-consent-backdrop" data-consent-close></div><section class="ep-consent-dialog" role="dialog" aria-modal="true" aria-labelledby="ep-consent-title" aria-describedby="ep-consent-intro"><header><h2 id="ep-consent-title"></h2><button type="button" class="ep-consent-close" data-consent-close></button></header><p id="ep-consent-intro"></p><div class="ep-consent-categories"></div><p class="ep-consent-none" hidden></p><footer><button type="button" data-consent-action="reject"></button><button type="button" class="ep-consent-save" data-consent-action="save"></button></footer></section></div>`;
-  host.append(layer);
-  const banner = document.createElement("aside");
-  banner.className = "ep-consent-banner";
-  banner.hidden = true;
+  function categoryFor(value) {
+    const category = String(value || "preferences");
+    if (category === "marketing") return "targetedAds";
+    if (category === "essential") return category;
+    return optionalCategories.includes(category) ? category : "preferences";
+  }
+  const services = (Array.isArray(config.services) ? config.services : []).filter((service) => {
+    if (!service || !/^[a-zA-Z0-9_-]{1,64}$/.test(String(service.id || ""))) return false;
+    try {
+      const url = new URL(String(service.src || ""));
+      return url.protocol === "https:" && !url.username && !url.password;
+    } catch { return false; }
+  }).map((service) => ({ ...service, category: categoryFor(service.category) }));
+  const serviceSummary = (items) => items.map((service) => {
+    const title = String(service.title || service.id);
+    const description = String(service.description || "");
+    return description ? `${title}: ${description}` : title;
+  }).join(" · ");
+
+  const root = make("div", "ep-consent-root");
+  const banner = make("aside", "ep-consent-banner");
   banner.setAttribute("aria-label", ui.title);
-  banner.innerHTML = `<p></p><div><button type="button" data-consent-action="reject"></button><button type="button" data-consent-action="customize"></button><button type="button" class="ep-consent-accept" data-consent-action="accept"></button></div>`;
-  host.append(banner);
-  const categoriesBox = layer.querySelector(".ep-consent-categories");
-  const titleNode = layer.querySelector("#ep-consent-title");
-  titleNode.textContent = ui.title;
-  layer.querySelector("#ep-consent-intro").textContent = config.message || ui.intro;
-  layer.querySelector(".ep-consent-close").textContent = ui.close;
-  layer.querySelector('[data-consent-action="reject"]').textContent = ui.reject;
-  layer.querySelector('[data-consent-action="save"]').textContent = ui.save;
-  banner.querySelector("p").textContent = config.banner || ui.banner;
-  banner.querySelector('[data-consent-action="reject"]').textContent = ui.reject;
-  banner.querySelector('[data-consent-action="customize"]').textContent = ui.customize;
-  banner.querySelector('[data-consent-action="accept"]').textContent = ui.accept;
+  const bannerCopy = make("div", "ep-consent-banner-copy");
+  bannerCopy.append(make("strong", "", ui.title), make("p", "", ui.banner));
+  const bannerGpc = make("small", "ep-consent-banner-gpc", ui.gpc);
+  bannerGpc.hidden = navigator.globalPrivacyControl !== true;
+  bannerCopy.append(bannerGpc);
+  const bannerActions = make("div", "ep-consent-actions");
+  const bannerReject = make("button", "ep-consent-button", ui.rejectAll);
+  bannerReject.type = "button";
+  bannerReject.dataset.consentAction = "reject";
+  const bannerManage = make("button", "ep-consent-button", ui.customize);
+  bannerManage.type = "button";
+  bannerManage.dataset.consentAction = "customize";
+  const bannerAccept = make("button", "ep-consent-button", ui.acceptAll);
+  bannerAccept.type = "button";
+  bannerAccept.dataset.consentAction = "accept";
+  bannerActions.append(bannerReject, bannerManage, bannerAccept);
+  banner.append(bannerCopy, bannerActions);
 
-  function addCategory(name, required = false) {
-    const label = document.createElement("label");
-    label.className = "ep-consent-category";
-    const copy = document.createElement("span");
-    const heading = document.createElement("strong");
-    heading.textContent = ui[name] || name;
-    const description = document.createElement("small");
-    description.textContent = required ? ui.required : services.filter((service) => (service.category || "preferences") === name).map((service) => service.description || service.title || service.id).join(" · ");
-    copy.append(heading, description);
-    const input = document.createElement("input");
+  const layer = make("div", "ep-consent-layer");
+  layer.hidden = true;
+  const backdrop = make("div", "ep-consent-backdrop");
+  backdrop.dataset.consentClose = "";
+  const dialog = make("section", "ep-consent-dialog");
+  dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("aria-modal", "true");
+  dialog.setAttribute("aria-labelledby", "ep-consent-title");
+  dialog.setAttribute("aria-describedby", "ep-consent-intro");
+  const heading = make("header", "ep-consent-heading");
+  const headingCopy = make("div");
+  headingCopy.append(make("p", "ep-consent-eyebrow", ui.manage));
+  const title = make("h2", "", ui.title);
+  title.id = "ep-consent-title";
+  headingCopy.append(title);
+  const close = make("button", "ep-consent-close", ui.close);
+  close.type = "button";
+  close.dataset.consentClose = "";
+  heading.append(headingCopy, close);
+  const intro = make("p", "ep-consent-intro", ui.intro);
+  intro.id = "ep-consent-intro";
+  const gpcNote = make("p", "ep-consent-gpc", ui.gpc);
+  gpcNote.setAttribute("role", "status");
+  gpcNote.hidden = navigator.globalPrivacyControl !== true;
+  const categories = make("div", "ep-consent-categories");
+  const required = make("div", "ep-consent-category ep-consent-required");
+  const requiredCopy = make("div", "ep-consent-category-copy");
+  requiredCopy.append(make("strong", "", ui.essential), make("small", "", ui.essentialInfo));
+  const requiredServices = services.filter((service) => service.category === "essential");
+  if (requiredServices.length) requiredCopy.append(make("small", "ep-consent-services", `${ui.serviceList}: ${serviceSummary(requiredServices)}`));
+  required.append(requiredCopy, make("span", "ep-consent-required-badge", ui.alwaysOn));
+  categories.append(required);
+
+  const checkboxes = new Map();
+  const servicesByCategory = new Map(optionalCategories.map((category) => [category, services.filter((service) => service.category === category)]));
+  for (const category of optionalCategories) {
+    const row = make("label", "ep-consent-category");
+    const copy = make("span", "ep-consent-category-copy");
+    copy.append(make("strong", "", ui[category]), make("small", "", ui[`${category}Info`]));
+    const configured = servicesByCategory.get(category) || [];
+    if (configured.length) {
+      copy.append(make("small", "ep-consent-services", `${ui.serviceList}: ${serviceSummary(configured)}`));
+    }
+    const input = make("input", "ep-consent-toggle");
     input.type = "checkbox";
-    input.checked = required || Boolean(choice[name]);
-    input.disabled = required;
-    input.dataset.category = name;
-    input.setAttribute("aria-label", ui[name] || name);
-    label.append(copy, input);
-    categoriesBox.append(label);
+    input.dataset.category = category;
+    input.setAttribute("aria-label", ui[category]);
+    if (navigator.globalPrivacyControl === true && forcedOffByGpc.has(category)) {
+      input.checked = false;
+      input.disabled = true;
+    }
+    row.append(copy, input);
+    categories.append(row);
+    checkboxes.set(category, input);
   }
-  addCategory("essential", true);
-  for (const category of allCategories) addCategory(category);
-  layer.querySelector(".ep-consent-none").textContent = ui.none;
-  layer.querySelector(".ep-consent-none").hidden = services.length > 0;
 
-  function loadAllowedServices() {
+  const none = make("p", "ep-consent-none", ui.noServices);
+  none.hidden = services.some((service) => service.category !== "essential");
+  const saveStatus = make("p", "ep-consent-save-status");
+  saveStatus.setAttribute("role", "status");
+  saveStatus.hidden = true;
+  const panelActions = make("footer", "ep-consent-actions ep-consent-panel-actions");
+  const reject = make("button", "ep-consent-button", ui.rejectAll);
+  reject.type = "button";
+  reject.dataset.consentAction = "reject";
+  const save = make("button", "ep-consent-button", ui.save);
+  save.type = "button";
+  save.dataset.consentAction = "save";
+  const accept = make("button", "ep-consent-button", ui.acceptAll);
+  accept.type = "button";
+  accept.dataset.consentAction = "accept";
+  panelActions.append(reject, save, accept);
+  dialog.append(heading, intro, gpcNote, categories, none, saveStatus, panelActions);
+  layer.append(backdrop, dialog);
+  root.append(banner, layer);
+  document.body.append(root);
+
+  const privacyButton = make("button", "ep-consent-manage", ui.manage);
+  privacyButton.type = "button";
+  privacyButton.dataset.consentOpen = "";
+  const footerNav = document.querySelector(".ep-footer nav");
+  if (footerNav) footerNav.append(privacyButton);
+  else {
+    privacyButton.classList.add("ep-consent-launcher");
+    document.body.append(privacyButton);
+  }
+
+  const gpcActive = navigator.globalPrivacyControl === true;
+  const emptyCategories = () => Object.fromEntries(optionalCategories.map((category) => [category, false]));
+  let record = null;
+  try {
+    const stored = JSON.parse(localStorage.getItem(storageKey) || "null");
+    if (stored && stored.schemaVersion === 1 && Number(stored.policyVersion) === Number(config.version || 1) && Number(stored.expiresAt) > Date.now()) record = stored;
+  } catch {}
+  let choice = { ...emptyCategories(), ...(record?.categories && typeof record.categories === "object" ? record.categories : {}) };
+  if (record?.categories?.marketing !== undefined && record?.categories?.targetedAds === undefined) choice.targetedAds = Boolean(record.categories.marketing);
+  for (const category of optionalCategories) choice[category] = Boolean(choice[category]);
+  let decisionMade = record?.decision === "saved";
+  for (const [category, input] of checkboxes) {
+    input.checked = choice[category];
+    if (gpcActive && forcedOffByGpc.has(category)) input.disabled = true;
+  }
+
+  const loaded = new Map();
+  let opener = null;
+  let previousOverflow = "";
+  let inertState = [];
+  function effectiveCategories() {
+    const effective = { ...choice, essential: true };
+    if (gpcActive) for (const category of forcedOffByGpc) effective[category] = false;
+    return effective;
+  }
+  function categoryIsAllowed(category) {
+    return category === "essential" || (Boolean(choice[category]) && !(gpcActive && forcedOffByGpc.has(category)));
+  }
+  function updateServices() {
     for (const service of services) {
-      const category = service.category || "preferences";
-      if (!allCategories.includes(category) || !choice[category] || loaded.has(service.id)) continue;
-      if (!/^https:\/\//i.test(String(service.src || ""))) continue;
-      const script = document.createElement("script");
-      script.src = service.src;
-      script.async = true;
-      if (service.type === "module") script.type = "module";
-      if (service.integrity) { script.integrity = String(service.integrity); script.crossOrigin = "anonymous"; }
-      script.dataset.epConsentService = service.id;
-      document.head.append(script);
-      loaded.set(service.id, script);
+      const allowed = categoryIsAllowed(service.category);
+      const current = loaded.get(service.id);
+      if (allowed && !current) {
+        const script = document.createElement("script");
+        script.src = service.src;
+        script.async = true;
+        if (service.type === "module") script.type = "module";
+        if (service.integrity) { script.integrity = String(service.integrity); script.crossOrigin = "anonymous"; }
+        script.dataset.epConsentService = service.id;
+        document.head.append(script);
+        loaded.set(service.id, script);
+      } else if (!allowed && current) {
+        current.remove();
+        loaded.delete(service.id);
+      }
     }
   }
-  function persist() {
-    const record = { version: Number(config.version || 1), categories: { ...choice, essential: true }, savedAt: Date.now(), expiresAt: Date.now() + Math.max(1, Number(config.expiryDays) || 180) * 86400000 };
-    try { localStorage.setItem(key, JSON.stringify(record)); } catch {}
-    saved = record;
-    loadAllowedServices();
-    for (const service of services) {
-      if (choice[service.category || "preferences"]) continue;
-      loaded.get(service.id)?.remove();
-      loaded.delete(service.id);
+  function makeRecord(decision = decisionMade ? "saved" : "unanswered") {
+    const now = Date.now();
+    return {
+      schemaVersion: 1,
+      policyVersion: Number(config.version || 1),
+      decision,
+      categories: { ...choice, essential: true },
+      decisionAt: decision === "saved" ? now : Number(record?.decisionAt) || null,
+      createdAt: Number(record?.createdAt) || now,
+      updatedAt: now,
+      expiresAt: now + Math.max(1, Number(config.expiryDays) || 180) * 86400000,
+      gpc: { saleShareOptOut: gpcActive, targetedAdsOptOut: gpcActive, lastSeenAt: gpcActive ? now : null }
+    };
+  }
+  function persist(decision = "saved") {
+    decisionMade = decision === "saved";
+    record = makeRecord(decision);
+    let persisted = true;
+    try { localStorage.setItem(storageKey, JSON.stringify(record)); } catch { persisted = false; }
+    updateServices();
+    const effective = effectiveCategories();
+    const eventDetail = { ...record, categories: effective, effectiveCategories: effective, preferences: { ...record.categories } };
+    window.dispatchEvent(new CustomEvent("edgepress:consentchange", { detail: eventDetail }));
+    window.dispatchEvent(new CustomEvent("edgepress:consentsaved", { detail: eventDetail }));
+    if (!persisted) {
+      saveStatus.textContent = ui.error;
+      saveStatus.hidden = false;
+      if (!layer.hidden) return false;
+      banner.hidden = false;
+      if (!bannerCopy.querySelector(".ep-consent-banner-error")) bannerCopy.append(make("p", "ep-consent-banner-error", ui.error));
+      return false;
+    } else {
+      saveStatus.hidden = true;
     }
-    window.dispatchEvent(new CustomEvent("edgepress:consentchange", { detail: record }));
-    layer.hidden = true;
+    banner.hidden = decisionMade || config.showBanner === false;
+    closePanel();
+    return persisted;
+  }
+  function applyGpcToStoredRecord() {
+    if (!gpcActive) return;
+    const previous = record || makeRecord("unanswered");
+    const now = Date.now();
+    record = {
+      ...previous,
+      categories: { ...choice, essential: true },
+      updatedAt: now,
+      gpc: { saleShareOptOut: true, targetedAdsOptOut: true, lastSeenAt: now }
+    };
+    try { localStorage.setItem(storageKey, JSON.stringify(record)); } catch {}
+  }
+  function focusables() {
+    return [...dialog.querySelectorAll("button:not([disabled]), input:not([disabled])")].filter((node) => !node.closest("[hidden]"));
+  }
+  function openPanel(event) {
+    opener = event?.currentTarget || document.activeElement;
+    saveStatus.hidden = true;
+    layer.hidden = false;
     banner.hidden = true;
-    opener?.focus?.();
-    host.dispatchEvent(new CustomEvent("edgepress:consentsaved", { bubbles: true }));
+    previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    inertState = [...document.body.children].filter((node) => node !== root && node !== privacyButton).map((node) => [node, node.inert]);
+    for (const [node] of inertState) node.inert = true;
+    reject.focus();
   }
-  function open() { opener = document.activeElement; layer.hidden = false; banner.hidden = true; layer.querySelector("[data-consent-action=save]").focus(); }
-  function closePanel() { layer.hidden = true; banner.hidden = Boolean(saved) || config.showBanner === false; opener?.focus?.(); }
-  function reject() { choice = Object.fromEntries(allCategories.map((category) => [category, false])); persist(); }
-  function accept() { choice = Object.fromEntries(allCategories.map((category) => [category, true])); persist(); }
-  function saveChoice() { for (const input of categoriesBox.querySelectorAll("input[data-category]")) if (!input.disabled) choice[input.dataset.category] = input.checked; persist(); }
-  layer.addEventListener("click", (event) => {
-    const action = event.target.closest("[data-consent-action]")?.dataset.consentAction;
-    if (action === "accept") accept(); else if (action === "reject") reject(); else if (action === "save") saveChoice();
-    else if (event.target.closest("[data-consent-close]")) closePanel();
-  });
+  function closePanel() {
+    if (layer.hidden) return;
+    layer.hidden = true;
+    document.body.style.overflow = previousOverflow;
+    for (const [node, wasInert] of inertState) node.inert = wasInert;
+    inertState = [];
+    banner.hidden = decisionMade || config.showBanner === false;
+    const target = opener && !opener.closest?.("[hidden]") ? opener : privacyButton;
+    target?.focus?.();
+  }
+  function acceptAll() {
+    choice = Object.fromEntries(optionalCategories.map((category) => [category, true]));
+    for (const [category, input] of checkboxes) input.checked = choice[category];
+    persist("saved");
+  }
+  function rejectAll() {
+    choice = emptyCategories();
+    for (const input of checkboxes.values()) input.checked = false;
+    persist("saved");
+  }
+  function saveChoice() {
+    for (const [category, input] of checkboxes) if (!input.disabled) choice[category] = input.checked;
+    persist("saved");
+  }
+  for (const [category, input] of checkboxes) {
+    input.addEventListener("change", () => { choice[category] = input.checked; });
+  }
   banner.addEventListener("click", (event) => {
     const action = event.target.closest("[data-consent-action]")?.dataset.consentAction;
-    if (action === "accept") accept(); else if (action === "reject") reject(); else if (action === "customize") open();
+    if (action === "accept") acceptAll();
+    else if (action === "reject") rejectAll();
+    else if (action === "customize") openPanel({ currentTarget: bannerManage });
   });
-  document.querySelectorAll("[data-privacy-settings]").forEach((button) => button.addEventListener("click", open));
-  window.addEventListener("edgepress:privacy-settings", open);
+  dialog.addEventListener("click", (event) => {
+    const action = event.target.closest("[data-consent-action]")?.dataset.consentAction;
+    if (action === "accept") acceptAll();
+    else if (action === "reject") rejectAll();
+    else if (action === "save") saveChoice();
+    else if (event.target.closest("[data-consent-close]")) closePanel();
+  });
+  privacyButton.addEventListener("click", openPanel);
+  window.addEventListener("edgepress:privacy-settings", () => openPanel({ currentTarget: privacyButton }));
   document.addEventListener("keydown", (event) => {
     if (layer.hidden) return;
     if (event.key === "Escape") { event.preventDefault(); closePanel(); return; }
     if (event.key === "Tab") {
-      const focusable = [...layer.querySelectorAll("button:not([disabled]),input:not([disabled]),a[href]")].filter((node) => !node.closest("[hidden]"));
-      if (!focusable.length) return;
-      const first = focusable[0], last = focusable.at(-1);
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      const nodes = focusables();
+      const first = nodes[0], last = nodes[nodes.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     }
   });
-  if (saved) loadAllowedServices();
-  else if (config.showBanner !== false) banner.hidden = false;
-  window.EdgePressConsent = { open, getConsent: () => ({ ...choice, essential: true }), reject, accept };
+
+  applyGpcToStoredRecord();
+  updateServices();
+  banner.hidden = decisionMade || config.showBanner === false;
+  window.EdgePressConsent = {
+    open: () => openPanel({ currentTarget: privacyButton }),
+    getConsent: effectiveCategories,
+    getRecord: () => record ? JSON.parse(JSON.stringify(record)) : null,
+    reject: rejectAll,
+    accept: acceptAll
+  };
 })();
