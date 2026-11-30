@@ -209,7 +209,12 @@ button:disabled { cursor: not-allowed; opacity: .52; }
 .popup { position: fixed; z-index: 20; top: 70px; left: 50%; width: min(520px, calc(100vw - 28px)); max-height: min(76vh, 680px); padding: 16px; overflow: auto; border: 1px solid var(--studio-line); border-radius: 12px; background: #fff; box-shadow: var(--studio-shadow); transform: translateX(-50%); }
 .command-palette { top: 10vh; width: min(600px, calc(100vw - 28px)); }
 .popup-heading { margin-bottom: 14px; }
-.dialog { width: min(460px, calc(100vw - 28px)); max-height: min(86vh, 760px); padding: 18px; border: 1px solid var(--studio-line); border-radius: 12px; background: #fff; color: var(--studio-ink); box-shadow: var(--studio-shadow); }
+.dialog { width: min(460px, calc(100vw - 28px)); max-height: min(86vh, 760px); padding: 18px; overflow: auto; border: 1px solid var(--studio-line); border-radius: 12px; background: #fff; color: var(--studio-ink); box-shadow: var(--studio-shadow); }
+.markdown-import-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.markdown-import-trigger { display: inline-flex; align-items: center; gap: 7px; margin: 0; cursor: pointer; }
+.markdown-import-trigger .icon { width: 17px; height: 17px; }
+.markdown-import-status { min-height: 1.2em; margin: -8px 0 0; overflow-wrap: anywhere; }
+#newMarkdownSource { min-height: 150px; resize: vertical; font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 2; }
 .dialog::backdrop { background: #17251c66; backdrop-filter: blur(2px); }
 .dialog form { display: grid; gap: 16px; }
 .plugin-settings-dialog { width: min(620px, calc(100vw - 28px)); }

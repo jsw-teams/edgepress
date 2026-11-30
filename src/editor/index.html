@@ -20,7 +20,7 @@
         <span class="sr-only" data-i18n="choosePage">Choose page</span>
         <select id="documentSelect" class="form-select form-select-sm" aria-label="Choose page"></select>
       </label>
-      <button class="btn btn-outline-secondary" id="newPageButton" type="button" data-i18n="newPage">New page</button>
+      <button class="btn btn-outline-secondary" id="newPageButton" type="button" data-i18n="newContent">New page or article</button>
       <div class="toolbar-actions">
         <div class="history-actions btn-group btn-group-sm" role="group" aria-label="History">
           <button class="btn btn-icon btn-link" id="undoButton" type="button" title="Ctrl+Z" aria-label="Undo" data-i18n-aria="undo"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#arrow-back-up"/></svg></button>
@@ -89,7 +89,7 @@
           <iframe id="previewFrame" title="Live page preview"></iframe>
           <div class="canvas-empty" id="emptyState" hidden>
             <strong data-i18n="selectPage">Select a page to start</strong>
-            <button class="btn btn-primary" id="emptyNewPage" type="button" data-i18n="newPage">New page</button>
+            <button class="btn btn-primary" id="emptyNewPage" type="button" data-i18n="newContent">New page or article</button>
           </div>
         </div>
         <section class="markdown-dock" id="markdownDock" hidden>
@@ -138,11 +138,15 @@
       <div id="commandOptions"></div>
     </section>
 
-    <dialog id="newPageDialog" class="dialog">
+    <dialog id="newPageDialog" class="dialog content-creation-dialog">
       <form method="dialog" id="newPageForm">
-        <div class="popup-heading"><div><span class="eyebrow" data-i18n="create">Create</span><h2 data-i18n="newPage">New page</h2></div><button class="btn btn-icon" type="submit" value="cancel" formnovalidate aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#x"/></svg></button></div>
-        <label class="form-field"><span class="form-label" data-i18n="pageTitle">Page title</span><input id="newPageTitle" class="form-control form-control-sm" maxlength="120" required></label>
-        <div class="dialog-actions d-flex justify-content-end gap-2"><button class="btn btn-outline-secondary" type="submit" value="cancel" formnovalidate data-i18n="cancel">Cancel</button><button class="btn btn-primary" type="submit" id="createPageSubmit" value="default" data-i18n="createPage">Create page</button></div>
+        <div class="popup-heading"><div><span class="eyebrow" data-i18n="create">Create</span><h2 data-i18n="newContent">New page or article</h2></div><button class="btn btn-icon" type="submit" value="cancel" formnovalidate aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#x"/></svg></button></div>
+        <label class="form-field"><span class="form-label" data-i18n="contentKind">Content type</span><select id="newContentKind" class="form-select form-select-sm"><option value="page" data-i18n="page">Page</option><option value="post" data-i18n="article">Article</option></select></label>
+        <label class="form-field"><span class="form-label" data-i18n="contentTitle">Title</span><input id="newPageTitle" class="form-control form-control-sm" maxlength="120" required></label>
+        <div class="markdown-import-row"><button class="btn btn-outline-secondary markdown-import-trigger" id="chooseMarkdownImport" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#file-text"/></svg><span data-i18n="importMarkdown">Import Markdown</span></button><input id="markdownImport" type="file" accept=".md,.markdown,text/markdown,text/plain" hidden><span class="pane-hint" data-i18n="markdownImportHelp">Choose a Markdown file or type directly below.</span></div>
+        <label class="form-field"><span class="form-label" data-i18n="markdownContent">Markdown content</span><textarea id="newMarkdownSource" class="form-control" rows="7" spellcheck="false" data-i18n-placeholder="newMarkdownPlaceholder" placeholder="Write Markdown here, or import a .md file."></textarea></label>
+        <p class="empty-note markdown-import-status" id="markdownImportStatus" role="status" aria-live="polite"></p>
+        <div class="dialog-actions d-flex justify-content-end gap-2"><button class="btn btn-outline-secondary" type="submit" value="cancel" formnovalidate data-i18n="cancel">Cancel</button><button class="btn btn-primary" type="submit" id="createPageSubmit" value="default" data-i18n="createContent">Create content</button></div>
       </form>
     </dialog>
 

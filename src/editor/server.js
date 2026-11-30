@@ -14,6 +14,7 @@ const MIME = {
   ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml"
 };
 const MAX_BODY = 40 * 1024 * 1024;
+const MAX_MARKDOWN_BYTES = 5 * 1024 * 1024;
 const MAX_ASSET_BYTES = 28 * 1024 * 1024;
 const ASSET_TYPES = new Map([
   ["image/png", "png"], ["image/jpeg", "jpg"], ["image/webp", "webp"], ["image/avif", "avif"], ["image/gif", "gif"],
@@ -60,6 +61,41 @@ function routeFor(file, kind, data) {
 }
 
 function documentKind(file) { return file.startsWith("posts/") ? "post" : "page"; }
+
+function setFrontmatterScalar(lines, key, value) {
+  const index = lines.findIndex((line) => new RegExp(`^\\s*${key}\\s*:`).test(line));
+  const replacement = `${key}: ${JSON.stringify(value)}`;
+  if (index < 0) { lines.push(replacement); return; }
+  const currentValue = lines[index].slice(lines[index].indexOf(":") + 1).trim();
+  if (!currentValue || /^[|>][+-]?$/.test(currentValue)) {
+    let end = index + 1;
+    while (end < lines.length && (!lines[end].trim() || /^\s/.test(lines[end]))) end++;
+    lines.splice(index + 1, end - index - 1);
+  }
+  lines[index] = replacement;
+}
+
+function prepareMarkdownSource(markdown, { title, language, kind, slug, date }) {
+  const text = String(markdown || "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+  if (Buffer.byteLength(text, "utf8") > MAX_MARKDOWN_BYTES) throw Object.assign(new Error("Markdown file is larger than 5 MiB"), { status: 413 });
+  const hasFrontmatter = text.startsWith("---\n");
+  const end = hasFrontmatter ? text.indexOf("\n---\n", 4) : -1;
+  if (hasFrontmatter && end < 0) throw Object.assign(new Error("Markdown frontmatter is not closed"), { status: 400 });
+  if (!hasFrontmatter) {
+    const fields = [`title: ${JSON.stringify(title)}`, `lang: ${JSON.stringify(language)}`];
+    if (kind === "posts") fields.push(`date: ${JSON.stringify(date)}`);
+    fields.push(`url: ${JSON.stringify(kind === "posts" ? `/posts/${slug}/` : `/${slug}/`)}`);
+    return `---\n${fields.join("\n")}\n---\n\n${text}`;
+  }
+
+  const lines = text.slice(4, end).split("\n");
+  const parsed = parseFrontmatter(text);
+  setFrontmatterScalar(lines, "title", title);
+  if (!parsed.data.lang) setFrontmatterScalar(lines, "lang", language);
+  if (kind === "posts" && !parsed.data.date) setFrontmatterScalar(lines, "date", date);
+  if (!parsed.data.url && !parsed.data.permalink) setFrontmatterScalar(lines, "url", kind === "posts" ? `/posts/${slug}/` : `/${slug}/`);
+  return `---\n${lines.join("\n")}\n---\n${text.slice(end + 5)}`;
+}
 
 async function listFiles(dir) {
   try {
@@ -386,7 +422,12 @@ export async function startEditorServer(config, options = {}) {
       if (url.pathname === "/__edgepress/api/new" && method === "POST") {
         const data = JSON.parse(await readRequestBody(req));
         const kind = data.kind === "post" ? "posts" : "pages";
-        const title = String(data.title || "").trim().slice(0, 120);
+        if (data.markdown !== undefined && typeof data.markdown !== "string") return json(res, { error: "invalid_markdown" }, 400);
+        if (typeof data.markdown === "string" && Buffer.byteLength(data.markdown, "utf8") > MAX_MARKDOWN_BYTES) return json(res, { error: "markdown_too_large" }, 413);
+        const markdown = String(data.markdown || "");
+        const imported = markdown.trim().length > 0;
+        const importedTitle = imported ? String(parseFrontmatter(markdown).data.title || "").trim() : "";
+        const title = String(data.title || importedTitle || "").trim().slice(0, 120);
         const slug = String(data.slug || title).toLowerCase().trim()
           .replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s+/g, "-").slice(0, 64) || "untitled";
         if (!title) return json(res, { error: "title_required" }, 400);
@@ -396,7 +437,9 @@ export async function startEditorServer(config, options = {}) {
         catch (error) { if (error.code !== "ENOENT") throw error; }
         const language = String(data.language || config.site?.language || "en");
         const date = new Date().toISOString().slice(0, 10);
-        const raw = `---\ntitle: ${JSON.stringify(title)}\nlang: ${language}\n${kind === "posts" ? `date: ${date}\nurl: /posts/${slug}/\n` : `url: /${slug}/\n`}---\n\n`;
+        const raw = imported
+          ? prepareMarkdownSource(markdown, { title, language, kind, slug, date })
+          : `---\ntitle: ${JSON.stringify(title)}\nlang: ${JSON.stringify(language)}\n${kind === "posts" ? `date: ${JSON.stringify(date)}\nurl: ${JSON.stringify(`/posts/${slug}/`)}\n` : `url: ${JSON.stringify(`/${slug}/`)}\n`}---\n\n`;
         await atomicWrite(target, raw);
         await buildSite(config, cwd);
         const previewConfig = { ...config, build: { ...config.build, outputDir: previewDir, cacheDir } };

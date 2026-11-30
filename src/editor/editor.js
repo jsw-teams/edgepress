@@ -1018,10 +1018,53 @@ async function refreshDocuments(selectFile) {
   const file=selectFile||state.current?.file||state.docs[0]?.file;
   if(file)await loadDocument(file,true);else{$("#emptyState").hidden=false;$("#previewFrame").hidden=true;}
 }
+function markdownFrontmatterTitle(markdown) {
+  const text = String(markdown || "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+  const frontmatter = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(text);
+  const line = frontmatter?.[1].split("\n").find((entry) => /^title\s*:/.test(entry.trim()));
+  if (!line) return "";
+  const value = line.slice(line.indexOf(":") + 1).trim();
+  if (value.startsWith('"')) { try { return String(JSON.parse(value)).trim(); } catch {} }
+  if (value.startsWith("'")) return value.slice(1, value.endsWith("'") ? -1 : undefined).replace(/''/g, "'").trim();
+  return value.trim();
+}
+function resetContentCreationForm() {
+  $("#newPageForm")?.reset();
+  const status = $("#markdownImportStatus");
+  if (status) { status.textContent = ""; status.dataset.state = ""; }
+}
+async function importMarkdownFile(file) {
+  const status = $("#markdownImportStatus");
+  if (!file) return;
+  if (file.size > 5 * 1024 * 1024) {
+    status.textContent = t("markdownImportLarge");
+    status.dataset.state = "error";
+    $("#markdownImport").value = "";
+    return;
+  }
+  try {
+    const markdown = await file.text();
+    $("#newMarkdownSource").value = markdown;
+    const frontmatterTitle = markdownFrontmatterTitle(markdown);
+    $("#newPageTitle").value = frontmatterTitle || file.name.replace(/\.(?:md|markdown)$/i, "").replace(/[-_]+/g, " ").trim();
+    status.textContent = file.name;
+    status.dataset.state = "success";
+  } catch {
+    status.textContent = t("markdownImportReadError");
+    status.dataset.state = "error";
+  }
+}
 async function createPage() {
   const title=$("#newPageTitle").value.trim();if(!title)return;
-  try {const doc=await request("/__edgepress/api/new",{method:"POST",body:JSON.stringify({title,kind:"page",language:state.project.language})});$("#newPageDialog").close();$("#newPageTitle").value="";await refreshDocuments(doc.file);}
-  catch(error){setSaveState(error.message,"error");}
+  const kind = $("#newContentKind").value === "post" ? "post" : "page";
+  const markdown = $("#newMarkdownSource").value;
+  try {
+    const doc=await request("/__edgepress/api/new",{method:"POST",body:JSON.stringify({title,kind,language:state.project.language,markdown})});
+    $("#newPageDialog").close();resetContentCreationForm();await refreshDocuments(doc.file);openMarkdown();
+  } catch(error) {
+    const status=$("#markdownImportStatus");status.textContent=error.message;status.dataset.state="error";
+    setSaveState(error.message,"error");
+  }
 }
 async function deleteDocument(file) {
   const documentInfo = state.docs.find((item) => item.file === file);
@@ -1050,7 +1093,12 @@ function renderCommands(filter="") {
   ].filter((entry)=>`${t(entry[0])} ${t(entry[1])}`.toLowerCase().includes(filter.toLowerCase()));
   for(const [label,_,shortcut,run] of commands){const button=document.createElement("button");button.type="button";button.className="command-item";const name=document.createElement("span");name.textContent=t(label);const hint=document.createElement("small");hint.textContent=shortcut;button.append(name,hint);button.addEventListener("click",()=>{$("#commandPalette").hidden=true;run();});box.append(button);}
 }
-function openNewPage() { const dialog=$("#newPageDialog"); if(dialog.showModal)dialog.showModal();else dialog.setAttribute("open",""); $("#newPageTitle").focus(); }
+function openNewPage() {
+  resetContentCreationForm();
+  const dialog = $("#newPageDialog");
+  if (dialog.showModal) dialog.showModal(); else dialog.setAttribute("open", "");
+  $("#newPageTitle").focus();
+}
 async function openPluginSettings() {
   const dialog = $("#pluginSettingsDialog");
   const status = $("#pluginSettingsStatus");
@@ -1121,6 +1169,7 @@ function dismissTransientUi() {
     if (dialog.open || dialog.hasAttribute("open")) {
       if (typeof dialog.close === "function" && dialog.open) dialog.close();
       else dialog.removeAttribute("open");
+      if (id === "newPageDialog") resetContentCreationForm();
       handled = true;
     }
   }
@@ -1185,8 +1234,15 @@ function installListeners() {
   $("#elementSearch").addEventListener("input",(event)=>renderElementOptions(event.target.value));
   $("#closeElementPicker").addEventListener("click",()=>$("#elementPicker").hidden=true);
   $("#newPageButton").addEventListener("click",openNewPage);$("#addPageInline").addEventListener("click",openNewPage);$("#emptyNewPage").addEventListener("click",openNewPage);
+  $("#chooseMarkdownImport").addEventListener("click", () => $("#markdownImport").click());
+  $("#markdownImport").addEventListener("change", async (event) => importMarkdownFile(event.target.files?.[0]));
+  $("#newMarkdownSource").addEventListener("input", () => {
+    const title = $("#newPageTitle");
+    if (!title.value.trim()) title.value = markdownFrontmatterTitle($("#newMarkdownSource").value);
+  });
+  $("#newPageDialog").addEventListener("close", resetContentCreationForm);
   $("#pluginSettingsButton").addEventListener("click",openPluginSettings);$("#closePluginSettings").addEventListener("click",()=>$("#pluginSettingsDialog").close());$("#cancelPluginSettings").addEventListener("click",()=>$("#pluginSettingsDialog").close());$("#savePluginSettings").addEventListener("click",savePluginSettings);
-  $("#newPageForm").addEventListener("submit",(event)=>{event.preventDefault();if(event.submitter?.value==="cancel"){const dialog=$("#newPageDialog");if(dialog.open)dialog.close();else dialog.removeAttribute("open");return;}createPage();});
+  $("#newPageForm").addEventListener("submit",(event)=>{event.preventDefault();if(event.submitter?.value==="cancel"){const dialog=$("#newPageDialog");resetContentCreationForm();if(dialog.open)dialog.close();else dialog.removeAttribute("open");return;}createPage();});
   $("#markdownTab").addEventListener("click",openMarkdown);$("#visualTab").addEventListener("click",()=>{$("#markdownDock").hidden=true;$(".canvas-area").classList.remove("has-markdown");$("#visualTab").classList.add("active");$("#markdownTab").classList.remove("active");$("#visualTab").setAttribute("aria-selected","true");$("#markdownTab").setAttribute("aria-selected","false");});$("#closeMarkdown").addEventListener("click",()=>{$("#markdownDock").hidden=true;$(".canvas-area").classList.remove("has-markdown");$("#visualTab").classList.add("active");$("#markdownTab").classList.remove("active");$("#visualTab").setAttribute("aria-selected","true");$("#markdownTab").setAttribute("aria-selected","false");});
   $("#markdownEditor").addEventListener("focus",beginFieldEdit);$("#markdownEditor").addEventListener("input",(event)=>{state.raw=event.target.value;state.markdownNodes=getMarkdownNodes(state.raw);dirty();renderLayers();});$("#markdownEditor").addEventListener("change",endFieldEdit);$("#markdownEditor").addEventListener("blur",endFieldEdit);
   $("#saveButton").addEventListener("click",save);$("#undoButton").addEventListener("click",undo);$("#redoButton").addEventListener("click",redo);$("#buildButton").addEventListener("click",runBuild);$("#previewButton").addEventListener("click",()=>{state.previewMode=!state.previewMode;const button=$("#previewButton");button.textContent=t(state.previewMode?"edit":"preview");button.dataset.mode=state.previewMode?"preview":"edit";$("#previewFrame").contentWindow?.postMessage({type:"edgepress:mode",mode:state.previewMode?"preview":"edit"},location.origin);});

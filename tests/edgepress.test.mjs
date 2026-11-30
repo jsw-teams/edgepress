@@ -727,7 +727,7 @@ test("Studio plugin settings stay outside page metadata and reject invalid plugi
   }
 });
 
-test("New Studio pages are immediately available in the live preview", async () => {
+test("Studio creates pages and Markdown articles that are immediately available in the preview", async () => {
   const siteDir = await mkdtemp(join(tmpdir(), "edgepress-new-page-preview-"));
   const rootTemp = `${resolve(tmpdir())}${sep}`;
   assert.ok(resolve(siteDir).startsWith(rootTemp), "preview fixture must stay in the temp directory");
@@ -762,6 +762,63 @@ test("New Studio pages are immediately available in the live preview", async () 
     const previewHtml = await previewResponse.text();
     assert.match(previewHtml, /Preview route check/);
     assert.doesNotMatch(previewHtml, /Preview page not found/);
+
+    const importedMarkdown = [
+      "---",
+      'title: "Original Markdown title"',
+      "category: edgepress",
+      "tags:",
+      "  - studio",
+      "customField: retained",
+      "---",
+      "",
+      "## Imported body",
+      "",
+      "Keep **Markdown formatting**.",
+      ""
+    ].join("\n");
+    const articleResponse = await fetch(`${baseUrl}/__edgepress/api/new`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Imported Markdown Article", kind: "post", language: "zh-CN", markdown: importedMarkdown })
+    });
+    assert.equal(articleResponse.status, 201);
+    const article = await articleResponse.json();
+    assert.equal(article.kind, "post");
+    assert.equal(article.file, "posts/imported-markdown-article.md");
+    assert.equal(article.url, "/posts/imported-markdown-article/");
+    assert.match(article.raw, /title: "Imported Markdown Article"/);
+    assert.match(article.raw, /category: edgepress/);
+    assert.match(article.raw, /customField: retained/);
+    assert.match(article.raw, /lang: "zh-CN"/);
+    assert.match(article.raw, /date: "\d{4}-\d{2}-\d{2}"/);
+    assert.match(article.body, /Keep \*\*Markdown formatting\*\*/);
+    const articlePreview = await fetch(`${baseUrl}${article.url}?__edgepress_preview=1`);
+    assert.equal(articlePreview.status, 200);
+    assert.match(await articlePreview.text(), /Imported Markdown Article/);
+
+    const directResponse = await fetch(`${baseUrl}/__edgepress/api/new`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Direct Markdown Page", kind: "page", language: "en", markdown: "## Written in Studio\n\nDirect **Markdown** content.\n" })
+    });
+    assert.equal(directResponse.status, 201);
+    const direct = await directResponse.json();
+    assert.equal(direct.url, "/direct-markdown-page/");
+    assert.match(direct.body, /Direct \*\*Markdown\*\* content\./);
+    const directPreview = await fetch(`${baseUrl}${direct.url}?__edgepress_preview=1`);
+    assert.equal(directPreview.status, 200);
+    assert.match(await directPreview.text(), /Written in Studio/);
+
+    const malformedResponse = await fetch(`${baseUrl}/__edgepress/api/new`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Malformed Import", kind: "page", markdown: "---\ntitle: Missing closing delimiter\n" })
+    });
+    assert.equal(malformedResponse.status, 400);
+
+    const oversizedResponse = await fetch(`${baseUrl}/__edgepress/api/new`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Oversized Import", kind: "page", markdown: "x".repeat(5 * 1024 * 1024 + 1) })
+    });
+    assert.equal(oversizedResponse.status, 413);
   } finally {
     await studio?.close();
     await rm(siteDir, { recursive: true, force: true });
