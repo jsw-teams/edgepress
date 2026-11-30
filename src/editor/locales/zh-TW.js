@@ -149,6 +149,7 @@ export default {
   "addTrack": "新增軌道",
   "addKeyframe": "新增關鍵影格",
   "keyframePosition": "位置（%）",
+  "keyframeKeyboardHelp": "按左或右方向鍵移動 1%，按住 Shift 移動 5%，按 Home 或 End 跳至端點，按 Delete 刪除此關鍵影格。",
   "property": "屬性",
   "value": "值",
   "state": "狀態",

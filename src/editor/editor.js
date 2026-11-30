@@ -885,13 +885,22 @@ function renderTimeline() {
   list.append(ruler);
   const labelList=$("#timelineLabels");labelList.replaceChildren();
   for(const [name,time] of Object.entries(timeline.labels||{})){const chip=document.createElement("span");chip.className="timeline-label-chip";const label=document.createElement("strong");label.textContent=name;const position=document.createElement("small");position.textContent=Math.round(Number(time)||0)+" ms";chip.append(label,position);labelList.append(chip);}
-  for(const entry of tracks){
+  for(const [trackIndex, entry] of tracks.entries()){
     const track=entry.track;
     const row=document.createElement("div");row.className="track-row";
     const title=document.createElement("span");title.className="track-title";if(entry.label){const label=document.createElement("small");label.textContent=entry.label;title.append(label);}const target=document.createElement("span");target.textContent=track.target||"self";const property=document.createElement("strong");property.textContent=track.property||"";title.append(target,property);
     const lane=document.createElement("div");lane.className="track-lane";lane.dataset.track=track.id;
     const playhead=document.createElement("span");playhead.className="timeline-playhead";playhead.style.insetInlineStart=progress+"%";lane.append(playhead);
-    for(const frame of track.keyframes||[]){const local=Number(frame.offset??frame.at??0);const marker=document.createElement("span");marker.className="keyframe";marker.draggable=true;marker.dataset.track=track.id;marker.dataset.offset=local;marker.style.insetInlineStart=Math.max(0,Math.min(100,(entry.start+local*entry.duration)/duration*100))+"%";marker.title=Math.round((entry.start+local*entry.duration)/duration*100)+"%: "+String(frame.value??"");marker.setAttribute("aria-label",t("keyframePosition")+" "+Math.round(local*100)+"%");lane.append(marker);}
+    for(const [frameIndex, frame] of (track.keyframes||[]).entries()){
+      const local=Number(frame.offset??frame.at??0);
+      const marker=document.createElement("button");
+      marker.type="button";marker.className="keyframe";marker.draggable=true;marker.dataset.track=track.id;marker.dataset.frameIndex=String(frameIndex);marker.dataset.offset=local;
+      marker.style.insetInlineStart=Math.max(0,Math.min(100,(entry.start+local*entry.duration)/duration*100))+"%";
+      marker.title=Math.round((entry.start+local*entry.duration)/duration*100)+"%: "+String(frame.value??"");
+      marker.setAttribute("aria-label",`${t("track")} ${trackIndex+1}, ${track.property||""}, ${t("keyframePosition")} ${Math.round(local*100)}%, ${t("value")}: ${String(frame.value??"")}. ${t("keyframeKeyboardHelp")}`);
+      marker.setAttribute("aria-keyshortcuts","ArrowLeft ArrowRight Home End");
+      lane.append(marker);
+    }
     row.append(title,lane);list.append(row);
   }
   dock.hidden=false;$(".canvas-area").classList.add("has-timeline");
@@ -1345,9 +1354,41 @@ function installListeners() {
   $("#motionButton").addEventListener("click",()=>setTask("animation"));$("#playTimeline").addEventListener("click",()=>$("#previewFrame").contentWindow?.postMessage({type:"edgepress:play",id:state.selected},location.origin));$("#pauseTimeline").addEventListener("click",()=>$("#previewFrame").contentWindow?.postMessage({type:"edgepress:pause",id:state.selected},location.origin));$("#reverseTimeline").addEventListener("click",()=>$("#previewFrame").contentWindow?.postMessage({type:"edgepress:reverse",id:state.selected},location.origin));$("#timelineScrubber").addEventListener("input",(event)=>scheduleFrameSeek(event.target.value));
   $("#closeTimeline").addEventListener("click",()=>{state.motionAdvanced=false;$("#timelineDock").hidden=true;$("#timelineSettings").hidden=true;$("#timelineSettings").replaceChildren();delete $("#timelineSettings").dataset.node;$(".canvas-area").classList.remove("has-timeline");});
   $("#closeInteractionWorkspace").addEventListener("click",()=>{setTask("properties");$(".task-tabs [data-task='properties']")?.focus();});
-  $("#trackList").addEventListener("dragstart",(event)=>{const frame=event.target.closest(".keyframe");if(frame){event.dataTransfer.setData("text/plain",JSON.stringify({track:frame.dataset.track,from:Number(frame.dataset.offset)}));event.dataTransfer.effectAllowed="move";}});
+  $("#trackList").addEventListener("keydown",(event)=>{
+    const marker=event.target.closest(".keyframe");
+    if(!marker)return;
+    const node=findNode(state.selected)?.node;
+    const entry=node?.animation?.timeline?collectTimelineTracks(node.animation.timeline).find((item)=>item.track.id===marker.dataset.track):null;
+    const frameIndex=Number(marker.dataset.frameIndex);
+    const frame=entry?.track.keyframes?.[frameIndex];
+    if(!frame)return;
+    if(event.key==="Delete"||event.key==="Backspace"){
+      event.preventDefault();event.stopPropagation();
+      const trackId=marker.dataset.track;
+      mutate(()=>entry.track.keyframes.splice(frameIndex,1));
+      const nextIndex=Math.max(0,Math.min(frameIndex-1,(entry.track.keyframes||[]).length-1));
+      const nextMarker=[...$("#trackList").querySelectorAll(".keyframe")].find((item)=>item.dataset.track===trackId&&Number(item.dataset.frameIndex)===nextIndex);
+      (nextMarker||$("#timelineScrubber"))?.focus();
+      return;
+    }
+    const current=Math.min(1,Math.max(0,Number(frame.offset??frame.at??0)));
+    const step=event.shiftKey ? 0.05 : 0.01;
+    let next;
+    if(event.key==="ArrowLeft")next=current-step;
+    else if(event.key==="ArrowRight")next=current+step;
+    else if(event.key==="Home")next=0;
+    else if(event.key==="End")next=1;
+    else return;
+    event.preventDefault();event.stopPropagation();
+    next=Math.round(Math.min(1,Math.max(0,next))*100)/100;
+    if(next===current)return;
+    const trackId=marker.dataset.track;
+    mutate(()=>{entry.track.keyframes[frameIndex].offset=next;});
+    [...$("#trackList").querySelectorAll(".keyframe")].find((item)=>item.dataset.track===trackId&&Number(item.dataset.frameIndex)===frameIndex)?.focus();
+  });
+  $("#trackList").addEventListener("dragstart",(event)=>{const frame=event.target.closest(".keyframe");if(frame){event.dataTransfer.setData("text/plain",JSON.stringify({track:frame.dataset.track,frameIndex:Number(frame.dataset.frameIndex)}));event.dataTransfer.effectAllowed="move";}});
   $("#trackList").addEventListener("dragover",(event)=>{if(event.target.closest(".track-lane"))event.preventDefault();});
-  $("#trackList").addEventListener("drop",(event)=>{const lane=event.target.closest(".track-lane");if(!lane)return;event.preventDefault();let data;try{data=JSON.parse(event.dataTransfer.getData("text/plain"));}catch{return;}if(!data.track)return;const rect=lane.getBoundingClientRect();if(rect.width<=0)return;const progress=Math.min(1,Math.max(0,(event.clientX-rect.left)/rect.width));const node=findNode(state.selected)?.node;if(!node?.animation)return;const entry=collectTimelineTracks(node.animation.timeline).find((item)=>item.track.id===data.track);const frame=entry?.track.keyframes?.find((item)=>Number(item.offset??item.at??0)===data.from);if(frame)mutate(()=>{frame.offset=Math.round(Math.min(1,Math.max(0,(progress*(Number(node.animation.timeline.duration)||700)-entry.start)/entry.duration))*100)/100;});});
+  $("#trackList").addEventListener("drop",(event)=>{const lane=event.target.closest(".track-lane");if(!lane)return;let data;try{data=JSON.parse(event.dataTransfer.getData("text/plain"));}catch{return;}if(!data.track||lane.dataset.track!==data.track)return;event.preventDefault();const rect=lane.getBoundingClientRect();if(rect.width<=0)return;const progress=Math.min(1,Math.max(0,(event.clientX-rect.left)/rect.width));const node=findNode(state.selected)?.node;if(!node?.animation)return;const entry=collectTimelineTracks(node.animation.timeline).find((item)=>item.track.id===data.track);const frame=entry?.track.keyframes?.[data.frameIndex];if(frame)mutate(()=>{frame.offset=Math.round(Math.min(1,Math.max(0,(progress*(Number(node.animation.timeline.duration)||700)-entry.start)/entry.duration))*100)/100;});});
   $("#saveComponentButton").addEventListener("click",saveComponent);$("#commandButton").addEventListener("click",()=>openCommands());$("#commandSearch").addEventListener("input",(event)=>renderCommands(event.target.value));
   $("#commandPalette").addEventListener("keydown",(event)=>{if(event.key==="Enter")$(".command-item",event.currentTarget)?.click();});
   $("#openInspector").addEventListener("click",()=>$(".inspector").classList.add("is-open"));$("#closeInspector").addEventListener("click",()=>$(".inspector").classList.remove("is-open"));$("#openLeftPanel").addEventListener("click",()=>$(".left-panel").classList.toggle("is-open"));

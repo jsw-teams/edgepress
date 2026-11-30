@@ -149,6 +149,7 @@ export default {
   "addTrack": "添加轨道",
   "addKeyframe": "添加关键帧",
   "keyframePosition": "位置（%）",
+  "keyframeKeyboardHelp": "按左或右方向键移动 1%，按住 Shift 移动 5%，按 Home 或 End 跳到端点，按 Delete 删除此关键帧。",
   "property": "属性",
   "value": "值",
   "state": "状态",

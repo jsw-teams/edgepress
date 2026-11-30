@@ -62,6 +62,7 @@ export default {
   "markdownSource": "Markdown ソース",
   "markdownElementHint": "キャンバス上の段落や見出しをダブルクリックすると、その場で編集できます。その他の Markdown ブロックはこの欄で編集します。",
   "markdownDesignHint": "Markdown の本文はここで編集できます。レイアウト、状態、操作、アニメーションを設定する場合は要素ブロックを追加してください。",
+  "keyframeKeyboardHelp": "左右の矢印キーで 1% 移動し、Shift キーで 5% 移動します。Home または End キーで端点へ移動し、Delete キーでこのキーフレームを削除します。",
   "tocPluginEnabling": "目次を有効にしています…",
   "tocPluginEnabled": "目次を有効にしました",
   "tocPluginEnableFailed": "目次を有効にできませんでした。",

@@ -149,6 +149,7 @@ export default {
   "addTrack": "Add track",
   "addKeyframe": "Add keyframe",
   "keyframePosition": "Position (%)",
+  "keyframeKeyboardHelp": "Use Left or Right Arrow to move by 1%. Hold Shift for 5%. Use Home or End to jump to an end. Press Delete to remove this keyframe.",
   "property": "Property",
   "value": "Value",
   "state": "State",

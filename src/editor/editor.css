@@ -145,8 +145,9 @@ button:disabled { cursor: not-allowed; opacity: .52; }
 .track-title small { overflow: hidden; color: var(--studio-muted); text-overflow: ellipsis; }
 .track-title strong { overflow: hidden; color: var(--studio-ink); font-weight: 650; text-overflow: ellipsis; }
 .track-lane { position: relative; height: 25px; border: 1px solid var(--studio-line); border-radius: 5px; background: linear-gradient(90deg, #f4f7f4, #edf3ee); }
-.keyframe { position: absolute; z-index: 1; top: 50%; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 2px; background: var(--studio-copper); box-shadow: 0 0 0 1px var(--studio-copper); transform: translate(-50%, -50%) rotate(45deg); cursor: grab; }
+.keyframe { position: absolute; z-index: 1; top: 50%; width: 10px; height: 10px; padding: 0; appearance: none; border: 2px solid #fff; border-radius: 2px; background: var(--studio-copper); box-shadow: 0 0 0 1px var(--studio-copper); transform: translate(-50%, -50%) rotate(45deg); cursor: grab; }
 .keyframe:active { cursor: grabbing; }
+.keyframe:focus-visible { outline: 2px solid var(--studio-brand); outline-offset: 4px; }
 .timeline-playhead { position: absolute; z-index: 2; inset-block: -2px; width: 2px; background: #256cb0; pointer-events: none; }
 
 .inspector { display: grid; grid-template-rows: auto auto minmax(0, 1fr); border-inline-start: 1px solid var(--studio-line); }
