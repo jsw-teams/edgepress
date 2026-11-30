@@ -67,15 +67,15 @@ p { color: var(--ep-color-muted); }
 .ep-prose p, .ep-prose li, .ep-prose blockquote { color: var(--ep-color-text); line-height: 1.8; }
 .ep-prose h2, .ep-prose h3, .ep-prose h4 { margin-block: 1.9em .65em; }
 .ep-prose img { display: block; max-width: 100%; margin: 1.5rem auto; border-radius: var(--ep-radius-md); }
-.ep-code-block { overflow: hidden; margin-block: 1.5rem; border: 1px solid var(--ep-color-border); border-radius: var(--ep-radius-md); background: var(--ep-color-surface-muted); box-shadow: 0 1px 2px rgb(0 0 0 / .035); }
-.ep-code-bar { display: flex; align-items: center; justify-content: space-between; min-height: 39px; padding-inline: .85rem .55rem; border-bottom: 1px solid var(--ep-color-border); background: color-mix(in srgb, var(--ep-color-surface) 74%, var(--ep-color-surface-muted)); }
-.ep-code-lang { color: var(--ep-color-muted); font: 650 .68rem/1.3 var(--ep-font-mono); letter-spacing: .035em; text-transform: uppercase; }
-.ep-code-copy { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--ep-color-muted); cursor: pointer; transition: color var(--ep-duration-fast) var(--ep-ease-standard), border-color var(--ep-duration-fast) var(--ep-ease-standard), background var(--ep-duration-fast) var(--ep-ease-standard); }
-.ep-code-copy:hover, .ep-code-copy:focus-visible { border-color: var(--ep-color-border); background: var(--ep-color-surface); color: var(--ep-color-brand); }
-.ep-code-copy[data-copy-state="copied"] { color: var(--ep-color-positive, #36745a); }
-.ep-code-copy[data-copy-state="error"] { color: var(--ep-color-danger, #a23b2a); }
+.ep-code-block { overflow: hidden; margin-block: 1.5rem; border: 1px solid var(--ep-color-code-border); border-radius: var(--ep-radius-md); background: var(--ep-color-code-surface); color: var(--ep-color-code-text); box-shadow: 0 10px 28px rgb(18 27 21 / .12); }
+.ep-code-bar { display: flex; align-items: center; justify-content: space-between; min-height: 42px; padding-inline: .9rem .55rem; border-bottom: 1px solid var(--ep-color-code-border); background: var(--ep-color-code-header); }
+.ep-code-lang { color: var(--ep-color-code-muted); font: 650 .7rem/1.3 var(--ep-font-mono); letter-spacing: .045em; text-transform: uppercase; }
+.ep-code-copy { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--ep-color-code-muted); cursor: pointer; transition: color var(--ep-duration-fast) var(--ep-ease-standard), border-color var(--ep-duration-fast) var(--ep-ease-standard), background var(--ep-duration-fast) var(--ep-ease-standard); }
+.ep-code-copy:hover, .ep-code-copy:focus-visible { border-color: color-mix(in srgb, var(--ep-color-code-muted) 44%, transparent); background: color-mix(in srgb, var(--ep-color-code-text) 8%, transparent); color: var(--ep-color-code-text); }
+.ep-code-copy[data-copy-state="copied"] { color: #9fe0b0; }
+.ep-code-copy[data-copy-state="error"] { color: #ffaaa0; }
 .ep-code-copy .ep-icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; }
-.ep-prose .ep-code-block pre { max-width: 100%; overflow: auto; margin: 0; padding: 1rem 1.05rem 1.15rem; border: 0; border-radius: 0; background: transparent; color: var(--ep-color-text); font: .86em/1.72 var(--ep-font-mono); tab-size: 2; scrollbar-color: var(--ep-color-border) transparent; scrollbar-width: thin; }
+.ep-prose .ep-code-block pre { max-width: 100%; overflow: auto; margin: 0; padding: 1rem 1.05rem 1.15rem; border: 0; border-radius: 0; background: transparent; color: var(--ep-color-code-text); font: .86em/1.72 var(--ep-font-mono); tab-size: 2; scrollbar-color: var(--ep-color-code-border) transparent; scrollbar-width: thin; }
 .ep-prose .ep-code-block code { white-space: pre; }
 .ep-prose > pre { overflow: auto; padding: 1rem; border: 1px solid var(--ep-color-border); border-radius: var(--ep-radius-md); background: var(--ep-color-surface-muted); color: var(--ep-color-text); font: .88em/1.6 var(--ep-font-mono); }
 .ep-prose code { font-family: var(--ep-font-mono); }

@@ -31,6 +31,11 @@
   --ep-color-text: #242a25;
   --ep-color-muted: #66716a;
   --ep-color-border: #dfe3dc;
+  --ep-color-code-surface: #1e2622;
+  --ep-color-code-header: #28312c;
+  --ep-color-code-border: #465149;
+  --ep-color-code-text: #e8efe9;
+  --ep-color-code-muted: #b8c4bb;
   --ep-color-success: #287455;
   --ep-color-warning: #885b14;
   --ep-color-danger: #a33c35;

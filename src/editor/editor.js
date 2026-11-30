@@ -889,7 +889,7 @@ function duplicateTree(source) {
   const rewrite=(value)=>{if(typeof value==="string"&&value.startsWith("#")&&ids.has(value.slice(1)))return `#${ids.get(value.slice(1))}`;if(Array.isArray(value))return value.map(rewrite);if(value&&typeof value==="object")return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,rewrite(item)]));return value;};
   const update=(node)=>{node.interactions=rewrite(node.interactions);node.animation=rewrite(node.animation);node.bindings=rewrite(node.bindings);for(const child of node.children||[])update(child);};update(copy);return copy;
 }
-function updateMarkdownSelection(id, source) {
+function updateMarkdownSelection(id, source, refreshInspector = false) {
   const found = findNode(id);
   if (!found?.markdown) return;
   const before = snapshot();
@@ -897,7 +897,7 @@ function updateMarkdownSelection(id, source) {
   state.markdownNodes = getMarkdownNodes(state.raw);
   state.selected = state.markdownNodes.find((node) => node.id === id)?.id || null;
   commitHistory(before); dirty(); renderLayers();
-  if (!state.selected) renderInspector();
+  if (refreshInspector || !state.selected) renderInspector();
   if (!$("#markdownDock").hidden) $("#markdownEditor").value = state.raw;
 }
 function duplicateSelected() {
@@ -1152,6 +1152,7 @@ function installListeners() {
       selectionFromFrame(data.id);setTask("properties");$(".inspector").classList.add("is-open");
       requestAnimationFrame(()=>$("#inspectorBody textarea")?.focus());
     }
+    if(data.type==="edgepress:markdown-source")updateMarkdownSelection(data.id,data.source,true);
     if(data.type==="edgepress:delete"||data.type==="edgepress:duplicate"){
       selectionFromFrame(data.id);if(data.type==="edgepress:delete")deleteSelected();else duplicateSelected();
     }

@@ -321,10 +321,16 @@ export function renderMarkdown(markdown, options = {}) {
       !/^\s*[-*]\s+/.test(lines[i]) &&
       !/^\s*\d+\.\s+/.test(lines[i])
     ) {
-      para.push(lines[i].trim());
+      para.push({ text: lines[i].trim(), hardBreak: / {2,}$/.test(lines[i]) });
       i++;
     }
-    html.push(`<p${editorAttrs(start)}>${renderInline(para.join(" "))}</p>`);
+    const paragraphHtml = para.reduce((output, line, index) => {
+      if (index) output += para[index - 1].hardBreak ? "" : " ";
+      output += renderInline(line.text);
+      if (index < para.length - 1 && line.hardBreak) output += "<br>";
+      return output;
+    }, "");
+    html.push(`<p${editorAttrs(start)}>${paragraphHtml}</p>`);
   }
 
   return { html: html.join("\n"), toc };

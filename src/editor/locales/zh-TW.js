@@ -283,7 +283,7 @@ export default {
   "tocPluginEnabled": "目錄導覽已啟用",
   "tocPluginEnableFailed": "無法啟用目錄導覽。",
   "markdownSource": "Markdown 原始內容",
-  "markdownElementHint": "已選取畫布中的這段內容。可在此修改 Markdown，之後照常儲存並再次開啟編輯。",
+  "markdownElementHint": "在畫布上雙擊段落或標題即可直接編輯；其他 Markdown 區塊可在此編輯原始內容。",
   "markdownDesignHint": "Markdown 內容可在此編輯文字。需要版面、狀態、互動或動畫時，請新增元素區塊。",
   "motionPresets": "動畫範例",
   "motionPresetsHint": "先預覽小樣，再將效果套用至選取元素。",

@@ -1,6 +1,6 @@
 {
   "name": "default",
-  "version": "2026.11.2",
+  "version": "2026.11.3",
   "description": "A neutral, responsive base for Markdown and freely composed element layouts.",
   "slots": ["beforeHeader", "afterHero", "sidebar", "afterPost", "beforeFooter"],
   "tokens": {
@@ -12,6 +12,11 @@
     "--ep-color-text": "#242a25",
     "--ep-color-muted": "#66716a",
     "--ep-color-border": "#dfe3dc",
+    "--ep-color-code-surface": "#1e2622",
+    "--ep-color-code-header": "#28312c",
+    "--ep-color-code-border": "#465149",
+    "--ep-color-code-text": "#e8efe9",
+    "--ep-color-code-muted": "#b8c4bb",
     "--ep-content-width": "1120px",
     "--ep-prose-width": "760px"
   }

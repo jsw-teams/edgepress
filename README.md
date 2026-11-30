@@ -11,7 +11,7 @@ npm install
 edgepress s
 ```
 
-Open `http://127.0.0.1:8788`. Studio previews each page at its real route. Markdown headings, paragraphs, lists, tables, quotes, and code blocks appear in the layer list; select one on the canvas or in the layer list to edit, duplicate, or delete it. Double-click a Markdown block to open its source in the inspector. Visual elements remain stored in a `.blocks.json` sidecar. Save, close, and reopen a document to continue editing it. `Ctrl/Cmd+S` saves, `Ctrl/Cmd+Z` undoes, and `Ctrl/Cmd+K` opens the command palette.
+Open `http://127.0.0.1:8788`. Studio previews each page at its real route. Markdown headings, paragraphs, lists, tables, quotes, and code blocks appear in the layer list. Double-click a paragraph or heading to edit it directly on the canvas; inline emphasis, links, and images are written back as Markdown. Enter splits a paragraph, Shift+Enter inserts a Markdown hard break, and Escape cancels the current inline edit. Other Markdown blocks can be edited in the inspector source field. Select a block on the canvas or in the layer list to duplicate or delete it. Visual elements remain stored in a `.blocks.json` sidecar. Save, close, and reopen a document to continue editing it. `Ctrl/Cmd+S` saves, `Ctrl/Cmd+Z` undoes, and `Ctrl/Cmd+K` opens the command palette.
 
 ```sh
 edgepress build    # build a static site into dist/
@@ -33,6 +33,7 @@ edgepress new "A post"
 - Configure element interactions and Web Animations API keyframes from the element task panels. Pages without those capabilities do not receive those runtimes.
 - Start motion with the small animated examples. Duration and trigger are direct controls; detailed tracks, keyframes, curve settings, and nested timelines are in the advanced timeline workspace.
 - The shipped theme directory contains only `themes/default`. Its CSS variables are the starting design system; site tokens and authored CSS can override them.
+- Default fenced code blocks use a high-contrast reading surface. Sites can tune `--ep-color-code-surface`, `--ep-color-code-header`, `--ep-color-code-border`, `--ep-color-code-text`, and `--ep-color-code-muted` in theme or site tokens.
 - Static builds always emit `/favicon.ico` using the site's brand color and mark. Put a site-specific `favicon.ico` in `static/` to override it. The default header and footer add responsive row spacing when navigation or resource links wrap.
 - Configure built-in capabilities under `plugins`. Search, RSS, and Sitemap are enabled by default. Set each plugin's `enabled` property to `false` to omit its generated assets, files, and links. RSS and Sitemap require a valid public `site.url`. The former `site.search.enabled` option remains supported.
 - Set `plugins.consent.enabled: true` to add the privacy choices plugin. `privacy.consent` remains supported for existing sites. Entries in `services` describe scripts that may run after consent. Entries in `disclosures` describe services and providers without loading code. The panel also identifies first-party privacy-choice storage and states when no analytics provider or tracking script is configured.

@@ -3,6 +3,7 @@
   let editing = true;
   let selected = null;
   let gesture = null;
+  let markdownEdit = null;
   let overlay;
   let handle;
   const announce = (message) => window.parent.postMessage(message, location.origin);
@@ -50,6 +51,98 @@
     return path.find((node) => node instanceof Element && node.matches("[data-ep-id]") && !node.closest("#ep-editor-overlay"));
   }
 
+  function safeMarkdownHref(value) {
+    const href = String(value || "").trim();
+    return /^(?:https?:\/\/|\/|#|mailto:|tel:|\.\/|\.\.\/)/i.test(href) && !/[\s)]/.test(href) ? href : "";
+  }
+
+  function serializeInlineMarkdown(node) {
+    if (node.nodeType === Node.TEXT_NODE) return node.nodeValue || "";
+    if (node.nodeType !== Node.ELEMENT_NODE) return "";
+    const tag = node.tagName.toLowerCase();
+    if (tag === "br") return node.dataset.epBlockSeparator === "true" ? "\n\n" : "  \n";
+    if (tag === "img") {
+      const src = safeMarkdownHref(node.getAttribute("src"));
+      const alt = node.getAttribute("alt") || "";
+      return src ? `![${alt}](${src})` : alt;
+    }
+    const body = [...node.childNodes].map(serializeInlineMarkdown).join("");
+    if (["strong", "b"].includes(tag)) return `**${body}**`;
+    if (["em", "i"].includes(tag)) return `*${body}*`;
+    if (["del", "s", "strike"].includes(tag)) return `~~${body}~~`;
+    if (tag === "code") {
+      const content = node.textContent || "";
+      const ticks = "`".repeat(Math.max(1, ...[...content.matchAll(/`+/g)].map((match) => match[0].length + 1)));
+      const padding = /^`|`$|^\s|\s$/.test(content) ? " " : "";
+      return `${ticks}${padding}${content}${padding}${ticks}`;
+    }
+    if (tag === "a") {
+      const href = safeMarkdownHref(node.getAttribute("href"));
+      return href ? `[${body}](${href})` : body;
+    }
+    return body;
+  }
+
+  function serializeMarkdownInlineBlock(node) {
+    const tag = node.tagName.toLowerCase();
+    const heading = /^h([1-4])$/.exec(tag);
+    const body = [...node.childNodes].map(serializeInlineMarkdown).join("");
+    if (heading) return `${"#".repeat(Number(heading[1]))} ${body}`;
+    if (tag === "p") return body;
+    return null;
+  }
+
+  function insertMarkdownBreak(node, splitBlock) {
+    const doc = node.ownerDocument;
+    const selection = doc.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : doc.createRange();
+    if (!selection?.rangeCount || !node.contains(range.startContainer)) {
+      range.selectNodeContents(node);
+      range.collapse(false);
+    }
+    range.deleteContents();
+    const br = doc.createElement("br");
+    if (splitBlock) br.dataset.epBlockSeparator = "true";
+    range.insertNode(br);
+    range.setStartAfter(br);
+    range.collapse(true);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  }
+
+  function startMarkdownInlineEdit(node) {
+    const source = serializeMarkdownInlineBlock(node);
+    if (source === null) return false;
+    const session = { node, source, html: node.innerHTML, cancelled: false, finished: false, finish: null };
+    markdownEdit = session;
+    node.dataset.epEditorEditing = "markdown";
+    node.contentEditable = "true";
+    node.focus();
+
+    const onKeyDown = (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      insertMarkdownBreak(node, /^h[1-4]$/.test(node.tagName.toLowerCase()) || !event.shiftKey);
+    };
+    const finish = () => {
+      if (session.finished) return;
+      session.finished = true;
+      node.removeAttribute("contenteditable");
+      node.removeAttribute("data-ep-editor-editing");
+      node.removeEventListener("keydown", onKeyDown);
+      if (markdownEdit === session) markdownEdit = null;
+      if (!session.cancelled) {
+        const next = serializeMarkdownInlineBlock(node);
+        if (next !== null && next !== session.source) announce({ type: "edgepress:markdown-source", id: node.dataset.epId, source: next });
+      }
+      placeOverlay();
+    };
+    session.finish = finish;
+    node.addEventListener("keydown", onKeyDown);
+    node.addEventListener("blur", finish, { once: true });
+    return true;
+  }
+
   document.addEventListener("click", (event) => {
     if (!editing) return;
     const node = blockFromEvent(event);
@@ -64,6 +157,7 @@
     if (node?.dataset.epType === "markdown") {
       event.preventDefault();
       select(node);
+      if (startMarkdownInlineEdit(node)) return;
       announce({ type: "edgepress:markdown-edit", id: node.dataset.epId });
       return;
     }
@@ -85,6 +179,16 @@
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
+      if (markdownEdit && markdownEdit.node.contains(event.target)) {
+        const session = markdownEdit;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        session.cancelled = true;
+        session.node.innerHTML = session.html;
+        session.finish();
+        session.node.blur();
+        return;
+      }
       if (event.target.isContentEditable) event.target.blur();
       announce({ type: "edgepress:escape" });
       return;
@@ -108,6 +212,7 @@
 
   document.addEventListener("pointerdown", (event) => {
     if (!editing || event.button !== 0 || event.target.closest?.("#ep-editor-overlay")) return;
+    if (event.target.isContentEditable || event.target.closest?.('[contenteditable="true"]')) return;
     const node = blockFromEvent(event);
     if (!node || event.target.closest?.("input,textarea,select,video,audio,button[contenteditable]")) return;
     select(node);

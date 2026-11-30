@@ -98,6 +98,11 @@ test("Markdown parser extracts frontmatter, headings TOC, tables, and code block
   assert.ok(html.includes("<strong>world</strong>"));
 });
 
+test("Markdown paragraph editing preserves hard breaks and soft-wrapped lines", () => {
+  const { html } = renderMarkdown("First line  \nsecond line\nthird line");
+  assert.equal(html, "<p>First line<br>second line third line</p>");
+});
+
 test("Markdown canvas blocks preserve source edits, deletion, and duplication", () => {
   const raw = `---\ntitle: Editable\n---\n\n# Title\n\nA **paragraph**.\n\n${ELEMENTS_MARKER}\n\n## End`;
   const nodes = getMarkdownNodes(raw);

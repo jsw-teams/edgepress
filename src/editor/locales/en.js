@@ -283,7 +283,7 @@ export default {
   "tocPluginEnabled": "Table of contents enabled",
   "tocPluginEnableFailed": "Could not enable the table of contents.",
   "markdownSource": "Markdown source",
-  "markdownElementHint": "This rendered block is selected on the canvas. Edit its Markdown here, then save and reopen it as usual.",
+  "markdownElementHint": "Double-click a paragraph or heading on the canvas to edit it inline. Use this field for other Markdown blocks.",
   "markdownDesignHint": "Markdown content supports text editing here. Add an element block to configure layout, states, interactions, or animation.",
   "motionPresets": "Motion examples",
   "motionPresetsHint": "Preview a small example, then apply it to the selected element.",
