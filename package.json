@@ -2,6 +2,10 @@
   "name": "edgepress",
   "version": "2026.11.15",
   "description": "Lightweight static site generator with a Markdown-first visual editor and composable design system.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jsw-teams/edgepress"
+  },
   "license": "MIT",
   "type": "module",
   "engines": {
