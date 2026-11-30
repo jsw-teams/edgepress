@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { readFile, writeFile, rename, mkdir, readdir, stat, unlink } from "node:fs/promises";
+import { readFile, writeFile, rename, mkdir, readdir, rmdir, stat, unlink } from "node:fs/promises";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -291,13 +291,69 @@ export async function startEditorServer(config, options = {}) {
 
   async function updatePreview(relativeFile, raw, blocks) {
     const fullPath = resolve(contentDir, relativeFile);
-    const record = { raw, blocks };
-    drafts.set(fullPath, record);
+    return enqueueBuild(async () => {
+      let current;
+      try { current = await readDocument(relativeFile, contentDir); }
+      catch (error) { if (error.code === "ENOENT") error.status = 404; throw error; }
+      let nextRaw = raw;
+      let nextBlocks = blocks;
+      if (nextBlocks !== null) {
+        validateElementTree(nextBlocks, { components: await loadComponentMap(componentsDir) });
+        const { data: frontmatter } = parseFrontmatter(nextRaw);
+        if (!frontmatter.blocks) nextRaw = addBlockReference(nextRaw, `${basename(relativeFile, ".md")}.blocks.json`);
+        if (current.blocks === null && Array.isArray(nextBlocks.elements) && !nextBlocks.elements.length) nextBlocks = null;
+      }
+      drafts.set(fullPath, { raw: nextRaw, blocks: nextBlocks });
+      await buildPreview(new Map(drafts));
+      return ++previewGeneration;
+    });
+  }
+
+  function enqueueBuild(operation) {
+    const pending = buildQueue.catch(() => {}).then(operation);
+    buildQueue = pending.catch(() => {});
+    return pending;
+  }
+
+  function buildPreview(overrides = new Map(drafts)) {
     const previewConfig = { ...config, build: { ...config.build, outputDir: previewDir, cacheDir } };
-    buildQueue = buildQueue.catch(() => {}).then(() => buildSite(previewConfig, cwd, { overrides: new Map([[fullPath, record]]), editorPreview: true }));
-    await buildQueue;
+    return buildSite(previewConfig, cwd, { overrides, editorPreview: true });
+  }
+
+  async function contentHasRoute(route) {
+    for (const kind of ["pages", "posts"]) {
+      for (const name of await listFiles(join(contentDir, kind))) {
+        const record = await readDocument(`${kind}/${name}`, contentDir);
+        if (record.url === route) return true;
+      }
+    }
+    for (const directory of [config.build?.staticDir, config.build?.assetsDir]) {
+      if (directory && await resolveStatic(resolve(cwd, directory), route)) return true;
+    }
+    return false;
+  }
+
+  async function removeStaticRoute(root, route) {
+    const file = await resolveStatic(root, route);
+    if (!file || !file.startsWith(root + sep)) return;
+    await unlink(file).catch((error) => { if (error.code !== "ENOENT") throw error; });
+    let directory = dirname(file);
+    while (directory !== root && directory.startsWith(root + sep)) {
+      try { await rmdir(directory); }
+      catch (error) { if (error.code !== "ENOENT") break; }
+      directory = dirname(directory);
+    }
+  }
+
+  async function rebuildSiteAndPreview(removedRoute = "") {
+    const result = await buildSite(config, cwd);
+    await buildPreview(new Map(drafts));
+    if (removedRoute && !(await contentHasRoute(removedRoute))) {
+      await removeStaticRoute(outputDir, removedRoute);
+      await removeStaticRoute(previewDir, removedRoute);
+    }
     previewGeneration++;
-    return previewGeneration;
+    return result;
   }
 
   async function saveDocument(relativeFile, raw, blocks) {
@@ -314,14 +370,13 @@ export async function startEditorServer(config, options = {}) {
       const { data: updated } = parseFrontmatter(nextRaw);
       sidecar = blockReference(updated, fullPath);
       if (!sidecar) throw new Error("The element layout file could not be resolved safely");
-      await atomicWrite(sidecar, JSON.stringify(blocks, null, 2) + "\n");
     }
-    await atomicWrite(fullPath, nextRaw);
-    drafts.delete(fullPath);
-    await buildSite(config, cwd);
-    const previewConfig = { ...config, build: { ...config.build, outputDir: previewDir, cacheDir } };
-    await buildSite(previewConfig, cwd, { editorPreview: true });
-    previewGeneration++;
+    await enqueueBuild(async () => {
+      if (sidecar) await atomicWrite(sidecar, JSON.stringify(blocks, null, 2) + "\n");
+      await atomicWrite(fullPath, nextRaw);
+      drafts.delete(fullPath);
+      await rebuildSiteAndPreview();
+    });
     return readDocument(relativeFile, contentDir);
   }
 
@@ -361,11 +416,10 @@ export async function startEditorServer(config, options = {}) {
       }
       if (url.pathname === "/__edgepress/api/site-layout" && method === "PUT") {
         const layout = normalizeSiteLayoutForSave(JSON.parse(await readRequestBody(req)), config);
-        await atomicWrite(resolve(cwd, SITE_LAYOUT_FILE), `${JSON.stringify(layout, null, 2)}\n`);
-        const result = await buildSite(config, cwd);
-        const previewConfig = { ...config, build: { ...config.build, outputDir: previewDir, cacheDir } };
-        await buildSite(previewConfig, cwd, { overrides: new Map(drafts), editorPreview: true });
-        previewGeneration++;
+        const result = await enqueueBuild(async () => {
+          await atomicWrite(resolve(cwd, SITE_LAYOUT_FILE), `${JSON.stringify(layout, null, 2)}\n`);
+          return rebuildSiteAndPreview();
+        });
         return json(res, { saved: true, layout: await siteLayoutForEditor(config, cwd), durationMs: result.durationMs });
       }
       if (url.pathname === "/__edgepress/api/plugins" && method === "GET") {
@@ -374,11 +428,10 @@ export async function startEditorServer(config, options = {}) {
       if (url.pathname === "/__edgepress/api/plugins" && method === "PUT") {
         const settings = validatePluginSettings(JSON.parse(await readRequestBody(req)));
         const settingsPath = resolve(cwd, "site.plugins.json");
-        await atomicWrite(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
-        const result = await buildSite(config, cwd);
-        const previewConfig = { ...config, build: { ...config.build, outputDir: previewDir, cacheDir } };
-        await buildSite(previewConfig, cwd, { overrides: new Map(drafts), editorPreview: true });
-        previewGeneration++;
+        const result = await enqueueBuild(async () => {
+          await atomicWrite(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
+          return rebuildSiteAndPreview();
+        });
         return json(res, { saved: true, settings, durationMs: result.durationMs });
       }
       if (url.pathname === "/__edgepress/api/assets" && method === "GET") {
@@ -407,8 +460,11 @@ export async function startEditorServer(config, options = {}) {
         const file = name + "." + digest + "." + extension;
         const assetsRoot = resolve(cwd, config.build?.assetsDir || "content/assets");
         const uploadDir = join(assetsRoot, "uploads");
-        await mkdir(uploadDir, { recursive: true });
-        try { await writeFile(join(uploadDir, file), bytes, { flag: "wx" }); } catch (error) { if (error.code !== "EEXIST") throw error; }
+        await enqueueBuild(async () => {
+          await mkdir(uploadDir, { recursive: true });
+          try { await writeFile(join(uploadDir, file), bytes, { flag: "wx" }); } catch (error) { if (error.code !== "EEXIST") throw error; }
+          await rebuildSiteAndPreview();
+        });
         return json(res, { file: "uploads/" + file, url: "/uploads/" + encodeURIComponent(file), type: mime, bytes: bytes.length }, 201);
       }
       if (url.pathname === "/__edgepress/api/components" && method === "GET") {
@@ -429,7 +485,10 @@ export async function startEditorServer(config, options = {}) {
         const elements = Array.isArray(data.elements) ? data.elements : [];
         if (!name || !elements.length) return json(res, { error: "component_requires_name_and_elements" }, 400);
         validateElementTree({ elements }, { components: await loadComponentMap(componentsDir) });
-        await atomicWrite(join(componentsDir, `${name}.json`), JSON.stringify({ version: 1, name, title: title || name, elements }, null, 2) + "\n");
+        await enqueueBuild(async () => {
+          await atomicWrite(join(componentsDir, `${name}.json`), JSON.stringify({ version: 1, name, title: title || name, elements }, null, 2) + "\n");
+          await rebuildSiteAndPreview();
+        });
         return json(res, { name, title: title || name }, 201);
       }
       if (url.pathname === "/__edgepress/api/new" && method === "POST") {
@@ -446,18 +505,19 @@ export async function startEditorServer(config, options = {}) {
         if (!title) return json(res, { error: "title_required" }, 400);
         const file = `${kind}/${slug}.md`;
         const target = resolve(contentDir, file);
-        try { await stat(target); return json(res, { error: "document_exists", file }, 409); }
-        catch (error) { if (error.code !== "ENOENT") throw error; }
         const language = String(data.language || config.site?.language || "en");
         const date = new Date().toISOString().slice(0, 10);
         const raw = imported
           ? prepareMarkdownSource(markdown, { title, language, kind, slug, date })
           : `---\ntitle: ${JSON.stringify(title)}\nlang: ${JSON.stringify(language)}\n${kind === "posts" ? `date: ${JSON.stringify(date)}\nurl: ${JSON.stringify(`/posts/${slug}/`)}\n` : `url: ${JSON.stringify(`/${slug}/`)}\n`}---\n\n`;
-        await atomicWrite(target, raw);
-        await buildSite(config, cwd);
-        const previewConfig = { ...config, build: { ...config.build, outputDir: previewDir, cacheDir } };
-        await buildSite(previewConfig, cwd, { overrides: new Map(drafts), editorPreview: true });
-        previewGeneration++;
+        const created = await enqueueBuild(async () => {
+          try { await stat(target); return null; }
+          catch (error) { if (error.code !== "ENOENT") throw error; }
+          await atomicWrite(target, raw);
+          await rebuildSiteAndPreview();
+          return true;
+        });
+        if (!created) return json(res, { error: "document_exists", file }, 409);
         return json(res, await readDocument(file, contentDir), 201);
       }
       if (url.pathname === "/__edgepress/api/documents" && method === "GET") {
@@ -479,43 +539,38 @@ export async function startEditorServer(config, options = {}) {
         const data = JSON.parse(await readRequestBody(req));
         const relativeFile = safeRelativePath(data.file);
         if (!relativeFile) return json(res, { error: "invalid_document_path" }, 400);
-        const record = await readDocument(relativeFile, contentDir);
         const target = resolve(contentDir, relativeFile);
         if (!target.startsWith(contentDir + sep)) return json(res, { error: "invalid_document_path" }, 400);
-        await unlink(target);
-        if (record.blocksFile) {
-          const sidecar = resolve(contentDir, record.blocksFile);
-          if (sidecar.startsWith(contentDir + sep)) {
-            let shared = false;
-            for (const kind of ["pages", "posts"]) {
-              for (const name of await listFiles(join(contentDir, kind))) {
-                const otherFile = `${kind}/${name}`;
-                if (otherFile === relativeFile) continue;
-                const other = await readDocument(otherFile, contentDir);
-                if (other.blocksFile === record.blocksFile) { shared = true; break; }
+        await enqueueBuild(async () => {
+          const record = await readDocument(relativeFile, contentDir);
+          await unlink(target);
+          if (record.blocksFile) {
+            const sidecar = resolve(contentDir, record.blocksFile);
+            if (sidecar.startsWith(contentDir + sep)) {
+              let shared = false;
+              for (const kind of ["pages", "posts"]) {
+                for (const name of await listFiles(join(contentDir, kind))) {
+                  const otherFile = `${kind}/${name}`;
+                  if (otherFile === relativeFile) continue;
+                  const other = await readDocument(otherFile, contentDir);
+                  if (other.blocksFile === record.blocksFile) { shared = true; break; }
+                }
+                if (shared) break;
               }
-              if (shared) break;
+              if (!shared) await unlink(sidecar).catch((error) => { if (error.code !== "ENOENT") throw error; });
             }
-            if (!shared) await unlink(sidecar).catch((error) => { if (error.code !== "ENOENT") throw error; });
           }
-        }
-        await buildSite(config, cwd);
+          drafts.delete(target);
+          await rebuildSiteAndPreview(record.url);
+        });
         return json(res, { deleted: true, file: relativeFile });
       }
       if (url.pathname === "/__edgepress/api/draft" && method === "PUT") {
         const data = JSON.parse(await readRequestBody(req));
         const relativeFile = safeRelativePath(data.file);
         if (!relativeFile || typeof data.raw !== "string") return json(res, { error: "invalid_draft" }, 400);
-        let raw = data.raw;
-        let blocks = data.blocks ?? null;
-        if (blocks !== null) {
-          validateElementTree(blocks, { components: await loadComponentMap(componentsDir) });
-          const current = await readDocument(relativeFile, contentDir);
-          const { data: frontmatter } = parseFrontmatter(raw);
-          if (!frontmatter.blocks) raw = addBlockReference(raw, `${basename(relativeFile, ".md")}.blocks.json`);
-          if (current.blocks === null && Array.isArray(blocks.elements) && !blocks.elements.length) blocks = null;
-        }
-        const generation = await updatePreview(relativeFile, raw, blocks);
+        const raw = data.raw;
+        const generation = await updatePreview(relativeFile, raw, data.blocks ?? null);
         const { data: frontmatter } = parseFrontmatter(raw);
         const preview = new URL(routeFor(relativeFile, documentKind(relativeFile), frontmatter), `http://${host}:${port}`);
         preview.searchParams.set("__edgepress_preview", "1");
@@ -531,7 +586,7 @@ export async function startEditorServer(config, options = {}) {
         return json(res, { saved: true, ...record, url: record.url || routeFor(relativeFile, record.kind, frontmatter) });
       }
       if (url.pathname === "/__edgepress/api/build" && method === "POST") {
-        const result = await buildSite(config, cwd);
+        const result = await enqueueBuild(() => buildSite(config, cwd));
         return json(res, { built: true, durationMs: result.durationMs, postsCount: result.postsCount, pagesCount: result.pagesCount });
       }
       if (url.searchParams.has("__edgepress_preview")) {

@@ -907,6 +907,61 @@ test("Studio creates pages and Markdown articles that are immediately available 
   }
 });
 
+test("Studio keeps concurrent page builds available and removes deleted routes from both outputs", async () => {
+  const siteDir = await mkdtemp(join(tmpdir(), "edgepress-concurrent-preview-builds-"));
+  const rootTemp = `${resolve(tmpdir())}${sep}`;
+  assert.ok(resolve(siteDir).startsWith(rootTemp), "preview fixture must stay in the temp directory");
+  let studio;
+  try {
+    await mkdir(resolve(siteDir, "content/pages"), { recursive: true });
+    await writeFile(resolve(siteDir, "content/pages/home.md"), "---\ntitle: Home\nlang: en\nurl: /\nhomepage: true\n---\n\n# Home\n");
+    const config = {
+      ...baseConfig,
+      site: { ...baseConfig.site, language: "en" },
+      build: { ...baseConfig.build, contentDir: "content", themesDir: resolve(root, "themes"), outputDir: "dist", cacheDir: ".edgepress-cache" }
+    };
+    studio = await startEditorServer(config, { cwd: siteDir, port: 0 });
+    const baseUrl = `http://${studio.host}:${studio.port}`;
+    const created = await Promise.all(["Directory One", "Directory Two", "Directory Three", "Directory Four"].map(async (title) => {
+      const response = await fetch(`${baseUrl}/__edgepress/api/new`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, kind: "page", language: "en" })
+      });
+      assert.equal(response.status, 201);
+      return response.json();
+    }));
+
+    for (const document of created) {
+      const response = await fetch(`${baseUrl}${document.url}?__edgepress_preview=1`);
+      assert.equal(response.status, 200, `${document.url} must remain available in the editor preview`);
+      assert.match(await response.text(), new RegExp(document.title));
+    }
+
+    const duplicates = await Promise.all([1, 2].map(() => fetch(`${baseUrl}/__edgepress/api/new`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Contended Page", slug: "contended-page", kind: "page", language: "en" })
+    })));
+    assert.deepEqual(duplicates.map((response) => response.status).sort(), [201, 409], "concurrent duplicate page creation must have one winner");
+
+    const removed = created[0];
+    const [draftResponse, deleteResponse] = await Promise.all([fetch(`${baseUrl}/__edgepress/api/draft`, {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ file: removed.file, raw: removed.raw.replace("Directory One", "Edited Directory One") })
+    }), fetch(`${baseUrl}/__edgepress/api/delete`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: removed.file })
+    })]);
+    assert.ok([200, 404].includes(draftResponse.status), "draft edits concurrent with deletion either finish first or see the deleted document");
+    assert.equal(deleteResponse.status, 200);
+    const removedPreview = await fetch(`${baseUrl}${removed.url}?__edgepress_preview=1`);
+    assert.equal(removedPreview.status, 404, "deleted pages must not remain in the editor preview build");
+    const removedStatic = await fetch(`${baseUrl}${removed.url}`);
+    assert.equal(removedStatic.status, 404, "deleted pages must not remain in the production build output");
+  } finally {
+    await studio?.close();
+    await rm(siteDir, { recursive: true, force: true });
+  }
+});
+
 test("Custom theme inheritance + token overrides + slots work without a bundled secondary theme", async () => {
   const outDir = resolve(root, ".test-dist-child");
   const themesDir = resolve(root, ".test-themes");
