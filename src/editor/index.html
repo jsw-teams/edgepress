@@ -71,7 +71,7 @@
 
       <main class="canvas-area">
         <div class="canvas-toolbar">
-          <button class="btn btn-icon panel-toggle" id="openLeftPanel" type="button" aria-label="Open project panels" data-i18n-aria="openPanels" title="Open project panels" data-i18n-title="openPanels"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#layout-sidebar-left-expand"/></svg></button>
+          <button class="btn btn-icon panel-toggle" id="openLeftPanel" type="button" aria-label="Open project panels" aria-controls="leftPanel" aria-expanded="false" title="Open project panels"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#layout-sidebar-left-expand"/></svg></button>
           <div class="canvas-tabs nav nav-pills" role="tablist" aria-label="Canvas views">
             <button class="nav-link tab active is-active" id="visualTab" type="button" role="tab" aria-selected="true" data-i18n="visual">Visual</button>
             <button class="nav-link tab" id="markdownTab" type="button" role="tab" aria-selected="false">Markdown</button>
@@ -84,7 +84,7 @@
           </div>
           <button class="btn btn-primary" id="insertElementButton" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#plus"/></svg><span data-i18n="addElement">Add element</span></button>
           <button class="btn btn-outline-secondary" id="motionButton" type="button" data-i18n="motion">Motion</button>
-          <button class="btn btn-icon panel-toggle" id="openInspector" type="button" aria-label="Open element settings" data-i18n-aria="openSettings" title="Open element settings" data-i18n-title="openSettings"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#adjustments-horizontal"/></svg></button>
+          <button class="btn btn-icon panel-toggle" id="openInspector" type="button" aria-label="Open element settings" aria-controls="inspectorPanel" aria-expanded="false" title="Open element settings"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#adjustments-horizontal"/></svg></button>
         </div>
         <div class="canvas-stage" id="canvasStage">
           <iframe id="previewFrame" title="Live page preview"></iframe>
@@ -106,8 +106,8 @@
         </section>
       </main>
 
-      <aside class="inspector" aria-label="Element settings">
-        <div class="inspector-heading"><div><span class="eyebrow" data-i18n="selectedElement">Selected element</span><h2 id="inspectorTitle" data-i18n="nothingSelected">Nothing selected</h2></div><button class="btn btn-icon inspector-close" id="closeInspector" type="button" aria-label="Close settings"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#x"/></svg></button></div>
+      <aside class="inspector" id="inspectorPanel" aria-label="Element settings">
+        <div class="inspector-heading"><div><span class="eyebrow" data-i18n="selectedElement">Selected element</span><h2 id="inspectorTitle" data-i18n="nothingSelected">Nothing selected</h2></div><button class="btn btn-icon inspector-close" id="closeInspector" type="button" aria-label="Close settings" data-i18n-aria="closeSettings"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#x"/></svg></button></div>
         <nav class="task-tabs nav nav-pills" role="tablist" aria-label="Element tasks">
           <button type="button" class="nav-link tab active is-active" data-task="properties" data-i18n="properties">Properties</button>
           <button type="button" class="nav-link tab" data-task="interactions" data-i18n="interactions">Interactions</button>

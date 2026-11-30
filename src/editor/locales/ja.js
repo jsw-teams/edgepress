@@ -1,5 +1,9 @@
 export default {
   "resizeProjectPanel": "プロジェクトパネルの幅を変更",
+  "openPanels": "プロジェクトパネルを開く",
+  "closePanels": "プロジェクトパネルを閉じる",
+  "openSettings": "要素設定を開く",
+  "closeSettings": "要素設定を閉じる",
   "newContent": "ページまたは記事を新規作成",
   "contentKind": "コンテンツの種類",
   "page": "ページ",

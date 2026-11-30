@@ -266,7 +266,7 @@ button:disabled { cursor: not-allowed; opacity: .52; }
   .inspector { right: 0; border-inline-start: 1px solid var(--studio-line); transform: translateX(105%); }
   .inspector.is-open { transform: translateX(0); }
   .inspector-close, .panel-toggle { display: inline-flex; }
-  .canvas-toolbar { gap: 5px; }
+  .canvas-toolbar { position: relative; z-index: 11; gap: 5px; }
   .canvas-stage { padding: 16px; }
 }
 @media (max-width: 680px) {

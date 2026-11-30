@@ -40,6 +40,19 @@ async function loadEditorLocale(tag) {
 }
 
 function t(key) { return words[state.locale]?.[key] ?? words.en[key] ?? key; }
+function syncDrawerControls() {
+  const controls = [
+    [$("#openLeftPanel"), $(".left-panel").classList.contains("is-open"), "openPanels", "closePanels"],
+    [$("#openInspector"), $(".inspector").classList.contains("is-open"), "openSettings", "closeSettings"],
+  ];
+  for (const [button, expanded, collapsedLabel, expandedLabel] of controls) {
+    if (!button) continue;
+    const label = t(expanded ? expandedLabel : collapsedLabel);
+    button.setAttribute("aria-expanded", String(expanded));
+    button.setAttribute("aria-label", label);
+    button.title = label;
+  }
+}
 function frontmatterBoolean(raw, key) {
   const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(String(raw));
   if (!match) return false;
@@ -67,6 +80,7 @@ function applyTranslations() {
   for (const node of $$('[data-i18n-placeholder]')) node.placeholder = t(node.dataset.i18nPlaceholder);
   for (const node of $$('[data-i18n-aria]')) node.setAttribute("aria-label", t(node.dataset.i18nAria));
   for (const node of $$('[data-i18n-title]')) node.title = t(node.dataset.i18nTitle);
+  syncDrawerControls();
 }
 async function request(path, options = {}) {
   const response = await fetch(path, { cache: "no-store", ...options, headers: { ...(options.body ? { "Content-Type": "application/json" } : {}), ...(options.headers || {}) } });
@@ -297,7 +311,7 @@ function selectionFromFrame(id) {
   state.selected = id || null; state.multi.clear();
   renderLayers(); renderInspector(); renderTimeline();
   if (state.task === "animation" && findNode(state.selected)?.node.animation) scheduleFrameSeek($("#timelineScrubber").value);
-  if (id) $(".inspector").classList.add("is-open");
+  if (id) setDrawerOpen("inspector", true);
 }
 function field(labelText, value, onInput, options = {}) {
   const wrapper = document.createElement("label"); wrapper.className = "form-field";
@@ -1234,6 +1248,15 @@ async function saveSiteLayout() {
 }
 function openMarkdown() { $("#markdownDock").hidden=false;$(".canvas-area").classList.add("has-markdown");$("#markdownEditor").value=state.raw;$("#markdownTab").classList.add("active");$("#visualTab").classList.remove("active");$("#markdownTab").setAttribute("aria-selected","true");$("#visualTab").setAttribute("aria-selected","false");$("#markdownEditor").focus(); }
 async function runBuild() { const button=$("#buildButton");button.disabled=true;setSaveState(t("building"));try{const result=await request("/__edgepress/api/build",{method:"POST",body:"{}"});setSaveState(`${t("built")} (${result.durationMs} ms)`);if(state.current&&!state.dirty)await reloadPreview(state.current.url);}catch(error){setSaveState(error.message,"error");}finally{button.disabled=false;} }
+function setDrawerOpen(name, open) {
+  const leftPanel = $(".left-panel");
+  const inspector = $(".inspector");
+  const target = name === "left" ? leftPanel : inspector;
+  const other = name === "left" ? inspector : leftPanel;
+  target.classList.toggle("is-open", Boolean(open));
+  if (open) other.classList.remove("is-open");
+  syncDrawerControls();
+}
 function dismissTransientUi() {
   let handled = false;
   let focusTarget = null;
@@ -1269,10 +1292,14 @@ function dismissTransientUi() {
   }
   const timeline = $("#timelineDock");
   if (!timeline.hidden) { timeline.hidden = true; $(".canvas-area").classList.remove("has-timeline"); handled = true; }
-  const inspector = $(".inspector");
-  if (inspector.classList.contains("is-open")) { inspector.classList.remove("is-open"); focusTarget ||= $("#openInspector"); handled = true; }
-  const leftPanel = $(".left-panel");
-  if (leftPanel.classList.contains("is-open")) { leftPanel.classList.remove("is-open"); focusTarget ||= $("#openLeftPanel"); handled = true; }
+  const inspectorOpen = $(".inspector").classList.contains("is-open");
+  const leftPanelOpen = $(".left-panel").classList.contains("is-open");
+  if (inspectorOpen || leftPanelOpen) {
+    setDrawerOpen("inspector", false);
+    setDrawerOpen("left", false);
+    focusTarget ||= inspectorOpen ? $("#openInspector") : $("#openLeftPanel");
+    handled = true;
+  }
   if (focusTarget && !document.querySelector("dialog[open]")) focusTarget.focus();
   return handled;
 }
@@ -1391,7 +1418,9 @@ function installListeners() {
   $("#trackList").addEventListener("drop",(event)=>{const lane=event.target.closest(".track-lane");if(!lane)return;let data;try{data=JSON.parse(event.dataTransfer.getData("text/plain"));}catch{return;}if(!data.track||lane.dataset.track!==data.track)return;event.preventDefault();const rect=lane.getBoundingClientRect();if(rect.width<=0)return;const progress=Math.min(1,Math.max(0,(event.clientX-rect.left)/rect.width));const node=findNode(state.selected)?.node;if(!node?.animation)return;const entry=collectTimelineTracks(node.animation.timeline).find((item)=>item.track.id===data.track);const frame=entry?.track.keyframes?.[data.frameIndex];if(frame)mutate(()=>{frame.offset=Math.round(Math.min(1,Math.max(0,(progress*(Number(node.animation.timeline.duration)||700)-entry.start)/entry.duration))*100)/100;});});
   $("#saveComponentButton").addEventListener("click",saveComponent);$("#commandButton").addEventListener("click",()=>openCommands());$("#commandSearch").addEventListener("input",(event)=>renderCommands(event.target.value));
   $("#commandPalette").addEventListener("keydown",(event)=>{if(event.key==="Enter")$(".command-item",event.currentTarget)?.click();});
-  $("#openInspector").addEventListener("click",()=>$(".inspector").classList.add("is-open"));$("#closeInspector").addEventListener("click",()=>$(".inspector").classList.remove("is-open"));$("#openLeftPanel").addEventListener("click",()=>$(".left-panel").classList.toggle("is-open"));
+  $("#openInspector").addEventListener("click",()=>setDrawerOpen("inspector",!$(".inspector").classList.contains("is-open")));
+  $("#closeInspector").addEventListener("click",()=>setDrawerOpen("inspector",false));
+  $("#openLeftPanel").addEventListener("click",()=>setDrawerOpen("left",!$(".left-panel").classList.contains("is-open")));
   $("#previewFrame").addEventListener("load",()=>{const frame=$("#previewFrame").contentWindow;frame?.postMessage({type:"edgepress:mode",mode:state.previewMode?"preview":"edit"},location.origin);const node=findNode(state.selected)?.node;if(node&&!state.previewMode)frame?.postMessage({type:"edgepress:select",id:node.id},location.origin);if(state.task==="animation"&&node?.animation)scheduleFrameSeek($("#timelineScrubber").value);});
   window.addEventListener("message",(event)=>{
     if(event.origin!==location.origin||event.source!==$("#previewFrame").contentWindow)return;
@@ -1403,7 +1432,7 @@ function installListeners() {
     }
     if(data.type==="edgepress:select")selectionFromFrame(data.id);
     if(data.type==="edgepress:markdown-edit"){
-      selectionFromFrame(data.id);setTask("properties");$(".inspector").classList.add("is-open");
+      selectionFromFrame(data.id);setTask("properties");setDrawerOpen("inspector",true);
       requestAnimationFrame(()=>$("#inspectorBody textarea")?.focus());
     }
     if(data.type==="edgepress:markdown-source")updateMarkdownSelection(data.id,data.source,true);
