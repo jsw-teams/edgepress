@@ -3,7 +3,7 @@ import { duplicateMarkdownNode, getMarkdownNodes, replaceMarkdownNode } from "./
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const clone = (value) => value === undefined ? undefined : structuredClone(value);
-const ICON_NAMES = new Set(["adjustments-horizontal","align-left","arrow-back-up","arrow-down","arrow-forward-up","arrow-up","article","box","circle-check","code","columns","components","copy","device-desktop","device-mobile","device-tablet","file-text","forms","heading","layout-grid","layout-navbar","layout-sidebar-left-expand","link","list","news","photo","player-pause","player-play","pointer","plus","quote","search","stack-2","table","trash","video","volume","x"]);
+const ICON_NAMES = new Set(["adjustments-horizontal","align-left","arrow-back-up","arrow-down","arrow-forward-up","arrow-up","article","box","circle-check","code","columns","components","copy","device-desktop","device-mobile","device-tablet","file-text","forms","heading","layout-grid","layout-navbar","layout-sidebar-left-expand","link","list","news","photo","player-pause","player-play","pointer","plus","quote","search","stack-2","table","trash","upload","video","volume","x"]);
 function iconNode(name) {
   if (!ICON_NAMES.has(name)) throw new Error(`Unknown Tabler icon: ${name}`);
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -16,7 +16,7 @@ function setIconLabel(button, name, label) { button.replaceChildren(iconNode(nam
 let words = { en: {} };
 
 const state = { locale: "en", project: {}, pluginSettings: {}, docs: [], current: null, documentLoadId: 0, raw: "", blocks: null, markdownNodes: [], selected: null, task: "properties", viewport: "desktop", pane: "pagesPane", assets: [], components: [], dirty: false, previewMode: false, motionAdvanced: false, previewSeq: 0, draftTimer: 0, undo: [], redo: [], editBefore: null, multi: new Set(), draggedId: null };
-const elementTypes = ["container","section","heading","text","link","button","image","video","audio","list","item","divider","spacer","input","textarea","select","option","custom","component"];
+const elementTypes = ["container","section","heading","text","link","button","image","icon","video","audio","list","item","divider","spacer","input","textarea","select","option","custom","component"];
 const actionTypes = ["show","hide","toggleVisibility","setState","toggleState","setText","setData","filter","sort","setStyle","setAttribute","focus","scrollTo","playAnimation","pauseAnimation","reverseAnimation","dispatch","navigate","submit","module","delay","group","branch"];
 
 async function loadEditorLocale(tag) {
@@ -182,7 +182,7 @@ function renderLayers(filter = $("#layerSearch").value || "") {
     row.draggable = !markdown; row.dataset.id = node.id;
     const indent = document.createElement("span"); indent.className = "tree-indent"; indent.style.setProperty("--indent", `${Math.min(depth, 10) * 13}px`);
     const type = document.createElement("span"); type.className = "tree-type";
-    const layerIcons = { container:"box",section:"layout-grid",heading:"heading",text:"align-left",link:"link",button:"pointer",image:"photo",video:"video",audio:"volume",list:"list",item:"list",option:"circle-check",input:"forms",textarea:"forms",select:"forms",component:"components",custom:"code",quote:"quote",code:"code",table:"table",search:"search",tabs:"layout-navbar",grid:"layout-grid",columns:"columns" };
+    const layerIcons = { container:"box",section:"layout-grid",heading:"heading",text:"align-left",link:"link",button:"pointer",image:"photo",icon:"photo",video:"video",audio:"volume",list:"list",item:"list",option:"circle-check",input:"forms",textarea:"forms",select:"forms",component:"components",custom:"code",quote:"quote",code:"code",table:"table",search:"search",tabs:"layout-navbar",grid:"layout-grid",columns:"columns" };
     type.append(iconNode(markdown ? (node.kind === "heading" ? "heading" : "article") : (layerIcons[node.type] || "box")));
     const name = document.createElement("span"); name.className = "tree-label"; name.textContent = label; name.title = `${markdown ? `Markdown ${node.kind}` : node.type} (#${node.id})`;
     const actions = document.createElement("span"); actions.className = "tree-actions";
@@ -346,6 +346,7 @@ function renderInspector() {
   if (["heading","text","link","button","item","option","custom"].includes(node.type)) {
     content.append(field(t("text"), node.props?.text || "", (value) => updateNode(node.id, (target) => { target.props ||= {}; target.props.text = value; }), { multiline: node.type === "text" }));
   }
+  if (node.type === "icon") content.append(field(t("iconName"), node.props?.name || "photo", (value) => updateNode(node.id, (target) => { target.props ||= {}; target.props.name = value; }), { options: [...ICON_NAMES].map((name) => ({ value: name, label: name })) }));
   if (["link","button"].includes(node.type)) content.append(field(t("url"), node.props?.href || "", (value) => updateNode(node.id, (target) => { target.props ||= {}; target.props.href = value; }), { placeholder: "https://" }));
   if (node.type === "image" || node.type === "video" || node.type === "audio") {
     content.append(field(t("source"), node.props?.src || "", (value) => updateNode(node.id, (target) => { target.props ||= {}; target.props.src = value; }), { placeholder: "https://" }));
@@ -442,6 +443,7 @@ function renderInspector() {
 
   const advancedToggle = document.createElement("button"); advancedToggle.className = "btn btn-outline-secondary w-100"; advancedToggle.type = "button"; advancedToggle.textContent = t("advanced");
   const advanced = document.createElement("div"); advanced.hidden = true; advanced.className = "inspector-section";
+  advanced.append(field(t("cssClasses"), node.props?.className || "", (value) => updateNode(node.id, (target) => { target.props ||= {}; target.props.className = value; })));
   advanced.append(field(t("styleJson"), JSON.stringify(node.props?.style || {}, null, 2), (value) => {
     try { const style = JSON.parse(value); updateNode(node.id, (target) => { target.props ||= {}; target.props.style = style; }); }
     catch { /* Keep an incomplete JSON edit local until it parses. */ }
@@ -854,7 +856,7 @@ function renderElementOptions(filter="") {
   }
 }
 function createNode(type) {
-  const defaults={heading:{text:t("newHeading"),level:2},text:{text:t("newText")},link:{text:t("newLink"),href:"#"},button:{text:t("newButton")},image:{src:"",alt:""},video:{src:""},audio:{src:""},item:{text:t("newItem")},option:{text:t("newOption")},component:{component:""}};
+  const defaults={heading:{text:t("newHeading"),level:2},text:{text:t("newText")},link:{text:t("newLink"),href:"#"},button:{text:t("newButton")},image:{src:"",alt:""},icon:{name:"photo"},video:{src:""},audio:{src:""},item:{text:t("newItem")},option:{text:t("newOption")},component:{component:""}};
   return {id:makeId(),type,props:clone(defaults[type]||{}),children:[]};
 }
 function insertElement(type, parentId = null) {

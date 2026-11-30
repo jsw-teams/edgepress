@@ -29,7 +29,9 @@ blocks: example.blocks.json
 
 The Markdown file remains the source of truth for prose. `<!-- edgepress:elements -->` is an optional insertion point that places the sidecar element tree between Markdown sections. The editor adds the marker when a document gains visual elements; existing Markdown without a marker keeps rendering in its original order, with the element tree appended. This lets an author mix Markdown and visual sections without converting every paragraph into a JSON record.
 
-Supported built-in types include text, heading, link, button, image, video, audio, container, section, list, item, divider, spacer, input, textarea, select, option, custom element, and component instance. IDs must be unique within the rendered tree. The renderer validates nesting, component references, CSS names and values, and URLs before emitting markup.
+Supported built-in types include text, heading, link, button, image, Tabler icon, video, audio, container, section, list, item, divider, spacer, input, textarea, select, option, custom element, and component instance. IDs must be unique within the rendered tree. The renderer validates nesting, component references, CSS names and values, CSS classes, and URLs before emitting markup.
+
+Use an `icon` element with `props.name` set to an icon in EdgePress's curated Tabler outline sprite, such as `upload`, `photo`, `copy`, or `link`. The build emits the shared SVG sprite only when an icon is used. Unknown icon names stop the build with an error. `props.className` accepts space-separated CSS class names for framework utilities and site-authored classes; unsafe tokens are rejected.
 
 `props.style` accepts CSS property names and values. `responsive` can override `style` by breakpoint; custom breakpoints are stored in `design.breakpoints`. State records can add styles for `hover`, `focus`, `pressed`, `disabled`, or arbitrary `data-ep-state` values.
 

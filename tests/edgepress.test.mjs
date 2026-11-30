@@ -160,6 +160,70 @@ test("Markdown and visual elements share a source-preserving document AST", () =
   assert.match(rendered.html, /href="#run"/);
 });
 
+test("Tabler icon elements and the optional Bootstrap stylesheet build as local static assets", async () => {
+  const outDir = resolve(root, ".test-dist-design-libraries");
+  const cacheDir = resolve(root, ".test-cache-design-libraries");
+  const contentDir = resolve(root, ".test-content-design-libraries");
+  try {
+    await mkdir(resolve(contentDir, "pages"), { recursive: true });
+    await writeFile(resolve(contentDir, "pages/home-en.md"), [
+      "---", "title: Design library fixture", "lang: en", "url: /", "homepage: true", "blocks: home-en.blocks.json", "---", "", "# Local design assets"
+    ].join("\n"));
+    await writeFile(resolve(contentDir, "pages/home-en.blocks.json"), JSON.stringify({ version: 1, elements: [
+      { id: "fixture-upload-icon", type: "icon", props: { name: "upload", className: "me-2", size: 20 }, children: [] },
+      { id: "fixture-classed-copy", type: "text", props: { text: "Local only", className: "fw-semibold" }, children: [] }
+    ] }));
+    const config = {
+      ...baseConfig,
+      site: { ...baseConfig.site, title: "Design library fixture", language: "en", url: "https://design-assets.example" },
+      designSystem: { stylesheets: ["bootstrap"] },
+      i18n: { defaultLanguage: "en" },
+      build: { ...baseConfig.build, contentDir, staticDir: null, assetsDir: null, outputDir: outDir, cacheDir }
+    };
+    await buildSite(config, root);
+    const html = await readFile(resolve(outDir, "index.html"), "utf8");
+    assert.match(html, /href="\/assets\/ep-bootstrap\.[a-f0-9]{12}\.css"/);
+    assert.match(html, /<svg class="ep-element ep-element--icon ep-icon me-2"[^>]*viewBox="0 0 24 24" width="20" height="20"[^>]*aria-hidden="true"><use href="\/assets\/ep-icons\.[a-f0-9]{12}\.svg#upload"><\/use><\/svg>/);
+    assert.match(html, /class="ep-element ep-element--text fw-semibold"/);
+    assert.doesNotMatch(html, /data-ep-icon=/);
+    assert.doesNotMatch(html, /https?:\/\/(?:cdn|unpkg|jsdelivr)\./i);
+    const bootstrapName = html.match(/ep-bootstrap\.[a-f0-9]{12}\.css/)?.[0];
+    const iconName = html.match(/ep-icons\.[a-f0-9]{12}\.svg/)?.[0];
+    assert.ok((await readFile(resolve(outDir, "assets", bootstrapName), "utf8")).includes(".container"));
+    assert.match(await readFile(resolve(outDir, "assets", iconName), "utf8"), /<symbol id="upload"/);
+    const bootstrapCss = await readFile(resolve(outDir, "assets", bootstrapName), "utf8");
+    assert.match(bootstrapCss, /\/\*!/);
+    assert.match(await readFile(resolve(outDir, "assets", "ep-bootstrap.LICENSE"), "utf8"), /The MIT License/);
+    assert.match(await readFile(resolve(outDir, "assets", "ep-icons.LICENSE"), "utf8"), /MIT License/);
+
+    const noLibraryOut = resolve(root, ".test-dist-design-libraries-disabled");
+    const noLibraryCache = resolve(root, ".test-cache-design-libraries-disabled");
+    const invalidOut = resolve(root, ".test-dist-design-libraries-invalid");
+    const invalidCache = resolve(root, ".test-cache-design-libraries-invalid");
+    try {
+      await buildSite({
+        ...config,
+        designSystem: { stylesheets: [] },
+        build: { ...config.build, outputDir: noLibraryOut, cacheDir: noLibraryCache }
+      }, root);
+      const noLibraryHtml = await readFile(resolve(noLibraryOut, "index.html"), "utf8");
+      assert.doesNotMatch(noLibraryHtml, /ep-bootstrap\./);
+      assert.match(noLibraryHtml, /ep-icons\.[a-f0-9]{12}\.svg#upload/);
+      await writeFile(resolve(contentDir, "pages/home-en.blocks.json"), JSON.stringify({ version: 1, elements: [
+        { id: "fixture-invalid-icon", type: "icon", props: { name: "not-in-the-sprite" }, children: [] }
+      ] }));
+      await assert.rejects(() => buildSite({
+        ...config,
+        build: { ...config.build, outputDir: invalidOut, cacheDir: invalidCache }
+      }, root), /Unknown Tabler icon: not-in-the-sprite/);
+    } finally {
+      await Promise.all([rm(noLibraryOut, { recursive: true, force: true }), rm(noLibraryCache, { recursive: true, force: true }), rm(invalidOut, { recursive: true, force: true }), rm(invalidCache, { recursive: true, force: true })]);
+    }
+  } finally {
+    await Promise.all([rm(outDir, { recursive: true, force: true }), rm(cacheDir, { recursive: true, force: true }), rm(contentDir, { recursive: true, force: true })]);
+  }
+});
+
 test("responsive element styles override desktop styles through the generated CSS cascade", () => {
   const rendered = renderElementTree({
     version: 1,

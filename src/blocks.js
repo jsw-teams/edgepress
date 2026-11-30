@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 
 const ELEMENTS = new Map([
   ["container", "div"], ["section", "section"], ["heading", "h2"], ["text", "p"],
-  ["link", "a"], ["button", "button"], ["image", "img"], ["video", "video"],
+  ["link", "a"], ["button", "button"], ["image", "img"], ["icon", "svg"], ["video", "video"],
   ["audio", "audio"], ["list", "ul"], ["item", "li"], ["divider", "hr"],
   ["spacer", "div"], ["input", "input"], ["textarea", "textarea"],
   ["select", "select"], ["option", "option"], ["custom", "div"], ["component", "div"]
@@ -95,8 +95,12 @@ function addResponsiveRules(node, context) {
 
 function attrsFor(node, props, type) {
   const id = String(node.id);
+  const extraClasses = String(props.className || "").trim().split(/\s+/).filter(Boolean);
+  for (const name of extraClasses) {
+    if (!/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/.test(name)) throw new Error(`Invalid CSS class name: ${name}`);
+  }
   const attrs = [
-    `class="ep-element ep-element--${escapeHtml(type)}"`,
+    `class="${escapeHtml(["ep-element", `ep-element--${type}`, ...(type === "icon" ? ["ep-icon"] : []), ...extraClasses].join(" "))}"`,
     `data-ep-id="${escapeHtml(id)}"`,
     `data-ep-type="${escapeHtml(type)}"`
   ];
@@ -208,6 +212,15 @@ function renderNode(node, context, depth = 0, componentStack = []) {
     const dimensions = ["width", "height"].filter((key) => Number.isFinite(Number(props[key])) && Number(props[key]) > 0)
       .map((key) => `${key}="${Math.floor(Number(props[key]))}"`).join(" ");
     return `<img ${attrs.join(" ")} src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" loading="${loading}" decoding="async" ${dimensions}>`;
+  }
+  if (type === "icon") {
+    const name = String(props.name || "").trim().toLowerCase();
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) throw new Error(`Invalid Tabler icon name: ${name || "(empty)"}`);
+    const label = String(props["aria-label"] || "").trim();
+    const size = Number(props.size);
+    const dimensions = Number.isFinite(size) && size > 0 && size <= 512 ? ` width="${Math.round(size)}" height="${Math.round(size)}"` : ' width="1em" height="1em"';
+    const accessibility = label ? ' role="img"' : ' aria-hidden="true"';
+    return `<svg ${attrs.join(" ")} viewBox="0 0 24 24"${dimensions} focusable="false"${accessibility}><use data-ep-icon="${escapeHtml(name)}"></use></svg>`;
   }
   if (type === "video" || type === "audio") {
     const src = safeUrl(props.src);

@@ -324,11 +324,25 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     }
     themeAssetNames.push(outputName);
   }
+  const designStylesheets = config.designSystem?.stylesheets ?? [];
+  if (!Array.isArray(designStylesheets) || designStylesheets.some((name) => name !== "bootstrap")) {
+    throw new Error('designSystem.stylesheets may contain only "bootstrap"');
+  }
+  if (designStylesheets.includes("bootstrap")) {
+    const raw = await readFile(new URL("./editor/bootstrap.min.css", import.meta.url));
+    const text = config.build?.minifyCss !== false ? minifyCss(raw.toString("utf8")) : raw.toString("utf8");
+    const outputName = `ep-bootstrap.${sha256(text)}.css`;
+    await writeFile(join(assetsOutDir, outputName), text, "utf8");
+    stylesheets.push(`/assets/${outputName}`);
+    themeAssetNames.push(outputName);
+    await writeFile(join(assetsOutDir, "ep-bootstrap.LICENSE"), await readFile(new URL("./editor/Bootstrap.LICENSE", import.meta.url)));
+    themeAssetNames.push("ep-bootstrap.LICENSE");
+  }
   await writeFile(themeAssetManifestFile, JSON.stringify(themeAssetNames), "utf8");
 
-  // 保持 tokens.css -> theme.css -> 其余样式的稳定加载顺序
+  // Keep the optional CSS foundation below the theme tokens and theme overrides.
   stylesheets.sort((a, b) => {
-    const rank = (s) => (s.includes("tokens.css") ? 0 : s.includes("theme.css") ? 1 : 2);
+    const rank = (s) => (s.includes("ep-bootstrap.") ? 0 : s.includes("tokens.css") ? 1 : s.includes("theme.css") ? 2 : 3);
     return rank(a) - rank(b);
   });
 
@@ -465,7 +479,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const usesAnimations = [...posts, ...pages].some((doc) => doc.usesAnimations);
   const usesBindings = [...posts, ...pages].some((doc) => doc.usesBindings);
   const hasCodeBlocks = [...posts, ...pages].some((doc) => doc.html.includes("data-copy-code"));
-  const usesIcons = hasCodeBlocks || consentEnabled || siteSearchEnabled;
+  const hasElementIcons = [...posts, ...pages].some((doc) => doc.html.includes("data-ep-icon="));
+  const usesIcons = hasCodeBlocks || hasElementIcons || consentEnabled || siteSearchEnabled;
   const hasTocPages = tocPlugin.enabled && posts.some((post) => post.tocEnabled && post.toc?.length);
   const runtimeOut = assetsOutDir;
   const runtimeManifestFile = join(cacheDir, "runtime-assets.json");
@@ -483,10 +498,22 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const file = `ep-${name}.${sha256(content)}${ext}`;
     await writeFile(join(runtimeOut, file), content);
     runtimeAssets.push(file);
+    if (name === "icons") {
+      const license = "ep-icons.LICENSE";
+      await writeFile(join(runtimeOut, license), await readFile(new URL("./editor/TablerIcons.LICENSE", import.meta.url)));
+      runtimeAssets.push(license);
+    }
     return `/assets/${file}`;
   };
   if (usesInteractions || usesAnimations || usesBindings || consentEnabled || siteSearchEnabled || dataSaverEnabled || hasTocPages || usesIcons) await mkdir(runtimeOut, { recursive: true });
   const runtimeUrls = {};
+  const iconSpriteSource = usesIcons ? await readFile(new URL("./editor/icons.svg", import.meta.url), "utf8") : "";
+  const iconNames = new Set([...iconSpriteSource.matchAll(/<symbol\s+id="([a-z0-9-]+)"/gi)].map((match) => match[1].toLowerCase()));
+  if (hasElementIcons) {
+    const requestedIcons = new Set([...posts, ...pages].flatMap((doc) => [...doc.html.matchAll(/data-ep-icon="([a-z0-9-]+)"/gi)].map((match) => match[1].toLowerCase())));
+    const unknownIcons = [...requestedIcons].filter((name) => !iconNames.has(name));
+    if (unknownIcons.length) throw new Error(`Unknown Tabler icon${unknownIcons.length === 1 ? "" : "s"}: ${unknownIcons.join(", ")}`);
+  }
   if (usesIcons) runtimeUrls.icons = await writeRuntime("icons", new URL("./editor/icons.svg", import.meta.url), "svg");
   if (usesInteractions) runtimeUrls.interactions = await writeRuntime("interactions", new URL("./runtime/interactions.js", import.meta.url));
   if (usesAnimations) {
@@ -640,9 +667,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     });
     if (runtimeUrls.icons) {
       html = html.replace(/<use data-ep-icon="([a-z0-9-]+)"><\/use>/gi, (markup, name) =>
-        ["copy", "search", "x"].includes(name.toLowerCase())
-          ? `<use href="${runtimeUrls.icons}#${name.toLowerCase()}"></use>`
-          : markup
+        `<use href="${runtimeUrls.icons}#${name.toLowerCase()}"></use>`
       );
     }
     if (dataSaverEnabled) {

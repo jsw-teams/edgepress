@@ -338,7 +338,7 @@ export function renderMarkdown(markdown, options = {}) {
 
 export function minifyCss(css) {
   return String(css || "")
-    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\/\*(?!\!)[\s\S]*?\*\//g, "")
     .replace(/\s+/g, " ")
     .replace(/\s*([{}:;,>~+])\s*/g, "$1")
     .replace(/;}/g, "}")

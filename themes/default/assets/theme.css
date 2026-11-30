@@ -74,7 +74,8 @@ p { color: var(--ep-color-muted); }
 .ep-code-copy:hover, .ep-code-copy:focus-visible { border-color: color-mix(in srgb, var(--ep-color-code-muted) 44%, transparent); background: color-mix(in srgb, var(--ep-color-code-text) 8%, transparent); color: var(--ep-color-code-text); }
 .ep-code-copy[data-copy-state="copied"] { color: #9fe0b0; }
 .ep-code-copy[data-copy-state="error"] { color: #ffaaa0; }
-.ep-code-copy .ep-icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.ep-icon { display: inline-block; flex: none; vertical-align: -.125em; fill: none; stroke: currentColor; stroke-width: 2; }
+.ep-code-copy .ep-icon { width: 16px; height: 16px; stroke-width: 1.8; }
 .ep-prose .ep-code-block pre { max-width: 100%; overflow: auto; margin: 0; padding: 1rem 1.05rem 1.15rem; border: 0; border-radius: 0; background: transparent; color: var(--ep-color-code-text); font: .86em/1.72 var(--ep-font-mono); tab-size: 2; scrollbar-color: var(--ep-color-code-border) transparent; scrollbar-width: thin; }
 .ep-prose .ep-code-block code { white-space: pre; }
 .ep-prose > pre { overflow: auto; padding: 1rem; border: 1px solid var(--ep-color-border); border-radius: var(--ep-radius-md); background: var(--ep-color-surface-muted); color: var(--ep-color-text); font: .88em/1.6 var(--ep-font-mono); }

@@ -18,7 +18,7 @@ const tablerNames = [
   "article", "box", "circle-check", "code", "columns", "components", "copy", "device-desktop",
   "device-mobile", "device-tablet", "file-text", "forms", "heading", "layout-grid", "layout-navbar",
   "layout-sidebar-left-expand", "link", "list", "news", "photo", "player-pause", "player-play",
-  "pointer", "plus", "quote", "search", "stack-2", "table", "trash", "video", "volume", "x"
+  "pointer", "plus", "quote", "search", "stack-2", "table", "trash", "upload", "video", "volume", "x"
 ];
 
 async function tablerSprite() {

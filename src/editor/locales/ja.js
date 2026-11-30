@@ -37,5 +37,9 @@ export default {
   "pluginRss": "RSS フィード",
   "pluginRssHint": "公開サイト URL を設定すると RSS ファイルを生成し、リンクを表示します。",
   "pluginSitemap": "サイトマップ",
-  "pluginSitemapHint": "公開サイト URL を設定すると sitemap.xml を生成し、リンクを表示します。"
+  "pluginSitemapHint": "公開サイト URL を設定すると sitemap.xml を生成し、リンクを表示します。",
+  "iconName": "Tabler アイコン",
+  "cssClasses": "CSS クラス",
+  "elements": { "icon": "アイコン" },
+  "descriptions": { "icon": "Tabler のアウトラインアイコン" }
 };
