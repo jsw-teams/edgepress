@@ -11,6 +11,7 @@ export default {
   "build": "建置",
   "pages": "頁面",
   "layers": "圖層",
+  "resizeProjectPanel": "調整專案面板寬度",
   "assets": "資源",
   "components": "元件",
   "searchPages": "搜尋頁面",

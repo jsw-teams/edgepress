@@ -226,6 +226,64 @@ function setPane(name) {
   for (const panel of $$(".left-pane")) panel.hidden = panel.id !== name;
   for (const button of $$(".left-tabs [data-pane]")) { const active = button.dataset.pane === name; button.classList.toggle("is-active", active); button.classList.toggle("active", active); }
 }
+function installLeftPanelResizer() {
+  const workspace = $(".workspace");
+  const panel = $("#leftPanel");
+  const resizer = $("#leftPanelResizer");
+  if (!workspace || !panel || !resizer) return;
+  const minimum = 210;
+  let preferredWidth = 246;
+  let width = 246;
+  try {
+    const saved = Number(localStorage.getItem("edgepress-studio-left-panel-width"));
+    if (Number.isFinite(saved) && saved > 0) preferredWidth = saved;
+  } catch {}
+  const maximum = () => matchMedia("(max-width: 1000px)").matches
+    ? 480
+    : Math.max(minimum, Math.min(480, workspace.clientWidth - $(".inspector").getBoundingClientRect().width - 336));
+  const apply = (value, remember = true) => {
+    if (remember) preferredWidth = Math.round(value);
+    width = Math.max(minimum, Math.min(maximum(), preferredWidth));
+    document.documentElement.style.setProperty("--studio-left-panel-width", `${width}px`);
+    resizer.setAttribute("aria-valuenow", String(width));
+    resizer.setAttribute("aria-valuemax", String(maximum()));
+    resizer.setAttribute("aria-valuetext", `${width} px`);
+  };
+  const persist = () => { try { localStorage.setItem("edgepress-studio-left-panel-width", String(preferredWidth)); } catch {} };
+  apply(preferredWidth, false);
+  resizer.addEventListener("pointerdown", (event) => {
+    if (matchMedia("(max-width: 1000px)").matches || event.button !== 0) return;
+    resizer.setPointerCapture(event.pointerId);
+    workspace.classList.add("is-resizing");
+    const startX = event.clientX;
+    const startWidth = width;
+    const direction = getComputedStyle(document.documentElement).direction === "rtl" ? -1 : 1;
+    const move = (moveEvent) => apply(startWidth + (moveEvent.clientX - startX) * direction);
+    const finish = () => {
+      workspace.classList.remove("is-resizing");
+      resizer.removeEventListener("pointermove", move);
+      resizer.removeEventListener("pointerup", finish);
+      resizer.removeEventListener("pointercancel", finish);
+      persist();
+    };
+    resizer.addEventListener("pointermove", move);
+    resizer.addEventListener("pointerup", finish, { once: true });
+    resizer.addEventListener("pointercancel", finish, { once: true });
+    event.preventDefault();
+  });
+  resizer.addEventListener("keydown", (event) => {
+    const step = event.shiftKey ? 48 : 16;
+    const rtl = getComputedStyle(document.documentElement).direction === "rtl";
+    if (event.key === "Home") apply(minimum);
+    else if (event.key === "End") apply(maximum());
+    else if (event.key === "ArrowRight") apply(width + (rtl ? -step : step));
+    else if (event.key === "ArrowLeft") apply(width + (rtl ? step : -step));
+    else return;
+    event.preventDefault();
+    persist();
+  });
+  window.addEventListener("resize", () => apply(preferredWidth, false));
+}
 function setTask(name) {
   state.task = name;
   state.motionAdvanced = false;
@@ -1105,6 +1163,7 @@ function handleEditorKey(event) {
   else if ((event.key === "Delete" || event.key === "Backspace") && state.selected) { event.preventDefault(); deleteSelected(); }
 }
 function installListeners() {
+  installLeftPanelResizer();
   $("#pageSearch").addEventListener("input",(event)=>renderDocumentList(event.target.value));
   $("#layerSearch").addEventListener("input",(event)=>renderLayers(event.target.value));
   $("#assetSearch").addEventListener("input",renderAssets);

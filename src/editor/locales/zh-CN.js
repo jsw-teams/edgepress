@@ -11,6 +11,7 @@ export default {
   "build": "构建",
   "pages": "页面",
   "layers": "图层",
+  "resizeProjectPanel": "调整项目面板宽度",
   "assets": "资源",
   "components": "组件",
   "searchPages": "搜索页面",

@@ -36,7 +36,7 @@
     </header>
 
     <div class="workspace">
-      <aside class="left-panel" aria-label="Project panels">
+      <aside class="left-panel" id="leftPanel" aria-label="Project panels">
         <nav class="left-tabs nav nav-pills" aria-label="Project panels">
           <button type="button" class="nav-link tab active is-active" data-pane="pagesPane" aria-label="Pages" data-i18n-aria="pages" title="Pages" data-i18n-title="pages"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#file-text"/></svg><span class="sr-only" data-i18n="pages">Pages</span></button>
           <button type="button" class="nav-link tab" data-pane="layersPane" aria-label="Layers" data-i18n-aria="layers" title="Layers" data-i18n-title="layers"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#stack-2"/></svg><span class="sr-only" data-i18n="layers">Layers</span></button>
@@ -65,6 +65,8 @@
           <div class="tree-list" id="componentList"></div>
         </section>
       </aside>
+
+      <div class="left-panel-resizer" id="leftPanelResizer" role="separator" aria-orientation="vertical" aria-controls="leftPanel" aria-valuemin="210" aria-valuemax="480" aria-valuenow="246" tabindex="0" aria-label="Resize project panel" data-i18n-aria="resizeProjectPanel" title="Resize project panel" data-i18n-title="resizeProjectPanel"></div>
 
       <main class="canvas-area">
         <div class="canvas-toolbar">

@@ -1,4 +1,5 @@
 export default {
+  "resizeProjectPanel": "プロジェクトパネルの幅を変更",
   "siteSettings": "サイト設定",
   "sitePlugins": "サイトプラグイン",
   "pluginSettingsHint": "これらの設定は静的サイトに適用され、ページ要素ツリーには入りません。",

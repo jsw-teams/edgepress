@@ -11,6 +11,7 @@ export default {
   "build": "Build",
   "pages": "Pages",
   "layers": "Layers",
+  "resizeProjectPanel": "Resize project panel",
   "assets": "Assets",
   "components": "Components",
   "searchPages": "Search pages",
