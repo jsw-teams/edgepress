@@ -13,6 +13,7 @@ import { loadTheme } from "./theme-engine.js";
 import { createFaviconIco } from "./favicon.js";
 import { createBuiltInPlugins } from "./plugins/index.js";
 import { withPluginSettings } from "./plugins/settings.js";
+import { withSiteLayout } from "./site-layout.js";
 
 function sha256(str) {
   return createHash("sha256").update(str).digest("hex").slice(0, 12);
@@ -115,6 +116,15 @@ function buildNavHtml(navItems, currentPath) {
       return `<a class="ep-nav-link" href="${escapeHtml(item.url)}"${aria}${ext}>${escapeHtml(item.label)}</a>`;
     })
     .join("");
+}
+
+function buildFooterLinkItems(links) {
+  return (Array.isArray(links) ? links : []).map((item) => {
+    if (!item || typeof item.label !== "string" || typeof item.url !== "string") return "";
+    const external = /^https?:\/\//i.test(item.url);
+    const rel = external ? ' target="_blank" rel="noopener noreferrer"' : "";
+    return `<a href="${escapeHtml(item.url)}"${rel}>${escapeHtml(item.label)}</a>`;
+  }).filter(Boolean);
 }
 
 const UI_STRINGS = {
@@ -240,6 +250,7 @@ function routeAssetTags(entries, kind, route) {
 export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const t0 = performance.now();
   config = await withPluginSettings(config, cwd);
+  config = await withSiteLayout(config, cwd);
   const siteBaseUrl = normalizeSiteBaseUrl(config.site?.url);
   const contentDir = resolve(cwd, config.build?.contentDir || "content");
   const themesDir = resolve(cwd, config.build?.themesDir || "themes");
@@ -634,6 +645,12 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const hasSitemap = Boolean(sitemapEnabled && siteBaseUrl);
     const rssHref = language === defaultLanguage ? "/rss.xml" : "/rss/" + language + ".xml";
     const dataSaverLabels = { ...dataSaverPlugin.pageConfig(language, config.site.url || config.site.title), ...(selectLocaleValue(dataSaverSource?.labels, language, {}) || {}) };
+    const footerLinks = buildFooterLinkItems(selectLocaleValue(config.site.footerLinks, language, []));
+    const resourceLinks = [
+      ...footerLinks,
+      ...(hasRss ? [`<a href="${escapeHtml(rssHref)}">${escapeHtml(uiFor(language).rss)}</a>`] : []),
+      ...(hasSitemap ? [`<a href="/sitemap.xml">${escapeHtml(uiFor(language).sitemap)}</a>`] : [])
+    ];
     const pageDataSaver = dataSaverEnabled
       ? { ...siteBase.dataSaver, data: Buffer.from(JSON.stringify(dataSaverLabels), "utf8").toString("base64"), labels: dataSaverLabels }
       : siteBase.dataSaver;
@@ -642,6 +659,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         ...siteBase,
         language,
         defaultLanguage,
+        headerLabel: selectLocaleValue(config.site.headerLabel, language, config.site.title),
+        footer: selectLocaleValue(config.site.footer, language, ""),
         direction: pageDirection(language, config.i18n?.directions?.[language] || config.site.direction),
         ui: uiFor(language),
         languageSelectorHtml: buildLanguageSelectorHtml(language, languageDocs),
@@ -652,11 +671,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         rssHref,
         hasRss,
         hasSitemap,
-        resourcesHtml: (hasRss || hasSitemap)
-          ? '<nav aria-label="' + escapeHtml(uiFor(language).resources) + '">' + [
-              ...(hasRss ? ['<a href="' + rssHref + '">' + escapeHtml(uiFor(language).rss) + '</a>'] : []),
-              ...(hasSitemap ? ['<a href="/sitemap.xml">' + escapeHtml(uiFor(language).sitemap) + '</a>'] : [])
-            ].join("") + '</nav>'
+        resourcesHtml: resourceLinks.length
+          ? '<nav aria-label="' + escapeHtml(uiFor(language).resources) + '">' + resourceLinks.join("") + '</nav>'
           : "",
         stylesheetTags: [stylesheetTags, routeStylesheets].filter(Boolean).join("\n"),
         scriptTags: [scriptTags, routeModules].filter(Boolean).join("\n")
@@ -799,11 +815,19 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const pageHtml = `<section class="ep-error-page" aria-labelledby="ep-error-code"><p class="ep-error-code" id="ep-error-code">${escapeHtml(spec.code)}</p>${contentHtml}<p class="ep-error-home"><a class="ep-error-home-link" href="/">${escapeHtml(homeLabel)}</a></p></section>`;
     const hasRss = Boolean(rssEnabled && siteBaseUrl);
     const hasSitemap = Boolean(sitemapEnabled && siteBaseUrl);
+    const errorFooterLinks = buildFooterLinkItems(selectLocaleValue(config.site.footerLinks, defaultErrorLanguage, []));
+    const errorResourceLinks = [
+      ...errorFooterLinks,
+      ...(hasRss ? ['<a href="/rss.xml">' + escapeHtml(errorUi.rss) + '</a>'] : []),
+      ...(hasSitemap ? ['<a href="/sitemap.xml">' + escapeHtml(errorUi.sitemap) + '</a>'] : [])
+    ];
     let html = await theme.render("page", {
       site: {
         ...siteBase,
         language: defaultErrorLanguage,
         defaultLanguage,
+        headerLabel: selectLocaleValue(config.site.headerLabel, defaultErrorLanguage, config.site.title),
+        footer: selectLocaleValue(config.site.footer, defaultErrorLanguage, ""),
         direction: pageDirection(defaultErrorLanguage, config.i18n?.directions?.[defaultErrorLanguage] || config.site.direction),
         ui: errorUi,
         postCount: posts.filter((post) => post.lang === defaultErrorLanguage).length,
@@ -812,11 +836,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         rssHref: defaultErrorLanguage === defaultLanguage ? "/rss.xml" : `/rss/${defaultErrorLanguage}.xml`,
         hasRss,
         hasSitemap,
-        resourcesHtml: (hasRss || hasSitemap)
-          ? '<nav aria-label="' + escapeHtml(errorUi.resources) + '">' + [
-              ...(hasRss ? ['<a href="/rss.xml">' + escapeHtml(errorUi.rss) + '</a>'] : []),
-              ...(hasSitemap ? ['<a href="/sitemap.xml">' + escapeHtml(errorUi.sitemap) + '</a>'] : [])
-            ].join("") + '</nav>'
+        resourcesHtml: errorResourceLinks.length
+          ? '<nav aria-label="' + escapeHtml(errorUi.resources) + '">' + errorResourceLinks.join("") + '</nav>'
           : "",
         stylesheetTags: [stylesheetTags, routeAssetTags(config.site.stylesheets, "stylesheet", "/")].filter(Boolean).join("\n"),
         scriptTags: "",

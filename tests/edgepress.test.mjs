@@ -727,6 +727,88 @@ test("Studio plugin settings stay outside page metadata and reject invalid plugi
   }
 });
 
+test("Studio edits localized site headers, navigation, and footers into the static build", async () => {
+  const siteDir = await mkdtemp(join(tmpdir(), "edgepress-site-layout-"));
+  const rootTemp = `${resolve(tmpdir())}${sep}`;
+  assert.ok(resolve(siteDir).startsWith(rootTemp), "site layout fixture must stay in the temp directory");
+  let studio;
+  try {
+    await mkdir(resolve(siteDir, "content/pages"), { recursive: true });
+    await writeFile(resolve(siteDir, "content/pages/home-en.md"), "---\ntitle: English home\nlang: en\nurl: /\nhomepage: true\n---\n\n# English home\n");
+    await writeFile(resolve(siteDir, "content/pages/home-zh.md"), "---\ntitle: Chinese home\nlang: zh-CN\nurl: /zh-cn/\nhomepage: true\n---\n\n# Chinese home\n");
+    const config = {
+      ...baseConfig,
+      site: {
+        ...baseConfig.site,
+        title: "Layout Fixture",
+        url: "https://layout.example",
+        language: "en",
+        footer: { en: "Default English footer", "zh-CN": "預設頁尾" },
+        footerHtml: '<p>© Layout Fixture</p><a href="/old-privacy/">Old privacy</a>'
+      },
+      navigation: {
+        en: [{ label: "Old home", url: "/" }],
+        "zh-CN": [{ label: "旧首页", url: "/zh-cn/" }]
+      },
+      i18n: { defaultLanguage: "en", languageSelector: true, languageNames: { en: "English", "zh-CN": "简体中文" }, languageSelectorLabel: { en: "Language", "zh-CN": "语言" } },
+      build: { ...baseConfig.build, contentDir: "content", themesDir: resolve(root, "themes"), outputDir: "dist", cacheDir: ".edgepress-cache" },
+      plugins: { search: { enabled: false }, consent: { enabled: false }, rss: { enabled: true }, sitemap: { enabled: true }, toc: { enabled: false }, dataSaver: { enabled: false } },
+      privacy: { consent: { enabled: false } }
+    };
+    studio = await startEditorServer(config, { cwd: siteDir, port: 0 });
+    const baseUrl = `http://${studio.host}:${studio.port}`;
+    const readResponse = await fetch(`${baseUrl}/__edgepress/api/site-layout`);
+    assert.equal(readResponse.status, 200);
+    const layout = await readResponse.json();
+    assert.deepEqual(layout.languages.map((item) => item.tag).sort(), ["en", "zh-CN"].sort());
+    assert.equal(layout.locales.en.header.navigation[0].label, "Old home");
+    assert.equal(layout.locales.en.footer.text, "Default English footer");
+    assert.deepEqual(layout.locales.en.footer.links, [{ label: "Old privacy", url: "/old-privacy/" }]);
+    assert.equal(layout.locales["zh-CN"].footer.text, "預設頁尾");
+
+    const invalid = structuredClone(layout);
+    invalid.locales.en.footer.links = [{ label: "Unsafe", url: "javascript:alert(1)" }];
+    const invalidResponse = await fetch(`${baseUrl}/__edgepress/api/site-layout`, {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(invalid)
+    });
+    assert.equal(invalidResponse.status, 400);
+
+    layout.locales.en.header.brandLabel = "Studio Brand";
+    layout.locales.en.header.navigation = [{ label: "Start", url: "/" }, { label: "Guide", url: "/guide/" }];
+    layout.locales.en.footer.text = "English footer edited in Studio";
+    layout.locales.en.footer.links = [{ label: "Privacy", url: "/privacy/" }, { label: "Outside", url: "https://example.net/privacy" }];
+    layout.locales["zh-CN"].header.brandLabel = "工作室品牌";
+    layout.locales["zh-CN"].header.navigation = [{ label: "首页", url: "/zh-cn/" }];
+    layout.locales["zh-CN"].footer.text = "在工作室编辑的中文页脚";
+    layout.locales["zh-CN"].footer.links = [{ label: "隐私", url: "/zh-cn/privacy/" }];
+    const saveResponse = await fetch(`${baseUrl}/__edgepress/api/site-layout`, {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(layout)
+    });
+    assert.equal(saveResponse.status, 200);
+    const saved = await saveResponse.json();
+    assert.equal(saved.saved, true);
+    assert.equal(saved.layout.locales.en.header.brandLabel, "Studio Brand");
+
+    const english = await readFile(resolve(siteDir, "dist/index.html"), "utf8");
+    const chinese = await readFile(resolve(siteDir, "dist/zh-cn/index.html"), "utf8");
+    assert.match(english, /Studio Brand/);
+    assert.match(english, /class="ep-nav-link" href="\/guide\/"/);
+    assert.match(english, /English footer edited in Studio/);
+    assert.doesNotMatch(english, /Old privacy/);
+    assert.match(english, /href="\/privacy\/"[^>]*>Privacy<\/a>/);
+    assert.match(english, /href="https:\/\/example\.net\/privacy" target="_blank" rel="noopener noreferrer">Outside<\/a>/);
+    assert.match(english, /href="\/rss\.xml"/);
+    assert.match(english, /href="\/sitemap\.xml"/);
+    assert.match(chinese, /工作室品牌/);
+    assert.match(chinese, /class="ep-nav-link" href="\/zh-cn\/"/);
+    assert.match(chinese, /在工作室编辑的中文页脚/);
+    assert.match(chinese, /href="\/zh-cn\/privacy\/"[^>]*>隐私<\/a>/);
+  } finally {
+    await studio?.close();
+    await rm(siteDir, { recursive: true, force: true });
+  }
+});
+
 test("Studio creates pages and Markdown articles that are immediately available in the preview", async () => {
   const siteDir = await mkdtemp(join(tmpdir(), "edgepress-new-page-preview-"));
   const rootTemp = `${resolve(tmpdir())}${sep}`;

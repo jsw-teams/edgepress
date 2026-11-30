@@ -3,7 +3,7 @@
   <div class="ep-container ep-header-inner">
     <a class="ep-brand" href="/">
       <span class="ep-brand-mark" aria-hidden="true">{{#if site.logo}}<img src="{{site.logo}}" alt="" data-ep-essential>{{else}}{{site.brandMark}}{{/if}}</span>
-      <span>{{site.title}}</span>
+      <span>{{#if site.headerLabel}}{{site.headerLabel}}{{else}}{{site.title}}{{/if}}</span>
     </a>
     <nav class="ep-nav" aria-label="{{site.ui.navigation}}">{{{site.navHtml}}}</nav>
     <div class="ep-header-actions">{{{site.languageSelectorHtml}}}</div>

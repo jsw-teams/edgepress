@@ -15,7 +15,7 @@ function setIconLabel(button, name, label) { button.replaceChildren(iconNode(nam
 
 let words = { en: {} };
 
-const state = { locale: "en", project: {}, pluginSettings: {}, docs: [], current: null, documentLoadId: 0, raw: "", blocks: null, markdownNodes: [], selected: null, task: "properties", viewport: "desktop", pane: "pagesPane", assets: [], components: [], dirty: false, previewMode: false, motionAdvanced: false, previewSeq: 0, draftTimer: 0, undo: [], redo: [], editBefore: null, multi: new Set(), draggedId: null };
+const state = { locale: "en", project: {}, pluginSettings: {}, siteLayout: null, siteLayoutLocale: "", siteLayoutTab: "header", docs: [], current: null, documentLoadId: 0, raw: "", blocks: null, markdownNodes: [], selected: null, task: "properties", viewport: "desktop", pane: "pagesPane", assets: [], components: [], dirty: false, previewMode: false, motionAdvanced: false, previewSeq: 0, draftTimer: 0, undo: [], redo: [], editBefore: null, multi: new Set(), draggedId: null };
 const elementTypes = ["container","section","heading","text","link","button","image","icon","video","audio","list","item","divider","spacer","input","textarea","select","option","custom","component"];
 const actionTypes = ["show","hide","toggleVisibility","setState","toggleState","setText","setData","filter","sort","setStyle","setAttribute","focus","scrollTo","playAnimation","pauseAnimation","reverseAnimation","dispatch","navigate","submit","module","delay","group","branch"];
 
@@ -1088,6 +1088,7 @@ function renderCommands(filter="") {
     ["save","save","Ctrl+S",()=>save()],
     ["preview","preview","",()=>reloadPreview()],
     ["build","build","",()=>runBuild()],
+    ["siteLayout","siteLayout","",()=>openSiteLayout()],
     ["layers","layers","",()=>setPane("layersPane")],
     ["pages","pages","",()=>setPane("pagesPane")]
   ].filter((entry)=>`${t(entry[0])} ${t(entry[1])}`.toLowerCase().includes(filter.toLowerCase()));
@@ -1149,6 +1150,79 @@ async function savePluginSettings() {
     status.textContent = `${t("pluginsError")} ${error.message}`; status.dataset.state = "error";
   } finally { button.disabled = false; }
 }
+function renderSiteLayoutLinks(kind) {
+  const root = $(kind === "navigation" ? "#siteNavigationList" : "#siteFooterLinks");
+  root.replaceChildren();
+  const locale = state.siteLayout?.locales?.[state.siteLayoutLocale];
+  const links = locale?.[kind === "navigation" ? "header" : "footer"]?.[kind === "navigation" ? "navigation" : "links"] || [];
+  for (let index = 0; index < links.length; index++) {
+    const link = links[index];
+    const row = document.createElement("div"); row.className = "site-layout-link-row";
+    for (const [field, key, value] of [["label", "siteLinkText", link.label], ["url", "siteLinkUrl", link.url]]) {
+      const input = document.createElement("input"); input.type = "text"; input.maxLength = field === "label" ? 120 : 2048;
+      input.className = "form-control form-control-sm"; input.value = value || "";
+      input.placeholder = t(key); input.setAttribute("aria-label", `${t(key)} ${index + 1}`);
+      input.dataset.siteLayoutKind = kind; input.dataset.siteLayoutField = field; input.dataset.siteLayoutIndex = String(index);
+      row.append(input);
+    }
+    const remove = document.createElement("button"); remove.type = "button";
+    remove.className = "btn btn-icon btn-outline-secondary site-layout-remove"; remove.dataset.siteLayoutRemove = kind; remove.dataset.siteLayoutIndex = String(index);
+    remove.title = t("siteRemoveLink"); remove.setAttribute("aria-label", `${t("siteRemoveLink")} ${index + 1}`); remove.append(iconNode("trash"));
+    row.append(remove); root.append(row);
+  }
+}
+function renderSiteLayout() {
+  if (!state.siteLayout) return;
+  const select = $("#siteLayoutLocale");
+  const previous = state.siteLayoutLocale;
+  select.replaceChildren();
+  for (const language of state.siteLayout.languages || []) {
+    const option = document.createElement("option"); option.value = language.tag; option.textContent = language.label;
+    option.selected = language.tag === previous; select.append(option);
+  }
+  if (!state.siteLayout.locales[state.siteLayoutLocale]) state.siteLayoutLocale = state.siteLayout.languages[0]?.tag || "en";
+  select.value = state.siteLayoutLocale;
+  const locale = state.siteLayout.locales[state.siteLayoutLocale] || { header: {}, footer: {} };
+  $("#siteBrandLabel").value = locale.header.brandLabel || "";
+  $("#siteFooterText").value = locale.footer.text || "";
+  for (const button of $$("[data-site-layout-tab]")) {
+    const active = button.dataset.siteLayoutTab === state.siteLayoutTab;
+    button.classList.toggle("is-active", active); button.setAttribute("aria-selected", String(active));
+  }
+  $("#siteHeaderRegion").hidden = state.siteLayoutTab !== "header";
+  $("#siteFooterRegion").hidden = state.siteLayoutTab !== "footer";
+  renderSiteLayoutLinks("navigation"); renderSiteLayoutLinks("footer");
+}
+async function openSiteLayout() {
+  const status = $("#siteLayoutStatus");
+  status.textContent = ""; status.dataset.state = "";
+  try {
+    state.siteLayout = await request("/__edgepress/api/site-layout");
+    state.siteLayoutLocale = state.project.language || state.siteLayout.languages[0]?.tag || "en";
+    state.siteLayoutTab = "header";
+    renderSiteLayout();
+    const dialog = $("#siteLayoutDialog");
+    if (dialog.showModal) dialog.showModal(); else dialog.setAttribute("open", "");
+  } catch (error) {
+    status.textContent = error.message; status.dataset.state = "error";
+    const dialog = $("#siteLayoutDialog"); if (dialog.showModal) dialog.showModal(); else dialog.setAttribute("open", "");
+  }
+}
+async function saveSiteLayout() {
+  const button = $("#saveSiteLayout");
+  const status = $("#siteLayoutStatus");
+  button.disabled = true; status.textContent = t("saving"); status.dataset.state = "";
+  try {
+    clearTimeout(state.draftTimer);
+    if (state.dirty) await pushDraft();
+    const result = await request("/__edgepress/api/site-layout", { method: "PUT", body: JSON.stringify(state.siteLayout) });
+    state.siteLayout = result.layout;
+    status.textContent = `${t("siteLayoutSaved")} (${result.durationMs} ms)`; status.dataset.state = "success";
+    if (state.current) await reloadPreview(state.current.url);
+  } catch (error) {
+    status.textContent = error.message; status.dataset.state = "error";
+  } finally { button.disabled = false; }
+}
 function openMarkdown() { $("#markdownDock").hidden=false;$(".canvas-area").classList.add("has-markdown");$("#markdownEditor").value=state.raw;$("#markdownTab").classList.add("active");$("#visualTab").classList.remove("active");$("#markdownTab").setAttribute("aria-selected","true");$("#visualTab").setAttribute("aria-selected","false");$("#markdownEditor").focus(); }
 async function runBuild() { const button=$("#buildButton");button.disabled=true;setSaveState(t("building"));try{const result=await request("/__edgepress/api/build",{method:"POST",body:"{}"});setSaveState(`${t("built")} (${result.durationMs} ms)`);if(state.current&&!state.dirty)await reloadPreview(state.current.url);}catch(error){setSaveState(error.message,"error");}finally{button.disabled=false;} }
 function dismissTransientUi() {
@@ -1164,7 +1238,7 @@ function dismissTransientUi() {
   if (!picker.hidden) { picker.hidden = true; focusTarget ||= $("#insertElementButton"); handled = true; }
   const commands = $("#commandPalette");
   if (!commands.hidden) { commands.hidden = true; focusTarget ||= $("#commandButton"); handled = true; }
-  for (const id of ["newPageDialog", "pluginSettingsDialog"]) {
+  for (const id of ["newPageDialog", "pluginSettingsDialog", "siteLayoutDialog"]) {
     const dialog = $("#" + id);
     if (dialog.open || dialog.hasAttribute("open")) {
       if (typeof dialog.close === "function" && dialog.open) dialog.close();
@@ -1242,6 +1316,28 @@ function installListeners() {
   });
   $("#newPageDialog").addEventListener("close", resetContentCreationForm);
   $("#pluginSettingsButton").addEventListener("click",openPluginSettings);$("#closePluginSettings").addEventListener("click",()=>$("#pluginSettingsDialog").close());$("#cancelPluginSettings").addEventListener("click",()=>$("#pluginSettingsDialog").close());$("#savePluginSettings").addEventListener("click",savePluginSettings);
+  $("#siteLayoutButton").addEventListener("click",openSiteLayout);
+  $("#closeSiteLayout").addEventListener("click",()=>$("#siteLayoutDialog").close());
+  $("#cancelSiteLayout").addEventListener("click",()=>$("#siteLayoutDialog").close());
+  $("#saveSiteLayout").addEventListener("click",saveSiteLayout);
+  $("#siteLayoutLocale").addEventListener("change",(event)=>{state.siteLayoutLocale=event.target.value;renderSiteLayout();});
+  for (const button of $$("[data-site-layout-tab]")) button.addEventListener("click",()=>{state.siteLayoutTab=button.dataset.siteLayoutTab;renderSiteLayout();});
+  $("#addNavigationLink").addEventListener("click",()=>{const locale=state.siteLayout?.locales?.[state.siteLayoutLocale];if(!locale)return;locale.header.navigation.push({label:"",url:""});renderSiteLayoutLinks("navigation");});
+  $("#addFooterLink").addEventListener("click",()=>{const locale=state.siteLayout?.locales?.[state.siteLayoutLocale];if(!locale)return;locale.footer.links.push({label:"",url:""});renderSiteLayoutLinks("footer");});
+  $("#siteLayoutDialog").addEventListener("input",(event)=>{
+    const locale=state.siteLayout?.locales?.[state.siteLayoutLocale];if(!locale)return;
+    if(event.target.id==="siteBrandLabel"){locale.header.brandLabel=event.target.value;return;}
+    if(event.target.id==="siteFooterText"){locale.footer.text=event.target.value;return;}
+    const kind=event.target.dataset.siteLayoutKind;const field=event.target.dataset.siteLayoutField;const index=Number(event.target.dataset.siteLayoutIndex);
+    if(!kind||!field||!Number.isInteger(index))return;
+    const links=kind==="navigation"?locale.header.navigation:locale.footer.links;if(links[index])links[index][field]=event.target.value;
+  });
+  $("#siteLayoutDialog").addEventListener("click",(event)=>{
+    const remove=event.target.closest("[data-site-layout-remove]");if(!remove)return;
+    const locale=state.siteLayout?.locales?.[state.siteLayoutLocale];if(!locale)return;
+    const links=remove.dataset.siteLayoutRemove==="navigation"?locale.header.navigation:locale.footer.links;
+    links.splice(Number(remove.dataset.siteLayoutIndex),1);renderSiteLayoutLinks(remove.dataset.siteLayoutRemove);
+  });
   $("#newPageForm").addEventListener("submit",(event)=>{event.preventDefault();if(event.submitter?.value==="cancel"){const dialog=$("#newPageDialog");resetContentCreationForm();if(dialog.open)dialog.close();else dialog.removeAttribute("open");return;}createPage();});
   $("#markdownTab").addEventListener("click",openMarkdown);$("#visualTab").addEventListener("click",()=>{$("#markdownDock").hidden=true;$(".canvas-area").classList.remove("has-markdown");$("#visualTab").classList.add("active");$("#markdownTab").classList.remove("active");$("#visualTab").setAttribute("aria-selected","true");$("#markdownTab").setAttribute("aria-selected","false");});$("#closeMarkdown").addEventListener("click",()=>{$("#markdownDock").hidden=true;$(".canvas-area").classList.remove("has-markdown");$("#visualTab").classList.add("active");$("#markdownTab").classList.remove("active");$("#visualTab").setAttribute("aria-selected","true");$("#markdownTab").setAttribute("aria-selected","false");});
   $("#markdownEditor").addEventListener("focus",beginFieldEdit);$("#markdownEditor").addEventListener("input",(event)=>{state.raw=event.target.value;state.markdownNodes=getMarkdownNodes(state.raw);dirty();renderLayers();});$("#markdownEditor").addEventListener("change",endFieldEdit);$("#markdownEditor").addEventListener("blur",endFieldEdit);

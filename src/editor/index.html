@@ -30,6 +30,7 @@
         <button class="btn btn-primary" id="saveButton" type="button" data-i18n="save">Save</button>
         <button class="btn btn-outline-secondary" id="previewButton" type="button" data-i18n="preview">Preview</button>
         <button class="btn btn-outline-secondary" id="buildButton" type="button" data-i18n="build">Build</button>
+        <button class="btn btn-icon btn-link" id="siteLayoutButton" type="button" aria-label="Header and footer" title="Header and footer" data-i18n-aria="siteLayout" data-i18n-title="siteLayout"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#layout-navbar"/></svg></button>
         <button class="btn btn-link" id="pluginSettingsButton" type="button" data-i18n="sitePlugins">Site settings</button>
         <button class="btn btn-icon btn-link" id="commandButton" type="button" aria-label="Commands" data-i18n-aria="commands" title="Ctrl+K"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#search"/></svg></button>
       </div>
@@ -176,6 +177,29 @@
         <label class="form-field"><span data-i18n="pluginDataSaverMode">Default behavior</span><select id="pluginDataSaverMode" class="form-select form-select-sm"><option value="auto" data-i18n="modeAuto">Automatic</option><option value="low" data-i18n="modeLow">Low data</option><option value="normal" data-i18n="modeNormal">Full mode</option></select></label>
       </section>
       <div class="plugin-settings-footer"><p id="pluginSettingsStatus" role="status" aria-live="polite"></p><div class="dialog-actions d-flex justify-content-end gap-2"><button class="btn btn-outline-secondary" id="cancelPluginSettings" type="button" data-i18n="cancel">Cancel</button><button class="btn btn-primary" id="savePluginSettings" type="button" data-i18n="savePlugins">Save site settings</button></div></div>
+    </dialog>
+
+    <dialog id="siteLayoutDialog" class="dialog site-layout-dialog" aria-labelledby="siteLayoutTitle">
+      <div class="popup-heading"><div><span class="eyebrow" data-i18n="siteLayout">Header and footer</span><h2 id="siteLayoutTitle" data-i18n="siteLayoutTitle">Edit header and footer</h2></div><button class="btn btn-icon" id="closeSiteLayout" type="button" aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#x"/></svg></button></div>
+      <p class="empty-note" data-i18n="siteLayoutHint">These shared regions appear across published pages.</p>
+      <div class="site-layout-toolbar">
+        <div class="site-layout-tabs" role="tablist" aria-label="Site regions" data-i18n-aria="siteRegions">
+          <button class="is-active" id="siteLayoutTabHeader" type="button" role="tab" aria-selected="true" aria-controls="siteHeaderRegion" data-site-layout-tab="header" data-i18n="siteHeader">Header</button>
+          <button id="siteLayoutTabFooter" type="button" role="tab" aria-selected="false" aria-controls="siteFooterRegion" data-site-layout-tab="footer" data-i18n="siteFooter">Footer</button>
+        </div>
+        <label class="form-field site-layout-language"><span data-i18n="siteLayoutLanguage">Language</span><select id="siteLayoutLocale" class="form-select form-select-sm"></select></label>
+      </div>
+      <section id="siteHeaderRegion" class="site-layout-region" role="tabpanel" aria-labelledby="siteLayoutTabHeader">
+        <label class="form-field"><span data-i18n="siteBrandLabel">Brand name</span><input id="siteBrandLabel" class="form-control form-control-sm" maxlength="120"></label>
+        <div class="site-layout-section-heading"><div><h3 data-i18n="siteNavigationLinks">Navigation links</h3><p data-i18n="siteNavigationHint">These links appear in the site header.</p></div><button class="btn btn-outline-secondary btn-sm" id="addNavigationLink" type="button" data-i18n="siteAddLink">Add link</button></div>
+        <div class="site-layout-links" id="siteNavigationList"></div>
+      </section>
+      <section id="siteFooterRegion" class="site-layout-region" role="tabpanel" aria-labelledby="siteLayoutTabFooter" hidden>
+        <label class="form-field"><span data-i18n="siteFooterText">Footer text</span><textarea id="siteFooterText" class="form-control" rows="4" maxlength="4000"></textarea></label>
+        <div class="site-layout-section-heading"><div><h3 data-i18n="siteFooterLinks">Footer links</h3><p data-i18n="siteFooterLinksHint">These links appear beside RSS and sitemap links when enabled.</p></div><button class="btn btn-outline-secondary btn-sm" id="addFooterLink" type="button" data-i18n="siteAddLink">Add link</button></div>
+        <div class="site-layout-links" id="siteFooterLinks"></div>
+      </section>
+      <div class="site-layout-footer"><p id="siteLayoutStatus" role="status" aria-live="polite"></p><div class="dialog-actions d-flex justify-content-end gap-2"><button class="btn btn-outline-secondary" id="cancelSiteLayout" type="button" data-i18n="cancel">Cancel</button><button class="btn btn-primary" id="saveSiteLayout" type="button" data-i18n="saveSiteLayout">Save header and footer</button></div></div>
     </dialog>
   </div>
 </body>

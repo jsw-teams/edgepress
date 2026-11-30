@@ -28,6 +28,7 @@ edgepress new "A post"
 
 - Write articles and pages in `content/posts/*.md` and `content/pages/*.md`.
 - Add visual elements in Studio. Layout data is stored beside Markdown as a `.blocks.json` file and referenced by frontmatter.
+- Edit the shared site header and footer from Studio's layout control. Brand text, localized navigation, footer copy, and footer links are saved in `site.layout.json`; saving rebuilds the static output and local preview. Existing trusted footer HTML is presented as editable text and links when this layout is first saved.
 - Use `container`, `section`, `list`, and `component` elements to arrange reusable content. Element styles and responsive overrides are part of the saved data.
 - Save a selected element as a reusable component in `content/components/`.
 - Configure element interactions and Web Animations API keyframes from the element task panels. Pages without those capabilities do not receive those runtimes.

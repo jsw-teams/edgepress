@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { buildSite } from "../build.js";
 import { parseFrontmatter, createContentAst, ELEMENTS_MARKER } from "../content.js";
 import { validateElementTree } from "../blocks.js";
+import { normalizeSiteLayoutForSave, SITE_LAYOUT_FILE, siteLayoutForEditor } from "../site-layout.js";
 
 const EDITOR_DIR = dirname(fileURLToPath(import.meta.url));
 const MIME = {
@@ -354,6 +355,18 @@ export async function startEditorServer(config, options = {}) {
       }
       if (url.pathname === "/__edgepress/api/project" && method === "GET") {
         return json(res, { title: config.site?.title || "EdgePress", language: config.site?.language || "en", url: config.site?.url || "" });
+      }
+      if (url.pathname === "/__edgepress/api/site-layout" && method === "GET") {
+        return json(res, await siteLayoutForEditor(config, cwd));
+      }
+      if (url.pathname === "/__edgepress/api/site-layout" && method === "PUT") {
+        const layout = normalizeSiteLayoutForSave(JSON.parse(await readRequestBody(req)), config);
+        await atomicWrite(resolve(cwd, SITE_LAYOUT_FILE), `${JSON.stringify(layout, null, 2)}\n`);
+        const result = await buildSite(config, cwd);
+        const previewConfig = { ...config, build: { ...config.build, outputDir: previewDir, cacheDir } };
+        await buildSite(previewConfig, cwd, { overrides: new Map(drafts), editorPreview: true });
+        previewGeneration++;
+        return json(res, { saved: true, layout: await siteLayoutForEditor(config, cwd), durationMs: result.durationMs });
       }
       if (url.pathname === "/__edgepress/api/plugins" && method === "GET") {
         return json(res, await currentPluginSettings(config, cwd));
