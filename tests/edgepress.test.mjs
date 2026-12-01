@@ -511,6 +511,9 @@ test("Consent is optional and disabled builds omit its runtime, styles, and fall
 
 test("Trusted site stylesheets and client modules load only on their configured routes", async () => {
   const outDir = resolve(root, ".test-dist-site-assets");
+  const staticDir = await mkdtemp(join(tmpdir(), "edgepress-site-assets-"));
+  const stylesheet = ".ep-study { color: #a75b39; background-image: url(\"./study-bg.webp\"); }";
+  const moduleSource = "document.documentElement.dataset.siteModule = 'loaded';";
   const config = {
     ...baseConfig,
     site: {
@@ -518,16 +521,26 @@ test("Trusted site stylesheets and client modules load only on their configured 
       stylesheets: [{ href: "/study.css", routes: ["/", "/pages/about/"] }],
       clientModules: [{ src: "/app.js", routes: ["/", "/pages/about/"] }]
     },
-    build: { ...baseConfig.build, outputDir: outDir }
+    build: { ...baseConfig.build, staticDir, outputDir: outDir }
   };
   try {
+    await writeFile(resolve(staticDir, "study.css"), stylesheet);
+    await writeFile(resolve(staticDir, "app.js"), moduleSource);
+    await writeFile(resolve(staticDir, "_headers"), "/\n  Cache-Control: no-store\n");
     await buildSite(config, root);
     const home = await readFile(resolve(outDir, "index.html"), "utf8");
     const about = await readFile(resolve(outDir, "pages/about/index.html"), "utf8");
     const archive = await readFile(resolve(outDir, "archives/index.html"), "utf8");
-    assert.match(home, /<link rel="stylesheet" href="\/study\.css">/);
-    assert.match(home, /<script type="module" src="\/app\.js"><\/script>/);
-    assert.match(about, /<script type="module" src="\/app\.js"><\/script>/);
+    const stylesheetUrl = home.match(/<link rel="stylesheet" href="(\/study\.[a-f0-9]{12}\.css)">/)?.[1];
+    const moduleUrl = home.match(/<script type="module" src="(\/app\.[a-f0-9]{12}\.js)"><\/script>/)?.[1];
+    assert.ok(stylesheetUrl, "site CSS references a content-hashed asset");
+    assert.ok(moduleUrl, "site JavaScript references a content-hashed asset");
+    assert.ok(about.includes(`src="${moduleUrl}"`));
+    assert.equal(await readFile(resolve(outDir, stylesheetUrl.slice(1)), "utf8"), stylesheet);
+    assert.equal(await readFile(resolve(outDir, moduleUrl.slice(1)), "utf8"), moduleSource);
+    const headers = await readFile(resolve(outDir, "_headers"), "utf8");
+    assert.match(headers, new RegExp(`${stylesheetUrl.replaceAll(".", "\\.")}\\n  Cache-Control: public, max-age=31536000, immutable`));
+    assert.match(headers, new RegExp(`${moduleUrl.replaceAll(".", "\\.")}\\n  Cache-Control: public, max-age=31536000, immutable`));
     assert.doesNotMatch(archive, /(?:study\.css|app\.js)/);
     await assert.rejects(
       buildSite({ ...config, site: { ...config.site, clientModules: ["javascript:alert(1)"] } }, root),
@@ -535,6 +548,7 @@ test("Trusted site stylesheets and client modules load only on their configured 
     );
   } finally {
     await rm(outDir, { recursive: true, force: true });
+    await rm(staticDir, { recursive: true, force: true });
   }
 });
 

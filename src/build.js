@@ -247,6 +247,79 @@ function routeAssetTags(entries, kind, route) {
   return tags.join("\n");
 }
 
+async function fingerprintTrustedSiteAssets(config, cwd, outputDir) {
+  const roots = [config.build?.staticDir, config.build?.assetsDir]
+    .filter((directory) => typeof directory === "string" && directory.trim())
+    .map((directory) => resolve(cwd, directory));
+  const fingerprintedUrls = new Set();
+  const mapEntries = async (entries, kind) => {
+    if (!Array.isArray(entries)) return entries;
+    const field = kind === "module" ? "src" : "href";
+    const mapped = [];
+    for (const entry of entries) {
+      const url = String(typeof entry === "string" ? entry : entry?.[field] || "").trim();
+      const extension = extname(url).toLowerCase();
+      if (!url.startsWith("/") || url.startsWith("//") || ![".css", ".js", ".mjs"].includes(extension) || /[?#\\\s"'<>\u0000-\u001f]/.test(url)) {
+        mapped.push(entry);
+        continue;
+      }
+
+      let relativePath;
+      try { relativePath = decodeURIComponent(url.slice(1)); }
+      catch { mapped.push(entry); continue; }
+      if (!relativePath || relativePath.includes("\\") || relativePath.split("/").some((part) => !part || part === "." || part === "..")) {
+        mapped.push(entry);
+        continue;
+      }
+
+      let sourcePath = "";
+      for (const root of roots) {
+        const candidate = resolve(root, relativePath);
+        if (!candidate.startsWith(`${root}${sep}`)) continue;
+        try {
+          if ((await stat(candidate)).isFile()) { sourcePath = candidate; break; }
+        } catch (error) {
+          if (error.code !== "ENOENT") throw error;
+        }
+      }
+      if (!sourcePath) { mapped.push(entry); continue; }
+
+      const bytes = await readFile(sourcePath);
+      const sourceExtension = extname(relativePath);
+      const outputName = `${basename(relativePath, sourceExtension)}.${sha256(bytes)}${sourceExtension}`;
+      const outputRelativePath = join(dirname(relativePath), outputName);
+      const outputPath = resolve(outputDir, outputRelativePath);
+      if (!outputPath.startsWith(`${resolve(outputDir)}${sep}`)) {
+        mapped.push(entry);
+        continue;
+      }
+      await mkdir(dirname(outputPath), { recursive: true });
+      await writeFile(outputPath, bytes);
+      const fingerprintedUrl = `/${outputRelativePath.split(sep).join("/")}`;
+      fingerprintedUrls.add(fingerprintedUrl);
+      mapped.push(typeof entry === "string" ? fingerprintedUrl : { ...entry, [field]: fingerprintedUrl });
+    }
+    return mapped;
+  };
+
+  if (!config.site || typeof config.site !== "object") return { stylesheets: undefined, clientModules: undefined };
+  const stylesheets = await mapEntries(config.site.stylesheets, "stylesheet");
+  const clientModules = await mapEntries(config.site.clientModules, "module");
+  if (fingerprintedUrls.size) {
+    const headersPath = join(outputDir, "_headers");
+    try {
+      const headers = await readFile(headersPath, "utf8");
+      const rules = [...fingerprintedUrls]
+        .map((url) => `${url}\n  Cache-Control: public, max-age=31536000, immutable`)
+        .join("\n\n");
+      await writeFile(headersPath, `${headers.trimEnd()}\n\n${rules}\n`);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
+  return { stylesheets, clientModules };
+}
+
 export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const t0 = performance.now();
   config = await withPluginSettings(config, cwd);
@@ -314,6 +387,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       if (typeof name === "string" && basename(name) === name) await rm(join(assetsOutDir, name), { force: true });
     }
   } catch {}
+
+  const siteAssets = await fingerprintTrustedSiteAssets(config, cwd, outputDir);
 
   const stylesheets = [];
   const scripts = [];
@@ -636,8 +711,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       ? canonicalDocs.map((doc) => `<link rel="alternate" hreflang="${escapeHtml(doc.lang)}" href="${escapeHtml(doc.canonical)}">`).join("")
       : "";
     const canonical = pageData.canonical || canonicalUrl(relUrl, siteBaseUrl);
-    const routeStylesheets = routeAssetTags(config.site.stylesheets, "stylesheet", relUrl);
-    const routeModules = routeAssetTags(config.site.clientModules, "module", relUrl);
+    const routeStylesheets = routeAssetTags(siteAssets.stylesheets, "stylesheet", relUrl);
+    const routeModules = routeAssetTags(siteAssets.clientModules, "module", relUrl);
     const localPosts = posts.filter((post) => post.lang === language);
     const localPages = regularPages.filter((page) => page.lang === language);
     const languageHasRss = language === defaultLanguage || (/^[A-Za-z0-9-]{1,64}$/.test(language) && outputLanguages.includes(language));
@@ -839,7 +914,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         resourcesHtml: errorResourceLinks.length
           ? '<nav aria-label="' + escapeHtml(errorUi.resources) + '">' + errorResourceLinks.join("") + '</nav>'
           : "",
-        stylesheetTags: [stylesheetTags, routeAssetTags(config.site.stylesheets, "stylesheet", "/")].filter(Boolean).join("\n"),
+        stylesheetTags: [stylesheetTags, routeAssetTags(siteAssets.stylesheets, "stylesheet", "/")].filter(Boolean).join("\n"),
         scriptTags: "",
         search: { enabled: false },
         consent: { enabled: false },
