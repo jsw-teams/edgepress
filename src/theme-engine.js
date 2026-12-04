@@ -192,6 +192,7 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}) 
     name: chain[0].name,
     chain: chain.map((c) => c.name),
     manifest: chain[0].manifest,
+    tokens: mergedTokens,
     tokenStyleTag,
     getLayout,
     collectThemeAssets,

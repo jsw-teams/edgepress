@@ -7,4 +7,3 @@
 .ep-toc a.is-active { color: var(--ep-color-brand, #315f4a); font-weight: 700; background: color-mix(in srgb, var(--ep-color-brand, #315f4a) 8%, transparent); }
 .ep-toc a:focus-visible { outline: 2px solid var(--ep-color-brand, #315f4a); outline-offset: 2px; }
 @media (max-width: 780px) { .ep-toc { position: static; max-height: none; margin-block: var(--ep-space-8, 32px); } }
-@media (prefers-reduced-motion: reduce) { .ep-toc a { scroll-behavior: auto; } }

@@ -58,7 +58,6 @@
   }
   const disclosures = [...disclosuresById.values()];
   function appendServiceList(parent, items) {
-    const heading = make("small", "ep-consent-service-heading", ui.serviceList);
     const list = make("ul", "ep-consent-services");
     for (const service of items) {
       const item = make("li", "ep-consent-service");
@@ -72,7 +71,7 @@
       if (details.textContent) item.append(details);
       list.append(item);
     }
-    parent.append(heading, list);
+    parent.append(list);
   }
 
   const root = make("div", "ep-consent-root");
@@ -81,7 +80,8 @@
   const bannerCopy = make("div", "ep-consent-banner-copy");
   bannerCopy.append(make("strong", "", ui.title), make("p", "", ui.banner));
   const bannerGpc = make("small", "ep-consent-banner-gpc", ui.gpc);
-  bannerGpc.hidden = navigator.globalPrivacyControl !== true;
+  const gpcCategories = new Set(["targetedAds", "saleShare"]);
+  bannerGpc.hidden = navigator.globalPrivacyControl !== true || !disclosures.some((service) => gpcCategories.has(service.category));
   bannerCopy.append(bannerGpc);
   const bannerActions = make("div", "ep-consent-actions");
   const bannerReject = make("button", "ep-consent-button", ui.rejectAll);
@@ -119,7 +119,7 @@
   intro.id = "ep-consent-intro";
   const gpcNote = make("p", "ep-consent-gpc", ui.gpc);
   gpcNote.setAttribute("role", "status");
-  gpcNote.hidden = navigator.globalPrivacyControl !== true;
+  gpcNote.hidden = bannerGpc.hidden;
   const categories = make("div", "ep-consent-categories");
   const required = make("div", "ep-consent-category ep-consent-required");
   const requiredCopy = make("div", "ep-consent-category-copy");
@@ -131,14 +131,14 @@
 
   const checkboxes = new Map();
   const servicesByCategory = new Map(optionalCategories.map((category) => [category, disclosures.filter((service) => service.category === category)]));
+  const configuredCategories = new Set(optionalCategories.filter((category) => servicesByCategory.get(category)?.length));
   for (const category of optionalCategories) {
+    const configured = servicesByCategory.get(category) || [];
+    if (!configured.length) continue;
     const row = make("label", "ep-consent-category");
     const copy = make("span", "ep-consent-category-copy");
     copy.append(make("strong", "", ui[category]), make("small", "", ui[`${category}Info`]));
-    const configured = servicesByCategory.get(category) || [];
-    if (configured.length) {
-      appendServiceList(copy, configured);
-    } else copy.append(make("small", "ep-consent-unconfigured", category === "analytics" ? ui.analyticsNotConfigured : ui.noCategoryServices));
+    appendServiceList(copy, configured);
     const input = make("input", "ep-consent-toggle");
     input.type = "checkbox";
     input.dataset.category = category;
@@ -152,8 +152,6 @@
     checkboxes.set(category, input);
   }
 
-  const none = make("p", "ep-consent-none", ui.noServices);
-  none.hidden = disclosures.some((service) => service.category !== "essential");
   const saveStatus = make("p", "ep-consent-save-status");
   saveStatus.setAttribute("role", "status");
   saveStatus.hidden = true;
@@ -168,7 +166,7 @@
   accept.type = "button";
   accept.dataset.consentAction = "accept";
   panelActions.append(reject, save, accept);
-  dialog.append(heading, intro, gpcNote, categories, none, saveStatus, panelActions);
+  dialog.append(heading, intro, gpcNote, categories, saveStatus, panelActions);
   layer.append(backdrop, dialog);
   root.append(banner, layer);
   document.body.append(root);
@@ -193,10 +191,11 @@
 
   const gpcActive = navigator.globalPrivacyControl === true;
   const emptyCategories = () => Object.fromEntries(optionalCategories.map((category) => [category, false]));
+  const allConfiguredCategories = () => ({ ...emptyCategories(), ...Object.fromEntries([...configuredCategories].map((category) => [category, true])) });
   let record = null;
   try {
     const stored = JSON.parse(localStorage.getItem(storageKey) || "null");
-    if (stored && stored.schemaVersion === 1 && Number(stored.policyVersion) === Number(config.version || 1) && Number(stored.expiresAt) > Date.now()) record = stored;
+    if (stored && stored.schemaVersion === 1 && Number(stored.policyVersion) === Number(config.version || 1) && String(stored.policyHash || "") === String(config.policyHash || "") && Number(stored.expiresAt) > Date.now()) record = stored;
   } catch {}
   let choice = { ...emptyCategories(), ...(record?.categories && typeof record.categories === "object" ? record.categories : {}) };
   if (record?.categories?.marketing !== undefined && record?.categories?.targetedAds === undefined) choice.targetedAds = Boolean(record.categories.marketing);
@@ -243,6 +242,7 @@
     return {
       schemaVersion: 1,
       policyVersion: Number(config.version || 1),
+      policyHash: String(config.policyHash || ""),
       decision,
       categories: { ...choice, essential: true },
       decisionAt: decision === "saved" ? now : Number(record?.decisionAt) || null,
@@ -282,6 +282,7 @@
     const now = Date.now();
     record = {
       ...previous,
+      policyHash: String(config.policyHash || ""),
       categories: { ...choice, essential: true },
       updatedAt: now,
       gpc: { saleShareOptOut: true, targetedAdsOptOut: true, lastSeenAt: now }
@@ -313,7 +314,7 @@
     target?.focus?.();
   }
   function acceptAll() {
-    choice = Object.fromEntries(optionalCategories.map((category) => [category, true]));
+    choice = allConfiguredCategories();
     for (const [category, input] of checkboxes) input.checked = choice[category];
     persist("saved");
   }

@@ -206,8 +206,9 @@ function renderNode(node, context, depth = 0, componentStack = []) {
     return output;
   }
   if (type === "image") {
+    if (!Object.hasOwn(props, "alt")) throw new Error(`Image element "${node.id || "(unknown)"}" must define alt text; use an empty string only when the image is decorative`);
     const src = safeUrl(props.src);
-    const alt = String(props.alt || "");
+    const alt = String(props.alt ?? "");
     const loading = props.loading === "eager" ? "eager" : "lazy";
     const dimensions = ["width", "height"].filter((key) => Number.isFinite(Number(props[key])) && Number(props[key]) > 0)
       .map((key) => `${key}="${Math.floor(Number(props[key]))}"`).join(" ");

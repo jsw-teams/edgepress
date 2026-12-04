@@ -42,9 +42,9 @@ export const consentMessages = {
     analytics: "Analytics", analyticsInfo: "Measure site usage to improve content and performance.",
     targetedAds: "Targeted advertising", targetedAdsInfo: "Personalize or measure advertising across services.",
     saleShare: "Sale or sharing of personal information", saleShareInfo: "Allow services that may sell or share personal information.",
-    alwaysOn: "Always on", gpc: "Global Privacy Control is active. Sale, sharing, and targeted advertising services are blocked while it is active; your saved choices are kept.",
+    alwaysOn: "Always on", gpc: "Global Privacy Control is active. Configured advertising or sharing services are blocked while it is active; your saved choices are kept.",
     acceptAll: "Accept all", rejectAll: "Reject all optional", customize: "Choose by purpose", save: "Save choices", close: "Close",
-    noServices: "No optional services are configured; no optional tracking scripts run.", serviceList: "Services on this site", noCategoryServices: "No service is configured for this purpose.", analyticsNotConfigured: "No analytics provider is configured. No analytics or tracking script runs.", preferenceStorageTitle: "Privacy choice storage", firstParty: "This site", preferenceStoragePurpose: "Stores your privacy choices so the banner does not return after every page view.", storageLabel: "Storage", noScript: "JavaScript is disabled. Optional services remain off, and required site features remain available.",
+    preferenceStorageTitle: "Privacy choice storage", firstParty: "This site", preferenceStoragePurpose: "Stores your privacy choices so the banner does not return after every page view.", storageLabel: "Storage", noScript: "JavaScript is disabled. Optional services remain off, and required site features remain available.",
     saved: "Your privacy choices were saved.", updated: "Your choices were updated.", error: "Preferences could not be saved in this browser. Optional services will remain off until this page reloads."
   },
   "zh-CN": {
@@ -55,9 +55,9 @@ export const consentMessages = {
     analytics: "统计分析", analyticsInfo: "衡量网站使用情况，以改进内容和性能。",
     targetedAds: "定向广告", targetedAdsInfo: "在不同服务间个性化或衡量广告。",
     saleShare: "出售或共享个人信息", saleShareInfo: "允许可能出售或共享个人信息的服务。",
-    alwaysOn: "始终启用", gpc: "Global Privacy Control 信号已启用。信号有效期间将阻止出售、共享和定向广告服务；保留你已保存的用途选择。",
+    alwaysOn: "始终启用", gpc: "Global Privacy Control 信号已启用。信号有效期间将阻止已配置的广告或信息共享服务；保留你已保存的用途选择。",
     acceptAll: "全部接受", rejectAll: "拒绝全部可选项", customize: "按用途选择", save: "保存选择", close: "关闭",
-    noServices: "尚未配置可选服务，网站不会运行可选追踪脚本。", serviceList: "本站使用的服务", noCategoryServices: "此用途尚未配置服务。", analyticsNotConfigured: "尚未配置统计服务，不会运行分析或追踪脚本。", preferenceStorageTitle: "隐私选择存储", firstParty: "本站", preferenceStoragePurpose: "保存你的隐私选择，避免每次浏览页面都重新显示横幅。", storageLabel: "存储方式", noScript: "JavaScript 已关闭。可选服务保持关闭，网站必要功能仍可使用。",
+    preferenceStorageTitle: "隐私选择存储", firstParty: "本站", preferenceStoragePurpose: "保存你的隐私选择，避免每次浏览页面都重新显示横幅。", storageLabel: "存储方式", noScript: "JavaScript 已关闭。可选服务保持关闭，网站必要功能仍可使用。",
     saved: "隐私选择已保存。", updated: "选择已更新。", error: "此浏览器无法保存偏好设置。刷新页面前，可选服务将保持关闭。"
   },
   "zh-TW": {
@@ -68,9 +68,9 @@ export const consentMessages = {
     analytics: "統計分析", analyticsInfo: "衡量網站使用情形，以改善內容與效能。",
     targetedAds: "目標式廣告", targetedAdsInfo: "在不同服務間個人化或衡量廣告。",
     saleShare: "出售或分享個人資訊", saleShareInfo: "允許可能出售或分享個人資訊的服務。",
-    alwaysOn: "一律啟用", gpc: "Global Privacy Control 訊號已啟用。訊號有效期間會阻擋出售、分享與目標式廣告服務；保留你已儲存的用途選擇。",
+    alwaysOn: "一律啟用", gpc: "Global Privacy Control 訊號已啟用。訊號有效期間會阻擋已設定的廣告或資訊分享服務；保留你已儲存的用途選擇。",
     acceptAll: "全部接受", rejectAll: "拒絕全部可選項目", customize: "依用途選擇", save: "儲存選項", close: "關閉",
-    noServices: "尚未設定可選服務，網站不會執行可選追蹤指令碼。", serviceList: "本站使用的服務", noCategoryServices: "此用途尚未設定服務。", analyticsNotConfigured: "尚未設定統計服務，不會執行分析或追蹤指令碼。", preferenceStorageTitle: "隱私選擇儲存空間", firstParty: "本站", preferenceStoragePurpose: "儲存你的隱私選擇，避免每次瀏覽頁面都重新顯示橫幅。", storageLabel: "儲存方式", noScript: "JavaScript 已關閉。可選服務維持關閉，網站必要功能仍可使用。",
+    preferenceStorageTitle: "隱私選擇儲存空間", firstParty: "本站", preferenceStoragePurpose: "儲存你的隱私選擇，避免每次瀏覽頁面都重新顯示橫幅。", storageLabel: "儲存方式", noScript: "JavaScript 已關閉。可選服務維持關閉，網站必要功能仍可使用。",
     saved: "隱私選項已儲存。", updated: "選項已更新。", error: "此瀏覽器無法儲存偏好設定。重新載入頁面前，可選服務將維持關閉。"
   },
   ja: {
@@ -81,9 +81,9 @@ export const consentMessages = {
     analytics: "アクセス解析", analyticsInfo: "サイトの利用状況を測定し、内容や性能を改善します。",
     targetedAds: "ターゲティング広告", targetedAdsInfo: "サービス間で広告をパーソナライズまたは測定します。",
     saleShare: "個人情報の販売または共有", saleShareInfo: "個人情報を販売または共有する可能性のあるサービスを許可します。",
-    alwaysOn: "常に有効", gpc: "Global Privacy Control の信号が有効です。有効な間は販売、共有、ターゲティング広告サービスを停止し、保存済みの目的別設定は保持します。",
+    alwaysOn: "常に有効", gpc: "Global Privacy Control の信号が有効です。有効な間は設定された広告または共有サービスを停止し、保存済みの目的別設定は保持します。",
     acceptAll: "すべて許可", rejectAll: "任意項目をすべて拒否", customize: "目的ごとに選択", save: "選択を保存", close: "閉じる",
-    noServices: "任意サービスは設定されていません。任意の解析と追跡スクリプトは動作しません。", serviceList: "このサイトで使用するサービス", noCategoryServices: "この目的のサービスは設定されていません。", analyticsNotConfigured: "解析プロバイダーは設定されていません。解析スクリプトは動作しません。", preferenceStorageTitle: "プライバシー選択の保存", firstParty: "このサイト", preferenceStoragePurpose: "ページを開くたびにバナーが表示されないよう、プライバシー選択を保存します。", storageLabel: "保存方法", noScript: "JavaScript が無効です。任意サービスは無効のままで、サイトの必須機能は利用できます。",
+    preferenceStorageTitle: "プライバシー選択の保存", firstParty: "このサイト", preferenceStoragePurpose: "ページを開くたびにバナーが表示されないよう、プライバシー選択を保存します。", storageLabel: "保存方法", noScript: "JavaScript が無効です。任意サービスは無効のままで、サイトの必須機能は利用できます。",
     saved: "プライバシー設定を保存しました。", updated: "設定を更新しました。", error: "このブラウザーでは設定を保存できません。ページを再読み込みするまで任意サービスは無効です。"
   }
 };

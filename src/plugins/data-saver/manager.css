@@ -21,4 +21,3 @@ img.ep-media-failed { display: none !important; }
   .ep-data-saver-fallback { align-items: stretch; flex-direction: column; gap: .8rem; }
   .ep-data-saver-fallback button { width: 100%; }
 }
-@media (prefers-reduced-motion: reduce) { .ep-data-saver-fallback, .ep-data-saver-full-version, .ep-media-load { scroll-behavior: auto; } }

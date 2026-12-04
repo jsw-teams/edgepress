@@ -11,6 +11,7 @@
     "--ep-color-surface": "#ffffff",
     "--ep-color-text": "#242a25",
     "--ep-color-muted": "#66716a",
+    "--ep-color-focus": "#315f4a",
     "--ep-color-border": "#dfe3dc",
     "--ep-color-code-surface": "#1e2622",
     "--ep-color-code-header": "#28312c",

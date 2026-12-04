@@ -10,6 +10,7 @@ import { resolve, join, basename, extname, dirname, sep } from "node:path";
 import { mapPool, parseFrontmatter, renderMarkdown, renderContentAst, createContentAst, ELEMENTS_MARKER, minifyCss, escapeHtml } from "./content.js";
 import { renderElementTree } from "./blocks.js";
 import { loadTheme } from "./theme-engine.js";
+import { assertAccessibleHtml, validateDesignTokens } from "./accessibility.js";
 import { createFaviconIco } from "./favicon.js";
 import { createBuiltInPlugins } from "./plugins/index.js";
 import { withPluginSettings } from "./plugins/settings.js";
@@ -374,6 +375,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
 
   // 2. 加载主题（含 extends 继承链、Token 覆盖与 Hooks）
   const theme = await loadTheme(themesDir, config.theme?.name || "default", config.theme?.tokens);
+  validateDesignTokens(theme.tokens, String(config.site?.title || config.site?.url || "site"));
 
   // 3. 处理并写入主题静态资源（CSS 自动压缩）
   const assetMap = await theme.collectThemeAssets();
@@ -410,6 +412,12 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     }
     themeAssetNames.push(outputName);
   }
+  const accessibilityCss = await readFile(new URL("./runtime/accessibility.css", import.meta.url));
+  const accessibilityText = config.build?.minifyCss !== false ? minifyCss(accessibilityCss.toString("utf8")) : accessibilityCss.toString("utf8");
+  const accessibilityName = `ep-accessibility.${sha256(accessibilityText)}.css`;
+  await writeFile(join(assetsOutDir, accessibilityName), accessibilityText, "utf8");
+  stylesheets.push(`/assets/${accessibilityName}`);
+  themeAssetNames.push(accessibilityName);
   const designStylesheets = config.designSystem?.stylesheets ?? [];
   if (!Array.isArray(designStylesheets) || designStylesheets.some((name) => name !== "bootstrap")) {
     throw new Error('designSystem.stylesheets may contain only "bootstrap"');
@@ -428,7 +436,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
 
   // Keep the optional CSS foundation below the theme tokens and theme overrides.
   stylesheets.sort((a, b) => {
-    const rank = (s) => (s.includes("ep-bootstrap.") ? 0 : s.includes("tokens.css") ? 1 : s.includes("theme.css") ? 2 : 3);
+    const rank = (s) => (s.includes("ep-bootstrap.") ? 0 : s.includes("tokens.css") ? 1 : s.includes("theme.css") ? 2 : s.includes("ep-accessibility.") ? 4 : 3);
     return rank(a) - rank(b);
   });
 
@@ -756,6 +764,16 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       posts: localPosts,
       recentPosts: localPosts.slice(0, 6)
     });
+    if (pageData.homepage) {
+      if (![...html.matchAll(/<h1\b/gi)].length) {
+        const heading = escapeHtml(pageData.heading || config.site?.title || "Home");
+        html = html.replace(/<main\b[^>]*>/i, (main) => `${main}<h1 class="ep-a11y-heading">${heading}</h1>`);
+      }
+    } else {
+      html = html.replace(/(<article\b[^>]*class="[^"]*\bep-prose\b[^"]*"[^>]*>)([\s\S]*?)(<\/article\s*>)/i, (_, start, content, end) =>
+        start + content.replace(/<\/?h1\b/gi, (tag) => tag.replace(/h1/i, (name) => name.toLowerCase() === "h1" ? "h2" : "h2")) + end
+      );
+    }
     if (runtimeUrls.icons) {
       html = html.replace(/<use data-ep-icon="([a-z0-9-]+)"><\/use>/gi, (markup, name) =>
         `<use href="${runtimeUrls.icons}#${name.toLowerCase()}"></use>`
@@ -802,6 +820,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       ...pluginRuntimeTags
     ].filter(Boolean).join("\n");
     if (runtimeTags) html = html.replace(/<\/body\s*>/i, `${runtimeTags}\n</body>`);
+    assertAccessibleHtml(html, relUrl || "/");
     await writeFile(join(targetDir, "index.html"), html, "utf8");
   }
 
@@ -932,6 +951,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       recentPosts: []
     });
     html = html.replace(/<\/head\s*>/i, '<meta name="robots" content="noindex, nofollow">\n</head>');
+    assertAccessibleHtml(html, `/${spec.filename}`);
     await writeFile(join(outputDir, spec.filename), html, "utf8");
   }
 

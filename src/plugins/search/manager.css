@@ -40,4 +40,3 @@
 @keyframes ep-search-enter { from { opacity: 0; transform: translateY(-9px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes ep-search-spin { to { transform: rotate(1turn); } }
 @media (max-width: 600px) { .ep-search-layer { align-items: end; padding: 10px; } .ep-search-dialog { max-height: min(88vh, 780px); border-radius: 18px; } .ep-search-heading { padding: 18px 18px 12px; } .ep-search-form { margin-inline: 14px; } .ep-search-status { margin-inline: 18px; } .ep-search-results { padding-inline: 14px; } .ep-search-footer { padding-inline: 18px; } .ep-search-keys { display: none; } }
-@media (prefers-reduced-motion: reduce) { .ep-search-scrim, .ep-search-dialog, .ep-search-status.is-loading::before { animation: none !important; } .ep-search-form, .ep-search-result { transition: none !important; } .ep-search-result.is-active { transform: none; } }

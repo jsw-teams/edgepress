@@ -19,7 +19,9 @@ test("Built-in plugins localize and normalize their settings", () => {
   const plugins = createBuiltInPlugins({
     site: { language: "ja-JP", url: "https://example.test" },
     plugins: { search: { enabled: true, maxResults: 99 }, rss: { enabled: true }, sitemap: { enabled: true }, toc: { enabled: true }, dataSaver: { enabled: true, mode: "low" } },
-    privacy: { consent: { enabled: true, version: 4, expiryDays: 90 } }
+    privacy: { consent: { enabled: true, version: 4, expiryDays: 90, services: [
+      { id: "site-metrics", title: "Site metrics", provider: "Example Metrics", category: "analytics", purpose: "Measure site visits.", src: "https://metrics.example.test/client.js" }
+    ] } }
   });
   assert.deepEqual(Object.keys(plugins).sort(), ["consent", "dataSaver", "rss", "search", "sitemap", "toc"]);
   assert.equal(plugins.search.enabled, true);
@@ -29,6 +31,8 @@ test("Built-in plugins localize and normalize their settings", () => {
   assert.equal(plugins.consent.pageConfig("zh-CN").acceptAll, "全部接受");
   assert.equal(plugins.consent.pageConfig("ja-JP").essential, "必須");
   assert.equal(plugins.consent.pageConfig("en").version, 4);
+  assert.equal(plugins.consent.pageConfig("en").services[0].id, "site-metrics");
+  assert.match(plugins.consent.pageConfig("en").policyHash, /^[a-f0-9]{16}$/);
   assert.equal(plugins.consent.enabled, true);
   assert.equal(plugins.rss.enabled, true);
   assert.equal(plugins.sitemap.enabled, true);
@@ -38,6 +42,8 @@ test("Built-in plugins localize and normalize their settings", () => {
   assert.equal(plugins.dataSaver.pageConfig("zh-CN", "https://example.test").dataSaverManualLoad, "加载媒体");
   assert.equal(plugins.dataSaver.mode, "low");
   assert.match(plugins.consent.pageConfig("ja-JP").gpc, /保存済みの目的別設定は保持/);
+  const emptyConsent = createBuiltInPlugins({ site: { language: "en" }, privacy: { consent: { enabled: true, services: [], disclosures: [] } } });
+  assert.equal(emptyConsent.consent.enabled, false);
 });
 
 test("edgepress d runs only the configured command from the site root and returns its status", async () => {
@@ -400,6 +406,12 @@ test("Default theme builds a responsive, brandable site without a fixed theme sw
     const themeCssName = homeHtml.match(/\/assets\/(theme\.[a-f0-9]+\.css)/)?.[1];
     const themeCss = await readFile(resolve(outDir, "assets", themeCssName), "utf8");
     assert.match(themeCss, /\[hidden\]\{display:none\s*!important\}/);
+    const accessibilityCssName = homeHtml.match(/href="\/assets\/(ep-accessibility\.[a-f0-9]+\.css)"/)?.[1];
+    assert.ok(accessibilityCssName, "all pages receive the accessibility baseline");
+    const accessibilityCss = await readFile(resolve(outDir, "assets", accessibilityCssName), "utf8");
+    assert.match(accessibilityCss, /focus-visible/);
+    assert.match(accessibilityCss, /forced-colors/);
+    assert.doesNotMatch(accessibilityCss, /prefers-reduced-motion/);
     assert.match(homeHtml, /meta name="ep-search-config"/);
     assert.doesNotMatch(homeHtml, /data-search-drawer|data-open-search|ep-search-input/);
     assert.doesNotMatch(homeHtml, /data-ep-id="[^"]*(?:search|consent)[^"]*"/i);
@@ -411,23 +423,9 @@ test("Default theme builds a responsive, brandable site without a fixed theme sw
     assert.match(searchRuntime, /ArrowDown|ArrowUp/);
     assert.match(searchRuntime, /loadError|ui\.retry/);
     assert.match(searchRuntime, /aria-modal/);
-    assert.match(homeHtml, /meta name="ep-consent-config"/);
-    assert.match(homeHtml, /<noscript><aside class="ep-consent-noscript"/);
+    assert.doesNotMatch(homeHtml, /ep-consent-config|ep-consent\.[a-f0-9]+\.(?:js|css)|ep-consent-noscript/);
     assert.doesNotMatch(homeHtml, /data-edgepress-consent/);
-    const consentScript = homeHtml.match(/src="\/assets\/(ep-consent\.[a-f0-9]+\.js)"/);
-    const consentStyle = homeHtml.match(/href="\/assets\/(ep-consent\.[a-f0-9]+\.css)"/);
-    assert.ok(consentScript, "consent runtime is registered as a fingerprinted plugin asset");
-    assert.ok(consentStyle, "consent stylesheet is registered as a fingerprinted plugin asset");
-    const consentRuntime = await readFile(resolve(outDir, "assets", consentScript[1]), "utf8");
-    assert.match(consentRuntime, /globalPrivacyControl/);
-    assert.match(consentRuntime, /schemaVersion/);
-    assert.match(consentRuntime, /function effectiveCategories\(/);
-    assert.match(consentRuntime, /function categoryIsAllowed\(/);
-    assert.match(consentRuntime, /preferences: \{ \.\.\.record\.categories \}/);
-    assert.match(consentRuntime, /if \(!input\.disabled\) choice\[category\] = input\.checked/);
-    assert.doesNotMatch(consentRuntime, /choice\[category\] = false/);
-    const consentCss = await readFile(resolve(outDir, "assets", consentStyle[1]), "utf8");
-    assert.match(consentCss, /prefers-reduced-motion/);
+    assert.doesNotMatch(homeHtml, /meta name="ep-consent-config"/);
     assert.doesNotMatch(homeHtml, /ep-toc-config|ep-toc\.[a-f0-9]+\.(?:js|css)|ep-data-saver-config|ep-data-saver(?:-bootstrap)?\.[a-f0-9]+\.(?:js|css)/);
     assert.ok(homeHtml.includes("--ep-color-brand"));
     assert.ok(!homeHtml.includes("data-toggle-theme"));
@@ -504,6 +502,38 @@ test("Consent is optional and disabled builds omit its runtime, styles, and fall
     assert.doesNotMatch(html, /ep-consent-config|ep-consent\.[a-f0-9]+\.(?:js|css)|ep-consent-noscript/);
     await assert.rejects(readFile(resolve(outDir, "assets/ep-consent.000000000000.js"), "utf8"), { code: "ENOENT" });
     await assert.rejects(readFile(resolve(outDir, "assets/ep-consent.000000000000.css"), "utf8"), { code: "ENOENT" });
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+  }
+});
+
+test("Consent builds only configured purposes and invalidates choices when disclosures change", async () => {
+  const outDir = resolve(root, ".test-dist-consent-configured");
+  const config = {
+    ...baseConfig,
+    plugins: {
+      ...baseConfig.plugins,
+      consent: { enabled: true, services: [
+        { id: "site-metrics", title: "Site metrics", provider: "Example Metrics", category: "analytics", purpose: "Measure site visits.", src: "https://metrics.example.test/client.js" }
+      ] }
+    },
+    build: { ...baseConfig.build, outputDir: outDir }
+  };
+  try {
+    await buildSite(config, root);
+    const html = await readFile(resolve(outDir, "index.html"), "utf8");
+    const payload = html.match(/<meta name="ep-consent-config" content="([^"]+)"/)?.[1];
+    assert.ok(payload);
+    const consent = JSON.parse(Buffer.from(payload, "base64").toString("utf8"));
+    assert.equal(consent.policyHash.length, 16);
+    assert.deepEqual([...new Set(consent.services.map((service) => service.category))], ["analytics"]);
+    assert.doesNotMatch(html, /noCategoryServices|analyticsNotConfigured|noServices/);
+    const runtimeName = html.match(/src="\/assets\/(ep-consent\.[a-f0-9]+\.js)"/)?.[1];
+    assert.ok(runtimeName);
+    const runtime = await readFile(resolve(outDir, "assets", runtimeName), "utf8");
+    assert.match(runtime, /String\(stored\.policyHash \|\| ""\) === String\(config\.policyHash \|\| ""\)/);
+    assert.match(runtime, /if \(!configured\.length\) continue/);
+    assert.doesNotMatch(runtime, /analyticsNotConfigured|noCategoryServices/);
   } finally {
     await rm(outDir, { recursive: true, force: true });
   }

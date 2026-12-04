@@ -1,0 +1,159 @@
+const NAMED_COLORS = { black: [0, 0, 0, 1], white: [255, 255, 255, 1] };
+
+function parseColor(input) {
+  const value = String(input || "").trim().toLowerCase();
+  if (NAMED_COLORS[value]) return NAMED_COLORS[value];
+  if (/^#[\da-f]{3,8}$/i.test(value)) {
+    const hex = value.slice(1);
+    if (hex.length === 3 || hex.length === 4) {
+      return [0, 1, 2].map((index) => parseInt(hex[index] + hex[index], 16)).concat(hex.length === 4 ? parseInt(hex[3] + hex[3], 16) / 255 : 1);
+    }
+    if (hex.length === 6 || hex.length === 8) {
+      return [0, 2, 4].map((index) => parseInt(hex.slice(index, index + 2), 16)).concat(hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1);
+    }
+    return null;
+  }
+  const functionColor = value.match(/^(rgba?|hsla?)\((.*)\)$/);
+  if (!functionColor) return null;
+  const type = functionColor[1];
+  const parts = functionColor[2].replace(/\s*\/\s*/, ",").split(/[\s,]+/).filter(Boolean);
+  const alphaValue = type.endsWith("a") || parts.length === 4 ? parts.pop() : "1";
+  const alpha = alphaValue.endsWith("%") ? Number.parseFloat(alphaValue) / 100 : Number.parseFloat(alphaValue);
+  if (!Number.isFinite(alpha) || alpha < 0 || alpha > 1 || parts.length !== 3) return null;
+  if (type.startsWith("rgb")) {
+    const channels = parts.map((part) => part.endsWith("%") ? Number.parseFloat(part) * 2.55 : Number.parseFloat(part));
+    return channels.every((channel) => Number.isFinite(channel) && channel >= 0 && channel <= 255) ? [...channels, alpha] : null;
+  }
+  const h = ((Number.parseFloat(parts[0]) % 360) + 360) % 360 / 360;
+  const s = Number.parseFloat(parts[1].replace("%", "")) / (parts[1].endsWith("%") ? 100 : 1);
+  const l = Number.parseFloat(parts[2].replace("%", "")) / (parts[2].endsWith("%") ? 100 : 1);
+  if (![h, s, l].every(Number.isFinite) || s < 0 || s > 1 || l < 0 || l > 1) return null;
+  const chroma = (1 - Math.abs(2 * l - 1)) * s;
+  const x = chroma * (1 - Math.abs((h * 6) % 2 - 1));
+  const m = l - chroma / 2;
+  const rgb = h < 1 / 6 ? [chroma, x, 0] : h < 2 / 6 ? [x, chroma, 0] : h < 3 / 6 ? [0, chroma, x] : h < 4 / 6 ? [0, x, chroma] : h < 5 / 6 ? [x, 0, chroma] : [chroma, 0, x];
+  return [...rgb.map((channel) => (channel + m) * 255), alpha];
+}
+
+function composite(foreground, background) {
+  const alpha = foreground[3];
+  return [0, 1, 2].map((index) => foreground[index] * alpha + background[index] * (1 - alpha)).concat(1);
+}
+
+function luminance(color) {
+  const channels = color.slice(0, 3).map((channel) => {
+    const normalized = channel / 255;
+    return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+  });
+  return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+}
+
+function contrast(first, second) {
+  const a = luminance(composite(first, second));
+  const b = luminance(second);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+export function validateDesignTokens(tokens = {}, siteName = "site") {
+  const value = (name, fallback) => tokens[name] ?? fallback;
+  const surfaces = [
+    ["--ep-color-canvas", value("--ep-color-canvas", "#ffffff")],
+    ["--ep-color-surface", value("--ep-color-surface", "#ffffff")]
+  ];
+  const textTokens = [
+    ["--ep-color-text", value("--ep-color-text", "#202420")],
+    ["--ep-color-muted", value("--ep-color-muted", "#555555")],
+    ["--ep-color-brand", value("--ep-color-brand", "#315f4a")],
+    ["--ep-color-brand-hover", value("--ep-color-brand-hover", value("--ep-color-brand", "#315f4a"))]
+  ];
+  const codeSurface = value("--ep-color-code-surface", "#1e2622");
+  const codeHeader = value("--ep-color-code-header", codeSurface);
+  const codeTextTokens = [
+    ["--ep-color-code-text", value("--ep-color-code-text", "#ffffff")],
+    ["--ep-color-code-muted", value("--ep-color-code-muted", "#d0d0d0")]
+  ];
+  const focus = value("--ep-color-focus", value("--ep-color-brand", "#315f4a"));
+  const failures = [];
+  const check = (foregroundName, foregroundValue, backgroundName, backgroundValue, minimum) => {
+    const foreground = parseColor(foregroundValue);
+    const background = parseColor(backgroundValue);
+    if (!foreground || !background) {
+      failures.push(`${foregroundName} and ${backgroundName} must use a solid hex, rgb(), or hsl() color so contrast can be checked`);
+      return;
+    }
+    const ratio = contrast(foreground, background);
+    if (ratio < minimum) failures.push(`${foregroundName} on ${backgroundName} is ${ratio.toFixed(2)}:1; requires ${minimum}:1`);
+  };
+  for (const [foregroundName, foregroundValue] of textTokens) {
+    for (const [backgroundName, backgroundValue] of surfaces) check(foregroundName, foregroundValue, backgroundName, backgroundValue, 4.5);
+  }
+  for (const [backgroundName, backgroundValue] of surfaces) check("--ep-color-accent", value("--ep-color-accent", "#7a3f20"), backgroundName, backgroundValue, 3);
+  for (const [foregroundName, foregroundValue] of codeTextTokens) {
+    check(foregroundName, foregroundValue, "--ep-color-code-surface", codeSurface, 4.5);
+    check(foregroundName, foregroundValue, "--ep-color-code-header", codeHeader, 4.5);
+  }
+  for (const [backgroundName, backgroundValue] of surfaces) check("--ep-color-focus", focus, backgroundName, backgroundValue, 3);
+  if (failures.length) throw new Error(`Accessibility color tokens failed for ${siteName}:\n- ${failures.join("\n- ")}`);
+}
+
+function attribute(attributes, name) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = attributes.match(new RegExp(`(?:^|\\s)${escaped}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i"));
+  return match ? (match[1] ?? match[2] ?? match[3] ?? "") : null;
+}
+
+function textContent(markup) {
+  return String(markup || "")
+    .replace(/<img\b([^>]*)>/gi, (_, attributes) => attribute(attributes, "alt") || "")
+    .replace(/<svg\b[^>]*aria-label=(?:"([^"]*)"|'([^']*)')[^>]*>[\s\S]*?<\/svg>/gi, (_, doubleQuoted, singleQuoted) => doubleQuoted || singleQuoted || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&(?:nbsp|#160);/gi, " ")
+    .replace(/&(?:[a-z]+|#\d+|#x[\da-f]+);/gi, "x")
+    .trim();
+}
+
+function hasAccessibleName(attributes, inner = "") {
+  for (const name of ["aria-label", "title"]) {
+    const value = attribute(attributes, name);
+    if (value && value.trim()) return true;
+  }
+  const labelledBy = attribute(attributes, "aria-labelledby");
+  if (labelledBy && labelledBy.trim()) return true;
+  return Boolean(textContent(inner));
+}
+
+export function assertAccessibleHtml(html, route = "/") {
+  const source = String(html)
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, "")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, "");
+  const failures = [];
+  const htmlAttributes = source.match(/<html\b([^>]*)>/i)?.[1] || "";
+  if (!attribute(htmlAttributes, "lang")?.trim()) failures.push("<html> needs a non-empty lang attribute");
+  const mainCount = [...source.matchAll(/<main\b/gi)].length;
+  if (mainCount !== 1) failures.push(`expected one main landmark, found ${mainCount}`);
+  const h1Count = [...source.matchAll(/<h1\b/gi)].length;
+  if (h1Count !== 1) failures.push(`expected one page-level h1, found ${h1Count}`);
+
+  for (const match of source.matchAll(/<img\b([^>]*)>/gi)) {
+    if (attribute(match[1], "alt") === null) failures.push("an image is missing its alt attribute");
+  }
+  for (const tag of ["a", "button"]) {
+    for (const match of source.matchAll(new RegExp(`<${tag}\\b([^>]*)>([\\s\\S]*?)<\\/${tag}\\s*>`, "gi"))) {
+      if (!hasAccessibleName(match[1], match[2])) failures.push(`an unnamed <${tag}> control was found`);
+    }
+  }
+  for (const match of source.matchAll(/<(?:input|select|textarea)\b([^>]*)>/gi)) {
+    const attributes = match[1];
+    if (String(attribute(attributes, "type") || "").toLowerCase() === "hidden") continue;
+    if (hasAccessibleName(attributes)) continue;
+    const id = attribute(attributes, "id");
+    const hasForLabel = id && new RegExp(`<label\\b[^>]*\\bfor\\s*=\\s*(?:"${id}"|'${id}'|${id}(?:\\s|>))`, "i").test(source);
+    const hasWrappingLabel = /<label\b[^>]*>[\s\S]*$/i.test(source.slice(0, match.index)) && /<\/label\s*>/i.test(source.slice(match.index + match[0].length));
+    if (!hasForLabel && !hasWrappingLabel) failures.push("a form control has no accessible label");
+  }
+  for (const match of source.matchAll(/<iframe\b([^>]*)>/gi)) {
+    if (!hasAccessibleName(match[1])) failures.push("an iframe is missing a title or accessible name");
+  }
+  if (failures.length) throw new Error(`Accessibility check failed for ${route}:\n- ${[...new Set(failures)].join("\n- ")}`);
+}

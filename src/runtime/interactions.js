@@ -128,7 +128,7 @@
   }
 
   function animateLayout(node, from, { duration = 240, opacityFrom, opacityTo, onfinish } = {}) {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches || typeof node.animate !== "function") {
+    if (typeof node.animate !== "function") {
       onfinish?.();
       return;
     }
@@ -221,7 +221,7 @@
       return String(a || "").localeCompare(String(b || ""), document.documentElement.lang || undefined, { numeric: action.numeric !== false, sensitivity: "base" }) * sign;
     });
     children.forEach((node) => container.append(node));
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches || typeof Element.prototype.animate !== "function") return;
+    if (typeof Element.prototype.animate !== "function") return;
     for (const node of children) animateLayout(node, before.get(node), { duration: action.duration || 240 });
   }
 
@@ -277,7 +277,7 @@
           if (/^(?:aria-[a-z-]+|data-[a-z0-9_-]+|title|value|placeholder)$/.test(action.name)) node.setAttribute(action.name, String(actionValue(action.value ?? "", event, origin)));
           break;
         case "focus": node.focus?.({ preventScroll: true }); break;
-        case "scrollTo": node.scrollIntoView?.({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : (action.behavior || "smooth"), block: action.block || "start" }); break;
+        case "scrollTo": node.scrollIntoView?.({ behavior: action.behavior || "smooth", block: action.block || "start" }); break;
         case "playAnimation": window.EdgePressAnimations?.play(node.dataset.epId, action.direction || "normal"); break;
         case "pauseAnimation": window.EdgePressAnimations?.pause(node.dataset.epId); break;
         case "reverseAnimation": window.EdgePressAnimations?.reverse(node.dataset.epId); break;

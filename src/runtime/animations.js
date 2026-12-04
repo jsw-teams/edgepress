@@ -2,7 +2,6 @@
   const groups = new Map();
   const properties = new WeakMap();
   const lifetime = new AbortController();
-  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
   function springLinear(easing, owner, id, property) {
@@ -280,10 +279,6 @@
     }
 
     function play(direction = "normal") {
-      if (reducedMotion.matches) {
-        for (const track of tracks) applyFinal(track, owner);
-        return;
-      }
       if (!animations.length) createAnimations();
       if (motionDriver) {
         if (direction === "reverse") {
