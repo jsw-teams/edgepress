@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { assertAccessibleHtml, validateDesignTokens } from "../src/accessibility.js";
 
 test("the static page accessibility gate accepts named controls and required landmarks", () => {
-  const html = `<!doctype html><html lang="en"><body><header></header><main><h1>Page title</h1><img src="/photo.webp" alt="A mountain trail"><a href="/guide/">Read the guide</a><button type="button" aria-label="Close"></button><label for="query">Search<input id="query" type="search"></label></main><footer></footer></body></html>`;
+  const html = `<!doctype html><html lang="en"><body><header></header><a class="skip" href="#main-content">Skip to content</a><main id="main-content"><h1>Page title</h1><img src="/photo.webp" alt="A mountain trail"><a href="/guide/">Read the guide</a><button type="button" aria-label="Close"></button><label for="query">Search<input id="query" type="search"></label></main><footer></footer></body></html>`;
   assert.doesNotThrow(() => assertAccessibleHtml(html, "/fixture/"));
 });
 

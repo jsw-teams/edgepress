@@ -1,4 +1,4 @@
-import { duplicateMarkdownNode, getMarkdownNodes, replaceMarkdownNode } from "./markdown.js";
+import { duplicateMarkdownNode, getMarkdownNodes, moveMarkdownNode, replaceMarkdownNode } from "./markdown.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -6,16 +6,15 @@ const clone = (value) => value === undefined ? undefined : structuredClone(value
 const ICON_NAMES = new Set(["adjustments-horizontal","align-left","arrow-back-up","arrow-down","arrow-forward-up","arrow-up","article","box","circle-check","code","columns","components","copy","device-desktop","device-mobile","device-tablet","file-text","forms","heading","layout-grid","layout-navbar","layout-sidebar-left-expand","link","list","news","photo","player-pause","player-play","pointer","plus","quote","search","stack-2","table","trash","upload","video","volume","x"]);
 function iconNode(name) {
   if (!ICON_NAMES.has(name)) throw new Error(`Unknown Tabler icon: ${name}`);
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("class", "icon"); svg.setAttribute("aria-hidden", "true"); svg.setAttribute("focusable", "false");
-  const use = document.createElementNS("http://www.w3.org/2000/svg", "use"); use.setAttribute("href", `/_edgepress/icons.svg#${name}`); svg.append(use);
-  return svg;
+  const icon = document.createElement("span");
+  icon.className = `icon ti ti-${name}`; icon.setAttribute("aria-hidden", "true");
+  return icon;
 }
 function setIconLabel(button, name, label) { button.replaceChildren(iconNode(name), document.createTextNode(` ${label}`)); }
 
 let words = { en: {} };
 
-const state = { locale: "en", project: {}, pluginSettings: {}, siteLayout: null, siteLayoutLocale: "", siteLayoutTab: "header", docs: [], current: null, documentLoadId: 0, raw: "", blocks: null, markdownNodes: [], selected: null, task: "properties", viewport: "desktop", pane: "pagesPane", assets: [], components: [], dirty: false, previewMode: false, motionAdvanced: false, previewSeq: 0, draftTimer: 0, undo: [], redo: [], editBefore: null, multi: new Set(), draggedId: null };
+const state = { locale: "en", project: {}, pluginSettings: {}, extensions: [], notionTypes: [], siteLayout: null, siteLayoutLocale: "", siteLayoutTab: "header", docs: [], current: null, documentLoadId: 0, raw: "", blocks: null, markdownNodes: [], selected: null, blockPickerAnchor: null, task: "properties", viewport: "desktop", pane: "pagesPane", assets: [], components: [], dirty: false, previewMode: false, motionAdvanced: false, previewSeq: 0, draftTimer: 0, undo: [], redo: [], editBefore: null, multi: new Set(), draggedId: null };
 const elementTypes = ["container","section","heading","text","link","button","image","icon","video","audio","list","item","divider","spacer","input","textarea","select","option","custom","component"];
 const actionTypes = ["show","hide","toggleVisibility","setState","toggleState","setText","setData","filter","sort","setStyle","setAttribute","focus","scrollTo","playAnimation","pauseAnimation","reverseAnimation","dispatch","navigate","submit","module","delay","group","branch"];
 
@@ -40,6 +39,12 @@ async function loadEditorLocale(tag) {
 }
 
 function t(key) { return words[state.locale]?.[key] ?? words.en[key] ?? key; }
+function localized(value, fallback = "") {
+  if (typeof value === "string") return value;
+  if (!value || typeof value !== "object") return fallback;
+  const language = state.locale.split("-")[0];
+  return value[state.locale] ?? value[language] ?? value.en ?? fallback;
+}
 function syncDrawerControls() {
   const controls = [
     [$("#openLeftPanel"), $(".left-panel").classList.contains("is-open"), "openPanels", "closePanels"],
@@ -126,6 +131,78 @@ function clean() {
 function makeId() { return `ep-${crypto.randomUUID?.() || Math.random().toString(36).slice(2, 12)}`; }
 function currentElements() { return state.blocks?.elements || []; }
 function ensureBlocks() { state.blocks ||= { version: 1, design: { breakpoints: { mobile: 640, tablet: 960 } }, elements: [] }; return state.blocks; }
+function notionType(node) {
+  if (typeof node?.type === "string") return node.type;
+  return Object.keys(node || {}).find((key) => ["paragraph","heading_1","heading_2","heading_3","heading_4","bulleted_list_item","numbered_list_item","quote","to_do","toggle","template","synced_block","child_page","child_database","equation","code","callout","divider","breadcrumb","table_of_contents","tab","column_list","column","link_to_page","table","table_row","meeting_notes","embed","bookmark","image","video","pdf","file","audio","link_preview","unsupported"].includes(key)) || "unsupported";
+}
+function notionData(node) { const type = notionType(node); return node?.[type] && typeof node[type] === "object" ? node[type] : node || {}; }
+function notionChildren(node) { const data = notionData(node); return Array.isArray(node?.children) ? node.children : Array.isArray(data.children) ? data.children : []; }
+function notionText(node) {
+  if (notionType(node) === "tab") {
+    const item = notionChildren(node).find((child) => notionType(child) === "paragraph");
+    if (item) return notionText(item);
+  }
+  const data = notionData(node);
+  if (Array.isArray(data.cells)) return data.cells.map((cell) => cell?.map?.((part) => part?.plain_text ?? part?.text?.content ?? "").join("") ?? "").join(" | ");
+  if (Array.isArray(data.rich_text)) return data.rich_text.map((part) => part?.plain_text ?? part?.text?.content ?? part?.mention?.page?.id ?? part?.mention?.user?.name ?? "").join("");
+  if (Array.isArray(data.caption)) return data.caption.map((part) => part?.plain_text ?? part?.text?.content ?? "").join("");
+  if (Array.isArray(data.title)) return data.title.map((part) => part?.plain_text ?? part?.text?.content ?? "").join("");
+  return String(data.expression ?? data.title ?? data.url ?? "");
+}
+function notionLabel(type) { return words[state.locale]?.notionBlockTypes?.[type] || type.replaceAll("_", " "); }
+function updateNotionNode(id, updater) {
+  const found = findNode(id);
+  if (!found?.notion) return;
+  updater(found.node);
+  dirty();
+  renderLayers();
+}
+function notionApiWriteOnly(type) { return !state.notionTypes.find((item) => item.type === type)?.apiCreatable; }
+function notionBlockSource(node) { return JSON.stringify(node, null, 2); }
+function writeRichText(current, value) {
+  const source = Array.isArray(current) ? current : [];
+  const output = clone(source);
+  let offset = 0;
+  for (const part of output) {
+    if (part?.type !== "text" || !part.text || typeof part.text.content !== "string") continue;
+    const priorLength = String(part.plain_text ?? part.text.content).length;
+    const piece = value.slice(offset, offset + priorLength);
+    part.text.content = piece;
+    if (Object.hasOwn(part, "plain_text")) part.plain_text = piece;
+    if (Object.hasOwn(part, "href")) part.href = part.text.link?.url || null;
+    offset += priorLength;
+  }
+  if (!output.length) return value ? [{ type: "text", text: { content: value, link: null } }] : [];
+  if (offset < value.length) {
+    const lastText = [...output].reverse().find((part) => part?.type === "text" && part.text);
+    if (lastText) {
+      lastText.text.content += value.slice(offset);
+      if (Object.hasOwn(lastText, "plain_text")) lastText.plain_text += value.slice(offset);
+    }
+  }
+  return output;
+}
+function updateNotionText(node, value) {
+  const type = notionType(node), data = notionData(node), text = String(value);
+  if (Array.isArray(data.rich_text) || ["paragraph","heading_1","heading_2","heading_3","heading_4","bulleted_list_item","numbered_list_item","quote","to_do","toggle","callout","code"].includes(type)) data.rich_text = writeRichText(data.rich_text, text);
+  else if (Array.isArray(data.caption) || ["image","video","audio","pdf","file"].includes(type)) data.caption = writeRichText(data.caption, text);
+  else if (type === "equation") data.expression = text;
+  else if (type === "tab") {
+    const item = notionChildren(node).find((child) => notionType(child) === "paragraph");
+    if (item) updateNotionText(item, text);
+  }
+  else if (["child_page","child_database","template"].includes(type)) data.title = text;
+  else if (["embed","bookmark","link_preview"].includes(type)) data.url = text;
+}
+function findNotionNode(id, list = state.blocks?.notion?.blocks || [], parent = null) {
+  for (let index = 0; index < list.length; index++) {
+    const node = list[index];
+    if (node.id === id) return { node, parent: list, index, owner: parent, notion: true };
+    const result = findNotionNode(id, notionChildren(node), node);
+    if (result) return result;
+  }
+  return null;
+}
 function findElementNode(id, list = currentElements(), parent = null) {
   for (let index = 0; index < list.length; index++) {
     const node = list[index];
@@ -138,6 +215,8 @@ function findElementNode(id, list = currentElements(), parent = null) {
 function findNode(id) {
   const element = findElementNode(id);
   if (element) return element;
+  const notion = findNotionNode(id);
+  if (notion) return notion;
   const index = state.markdownNodes.findIndex((node) => node.id === id);
   return index < 0 ? null : { node: state.markdownNodes[index], index, markdown: true };
 }
@@ -178,33 +257,59 @@ function renderLayers(filter = $("#layerSearch").value || "") {
   const list = $("#layerList");
   list.replaceChildren();
   const nodes = [];
+  const elements = [];
   function visit(items, depth = 0) {
     for (const node of items) {
       const label = node.props?.text || node.props?.alt || node.props?.component || node.id;
-      if (`${node.type} ${label} ${node.id}`.toLowerCase().includes(filter.toLowerCase())) nodes.push({ node, depth, label });
+      if (`${node.type} ${label} ${node.id}`.toLowerCase().includes(filter.toLowerCase())) elements.push({ node, depth, label });
       if (Array.isArray(node.children)) visit(node.children, depth + 1);
     }
   }
   visit(currentElements());
+  const markdownBySegment = new Map();
   for (const node of state.markdownNodes) {
     const label = node.label || node.source;
-    if (`markdown ${node.kind} ${label} ${node.source}`.toLowerCase().includes(filter.toLowerCase())) nodes.push({ node, depth: 0, label, markdown: true });
+    if (!`markdown ${node.kind} ${label} ${node.source}`.toLowerCase().includes(filter.toLowerCase())) continue;
+    const segment = markdownBySegment.get(node.segmentIndex) || [];
+    segment.push({ node, depth: 0, label, markdown: true });
+    markdownBySegment.set(node.segmentIndex, segment);
   }
-  for (const { node, depth, label, markdown = false } of nodes) {
+  const notionRoots = state.blocks?.notion?.blocks || [];
+  const notionRows = [];
+  function visitNotion(items, depth = 0) {
+    for (const node of items) {
+      const type = notionType(node), label = notionText(node) || node.id || type;
+      if (`${type} ${label} ${node.id || ""}`.toLowerCase().includes(filter.toLowerCase())) notionRows.push({ node, depth, label, notion: true });
+      visitNotion(notionChildren(node), depth + 1);
+    }
+  }
+  visitNotion(notionRoots);
+  const markers = [...state.raw.matchAll(/<!-- edgepress:(elements|notion) -->/g)].map((match) => match[1]);
+  let elementsInserted = false, notionInserted = false;
+  const maxSegment = Math.max(0, ...state.markdownNodes.map((node) => node.segmentIndex));
+  for (let segment = 0; segment <= Math.max(maxSegment, markers.length); segment++) {
+    nodes.push(...(markdownBySegment.get(segment) || []));
+    const marker = markers[segment];
+    if (marker === "elements" && !elementsInserted) { nodes.push(...elements); elementsInserted = true; }
+    if (marker === "notion" && !notionInserted) { nodes.push(...notionRows); notionInserted = true; }
+  }
+  if (!elementsInserted) nodes.push(...elements);
+  if (!notionInserted) nodes.push(...notionRows);
+  for (const { node, depth, label, markdown = false, notion = false } of nodes) {
     const row = document.createElement("div");
     row.className = `tree-item${state.selected === node.id ? " is-selected" : ""}`;
-    row.draggable = !markdown; row.dataset.id = node.id;
+    row.draggable = true; row.dataset.id = node.id; row.dataset.nodeKind = markdown ? "markdown" : notion ? "notion" : "element";
     const indent = document.createElement("span"); indent.className = "tree-indent"; indent.style.setProperty("--indent", `${Math.min(depth, 10) * 13}px`);
     const type = document.createElement("span"); type.className = "tree-type";
     const layerIcons = { container:"box",section:"layout-grid",heading:"heading",text:"align-left",link:"link",button:"pointer",image:"photo",icon:"photo",video:"video",audio:"volume",list:"list",item:"list",option:"circle-check",input:"forms",textarea:"forms",select:"forms",component:"components",custom:"code",quote:"quote",code:"code",table:"table",search:"search",tabs:"layout-navbar",grid:"layout-grid",columns:"columns" };
-    type.append(iconNode(markdown ? (node.kind === "heading" ? "heading" : "article") : (layerIcons[node.type] || "box")));
-    const name = document.createElement("span"); name.className = "tree-label"; name.textContent = label; name.title = `${markdown ? `Markdown ${node.kind}` : node.type} (#${node.id})`;
+    const notionIcon = {heading_1:"heading",heading_2:"heading",heading_3:"heading",heading_4:"heading",quote:"quote",code:"code",table:"table",image:"photo",video:"video",audio:"volume",bulleted_list_item:"list",numbered_list_item:"list",to_do:"circle-check",column_list:"columns",column:"columns"};
+    const nodeType = notion ? notionType(node) : node.type;
+    type.append(iconNode(markdown ? (node.kind === "heading" ? "heading" : "article") : (layerIcons[nodeType] || notionIcon[nodeType] || "box")));
+    const name = document.createElement("span"); name.className = "tree-label"; name.textContent = label; name.title = `${markdown ? `Markdown ${node.kind}` : notion ? `Notion ${nodeType}` : node.type} (#${node.id})`;
     const actions = document.createElement("span"); actions.className = "tree-actions";
-    if (!markdown) {
-      const up = document.createElement("button"); up.type = "button"; up.dataset.move = "up"; up.dataset.id = node.id; up.append(iconNode("arrow-up")); up.title = t("moveUp"); up.setAttribute("aria-label", t("moveUp"));
-      const down = document.createElement("button"); down.type = "button"; down.dataset.move = "down"; down.dataset.id = node.id; down.append(iconNode("arrow-down")); down.title = t("moveDown"); down.setAttribute("aria-label", t("moveDown"));
-      actions.append(up, down);
-    }
+    const up = document.createElement("button"); up.type = "button"; up.dataset.move = "up"; up.dataset.id = node.id; up.append(iconNode("arrow-up")); up.title = t("moveUp"); up.setAttribute("aria-label", t("moveUp"));
+    const down = document.createElement("button"); down.type = "button"; down.dataset.move = "down"; down.dataset.id = node.id; down.append(iconNode("arrow-down")); down.title = t("moveDown"); down.setAttribute("aria-label", t("moveDown"));
+    actions.append(up, down);
     const duplicate = document.createElement("button"); duplicate.type = "button"; duplicate.dataset.duplicate = node.id; duplicate.append(iconNode("copy")); duplicate.title = t("duplicate"); duplicate.setAttribute("aria-label", t("duplicate"));
     const remove = document.createElement("button"); remove.type = "button"; remove.dataset.delete = node.id; remove.append(iconNode("trash")); remove.title = t("delete"); remove.setAttribute("aria-label", t("delete"));
     actions.append(duplicate, remove);
@@ -358,7 +463,8 @@ function renderInspector() {
   $("#interactionWorkspace").hidden = !interactionOpen;
   const found = state.selected ? findNode(state.selected) : null;
   const node = found?.node;
-  setText($("#inspectorTitle"), found?.markdown ? node.label : node ? (words[state.locale]?.elements?.[node.type] || node.type) : (state.current?.title || t("nothingSelected")));
+  const selectedExtension=node&&!found?.markdown?state.extensions.find((item)=>item.type===node.type):null;
+  setText($("#inspectorTitle"), found?.markdown ? node.label : found?.notion ? notionLabel(notionType(node)) : node ? localized(selectedExtension?.label,words[state.locale]?.elements?.[node.type] || node.type) : (state.current?.title || t("nothingSelected")));
   if (state.current?.kind === "post") {
     const settings = section(t("pageSettings"));
     const row = document.createElement("label"); row.className = "plugin-setting-row";
@@ -397,6 +503,7 @@ function renderInspector() {
   }
   if (!node) {
     const note = document.createElement("p"); note.className = "empty-note"; note.textContent = state.current ? t("siteSettingsHint") : t("selectPage"); (interactionOpen ? interactionBody : body).append(note);
+    if (!interactionOpen) renderNotionObjectGraph(body);
     return;
   }
   if (found.markdown) {
@@ -411,6 +518,14 @@ function renderInspector() {
     const remove = document.createElement("button"); remove.type = "button"; remove.className = "btn danger"; remove.textContent = t("delete"); remove.addEventListener("click", deleteSelected);
     actions.append(duplicate, remove); body.append(content, actions); return;
   }
+  if (found.notion) {
+    renderNotionInspector(body, node);
+    if (interactionOpen || state.task === "animation") {
+      const note = document.createElement("p"); note.className = "empty-note"; note.textContent = t("notionBlockNoMotion");
+      (interactionOpen ? interactionBody : body).append(note);
+    }
+    return;
+  }
   if (interactionOpen) { renderInteractionPanel(interactionBody, node); return; }
   if (state.task === "animation") { renderAnimationPanel(body, node); return; }
 
@@ -418,7 +533,7 @@ function renderInspector() {
   if (["heading","text","link","button","item","option","custom"].includes(node.type)) {
     content.append(field(t("text"), node.props?.text || "", (value) => updateNode(node.id, (target) => { target.props ||= {}; target.props.text = value; }), { multiline: node.type === "text" }));
   }
-  if (node.type === "icon") content.append(field(t("iconName"), node.props?.name || "photo", (value) => updateNode(node.id, (target) => { target.props ||= {}; target.props.name = value; }), { options: [...ICON_NAMES].map((name) => ({ value: name, label: name })) }));
+  if (node.type === "icon") content.append(field(t("iconName"), node.props?.name || "photo", (value) => updateNode(node.id, (target) => { target.props ||= {}; target.props.name = value.trim().toLowerCase(); }), { placeholder: "photo" }));
   if (["link","button"].includes(node.type)) content.append(field(t("url"), node.props?.href || "", (value) => updateNode(node.id, (target) => { target.props ||= {}; target.props.href = value; }), { placeholder: "https://" }));
   if (node.type === "image" || node.type === "video" || node.type === "audio") {
     content.append(field(t("source"), node.props?.src || "", (value) => updateNode(node.id, (target) => { target.props ||= {}; target.props.src = value; }), { placeholder: "https://" }));
@@ -441,6 +556,11 @@ function renderInspector() {
     content.append(field(t("parametersJson"), JSON.stringify(node.props?.parameters || {}, null, 2), (value) => {
       try { const parameters = JSON.parse(value); if (parameters && typeof parameters === "object" && !Array.isArray(parameters)) updateNode(node.id, (target) => { target.props ||= {}; target.props.parameters = parameters; }); } catch {}
     }, { multiline: true }));
+  }
+  for(const fieldSpec of selectedExtension?.fields||[]){
+    const fieldType=fieldSpec.type||"text";
+    const options=Array.isArray(fieldSpec.options)?{options:fieldSpec.options.map((item)=>typeof item==="string"?{value:item,label:item}:{value:item.value,label:localized(item.label,item.value)} )}:{};
+    content.append(field(localized(fieldSpec.label,fieldSpec.name),node.props?.[fieldSpec.name]??fieldSpec.default??"",(value)=>updateNode(node.id,(target)=>{target.props ||= {};target.props[fieldSpec.name]=value;}),{...options,type:fieldType,placeholder:localized(fieldSpec.placeholder)}));
   }
   if (!content.children.length) { const note = document.createElement("p"); note.className = "empty-note"; note.textContent = t("elementHasNoText"); content.append(note); }
   body.append(content);
@@ -536,6 +656,160 @@ function renderInspector() {
   const remove = document.createElement("button"); remove.type = "button"; remove.className = "btn danger"; remove.textContent = t("delete"); remove.addEventListener("click", deleteSelected);
   actions.append(interactionButton, motionButton, duplicate, remove); body.append(actions);
 }
+function renderNotionInspector(parent, node) {
+  const type = notionType(node), data = notionData(node);
+  const details = section(t("notionBlockFields"));
+  const isRichText = Array.isArray(data.rich_text);
+  const isCaption = Array.isArray(data.caption);
+  const richText = isRichText ? data.rich_text : isCaption ? data.caption : null;
+  if (richText) {
+    if (!richText.length) {
+      details.append(field(t(isCaption ? "notionCaption" : "notionText"), "", (value) => updateNotionNode(node.id, (target) => { notionData(target)[isCaption ? "caption" : "rich_text"] = value ? [{ type: "text", text: { content: value, link: null } }] : []; }), { multiline: true }));
+    } else {
+      for (let index = 0; index < richText.length; index++) {
+        const part = richText[index];
+        if (part?.type !== "text" || !part.text || typeof part.text.content !== "string") continue;
+        details.append(field(`${t(isCaption ? "notionCaption" : "notionTextRun")} ${index + 1}`, part.text.content, (value) => updateNotionNode(node.id, (target) => {
+          const valueAt = notionData(target)[isCaption ? "caption" : "rich_text"]?.[index];
+          if (!valueAt?.text) return;
+          valueAt.text.content = value;
+          if (Object.hasOwn(valueAt, "plain_text")) valueAt.plain_text = value;
+        })));
+      }
+      const addRun = document.createElement("button"); addRun.type = "button"; addRun.className = "btn btn-link btn-sm text-button"; addRun.textContent = t("notionAddTextRun");
+      addRun.addEventListener("click", () => { mutate(() => { const target=findNode(node.id)?.node;if(target){const key=isCaption?"caption":"rich_text";notionData(target)[key].push({type:"text",text:{content:"",link:null}});} });renderInspector(); });
+      details.append(addRun);
+    }
+  }
+  if (type === "equation") details.append(field(t("notionExpression"), data.expression || "", (value) => updateNotionNode(node.id, (target) => { notionData(target).expression = value; }), { multiline: true }));
+  if (type === "to_do") {
+    const checked = document.createElement("label"); checked.className = "plugin-setting-row";
+    const label = document.createElement("span"); label.textContent = t("notionChecked");
+    const input = document.createElement("input"); input.type = "checkbox"; input.checked = data.checked === true;
+    input.addEventListener("focus", beginFieldEdit); input.addEventListener("change", () => { updateNotionNode(node.id, (target) => { notionData(target).checked = input.checked; }); endFieldEdit(); });
+    checked.append(label, input); details.append(checked);
+  }
+  if (type === "code") details.append(field(t("notionLanguage"), data.language || "plain text", (value) => updateNotionNode(node.id, (target) => { notionData(target).language = value; })));
+  if (["embed", "bookmark", "link_preview"].includes(type)) details.append(field(t("url"), data.url || "", (value) => updateNotionNode(node.id, (target) => { notionData(target).url = value; }), { placeholder: "https://" }));
+  if (["image", "video", "audio", "pdf", "file"].includes(type)) details.append(field(t("notionMediaUrl"), mediaUrlForEditor(data), (value) => updateNotionNode(node.id, (target) => {
+    const media = notionData(target);
+    if (media.file) media.file = { ...media.file, url: value };
+    else { media.type = "external"; media.external = { ...(media.external || {}), url: value }; delete media.file; }
+  }), { placeholder: "https://" }));
+  if (["child_page", "child_database", "template", "tab", "meeting_notes"].includes(type)) details.append(field(t("notionTitle"), data.title || "", (value) => updateNotionNode(node.id, (target) => { notionData(target).title = value; })));
+  if (type === "callout") details.append(field(t("notionIconEmoji"), data.icon?.emoji || "", (value) => updateNotionNode(node.id, (target) => { notionData(target).icon = { type: "emoji", emoji: value }; })));
+  if (type === "link_to_page") {
+    const targetType = ["page_id", "database_id", "data_source_id"].find((key) => Object.hasOwn(data, key)) || data.type || "page_id";
+    details.append(field(t("notionTargetType"), targetType, (value) => updateNotionNode(node.id, (target) => {
+      const targetData = notionData(target);
+      const id = targetData[targetData.type] || targetData.page_id || targetData.database_id || targetData.data_source_id || "";
+      for (const key of ["page_id", "database_id", "data_source_id"]) delete targetData[key];
+      targetData.type = value;
+      targetData[value] = id;
+    }), { options: ["page_id", "database_id", "data_source_id"].map((value) => ({ value, label: t(value === "page_id" ? "notionPageId" : value === "database_id" ? "notionDatabaseId" : "notionDataSourceId") })) }));
+    details.append(field(t(targetType === "page_id" ? "notionPageId" : targetType === "database_id" ? "notionDatabaseId" : "notionDataSourceId"), data[targetType] || "", (value) => updateNotionNode(node.id, (target) => { notionData(target)[targetType] = value; })));
+  }
+  if (type === "table") {
+    details.append(field(t("notionTableWidth"), String(data.table_width || 1), (value) => updateNotionNode(node.id, (target) => {
+      const table = notionData(target);
+      const width = Math.max(1, Math.min(100, Math.trunc(Number(value)) || 1));
+      table.table_width = width;
+      for (const row of notionChildren(target)) {
+        const cells = notionData(row).cells || (notionData(row).cells = []);
+        while (cells.length > width) cells.pop();
+        while (cells.length < width) cells.push([]);
+      }
+    }), { type: "number", min: 1, max: 100 }));
+    for (const [key, labelKey] of [["has_column_header", "notionColumnHeader"], ["has_row_header", "notionRowHeader"]]) {
+      const row = document.createElement("label"); row.className = "plugin-setting-row";
+      const label = document.createElement("span"); label.textContent = t(labelKey);
+      const input = document.createElement("input"); input.type = "checkbox"; input.checked = data[key] === true; input.setAttribute("aria-label", t(labelKey));
+      input.addEventListener("focus", beginFieldEdit); input.addEventListener("change", () => { updateNotionNode(node.id, (target) => { notionData(target)[key] = input.checked; }); endFieldEdit(); });
+      row.append(label, input); details.append(row);
+    }
+  }
+  if (type === "table_row") {
+    const cells = Array.isArray(data.cells) ? data.cells : [];
+    cells.forEach((cell, index) => details.append(field(`${t("notionCell")} ${index + 1}`, notionText({ type: "table_row", table_row: { cells: [cell] } }), (value) => updateNotionNode(node.id, (target) => {
+      const row = notionData(target).cells[index] || [];
+      const firstText = row.find((part) => part?.type === "text" && part.text);
+      if (firstText) { firstText.text.content = value; if (Object.hasOwn(firstText, "plain_text")) firstText.plain_text = value; }
+      else notionData(target).cells[index] = value ? [{ type: "text", text: { content: value, link: null } }] : [];
+    }))));
+  }
+  if (type === "image") {
+    if (mediaUrlForEditor(data)) {
+      const preview = document.createElement("img"); preview.className = "inspector-image-preview"; preview.src = mediaUrlForEditor(data); preview.alt = String(node.edgepress_alt || notionText(node) || ""); preview.loading = "lazy"; details.append(preview);
+    }
+    details.append(field(t("alternativeText"), node.edgepress_alt || "", (value) => updateNotionNode(node.id, (target) => { target.edgepress_alt = value; if (value.trim()) target.edgepress_decorative = false; })));
+    const decorativeRow = document.createElement("label"); decorativeRow.className = "plugin-setting-row";
+    const decorativeName = document.createElement("span"); decorativeName.textContent = t("decorativeImage");
+    const decorative = document.createElement("input"); decorative.type = "checkbox"; decorative.checked = node.edgepress_decorative === true;
+    decorative.setAttribute("aria-label", t("decorativeImage")); decorative.addEventListener("focus", beginFieldEdit);
+    decorative.addEventListener("change", () => { updateNotionNode(node.id, (target) => { target.edgepress_decorative = decorative.checked; }); endFieldEdit(); });
+    decorativeRow.append(decorativeName, decorative); details.append(decorativeRow);
+  }
+  if (["video", "audio"].includes(type)) {
+    details.append(field(t("accessibilityName"), node.edgepress_accessible_name || data.accessibility_label || "", (value) => updateNotionNode(node.id, (target) => { target.edgepress_accessible_name = value; })));
+  }
+  if (type === "to_do" || type.startsWith("heading_") || ["paragraph", "bulleted_list_item", "numbered_list_item", "quote", "toggle", "callout"].includes(type)) {
+    if (!richText && !Array.isArray(data.rich_text)) details.append(field(t("notionText"), "", (value) => updateNotionNode(node.id, (target) => { notionData(target).rich_text = value ? [{ type: "text", text: { content: value, link: null } }] : []; }), { multiline: true }));
+  }
+  const raw = section(t("notionBlockJson"));
+  const textarea = document.createElement("textarea"); textarea.className = "form-control notion-json-editor"; textarea.spellcheck = false; textarea.value = notionBlockSource(node); textarea.setAttribute("aria-label", t("notionBlockJson"));
+  const status = document.createElement("small"); status.className = "notion-json-status";
+  textarea.addEventListener("focus", beginFieldEdit);
+  textarea.addEventListener("input", () => {
+    try {
+      const parsed = JSON.parse(textarea.value);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error(t("notionJsonObjectRequired"));
+      if (!parsed.id) parsed.id = node.id;
+      if (parsed.id !== node.id && findNode(parsed.id)) throw new Error(t("notionDuplicateId"));
+      updateNotionNode(node.id, (target) => { Object.keys(target).forEach((key) => delete target[key]); Object.assign(target, parsed); });
+      state.selected = parsed.id;
+      status.textContent = ""; textarea.setCustomValidity("");
+    } catch (error) { status.textContent = error instanceof SyntaxError ? t("notionJsonInvalid") : error.message; textarea.setCustomValidity(status.textContent); }
+  });
+  textarea.addEventListener("change", endFieldEdit); textarea.addEventListener("blur", endFieldEdit);
+  raw.append(textarea, status);
+  if (notionApiWriteOnly(type)) { const note = document.createElement("p"); note.className = "empty-note"; note.textContent = t("notionResponseOnly"); details.append(note); }
+  parent.append(details, raw);
+  const actions = document.createElement("div"); actions.className = "inspector-actions";
+  const duplicate = document.createElement("button"); duplicate.type = "button"; duplicate.className = "btn btn-outline-secondary"; duplicate.textContent = t("duplicate"); duplicate.addEventListener("click", duplicateSelected);
+  const remove = document.createElement("button"); remove.type = "button"; remove.className = "btn danger"; remove.textContent = t("delete"); remove.addEventListener("click", deleteSelected);
+  actions.append(duplicate, remove); parent.append(actions);
+}
+function renderNotionObjectGraph(parent) {
+  const notion = state.blocks?.notion;
+  if (!notion?.objectGraph && !notion?.sourceObject) return;
+  const box = section(t("notionObjectGraph"));
+  const hint = document.createElement("p"); hint.className = "empty-note"; hint.textContent = t("notionObjectGraphHint"); box.append(hint);
+  const label = document.createElement("label"); label.className = "form-field";
+  const labelText = document.createElement("span"); labelText.className = "form-label"; labelText.textContent = t("notionObjectGraph");
+  const textarea = document.createElement("textarea"); textarea.className = "form-control notion-json-editor"; textarea.spellcheck = false;
+  const source = notion.sourceObject ?? notion.objectGraph?.raw ?? notion.objectGraph;
+  textarea.value = JSON.stringify(source, null, 2); textarea.setAttribute("aria-label", t("notionObjectGraph"));
+  const status = document.createElement("p"); status.className = "notion-json-status"; status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
+  textarea.addEventListener("focus", beginFieldEdit);
+  textarea.addEventListener("input", () => {
+    try {
+      const parsed = JSON.parse(textarea.value);
+      if (!parsed || typeof parsed !== "object") throw new Error(t("notionJsonObjectRequired"));
+      const records = Array.isArray(parsed) ? parsed : Array.isArray(parsed.results) ? parsed.results : Array.isArray(parsed.records) ? parsed.records : [parsed];
+      notion.sourceObject = clone(parsed);
+      notion.objectGraph = {
+        ...(notion.objectGraph || {}), format: "notion-object-graph", records: clone(records), raw: clone(parsed),
+        objectTypes: [...new Set(records.map((record) => String(record?.object || record?.type || "unknown")))]
+      };
+      status.textContent = t("notionObjectGraphValid"); textarea.setCustomValidity(""); dirty();
+    } catch (error) {
+      status.textContent = error instanceof SyntaxError ? t("notionJsonInvalid") : error.message; textarea.setCustomValidity(status.textContent);
+    }
+  });
+  textarea.addEventListener("change", endFieldEdit); textarea.addEventListener("blur", endFieldEdit);
+  label.append(labelText, textarea); box.append(label, status); parent.append(box);
+}
+function mediaUrlForEditor(data) { const media = data?.file || data?.external; return media?.url || data?.url || ""; }
 function updateNode(id, updater) {
   const found = findNode(id); if (!found) return;
   updater(found.node);
@@ -642,35 +916,36 @@ function renderEasingControls(parent, node) {
 
   const match = current.match(/^cubic-bezier\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^)]+)\s*\)$/);
   const values = match ? match.slice(1).map(Number) : [0.25, 0.1, 0.25, 1];
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("viewBox","0 0 100 100"); svg.setAttribute("role","img"); svg.setAttribute("aria-label",t("curvePreview"));
-  const lines = [0,1].map(()=>document.createElementNS("http://www.w3.org/2000/svg","line"));
-  const path = document.createElementNS("http://www.w3.org/2000/svg","path");
-  const handles = [0,1].map((index)=>{const circle=document.createElementNS("http://www.w3.org/2000/svg","circle");circle.setAttribute("r","3");circle.dataset.index=String(index);circle.setAttribute("fill","currentColor");circle.style.cursor="grab";svg.append(lines[index],circle);return circle;});
-  svg.append(path);
+  const canvas = document.createElement("canvas"); canvas.className = "easing-curve-preview"; canvas.width = 240; canvas.height = 150; canvas.setAttribute("role","img"); canvas.setAttribute("aria-label",t("curvePreview"));
+  const context = canvas.getContext("2d");
   const inputs = document.createElement("div"); inputs.className="easing-control-grid";
   const updateCurve = () => {
     const [x1Value,y1Value,x2Value,y2Value]=values;
-    const x1=Math.min(100,Math.max(0,x1Value*100)), y1=Math.min(300,Math.max(-200,(1-y1Value)*100));
-    const x2=Math.min(100,Math.max(0,x2Value*100)), y2=Math.min(300,Math.max(-200,(1-y2Value)*100));
-    path.setAttribute("d","M 0 100 C "+x1+" "+y1+", "+x2+" "+y2+", 100 0");
-    lines[0].setAttribute("x1","0");lines[0].setAttribute("y1","100");lines[0].setAttribute("x2",String(x1));lines[0].setAttribute("y2",String(y1));
-    lines[1].setAttribute("x1","100");lines[1].setAttribute("y1","0");lines[1].setAttribute("x2",String(x2));lines[1].setAttribute("y2",String(y2));
-    handles[0].setAttribute("cx",String(x1));handles[0].setAttribute("cy",String(y1));handles[1].setAttribute("cx",String(x2));handles[1].setAttribute("cy",String(y2));
+    const x1=Math.min(canvas.width,Math.max(0,x1Value*canvas.width)), y1=Math.min(canvas.height,Math.max(0,(1-y1Value)*canvas.height));
+    const x2=Math.min(canvas.width,Math.max(0,x2Value*canvas.width)), y2=Math.min(canvas.height,Math.max(0,(1-y2Value)*canvas.height));
+    if(context){
+      const brand=getComputedStyle(document.documentElement).getPropertyValue("--studio-brand").trim()||"#28583f";
+      const line=getComputedStyle(document.documentElement).getPropertyValue("--studio-line").trim()||"#dce3dd";
+      context.clearRect(0,0,canvas.width,canvas.height);context.lineWidth=1;context.strokeStyle=line;
+      context.beginPath();context.moveTo(0,canvas.height);context.lineTo(canvas.width,0);context.stroke();
+      context.strokeStyle=brand;context.lineWidth=3;context.beginPath();context.moveTo(0,canvas.height);context.bezierCurveTo(x1,y1,x2,y2,canvas.width,0);context.stroke();
+      for(const [x,y] of [[x1,y1],[x2,y2]]){context.beginPath();context.arc(x,y,6,0,Math.PI*2);context.fillStyle="#fff";context.fill();context.strokeStyle=brand;context.lineWidth=2;context.stroke();}
+    }
     inputs.querySelectorAll("input").forEach((input,index)=>{if(document.activeElement!==input)input.value=String(values[index]);});
   };
   const saveCurve = () => updateNode(node.id,(target)=>{ensureAnimation(target).playback.easing="cubic-bezier("+values.join(", ")+")";});
   [["x1",0,1],["y1",-2,2],["x2",0,1],["y2",-2,2]].forEach(([key,min,max],index)=>inputs.append(field(t(key),values[index],(value)=>{values[index]=Math.min(max,Math.max(min,Number(value)||0));saveCurve();updateCurve();},{type:"number",min,max,step:0.01})));
-  curve.append(svg,inputs); parent.append(curve); updateCurve();
+  curve.append(canvas,inputs); parent.append(curve); updateCurve();
   let dragging = -1;
   const move = (event) => {
     if (dragging < 0) return;
-    const rect=svg.getBoundingClientRect();
+    const rect=canvas.getBoundingClientRect();
     values[dragging*2]=Math.min(1,Math.max(0,(event.clientX-rect.left)/rect.width));
     values[dragging*2+1]=Math.min(2,Math.max(-2,1-(event.clientY-rect.top)/rect.height));
     saveCurve();updateCurve();
   };
-  svg.addEventListener("pointerdown",(event)=>{if(!event.target.hasAttribute("data-index"))return;dragging=Number(event.target.dataset.index);svg.setPointerCapture(event.pointerId);move(event);});
-  svg.addEventListener("pointermove",move);svg.addEventListener("pointerup",()=>{dragging=-1;});svg.addEventListener("pointercancel",()=>{dragging=-1;});
+  canvas.addEventListener("pointerdown",(event)=>{const rect=canvas.getBoundingClientRect(),scaleX=canvas.width/rect.width,scaleY=canvas.height/rect.height;const x=(event.clientX-rect.left)*scaleX,y=(event.clientY-rect.top)*scaleY;const points=[[values[0]*canvas.width,(1-values[1])*canvas.height],[values[2]*canvas.width,(1-values[3])*canvas.height]];const distances=points.map(([px,py])=>Math.hypot(px-x,py-y));const nearest=distances.indexOf(Math.min(...distances));if(distances[nearest]>24)return;dragging=nearest;canvas.setPointerCapture(event.pointerId);move(event);});
+  canvas.addEventListener("pointermove",move);canvas.addEventListener("pointerup",()=>{dragging=-1;});canvas.addEventListener("pointercancel",()=>{dragging=-1;});
 
   const springMatch=current.match(/^spring\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^)]+)\s*\)$/);
   const springValues=springMatch?springMatch.slice(1).map(Number):[1,170,26,0];
@@ -926,19 +1201,86 @@ function scheduleFrameSeek(value) {
   $("#timelineTime").textContent=Math.round(Number(value)/1000*duration)+" ms";
   for(const playhead of $$(".timeline-playhead"))playhead.style.insetInlineStart=Number(value)/10+"%";
 }
-function openPicker() { $("#elementPicker").hidden=false; $("#elementSearch").focus(); renderElementOptions(); }
+function openPicker() { state.blockPickerAnchor = null; $("#elementPicker").hidden=false; $("#elementSearch").value=""; $("#elementSearch").focus(); renderElementOptions(); }
+function openBlockPicker(id) { state.blockPickerAnchor=id; selectionFromFrame(id); $("#elementPicker").hidden=false; $("#elementSearch").value=""; $("#elementSearch").focus(); renderElementOptions(); }
 function renderElementOptions(filter="") {
   const box=$("#elementOptions");box.replaceChildren();
-  for(const type of elementTypes.filter((item)=>`${words[state.locale]?.elements?.[item]||item} ${item} ${words[state.locale]?.descriptions?.[item]||""}`.toLowerCase().includes(filter.toLowerCase()))){
-    const button=document.createElement("button");button.type="button";button.className="element-option";button.dataset.type=type;
-    const title=document.createElement("strong");title.textContent=words[state.locale]?.elements?.[type]||type;
-    const description=document.createElement("span");description.textContent=words[state.locale]?.descriptions?.[type]||"";
-    button.append(title,description);box.append(button);
+  if (state.blockPickerAnchor) {
+    const markdownGroup=document.createElement("div");markdownGroup.className="element-option-group";
+    const heading=document.createElement("h3");heading.textContent=t("markdownBlocks");markdownGroup.append(heading);
+    const blockTypes=["paragraph","heading1","heading2","heading3","bulletedList","numberedList","toDo","quote","callout","code","divider"];
+    for(const type of blockTypes.filter((item)=>`${words[state.locale]?.blockTypes?.[item]||item} ${item}`.toLowerCase().includes(filter.toLowerCase()))){
+      const button=document.createElement("button");button.type="button";button.className="element-option";button.dataset.markdownBlock=type;
+      const title=document.createElement("strong");title.textContent=words[state.locale]?.blockTypes?.[type]||type;
+      button.append(title);markdownGroup.append(button);
+    }
+    if(markdownGroup.children.length>1)box.append(markdownGroup);
   }
+  const notionGroup=document.createElement("div");notionGroup.className="element-option-group";
+  const notionHeading=document.createElement("h3");notionHeading.textContent=t("notionBlocks");notionGroup.append(notionHeading);
+  for(const item of state.notionTypes.filter((entry)=>entry.editorCreatable&&`${notionLabel(entry.type)} ${entry.type}`.toLowerCase().includes(filter.toLowerCase())))appendNotionBlockOption(notionGroup,item);
+  if(notionGroup.children.length>1)box.append(notionGroup);
+  const visualGroup=document.createElement("div");visualGroup.className="element-option-group";
+  const visualHeading=document.createElement("h3");visualHeading.textContent=t("visualElements");visualGroup.append(visualHeading);
+  for(const type of elementTypes.filter((item)=>`${words[state.locale]?.elements?.[item]||item} ${item} ${words[state.locale]?.descriptions?.[item]||""}`.toLowerCase().includes(filter.toLowerCase()))) appendElementOption(visualGroup,type);
+  for(const extension of state.extensions.filter((item)=>`${localized(item.label,item.type)} ${item.type} ${localized(item.description)}`.toLowerCase().includes(filter.toLowerCase())))appendElementOption(visualGroup,extension.type,extension);
+  if(visualGroup.children.length>1)box.append(visualGroup);
+}
+function appendNotionBlockOption(box,item) {
+  const type=item.type;
+  const button=document.createElement("button");button.type="button";button.className="element-option";button.dataset.notionType=type;
+  const icons={paragraph:"align-left",heading_1:"heading",heading_2:"heading",heading_3:"heading",heading_4:"heading",bulleted_list_item:"list",numbered_list_item:"list",to_do:"circle-check",quote:"quote",code:"code",table:"table",table_row:"table",column_list:"columns",column:"columns",image:"photo",video:"video",audio:"volume",file:"upload",pdf:"file-text",divider:"columns",child_page:"file-text",child_database:"table",link_to_page:"link",embed:"link",bookmark:"link",link_preview:"link",meeting_notes:"article",tab:"layout-navbar",equation:"code",callout:"quote",synced_block:"copy",template:"components",breadcrumb:"layout-navbar",table_of_contents:"list"};
+  const icon=document.createElement("span");icon.className="tree-type";icon.append(iconNode(icons[type]||"box"));
+  const title=document.createElement("strong");title.textContent=notionLabel(type);
+  const description=document.createElement("span");description.textContent=item.apiCreatable?t("notionApiCreatable"):t("notionResponseOnly");
+  button.append(icon,title,description);box.append(button);
+}
+function appendElementOption(box,type,extension=null) {
+    const button=document.createElement("button");button.type="button";button.className="element-option";button.dataset.type=type;
+    const icons={container:"box",section:"layout-grid",heading:"heading",text:"align-left",link:"link",button:"pointer",image:"photo",icon:"photo",video:"video",audio:"volume",list:"list",item:"list",divider:"columns",spacer:"box",input:"forms",textarea:"forms",select:"forms",option:"circle-check",custom:"code",component:"components"};
+    const icon=document.createElement("span");icon.className="tree-type";icon.append(iconNode(ICON_NAMES.has(extension?.icon)?extension.icon:icons[type]||"box"));
+    const title=document.createElement("strong");title.textContent=localized(extension?.label,words[state.locale]?.elements?.[type]||type);
+    const description=document.createElement("span");description.textContent=localized(extension?.description,words[state.locale]?.descriptions?.[type]||"");
+    button.append(icon,title,description);box.append(button);
 }
 function createNode(type) {
   const defaults={heading:{text:t("newHeading"),level:2},text:{text:t("newText")},link:{text:t("newLink"),href:"#"},button:{text:t("newButton")},image:{src:"",alt:""},icon:{name:"photo"},video:{src:""},audio:{src:""},item:{text:t("newItem")},option:{text:t("newOption")},component:{component:""}};
-  return {id:makeId(),type,props:clone(defaults[type]||{}),children:[]};
+  const extension=state.extensions.find((item)=>item.type===type);
+  return {id:makeId(),type,props:clone(extension?.defaults||defaults[type]||{}),children:[]};
+}
+function createNotionBlock(type) {
+  const id=crypto.randomUUID?.()||makeId();
+  const richText=[{type:"text",text:{content:"",link:null}}];
+  const children=[];
+  const tabItem=(index)=>({object:"block",id:crypto.randomUUID?.()||makeId(),type:"paragraph",paragraph:{rich_text:[{type:"text",text:{content:`${t("notionTab")} ${index}`,link:null}}]}});
+  const value={paragraph:{rich_text:richText},heading_1:{rich_text:richText},heading_2:{rich_text:richText},heading_3:{rich_text:richText},heading_4:{rich_text:richText},bulleted_list_item:{rich_text:richText},numbered_list_item:{rich_text:richText},quote:{rich_text:richText},to_do:{rich_text:richText,checked:false},toggle:{rich_text:richText,children},template:{rich_text:richText,children},synced_block:{synced_from:null,children},child_page:{title:t("notionTitle")},child_database:{title:t("notionTitle")},equation:{expression:""},code:{rich_text:richText,language:"plain text"},callout:{rich_text:richText,icon:{type:"emoji",emoji:"💡"}},divider:{},breadcrumb:{},table_of_contents:{},tab:{},column_list:{children:[{id:crypto.randomUUID?.()||makeId(),type:"column",column:{children:[]}},{id:crypto.randomUUID?.()||makeId(),type:"column",column:{children:[]}}]},column:{children},link_to_page:{type:"page_id",page_id:""},table:{table_width:2,has_column_header:true,has_row_header:false,children:[{id:crypto.randomUUID?.()||makeId(),type:"table_row",table_row:{cells:[[],[]]}},{id:crypto.randomUUID?.()||makeId(),type:"table_row",table_row:{cells:[[],[]]}}]},table_row:{cells:[[],[]]},meeting_notes:{is_full_page:false,title:[{type:"text",text:{content:t("notionTitle"),link:null}}],status:"transcription_not_started",children:{}},embed:{url:""},bookmark:{url:""},link_preview:{url:""},image:{type:"external",external:{url:""},caption:[]},video:{type:"external",external:{url:""},caption:[]},pdf:{type:"external",external:{url:""},caption:[]},file:{type:"external",external:{url:""},caption:[]},audio:{type:"external",external:{url:""},caption:[]}};
+  if(type==="tab")value.tab={};
+  const node={object:"block",id,type,[type]:clone(value[type]||{})};
+  if(type==="tab")node.children=[tabItem(1),tabItem(2)];
+  return node;
+}
+function insertNotionBlock(type) {
+  if(!state.notionTypes.find((item)=>item.type===type&&item.editorCreatable))return;
+  const before=snapshot();
+  const anchor=state.blockPickerAnchor?findNode(state.blockPickerAnchor):null;
+  if(anchor?.markdown){
+    const insertion=anchor.node.start;
+    state.raw=replaceMarkdownNode(state.raw,anchor.node,"");
+    if(!state.raw.includes("<!-- edgepress:notion -->"))state.raw=state.raw.slice(0,insertion)+"\n\n<!-- edgepress:notion -->\n\n"+state.raw.slice(insertion);
+  } else if(!state.raw.includes("<!-- edgepress:notion -->")) state.raw=state.raw.replace(/\s*$/,"\n\n<!-- edgepress:notion -->\n");
+  const blocks=ensureBlocks();blocks.notion||={version:1,format:"notion-blocks",blocks:[]};blocks.notion.blocks||=[];
+  const node=createNotionBlock(type);
+  if(anchor?.notion){
+    const metadata=state.notionTypes.find((item)=>item.type===notionType(anchor.node));
+    const children=notionChildren(anchor.node);
+    if(metadata?.hasChildren){
+      const data=notionData(anchor.node);
+      if(Array.isArray(anchor.node.children))anchor.node.children.push(node);else if(Array.isArray(data.children))data.children.push(node);else data.children=[node];
+    }else anchor.parent.splice(anchor.index+1,0,node);
+  }else blocks.notion.blocks.push(node);
+  state.markdownNodes=getMarkdownNodes(state.raw);state.selected=node.id;state.blockPickerAnchor=null;
+  commitHistory(before);dirty();renderLayers();renderInspector();renderTimeline();
+  $("#elementPicker").hidden=true;setPane("layersPane");setTask("properties");
 }
 function insertElement(type, parentId = null) {
   const node=createNode(type);
@@ -948,7 +1290,7 @@ function insertElement(type, parentId = null) {
     const parentCandidate=explicit?.node || (!parentId ? selected?.node : null);
     if(parentCandidate&&["container","section","list","item","component"].includes(parentCandidate.type)){
       parentCandidate.children ||= [];parentCandidate.children.push(node);
-    } else if(selected&&!parentId){selected.parent.splice(selected.index+1,0,node);}
+    } else if(selected&&!selected.markdown&&!parentId){selected.parent.splice(selected.index+1,0,node);}
     else ensureBlocks().elements.push(node);
     state.selected=node.id;
   });
@@ -957,6 +1299,12 @@ function insertElement(type, parentId = null) {
 function moveElement(sourceId,targetId,asChild=false) {
   if(sourceId===targetId)return;
   const source=findNode(sourceId),target=findNode(targetId);if(!source||!target)return;
+  if(source.notion||target.notion){
+    if(!source.notion||!target.notion)return;
+    if(asChild){let current=target.node;while(current){if(current.id===sourceId)return;current=findNode(current.id)?.owner;}}
+    mutate(()=>{const [node]=source.parent.splice(source.index,1);const fresh=findNode(targetId);if(!fresh)return;if(asChild){const metadata=state.notionTypes.find((item)=>item.type===notionType(fresh.node));if(!metadata?.hasChildren){source.parent.splice(source.index,0,node);return;}const children=notionChildren(fresh.node),data=notionData(fresh.node);if(Array.isArray(fresh.node.children))fresh.node.children=children;else data.children=children;children.push(node);}else fresh.parent.splice(fresh.index,0,node);});
+    return;
+  }
   if(asChild){let current=target.node;while(current){if(current.id===sourceId)return;current=findNode(current.id)?.owner;} }
   mutate(()=>{
     const [node]=source.parent.splice(source.index,1);
@@ -965,12 +1313,33 @@ function moveElement(sourceId,targetId,asChild=false) {
     if(asChild){fresh.node.children ||= [];fresh.node.children.push(node);}else fresh.parent.splice(fresh.index,0,node);
   });
 }
-function moveIndex(id,direction){const found=findNode(id);if(!found||found.markdown)return;const next=found.index+(direction==="up"?-1:1);if(next<0||next>=found.parent.length)return;mutate(()=>{const [node]=found.parent.splice(found.index,1);found.parent.splice(next,0,node);});}
+function moveIndex(id,direction){
+  const found=findNode(id);if(!found)return;
+  if(found.markdown){
+    const siblings=state.markdownNodes.filter((node)=>node.segmentIndex===found.node.segmentIndex).sort((a,b)=>a.start-b.start);
+    const target=siblings[siblings.indexOf(found.node)+(direction==="up"?-1:1)];if(!target)return;
+    const before=snapshot();const moved=moveMarkdownNode(state.raw,found.node,target,direction==="up"?"before":"after");if(moved.raw===state.raw)return;
+    state.raw=moved.raw;state.markdownNodes=getMarkdownNodes(state.raw);state.selected=state.markdownNodes.find((node)=>node.start===moved.start)?.id||null;
+    commitHistory(before);dirty();renderLayers();renderInspector();if(!$("#markdownDock").hidden)$("#markdownEditor").value=state.raw;return;
+  }
+  const next=found.index+(direction==="up"?-1:1);if(next<0||next>=found.parent.length)return;mutate(()=>{const [node]=found.parent.splice(found.index,1);found.parent.splice(next,0,node);});
+}
+function moveMarkdownByDrop(sourceId,targetId,placement){
+  const source=findNode(sourceId),target=findNode(targetId);if(!source?.markdown||!target?.markdown)return;
+  const before=snapshot();const moved=moveMarkdownNode(state.raw,source.node,target.node,placement);if(moved.raw===state.raw)return;
+  state.raw=moved.raw;state.markdownNodes=getMarkdownNodes(state.raw);state.selected=state.markdownNodes.find((node)=>node.start===moved.start)?.id||null;
+  commitHistory(before);dirty();renderLayers();renderInspector();if(!$("#markdownDock").hidden)$("#markdownEditor").value=state.raw;
+}
 function duplicateTree(source) {
   const copy=clone(source), ids=new Map();
   const collect=(node)=>{const previous=node.id;node.id=makeId();ids.set(previous,node.id);for(const child of node.children||[])collect(child);};collect(copy);
   const rewrite=(value)=>{if(typeof value==="string"&&value.startsWith("#")&&ids.has(value.slice(1)))return `#${ids.get(value.slice(1))}`;if(Array.isArray(value))return value.map(rewrite);if(value&&typeof value==="object")return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,rewrite(item)]));return value;};
-  const update=(node)=>{node.interactions=rewrite(node.interactions);node.animation=rewrite(node.animation);node.bindings=rewrite(node.bindings);for(const child of node.children||[])update(child);};update(copy);return copy;
+    const update=(node)=>{node.interactions=rewrite(node.interactions);node.animation=rewrite(node.animation);node.bindings=rewrite(node.bindings);for(const child of node.children||[])update(child);};update(copy);return copy;
+}
+function duplicateNotionTree(source) {
+  const copy=clone(source);
+  const visit=(node)=>{node.id=crypto.randomUUID?.()||makeId();const type=notionType(node),data=notionData(node);if(Array.isArray(node.children))node.children.forEach(visit);else if(Array.isArray(data.children))data.children.forEach(visit);};
+  visit(copy);return copy;
 }
 function updateMarkdownSelection(id, source, refreshInspector = false) {
   const found = findNode(id);
@@ -983,6 +1352,28 @@ function updateMarkdownSelection(id, source, refreshInspector = false) {
   if (refreshInspector || !state.selected) renderInspector();
   if (!$("#markdownDock").hidden) $("#markdownEditor").value = state.raw;
 }
+function convertMarkdownBlock(id, kind) {
+  const found=findNode(id);if(!found?.markdown)return;
+  const source=found.node.source.trim();
+  const lines=source.split("\n");
+  const plainLine=(line)=>line.replace(/^#{1,6}\s+/,"").replace(/^\s*[-*+]\s+(?:\[[ xX]\]\s+)?/,"").replace(/^\s*\d+\.\s+/,"").replace(/^>\s?/,"");
+  const contentLines=lines.map(plainLine);
+  const inline=contentLines.join("\n").replace(/^```[^\n]*\n?/,"").replace(/\n?```\s*$/,"").trim();
+  let replacement=inline;
+  if(kind==="heading1"||kind==="heading2"||kind==="heading3")replacement=`${"#".repeat(Number(kind.at(-1)))} ${inline}`;
+  else if(kind==="bulletedList")replacement=(contentLines.length?contentLines:[""]).map((line)=>`- ${line}`).join("\n");
+  else if(kind==="numberedList")replacement=(contentLines.length?contentLines:[""]).map((line,index)=>`${index+1}. ${line}`).join("\n");
+  else if(kind==="toDo")replacement=(contentLines.length?contentLines:[""]).map((line)=>`- [ ] ${line}`).join("\n");
+  else if(kind==="quote")replacement=contentLines.map((line)=>`> ${line}`).join("\n");
+  else if(kind==="callout")replacement=`> [!NOTE]\n${contentLines.map((line)=>`> ${line}`).join("\n")}`;
+  else if(kind==="code")replacement=`\`\`\`\n${inline}\n\`\`\``;
+  else if(kind==="divider")replacement="---";
+  const anchor=found.node.start;
+  updateMarkdownSelection(id,replacement,true);
+  const selected=state.markdownNodes.find((node)=>node.start===anchor||node.source===replacement);
+  if(selected){state.selected=selected.id;renderLayers();renderInspector();}
+  state.blockPickerAnchor=null;$("#elementPicker").hidden=true;
+}
 function duplicateSelected() {
   const found=findNode(state.selected);if(!found)return;
   if(found.markdown){
@@ -990,6 +1381,7 @@ function duplicateSelected() {
     state.selected=state.markdownNodes.find((node)=>node.start>found.node.start&&node.source===found.node.source)?.id||found.node.id;
     commitHistory(before);dirty();renderLayers();renderInspector();return;
   }
+  if(found.notion){mutate(()=>{const copy=duplicateNotionTree(found.node);found.parent.splice(found.index+1,0,copy);state.selected=copy.id;});return;}
   mutate(()=>{const copy=duplicateTree(found.node);found.parent.splice(found.index+1,0,copy);state.selected=copy.id;});
 }
 function deleteSelected() {
@@ -1076,6 +1468,104 @@ async function importMarkdownFile(file) {
     status.textContent = t("markdownImportReadError");
     status.dataset.state = "error";
   }
+}
+async function importNotionFile(file) {
+  if (!file || !state.current) return;
+  if (file.size > 10 * 1024 * 1024) { setSaveState(t("notionImportTooLarge"), "error"); return; }
+  try {
+    const parsed = JSON.parse(await file.text());
+    let value = parsed, blocks = [];
+    if (Array.isArray(parsed)) blocks = parsed;
+    else if (parsed && typeof parsed === "object") {
+      if (Array.isArray(parsed.blocks)) blocks = parsed.blocks;
+      else if (Array.isArray(parsed.results) && (parsed.object === "list" || parsed.results.every((item) => item?.object === "block" || item?.type))) blocks = parsed.results;
+      else if (Array.isArray(parsed.records) && parsed.records.every((item) => item?.object === "block")) blocks = parsed.records;
+      else if (parsed.object === "block" || parsed.type && parsed.object === "block") blocks = [parsed];
+      else if (parsed.object === "page" && Array.isArray(parsed.children)) blocks = parsed.children;
+    }
+    const sourceRecord = Array.isArray(parsed) ? null : parsed && typeof parsed === "object" ? clone(parsed) : null;
+    const imported = normalizeNotionForEditor(value, blocks, sourceRecord);
+    const before = snapshot();
+    const target = ensureBlocks(); target.notion = imported;
+    if (blocks.length && !state.raw.includes("<!-- edgepress:notion -->")) state.raw = `${state.raw.replace(/\s*$/, "")}\n\n<!-- edgepress:notion -->\n`;
+    state.markdownNodes = getMarkdownNodes(state.raw); state.selected = imported.blocks[0]?.id || null;
+    commitHistory(before); dirty(); renderLayers(); renderInspector();
+    setPane("layersPane"); setSaveState(`${t("notionImported")}: ${file.name}`, "success");
+  } catch (error) { setSaveState(`${t("notionImportFailed")}: ${error.message}`, "error"); }
+  finally { $("#notionImportFile").value = ""; }
+}
+function normalizeNotionForEditor(source, blocks, sourceRecord) {
+  const envelope = sourceRecord ? clone(sourceRecord) : {};
+  delete envelope.results;
+  delete envelope.records;
+  const usedIds = new Set(allNodes().map((node) => String(node.id)));
+  const normalizeTree = (items) => items.map((value) => {
+    const block = value && typeof value === "object" && !Array.isArray(value)
+      ? value
+      : { object: "block", type: "unsupported", edgepress_raw: value };
+    let id = String(block.id || "");
+    if (!id || usedIds.has(id)) id = makeId();
+    block.id = id;
+    usedIds.add(id);
+    const type = notionType(block), data = block[type];
+    if (Array.isArray(block.children)) block.children = normalizeTree(block.children);
+    else if (Array.isArray(data?.children)) data.children = normalizeTree(data.children);
+    return block;
+  });
+  const normalizedBlocks = normalizeTree(clone(blocks));
+  const normalized = { ...envelope, version: Number.isInteger(envelope.version) ? envelope.version : 1, format: "notion-document", blocks: normalizedBlocks };
+  if (sourceRecord) {
+    normalized.sourceObject = sourceRecord;
+    normalized.objectGraph = { format: "notion-object-graph", records: extractNotionRecords(sourceRecord) };
+  }
+  return normalized;
+}
+function extractNotionRecords(value) {
+  if (!value || typeof value !== "object") return [];
+  if (Array.isArray(value)) return value;
+  if (Array.isArray(value.records)) return value.records;
+  if (Array.isArray(value.results)) return value.results;
+  return [value];
+}
+function synchronizeNotionSource(notion) {
+  const output = clone(notion);
+  const blocks = clone(output.blocks || []);
+  const source = output.sourceObject;
+  if (Array.isArray(source)) output.sourceObject = blocks;
+  else if (source && typeof source === "object") {
+    if (source.object === "list" && Array.isArray(source.results) && source.results.every((item) => item?.object === "block")) source.results = blocks;
+    else if (source.object === "block" && blocks.length === 1) Object.assign(source, blocks[0]);
+    else if (source.object === "page" && Array.isArray(source.children)) source.children = blocks;
+    else if (Array.isArray(source.blocks)) source.blocks = blocks;
+    else if (Array.isArray(source.records) && source.records.every((item) => item?.object === "block")) source.records = blocks;
+    output.sourceObject = source;
+    output.objectGraph = {
+      ...(output.objectGraph || {}),
+      format: "notion-object-graph",
+      records: clone(extractNotionRecords(source)),
+      raw: clone(source),
+      objectTypes: [...new Set(extractNotionRecords(source).map((record) => String(record?.object || record?.type || "unknown")))]
+    };
+  }
+  return output;
+}
+function exportNotionJson() {
+  if (!state.current) return;
+  const value = synchronizeNotionSource(state.blocks?.notion || { version: 1, format: "notion-blocks", blocks: [] });
+  const blob = new Blob([`${JSON.stringify(value, null, 2)}\n`], { type: "application/json" });
+  const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `${state.current.file.split("/").at(-1).replace(/\.md$/i, "")}.notion.json`;
+  link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+async function exportNotionMarkdown() {
+  if (!state.current) return;
+  const blocks = state.blocks?.notion?.blocks;
+  if (!Array.isArray(blocks) || !blocks.length) { setSaveState(t("notionMarkdownEmpty"), "error"); return; }
+  try {
+    const result = await request("/__edgepress/api/notion/markdown", { method: "POST", body: JSON.stringify({ blocks }) });
+    const blob = new Blob([result.markdown], { type: "text/markdown; charset=utf-8" });
+    const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `${state.current.file.split("/").at(-1).replace(/\.md$/i, "")}.notion.md`;
+    link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000); setSaveState(t("notionMarkdownExported"), "success");
+  } catch (error) { setSaveState(error.message, "error"); }
 }
 async function createPage() {
   const title=$("#newPageTitle").value.trim();if(!title)return;
@@ -1334,13 +1824,17 @@ function installListeners() {
   $("#layerList").addEventListener("click",(event)=>{const remove=event.target.closest("[data-delete]");if(remove){selectionFromFrame(remove.dataset.delete);deleteSelected();return;}const duplicate=event.target.closest("[data-duplicate]");if(duplicate){selectionFromFrame(duplicate.dataset.duplicate);duplicateSelected();return;}const move=event.target.closest("[data-move]");if(move){moveIndex(move.dataset.id,move.dataset.move);return;}const row=event.target.closest("[data-id]");if(row){selectionFromFrame(row.dataset.id);setTask("properties");}});
   $("#layerList").addEventListener("dragstart",(event)=>{const row=event.target.closest("[data-id]");if(row){state.draggedId=row.dataset.id;event.dataTransfer.setData("text/plain",state.draggedId);event.dataTransfer.effectAllowed="move";}});
   $("#layerList").addEventListener("dragover",(event)=>{if(event.target.closest("[data-id]"))event.preventDefault();});
-  $("#layerList").addEventListener("drop",(event)=>{const row=event.target.closest("[data-id]");if(!row||!state.draggedId)return;event.preventDefault();const target=findNode(row.dataset.id);moveElement(state.draggedId,row.dataset.id,Boolean(target&&["container","section","list","component"].includes(target.node.type)));state.draggedId=null;});
+  $("#layerList").addEventListener("drop",(event)=>{const row=event.target.closest("[data-id]");if(!row||!state.draggedId)return;event.preventDefault();const source=findNode(state.draggedId),target=findNode(row.dataset.id);if(source?.markdown&&target?.markdown){const rect=row.getBoundingClientRect();moveMarkdownByDrop(state.draggedId,row.dataset.id,event.clientY<rect.top+rect.height/2?"before":"after");}else if(source&&!source.markdown&&target&&!target.markdown){const isNotionParent=target.notion&&state.notionTypes.some((item)=>item.type===notionType(target.node)&&item.hasChildren);moveElement(state.draggedId,row.dataset.id,target.notion?isNotionParent:Boolean(["container","section","list","component"].includes(target.node.type)));}state.draggedId=null;});
   $("#assetList").addEventListener("click",(event)=>{const button=event.target.closest("[data-url]");if(!button)return;const current=findNode(state.selected)?.node;const mediaType=/\.(?:mp4|webm)$/i.test(button.dataset.file||"")?"video":/\.(?:mp3|m4a|ogg|wav)$/i.test(button.dataset.file||"")?"audio":"image";if(current?.type===mediaType){updateNode(current.id,(target)=>{target.props ||= {};target.props.src=button.dataset.url;if(mediaType==="image"&&!target.props.alt)target.props.alt=button.dataset.file||"";});return;}insertElement(mediaType);const node=findNode(state.selected)?.node;if(node?.type===mediaType)updateNode(node.id,(target)=>{target.props.src=button.dataset.url;target.props.alt=mediaType==="image"?(button.dataset.file||""):"";});});
   $("#componentList").addEventListener("click",(event)=>{const button=event.target.closest("[data-component]");if(!button)return;insertElement("component");const node=findNode(state.selected)?.node;if(node?.type==="component")updateNode(node.id,(target)=>{target.props.component=button.dataset.component;});});
   for(const button of $$("[data-width]"))button.addEventListener("click",()=>{for(const item of $$("[data-width]")){const active=item===button;item.classList.toggle("is-active",active);item.classList.toggle("active",active);}$("#previewFrame").style.width=button.dataset.width;state.viewport=button.dataset.width==="390px"?"mobile":button.dataset.width==="768px"?"tablet":"desktop";renderInspector();});
   $("#insertElementButton").addEventListener("click",openPicker);$("#addElementInline").addEventListener("click",openPicker);
   $("#assetUpload").addEventListener("change",async(event)=>{const file=event.target.files?.[0];if(file)await uploadAsset(file);event.target.value="";});
-  $("#elementOptions").addEventListener("click",(event)=>{const button=event.target.closest("[data-type]");if(button)insertElement(button.dataset.type);});
+  $("#elementOptions").addEventListener("click",(event)=>{const block=event.target.closest("[data-markdown-block]");if(block){convertMarkdownBlock(state.blockPickerAnchor,block.dataset.markdownBlock);return;}const notion=event.target.closest("[data-notion-type]");if(notion){insertNotionBlock(notion.dataset.notionType);return;}const button=event.target.closest("[data-type]");if(button){state.blockPickerAnchor=null;insertElement(button.dataset.type);}});
+  $("#notionImportButton").addEventListener("click",()=>$("#notionImportFile").click());
+  $("#notionImportFile").addEventListener("change",(event)=>importNotionFile(event.target.files?.[0]));
+  $("#notionExportButton").addEventListener("click",()=>{ $(".notion-export-menu").open=false; exportNotionJson(); });
+  $("#notionMarkdownExportButton").addEventListener("click",()=>{ $(".notion-export-menu").open=false; exportNotionMarkdown(); });
   $("#elementSearch").addEventListener("input",(event)=>renderElementOptions(event.target.value));
   $("#closeElementPicker").addEventListener("click",()=>$("#elementPicker").hidden=true);
   $("#newPageButton").addEventListener("click",openNewPage);$("#addPageInline").addEventListener("click",openNewPage);$("#emptyNewPage").addEventListener("click",openNewPage);
@@ -1436,6 +1930,7 @@ function installListeners() {
       requestAnimationFrame(()=>$("#inspectorBody textarea")?.focus());
     }
     if(data.type==="edgepress:markdown-source")updateMarkdownSelection(data.id,data.source,true);
+    if(data.type==="edgepress:slash-command")openBlockPicker(data.id);
     if(data.type==="edgepress:delete"||data.type==="edgepress:duplicate"){
       selectionFromFrame(data.id);if(data.type==="edgepress:delete")deleteSelected();else duplicateSelected();
     }
@@ -1483,7 +1978,7 @@ async function saveComponent() {
 function openCommands() { $("#commandPalette").hidden=false;$("#commandSearch").value="";renderCommands();$("#commandSearch").focus(); }
 async function init() {
   try {
-    [state.project,state.pluginSettings]=await Promise.all([request("/__edgepress/api/project"),request("/__edgepress/api/plugins")]);
+    [state.project,state.pluginSettings,state.extensions,state.notionTypes]=await Promise.all([request("/__edgepress/api/project"),request("/__edgepress/api/plugins"),request("/__edgepress/api/extensions"),request("/__edgepress/api/notion/types")]);
     await loadEditorLocale(state.project.language || "en");
     applyTranslations();installListeners();renderElementOptions();
     await Promise.all([openAssets(),openComponents()]);

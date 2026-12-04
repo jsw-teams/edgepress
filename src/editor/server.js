@@ -4,15 +4,17 @@ import { basename, dirname, extname, join, relative, resolve, sep } from "node:p
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { buildSite } from "../build.js";
-import { parseFrontmatter, createContentAst, ELEMENTS_MARKER } from "../content.js";
-import { validateElementTree } from "../blocks.js";
+import { parseFrontmatter, createContentAst, ELEMENTS_MARKER, NOTION_MARKER } from "../content.js";
+import { getRegisteredElementTypes, validateElementTree } from "../blocks.js";
+import { NOTION_BLOCK_TYPES, normalizeNotionDocument, notionBlocksToMarkdown } from "../notion.js";
+import { AGENT_API_CAPABILITIES, applyAgentOperations } from "../agent-api.js";
 import { normalizeSiteLayoutForSave, SITE_LAYOUT_FILE, siteLayoutForEditor } from "../site-layout.js";
 
 const EDITOR_DIR = dirname(fileURLToPath(import.meta.url));
 const MIME = {
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8", ".json": "application/json; charset=utf-8",
-  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml"
+  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".svg": "image/svg+xml", ".woff2": "font/woff2"
 };
 const MAX_BODY = 40 * 1024 * 1024;
 const MAX_MARKDOWN_BYTES = 5 * 1024 * 1024;
@@ -145,14 +147,18 @@ async function readDocument(relativeFile, contentDir) {
   return { file: relativeFile.replace(/\\/g, "/"), kind, title: data.title || basename(file, ".md"), url: routeFor(file, kind, data), language: data.lang || "", homepage: data.homepage === true, raw, body, blocks, contentAst: createContentAst(body, blocks), blocksFile: sidecar ? relative(contentDir, sidecar).replace(/\\/g, "/") : "" };
 }
 
-async function readRequestBody(req) {
+function documentRevision(document) {
+  return createHash("sha256").update(document.raw).update("\0").update(JSON.stringify(document.blocks ?? null)).digest("hex");
+}
+
+async function readRequestBody(req, maxBytes = MAX_BODY) {
   const declared = Number(req.headers["content-length"] || 0);
-  if (declared > MAX_BODY) throw Object.assign(new Error("Request body is too large"), { status: 413 });
+  if (declared > maxBytes) throw Object.assign(new Error("Request body is too large"), { status: 413 });
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > MAX_BODY) throw Object.assign(new Error("Request body is too large"), { status: 413 });
+    if (size > maxBytes) throw Object.assign(new Error("Request body is too large"), { status: 413 });
     chunks.push(chunk);
   }
   return Buffer.concat(chunks).toString("utf8");
@@ -289,19 +295,21 @@ export async function startEditorServer(config, options = {}) {
     } catch { return false; }
   }
 
-  async function updatePreview(relativeFile, raw, blocks) {
+  async function updatePreview(relativeFile, raw, blocks, expectedRevision = null) {
     const fullPath = resolve(contentDir, relativeFile);
     return enqueueBuild(async () => {
       let current;
       try { current = await readDocument(relativeFile, contentDir); }
       catch (error) { if (error.code === "ENOENT") error.status = 404; throw error; }
+      if (expectedRevision && documentRevision(current) !== expectedRevision) throw Object.assign(new Error("The source document changed after the agent read it"), { status: 409, code: "revision_conflict" });
       let nextRaw = raw;
       let nextBlocks = blocks;
       if (nextBlocks !== null) {
         validateElementTree(nextBlocks, { components: await loadComponentMap(componentsDir) });
         const { data: frontmatter } = parseFrontmatter(nextRaw);
         if (!frontmatter.blocks) nextRaw = addBlockReference(nextRaw, `${basename(relativeFile, ".md")}.blocks.json`);
-        if (current.blocks === null && Array.isArray(nextBlocks.elements) && !nextBlocks.elements.length) nextBlocks = null;
+        if (Array.isArray(nextBlocks.notion?.blocks) && nextBlocks.notion.blocks.length && !nextRaw.includes(NOTION_MARKER)) nextRaw = `${nextRaw.replace(/\s*$/, "")}\n\n${NOTION_MARKER}\n`;
+        if (current.blocks === null && Array.isArray(nextBlocks.elements) && !nextBlocks.elements.length && !Array.isArray(nextBlocks.notion?.blocks)) nextBlocks = null;
       }
       drafts.set(fullPath, { raw: nextRaw, blocks: nextBlocks });
       await buildPreview(new Map(drafts));
@@ -356,14 +364,16 @@ export async function startEditorServer(config, options = {}) {
     return result;
   }
 
-  async function saveDocument(relativeFile, raw, blocks) {
+  async function saveDocument(relativeFile, raw, blocks, expectedRevision = null) {
     const fullPath = resolve(contentDir, relativeFile);
     if (!fullPath.startsWith(contentDir + sep)) throw new Error("Document path escapes content/");
     let nextRaw = String(raw);
     if (blocks?.elements?.length && !nextRaw.includes(ELEMENTS_MARKER)) nextRaw = `${nextRaw.replace(/\s*$/, "")}\n\n${ELEMENTS_MARKER}\n`;
+    if (Array.isArray(blocks?.notion?.blocks) && blocks.notion.blocks.length && !nextRaw.includes(NOTION_MARKER)) nextRaw = `${nextRaw.replace(/\s*$/, "")}\n\n${NOTION_MARKER}\n`;
     let sidecar = null;
     if (blocks !== null && blocks !== undefined) {
       validateElementTree(blocks, { components: await loadComponentMap(componentsDir) });
+      if (blocks.notion !== undefined) blocks = { ...blocks, notion: normalizeNotionDocument(blocks.notion) };
       const { data } = parseFrontmatter(nextRaw);
       const reference = data.blocks ? String(data.blocks) : `${basename(fullPath, ".md")}.blocks.json`;
       nextRaw = addBlockReference(nextRaw, reference);
@@ -372,6 +382,10 @@ export async function startEditorServer(config, options = {}) {
       if (!sidecar) throw new Error("The element layout file could not be resolved safely");
     }
     await enqueueBuild(async () => {
+      if (expectedRevision) {
+        const current = await readDocument(relativeFile, contentDir);
+        if (documentRevision(current) !== expectedRevision) throw Object.assign(new Error("The source document changed after the agent read it"), { status: 409, code: "revision_conflict" });
+      }
       if (sidecar) await atomicWrite(sidecar, JSON.stringify(blocks, null, 2) + "\n");
       await atomicWrite(fullPath, nextRaw);
       drafts.delete(fullPath);
@@ -392,10 +406,19 @@ export async function startEditorServer(config, options = {}) {
         res.end(page);
         return;
       }
-      if (["/_edgepress/editor.js", "/_edgepress/editor.css", "/_edgepress/bootstrap.min.css", "/_edgepress/bridge.js", "/_edgepress/markdown.js", "/_edgepress/icons.svg"].includes(url.pathname)) {
+      if (["/_edgepress/editor.js", "/_edgepress/editor.css", "/_edgepress/bootstrap.min.css", "/_edgepress/bridge.js", "/_edgepress/markdown.js", "/_edgepress/tabler-icons.css", "/_edgepress/tabler-icons.json"].includes(url.pathname)) {
         const file = join(EDITOR_DIR, url.pathname.split("/").at(-1));
         const body = await readFile(file);
         res.writeHead(200, { "Content-Type": MIME[extname(file)], "Content-Length": body.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+        res.end(body);
+        return;
+      }
+      if (url.pathname.startsWith("/_edgepress/fonts/")) {
+        const name = url.pathname.slice("/_edgepress/fonts/".length);
+        if (!/^tabler-icons\.[a-z0-9-]+\.woff2$/i.test(name)) return json(res, { error: "invalid_font_asset" }, 404);
+        const file = join(EDITOR_DIR, "fonts", name);
+        const body = await readFile(file);
+        res.writeHead(200, { "Content-Type": MIME[extname(file)], "Content-Length": body.length, "Cache-Control": "public, max-age=86400", "X-Content-Type-Options": "nosniff" });
         res.end(body);
         return;
       }
@@ -410,6 +433,48 @@ export async function startEditorServer(config, options = {}) {
       }
       if (url.pathname === "/__edgepress/api/project" && method === "GET") {
         return json(res, { title: config.site?.title || "EdgePress", language: config.site?.language || "en", url: config.site?.url || "" });
+      }
+      if (url.pathname === "/__edgepress/api/extensions" && method === "GET") {
+        return json(res, getRegisteredElementTypes());
+      }
+      if (url.pathname === "/__edgepress/api/notion/types" && method === "GET") {
+        return json(res, NOTION_BLOCK_TYPES);
+      }
+      if (url.pathname === "/__edgepress/api/notion/markdown" && method === "POST") {
+        const payload = JSON.parse(await readRequestBody(req, 10 * 1024 * 1024));
+        if (!Array.isArray(payload?.blocks)) return json(res, { error: "notion_blocks_required" }, 400);
+        return json(res, { markdown: notionBlocksToMarkdown(payload.blocks) });
+      }
+      if (url.pathname === "/__edgepress/api/agent/capabilities" && method === "GET") {
+        return json(res, AGENT_API_CAPABILITIES);
+      }
+      if (url.pathname === "/__edgepress/api/agent/context" && method === "GET") {
+        const file = safeRelativePath(url.searchParams.get("file"));
+        if (!file) return json(res, { error: "invalid_document_path" }, 400);
+        const document = await readDocument(file, contentDir);
+        return json(res, { ...document, revision: documentRevision(document) });
+      }
+      if (url.pathname === "/__edgepress/api/agent/operations" && method === "POST") {
+        const bodyText = await readRequestBody(req, AGENT_API_CAPABILITIES.limits.operationJsonBytes);
+        const payload = JSON.parse(bodyText);
+        const file = safeRelativePath(payload.file);
+        if (!file) return json(res, { error: "invalid_document_path" }, 400);
+        if (typeof payload.revision !== "string" || !/^[a-f0-9]{64}$/.test(payload.revision)) return json(res, { error: "revision_required" }, 428);
+        const source = await readDocument(file, contentDir);
+        if (documentRevision(source) !== payload.revision) return json(res, { error: "revision_conflict", revision: documentRevision(source) }, 409);
+        const edited = applyAgentOperations({ raw: source.raw, blocks: source.blocks }, payload.operations);
+        validateElementTree(edited.blocks || { elements: [] }, { components: await loadComponentMap(componentsDir) });
+        if (edited.blocks?.notion) edited.blocks.notion = normalizeNotionDocument(edited.blocks.notion);
+        const mode = payload.mode || "preview";
+        if (!["validate", "preview", "commit"].includes(mode)) return json(res, { error: "invalid_agent_mode" }, 400);
+        if (mode === "validate") return json(res, { valid: true, revision: payload.revision, operations: payload.operations.length });
+        if (mode === "commit") {
+          const result = await saveDocument(file, edited.raw, edited.blocks, payload.revision);
+          return json(res, { committed: true, file, revision: documentRevision(result), url: result.url });
+        }
+        const generation = await updatePreview(file, edited.raw, edited.blocks, payload.revision);
+        const updated = { ...source, raw: edited.raw, blocks: edited.blocks };
+        return json(res, { previewed: true, file, revision: documentRevision(source), draftRevision: documentRevision(updated), generation, preview: `/_edgepress/preview?path=${encodeURIComponent(source.url)}` });
       }
       if (url.pathname === "/__edgepress/api/site-layout" && method === "GET") {
         return json(res, await siteLayoutForEditor(config, cwd));

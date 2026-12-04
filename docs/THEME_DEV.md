@@ -35,4 +35,47 @@ Set `theme.name` to `my-brand` in the site config. For a fully independent theme
 
 The renderer supports escaped values (`{{page.title}}`), explicit raw HTML (`{{{page.html}}}`), partials (`{{> header}}`), slots (`{{slot:afterPost}}`), conditions, and array loops. Only trusted theme code should use raw HTML.
 
-`theme.hooks.js` may export `provideSlots(context)` and `transformHtml(html, context)`. Use slots for site-authored content such as a legal notice or a related-links module. Keep real content and layouts in the site rather than adding fixed domain-specific sections to the default theme.
+`theme.hooks.js` may export `provideSlots(context)`, `transformHtml(html, context)`, `beforeBuild(context)`, `afterBuild(context)`, `helpers`, and `highlight(code, language, context)`. Hooks run as trusted theme code during static generation. `highlight` must be synchronous and should return escaped, span-based markup; EdgePress does not ship a large parser or add an animation runtime for code highlighting. The `context` includes the site configuration and current page where applicable.
+
+Helpers are functions keyed by a simple name. A helper receives its resolved arguments followed by `{ context, escapeHtml }`:
+
+```js
+export default {
+  helpers: {
+    shortDate(value, { context }) {
+      return new Intl.DateTimeFormat(context.site.language).format(new Date(value));
+    }
+  }
+};
+```
+
+Call a helper with `{{helper:shortDate page.date}}`; its result is HTML-escaped. Use `{{{helper:name ...}}}` only when a trusted helper deliberately returns markup. Helper arguments can be context paths, numbers, booleans, null, or quoted strings. Helpers must be synchronous.
+
+Theme templates receive the same primary build context used by the default theme: `site`, `page`, `posts`, `recentPosts`, and page-specific navigation, metadata, and rendered content. The default theme layouts are the working reference for fields available to each page kind. Values in `{{...}}` are escaped; raw template expressions are reserved for renderer output or trusted theme helpers.
+
+## Permalinks
+
+Choose site-wide post and page path patterns in `site.config.js`:
+
+```js
+export default {
+  permalinks: {
+    post: "/:year/:month/:day/:title/",
+    page: "/:lang/:title/"
+  }
+};
+```
+
+Supported tokens are `:year`, `:month`, `:i_month`, `:day`, `:i_day`, `:hour`, `:minute`, `:second`, `:timestamp`, `:title`, `:post_title`, `:name`, `:slug`, `:id`, `:category`, `:hash`, and `:lang`. `:title` is the Markdown file path relative to the post or page content directory, without `.md`; `:name` is its final filename segment; `:post_title` is the frontmatter title converted to a URL segment. `:hash` is the first 12 lowercase hexadecimal characters of SHA-1 over the relative file path followed by the exact frontmatter date string. Numeric month and day tokens remove leading zeroes; `:timestamp` uses an explicit date timezone or UTC when none is present. A scalar string or number in frontmatter can also be addressed by its field name, for example `:series`; `permalink_defaults` supplies fallback values for missing fields. Category arrays become nested path segments. Frontmatter `url` or `permalink` wins over the pattern. If a pattern is not configured, posts use `/posts/<filename>/` and pages use `/pages/<filename>/`. Unsafe paths and unknown tokens fail the build.
+
+## Markdown syntax highlighting
+
+Fenced blocks use the trusted theme's `highlight` hook when configured. The hook receives source text, the fence language, and `{site, page, file}` context. It must be synchronous. Without a hook, EdgePress HTML-escapes code and keeps the language class, so a theme stylesheet or site module can provide a lightweight presentation without a highlighter dependency.
+
+## Theme and site extensions
+
+The default theme is the only bundled theme. `edgepress theme create <name>` creates a child theme; `edgepress theme create <name> --blank` creates an independent theme scaffold. `edgepress extension create <name>` creates a trusted site JavaScript module for a custom element renderer. Extension renderers may declare local CSS/JS assets; the builder fingerprints these bundles and emits them only on pages that use the element. Do not return inline SVG from a renderer; use the Tabler font or raster artwork.
+
+Locale strings for the built-in plugins are maintained as separate files in `src/plugins/locales/`. New pages use their BCP 47 `lang` and the matching editor language pack; plugin message fallback uses the most specific supported language family before English. For site-specific navigation and translated page content, keep the language routes and translation keys in content frontmatter and site layout settings.
+
+These customization points cover theme layout, templates, variables, helpers, highlighting, language content, permalinks, and trusted plugins. They are source-level extension points: they are not a sandbox for untrusted third-party code.

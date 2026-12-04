@@ -12,6 +12,7 @@
 import { readFile, stat, readdir } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { createHash } from "node:crypto";
 import { escapeHtml } from "./content.js";
 
 async function exists(p) {
@@ -37,7 +38,7 @@ function getByPath(ctx, path) {
 /**
  * 轻量高性能模板渲染器（支持循环、条件、插槽、转义/原始输出）
  */
-export function renderTemplate(template, context, slots = {}) {
+export function renderTemplate(template, context, slots = {}, helpers = {}) {
   let out = String(template);
 
   // 1. 替换命名插槽 {{slot:name}}
@@ -55,7 +56,7 @@ export function renderTemplate(template, context, slots = {}) {
           item && typeof item === "object"
             ? { ...context, ...item, this: item, "@index": index }
             : { ...context, this: item, "@index": index };
-        return renderTemplate(body, childCtx, slots);
+        return renderTemplate(body, childCtx, slots, helpers);
       })
       .join("");
   });
@@ -66,9 +67,36 @@ export function renderTemplate(template, context, slots = {}) {
     (_, expr, truthy, falsy = "") => {
       const val = getByPath(context, expr);
       const isTruthy = Array.isArray(val) ? val.length > 0 : Boolean(val);
-      return renderTemplate(isTruthy ? truthy : falsy, context, slots);
+      return renderTemplate(isTruthy ? truthy : falsy, context, slots, helpers);
     }
   );
+
+  const invokeHelper = (name, source) => {
+    const helper = helpers[name];
+    if (typeof helper !== "function") throw new Error(`Theme helper is not registered: ${name}`);
+    const tokens = String(source || "").match(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s]+/g) || [];
+    const values = tokens.map((token) => {
+      if (token.startsWith('"')) {
+        try { return JSON.parse(token); } catch { throw new Error(`Invalid quoted argument for theme helper: ${name}`); }
+      }
+      if (token.startsWith("'")) return token.slice(1, -1).replace(/\\(['\\])/g, "$1");
+      if (token === "true") return true;
+      if (token === "false") return false;
+      if (token === "null") return null;
+      if (/^-?(?:\d+\.?\d*|\.\d+)$/.test(token)) return Number(token);
+      return getByPath(context, token);
+    });
+    const value = helper(...values, { context, escapeHtml });
+    if (value && typeof value.then === "function") throw new Error(`Theme helper must be synchronous: ${name}`);
+    return value == null ? "" : String(value);
+  };
+
+  // Helpers are trusted theme code. Double braces escape their result; triple
+  // braces are the explicit opt-in for a helper that returns markup.
+  out = out.replace(/\{\{\{\s*helper:([A-Za-z][A-Za-z0-9_-]*)(?:\s+([^{}]*?))?\s*\}\}\}/g,
+    (_, name, args = "") => invokeHelper(name, args));
+  out = out.replace(/\{\{\s*helper:([A-Za-z][A-Za-z0-9_-]*)(?:\s+([^{}]*?))?\s*\}\}/g,
+    (_, name, args = "") => escapeHtml(invokeHelper(name, args)));
 
   // 4. 原始 HTML {{{expr}}}
   out = out.replace(/\{\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}\}/g, (_, expr) => {
@@ -103,14 +131,20 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}) 
     if (!(await exists(manifestPath))) {
       throw new Error(`Theme "${currentName}" missing theme.json at ${manifestPath}`);
     }
-    const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+    const manifestSource = await readFile(manifestPath, "utf8");
+    const manifest = JSON.parse(manifestSource);
     let hooks = {};
+    let hooksSource = "";
     const hooksPath = join(dir, "theme.hooks.js");
     if (await exists(hooksPath)) {
-      const mod = await import(pathToFileURL(hooksPath).href);
+      hooksSource = await readFile(hooksPath, "utf8");
+      const hooksInfo = await stat(hooksPath);
+      const hookUrl = pathToFileURL(hooksPath);
+      hookUrl.searchParams.set("edgepress-modified", `${hooksInfo.mtimeMs}-${hooksInfo.size}`);
+      const mod = await import(hookUrl.href);
       hooks = mod.default || mod;
     }
-    chain.push({ name: currentName, dir, manifest, hooks });
+    chain.push({ name: currentName, dir, manifest, hooks, stamp: `${manifestSource}\0${hooksSource}` });
     currentName = manifest.extends || null;
   }
 
@@ -187,12 +221,31 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}) 
 
   // 聚合所有层级的 hooks（子主题优先）
   const activeHooks = chain.map((c) => c.hooks).filter(Boolean);
+  const helpers = {};
+  for (let i = activeHooks.length - 1; i >= 0; i--) {
+    const declared = activeHooks[i].helpers;
+    if (declared && typeof declared === "object") Object.assign(helpers, declared);
+  }
+
+  async function runHook(name, context) {
+    for (let i = activeHooks.length - 1; i >= 0; i--) {
+      const hook = activeHooks[i][name];
+      if (typeof hook === "function") await hook(context);
+    }
+  }
+
+  const highlighter = activeHooks.find((hooks) => typeof hooks.highlight === "function")?.highlight;
+  const stamp = createHash("sha256").update(chain.map((layer) => layer.stamp).join("\0")).digest("hex");
 
   return {
     name: chain[0].name,
     chain: chain.map((c) => c.name),
     manifest: chain[0].manifest,
     tokens: mergedTokens,
+    stamp,
+    helpers,
+    highlightCode: highlighter,
+    runHook,
     tokenStyleTag,
     getLayout,
     collectThemeAssets,
@@ -204,7 +257,7 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}) 
           Object.assign(slots, (await activeHooks[i].provideSlots(context)) || {});
         }
       }
-      let html = renderTemplate(tpl, { ...context, themeTokensStyle: tokenStyleTag }, slots);
+      let html = renderTemplate(tpl, { ...context, themeTokensStyle: tokenStyleTag }, slots, helpers);
       for (let i = activeHooks.length - 1; i >= 0; i--) {
         if (typeof activeHooks[i].transformHtml === "function") {
           html = await activeHooks[i].transformHtml(html, context);

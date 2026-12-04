@@ -85,12 +85,11 @@ export function createConsentPlugin(config = {}) {
     enabled,
     runtimeScript: new URL("./manager.js", import.meta.url),
     runtimeStylesheet: new URL("./manager.css", import.meta.url),
-    pageConfig(language, iconsUrl = "") {
+    pageConfig(language) {
       const messages = pluginMessages(consentMessages, language);
       return {
         ...messages,
         siteId,
-        iconsUrl,
         version,
         policyHash,
         expiryDays,

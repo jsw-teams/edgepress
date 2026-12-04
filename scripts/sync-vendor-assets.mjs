@@ -1,37 +1,19 @@
 import { createRequire } from "node:module";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const tablerDir = dirname(require.resolve("@tabler/icons/package.json"));
+const webfontDir = dirname(require.resolve("@tabler/icons-webfont/package.json"));
+const webfontRequire = createRequire(join(webfontDir, "package.json"));
+const webfontIconsDir = dirname(webfontRequire.resolve("@tabler/icons/package.json"));
 const bootstrapDir = dirname(require.resolve("bootstrap/package.json"));
 const motionDir = dirname(require.resolve("motion/package.json"));
 const editorDir = join(root, "src", "editor");
 const runtimeVendorDir = join(root, "src", "runtime", "vendor");
 const checkOnly = process.argv.includes("--check");
 const outdated = [];
-
-const tablerNames = [
-  "adjustments-horizontal", "align-left", "arrow-back-up", "arrow-down", "arrow-forward-up", "arrow-up",
-  "article", "box", "circle-check", "code", "columns", "components", "copy", "device-desktop",
-  "device-mobile", "device-tablet", "file-text", "forms", "heading", "layout-grid", "layout-navbar",
-  "layout-sidebar-left-expand", "link", "list", "news", "photo", "player-pause", "player-play",
-  "pointer", "plus", "quote", "search", "stack-2", "table", "trash", "upload", "video", "volume", "x"
-];
-
-async function tablerSprite() {
-  const symbols = [];
-  for (const name of tablerNames) {
-    const source = await readFile(join(tablerDir, "icons", "outline", `${name}.svg`), "utf8");
-    const match = source.match(/<svg\b[^>]*>([\s\S]*?)<\/svg>/i);
-    if (!match) throw new Error(`Invalid Tabler SVG: ${name}`);
-    const body = match[1].replace(/\s*<path\b(?=[^>]*\bstroke="none")(?=[^>]*\bd="M0 0h24v24H0z")[^>]*\/>/g, "");
-    symbols.push(`  <symbol id="${name}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</symbol>`);
-  }
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true">\n${symbols.join("\n")}\n</svg>\n`;
-}
 
 async function syncFile(relativePath, contents) {
   const target = join(root, relativePath);
@@ -51,8 +33,19 @@ async function syncFile(relativePath, contents) {
 
 await syncFile("src/editor/bootstrap.min.css", await readFile(join(bootstrapDir, "dist", "css", "bootstrap.min.css")));
 await syncFile("src/editor/Bootstrap.LICENSE", await readFile(join(bootstrapDir, "LICENSE")));
-await syncFile("src/editor/icons.svg", await tablerSprite());
-await syncFile("src/editor/TablerIcons.LICENSE", await readFile(join(tablerDir, "LICENSE")));
+await syncFile("src/editor/tabler-icons.css", await readFile(join(webfontDir, "dist", "tabler-icons.min.css")));
+await syncFile("src/editor/TablerIcons.LICENSE", await readFile(join(webfontDir, "LICENSE")));
+const catalog = JSON.parse(await readFile(join(webfontIconsDir, "icons.json"), "utf8"));
+await syncFile("src/editor/tabler-icons.json", `${JSON.stringify(Object.fromEntries(Object.values(catalog).filter((icon) => icon.styles?.outline?.unicode).map((icon) => [icon.name, icon.styles.outline.unicode])))}\n`);
+const fontDirectory = join(webfontDir, "dist", "fonts");
+const fontEntries = await readdir(fontDirectory, { withFileTypes: true });
+const outlineFonts = fontEntries.filter((entry) => entry.isFile() && /^tabler-icons\.[a-z0-9-]+\.woff2$/i.test(entry.name) && !/^(?:200|300|filled)\./i.test(entry.name.replace(/^tabler-icons\./i, "")));
+for (const entry of outlineFonts) await syncFile(join("src/editor/fonts", entry.name), await readFile(join(fontDirectory, entry.name)));
+const oldSprite = join(root, "src", "editor", "icons.svg");
+if (checkOnly) {
+  try { await readFile(oldSprite); outdated.push("src/editor/icons.svg (remove obsolete SVG icon sprite)"); }
+  catch {}
+} else await rm(oldSprite, { force: true });
 await syncFile("src/runtime/vendor/motion.js", await readFile(join(motionDir, "dist", "motion.js")));
 await syncFile("src/runtime/vendor/Motion.LICENSE", await readFile(join(motionDir, "LICENSE.md")));
 

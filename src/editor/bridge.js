@@ -120,6 +120,11 @@
     node.focus();
 
     const onKeyDown = (event) => {
+      if (event.key === "/" && node.tagName.toLowerCase() === "p" && !(node.textContent || "").trim()) {
+        event.preventDefault();
+        announce({ type: "edgepress:slash-command", id: node.dataset.epId });
+        return;
+      }
       if (event.key !== "Enter") return;
       event.preventDefault();
       insertMarkdownBreak(node, /^h[1-4]$/.test(node.tagName.toLowerCase()) || !event.shiftKey);

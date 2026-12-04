@@ -12,6 +12,7 @@ import { startEditorServer } from "../src/editor/server.js";
 import { parseFrontmatter, renderMarkdown, createContentAst, serializeContentAst, renderContentAst, ELEMENTS_MARKER } from "../src/content.js";
 import { renderElementTree } from "../src/blocks.js";
 import { duplicateMarkdownNode, getMarkdownNodes, replaceMarkdownNode } from "../src/editor/markdown.js";
+import { loadTheme, renderTemplate } from "../src/theme-engine.js";
 
 const root = resolve(process.cwd());
 
@@ -44,6 +45,36 @@ test("Built-in plugins localize and normalize their settings", () => {
   assert.match(plugins.consent.pageConfig("ja-JP").gpc, /保存済みの目的別設定は保持/);
   const emptyConsent = createBuiltInPlugins({ site: { language: "en" }, privacy: { consent: { enabled: true, services: [], disclosures: [] } } });
   assert.equal(emptyConsent.consent.enabled, false);
+});
+
+test("theme helpers, code highlighting, and lifecycle hooks run through the supported customization API", async () => {
+  const themeRoot = await mkdtemp(join(tmpdir(), "edgepress-theme-hooks-"));
+  const themeDir = join(themeRoot, "custom");
+  await mkdir(join(themeDir, "layouts", "partials"), { recursive: true });
+  try {
+    await writeFile(join(themeDir, "theme.json"), JSON.stringify({ name: "custom", version: "1" }));
+    await writeFile(join(themeDir, "layouts", "base.html"), "<h1>{{page.title}}</h1><div>{{helper:label page.title}}</div><div>{{{helper:markup page.title}}}</div>");
+    await writeFile(join(themeDir, "theme.hooks.js"), `export default {
+      helpers: {
+        label: (value) => \`<span>\${value}</span>\`,
+        markup: (value) => \`<strong>\${value}</strong>\`
+      },
+      highlight: (code, language) => \`<span class="token-\${language}">\${code.replaceAll("<", "&lt;")}</span>\`,
+      beforeBuild(context) { context.events.push("before"); },
+      afterBuild(context) { context.events.push("after"); }
+    };\n`);
+    const theme = await loadTheme(themeRoot, "custom");
+    const rendered = await theme.render("base", { page: { title: "<Site>" } });
+    assert.match(rendered, /<h1>&lt;Site&gt;<\/h1>/);
+    assert.match(rendered, /&lt;span&gt;&lt;Site&gt;&lt;\/span&gt;/);
+    assert.match(rendered, /<strong><Site><\/strong>/);
+    const highlighted = renderMarkdown("```js\nconst x = 1\n```", { highlight: theme.highlightCode });
+    assert.match(highlighted.html, /class="token-js"/);
+    const context = { events: [] };
+    await theme.runHook("beforeBuild", context);
+    await theme.runHook("afterBuild", context);
+    assert.deepEqual(context.events, ["before", "after"]);
+  } finally { await rm(themeRoot, { recursive: true, force: true }); }
 });
 
 test("edgepress d runs only the configured command from the site root and returns its status", async () => {
@@ -189,18 +220,19 @@ test("Tabler icon elements and the optional Bootstrap stylesheet build as local 
     await buildSite(config, root);
     const html = await readFile(resolve(outDir, "index.html"), "utf8");
     assert.match(html, /href="\/assets\/ep-bootstrap\.[a-f0-9]{12}\.css"/);
-    assert.match(html, /<svg class="ep-element ep-element--icon ep-icon me-2"[^>]*viewBox="0 0 24 24" width="20" height="20"[^>]*aria-hidden="true"><use href="\/assets\/ep-icons\.[a-f0-9]{12}\.svg#upload"><\/use><\/svg>/);
+    assert.match(html, /<span class="ep-element ep-element--icon ep-icon me-2 ti ti-upload"[^>]*aria-hidden="true"[^>]*style="font-size:20px"><\/span>/);
     assert.match(html, /class="ep-element ep-element--text fw-semibold"/);
     assert.doesNotMatch(html, /data-ep-icon=/);
     assert.doesNotMatch(html, /https?:\/\/(?:cdn|unpkg|jsdelivr)\./i);
     const bootstrapName = html.match(/ep-bootstrap\.[a-f0-9]{12}\.css/)?.[0];
-    const iconName = html.match(/ep-icons\.[a-f0-9]{12}\.svg/)?.[0];
+    const iconName = html.match(/ep-tabler-icons\.[a-f0-9]{64}\.css/)?.[0];
     assert.ok((await readFile(resolve(outDir, "assets", bootstrapName), "utf8")).includes(".container"));
-    assert.match(await readFile(resolve(outDir, "assets", iconName), "utf8"), /<symbol id="upload"/);
+    assert.match(await readFile(resolve(outDir, "assets", iconName), "utf8"), /\.ti-upload::before\{content:/);
+    assert.doesNotMatch(html, /<svg\b/i);
     const bootstrapCss = await readFile(resolve(outDir, "assets", bootstrapName), "utf8");
     assert.match(bootstrapCss, /\/\*!/);
     assert.match(await readFile(resolve(outDir, "assets", "ep-bootstrap.LICENSE"), "utf8"), /The MIT License/);
-    assert.match(await readFile(resolve(outDir, "assets", "ep-icons.LICENSE"), "utf8"), /MIT License/);
+    assert.match(await readFile(resolve(outDir, "assets", "ep-tabler-icons.LICENSE"), "utf8"), /MIT License/);
 
     const noLibraryOut = resolve(root, ".test-dist-design-libraries-disabled");
     const noLibraryCache = resolve(root, ".test-cache-design-libraries-disabled");
@@ -214,14 +246,14 @@ test("Tabler icon elements and the optional Bootstrap stylesheet build as local 
       }, root);
       const noLibraryHtml = await readFile(resolve(noLibraryOut, "index.html"), "utf8");
       assert.doesNotMatch(noLibraryHtml, /ep-bootstrap\./);
-      assert.match(noLibraryHtml, /ep-icons\.[a-f0-9]{12}\.svg#upload/);
+      assert.match(noLibraryHtml, /class="ep-element ep-element--icon ep-icon me-2 ti ti-upload"/);
       await writeFile(resolve(contentDir, "pages/home-en.blocks.json"), JSON.stringify({ version: 1, elements: [
-        { id: "fixture-invalid-icon", type: "icon", props: { name: "not-in-the-sprite" }, children: [] }
+        { id: "fixture-invalid-icon", type: "icon", props: { name: "not-a-tabler-icon" }, children: [] }
       ] }));
       await assert.rejects(() => buildSite({
         ...config,
         build: { ...config.build, outputDir: invalidOut, cacheDir: invalidCache }
-      }, root), /Unknown Tabler icon: not-in-the-sprite/);
+      }, root), /Unknown Tabler icon: not-a-tabler-icon/);
     } finally {
       await Promise.all([rm(noLibraryOut, { recursive: true, force: true }), rm(noLibraryCache, { recursive: true, force: true }), rm(invalidOut, { recursive: true, force: true }), rm(invalidCache, { recursive: true, force: true })]);
     }
@@ -621,8 +653,8 @@ test("Data saver defers page media requests and emits its optional runtime", asy
       "## 图片与媒体"
     ].join("\n"));
     await writeFile(resolve(contentDir, "pages/home-en.blocks.json"), JSON.stringify({ version: 1, elements: [
-      { id: "data-saver-video", type: "video", props: { src: "https://media.example/intro.mp4", poster: "https://media.example/intro.webp" } },
-      { id: "data-saver-audio", type: "audio", props: { src: "https://media.example/theme.mp3" } }
+      { id: "data-saver-video", type: "video", props: { src: "https://media.example/intro.mp4", poster: "https://media.example/intro.webp", accessibleName: "Introduction video" } },
+      { id: "data-saver-audio", type: "audio", props: { src: "https://media.example/theme.mp3", accessibleName: "Theme music" } }
     ] }));
     const config = {
       ...baseConfig,
@@ -945,6 +977,143 @@ test("Studio creates pages and Markdown articles that are immediately available 
       body: JSON.stringify({ title: "Oversized Import", kind: "page", markdown: "x".repeat(5 * 1024 * 1024 + 1) })
     });
     assert.equal(oversizedResponse.status, 413);
+  } finally {
+    await studio?.close();
+    await rm(siteDir, { recursive: true, force: true });
+  }
+});
+
+test("Studio exposes Notion-flavored Markdown export for the selected block data", async () => {
+  const siteDir = await mkdtemp(join(tmpdir(), "edgepress-notion-export-"));
+  const rootTemp = `${resolve(tmpdir())}${sep}`;
+  assert.ok(resolve(siteDir).startsWith(rootTemp), "Notion export fixture must stay in the temp directory");
+  let studio;
+  try {
+    await mkdir(resolve(siteDir, "content/pages"), { recursive: true });
+    await writeFile(resolve(siteDir, "content/pages/home.md"), "---\ntitle: Home\nlang: en\nurl: /\nhomepage: true\n---\n\n# Home\n");
+    const config = {
+      ...baseConfig,
+      site: { ...baseConfig.site, language: "en" },
+      build: { ...baseConfig.build, contentDir: "content", themesDir: resolve(root, "themes"), outputDir: "dist", cacheDir: ".edgepress-cache" }
+    };
+    studio = await startEditorServer(config, { cwd: siteDir, port: 0 });
+    const baseUrl = `http://${studio.host}:${studio.port}`;
+    const response = await fetch(`${baseUrl}/__edgepress/api/notion/markdown`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ blocks: [{ id: "p1", type: "paragraph", paragraph: { rich_text: [{ type: "text", text: { content: "Imported text" }, plain_text: "Imported text" }] } }] })
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).markdown, "Imported text\n");
+    const invalid = await fetch(`${baseUrl}/__edgepress/api/notion/markdown`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ blocks: {} })
+    });
+    assert.equal(invalid.status, 400);
+  } finally {
+    await studio?.close();
+    await rm(siteDir, { recursive: true, force: true });
+  }
+});
+
+test("Notion-only sidecars survive draft preview, save, and production rendering", async () => {
+  const siteDir = await mkdtemp(join(tmpdir(), "edgepress-notion-only-draft-"));
+  const rootTemp = `${resolve(tmpdir())}${sep}`;
+  assert.ok(resolve(siteDir).startsWith(rootTemp), "Notion draft fixture must stay in the temp directory");
+  let studio;
+  try {
+    await mkdir(resolve(siteDir, "content/pages"), { recursive: true });
+    const raw = "---\ntitle: Home\nlang: en\nurl: /\nhomepage: true\n---\n\n# Home\n\n<!-- edgepress:notion -->\n";
+    await writeFile(resolve(siteDir, "content/pages/home.md"), raw);
+    const config = {
+      ...baseConfig,
+      site: { ...baseConfig.site, language: "en" },
+      build: { ...baseConfig.build, contentDir: "content", themesDir: resolve(root, "themes"), outputDir: "dist", cacheDir: ".edgepress-cache" }
+    };
+    studio = await startEditorServer(config, { cwd: siteDir, port: 0 });
+    const baseUrl = `http://${studio.host}:${studio.port}`;
+    const richText = (text) => [{ type: "text", text: { content: text }, plain_text: text }];
+    const block = {
+      object: "block", id: "tabs-only", type: "tab", tab: {}, children: [
+        { object: "block", id: "tab-label", type: "paragraph", paragraph: { rich_text: richText("Overview") }, children: [
+          { object: "block", id: "tab-content", type: "paragraph", paragraph: { rich_text: richText("Notion-only page content") } }
+        ] }
+      ]
+    };
+    const blocks = { version: 1, elements: [], notion: { version: 1, format: "notion-blocks", blocks: [block] } };
+    const draftResponse = await fetch(`${baseUrl}/__edgepress/api/draft`, {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: "pages/home.md", raw, blocks })
+    });
+    assert.equal(draftResponse.status, 200);
+    const draft = await draftResponse.json();
+    const previewResponse = await fetch(`${baseUrl}${draft.preview}`);
+    assert.equal(previewResponse.status, 200);
+    const previewHtml = await previewResponse.text();
+    assert.match(previewHtml, /class="ep-notion-tabs"/);
+    assert.match(previewHtml, /Notion-only page content/);
+    assert.match(previewHtml, /data-ep-id="tabs-only"/);
+
+    const saveResponse = await fetch(`${baseUrl}/__edgepress/api/save`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file: "pages/home.md", raw, blocks })
+    });
+    assert.equal(saveResponse.status, 200);
+    const saved = await saveResponse.json();
+    assert.match(saved.raw, /blocks: home\.blocks\.json/);
+    const sidecar = JSON.parse(await readFile(resolve(siteDir, "content/pages/home.blocks.json"), "utf8"));
+    assert.equal(sidecar.notion.blocks[0].children[0].children[0].paragraph.rich_text[0].plain_text, "Notion-only page content");
+    const productionHtml = await readFile(resolve(siteDir, "dist/index.html"), "utf8");
+    assert.match(productionHtml, /class="ep-notion-tabs"/);
+    assert.match(productionHtml, /Notion-only page content/);
+    assert.doesNotMatch(productionHtml, /data-ep-id=/);
+  } finally {
+    await studio?.close();
+    await rm(siteDir, { recursive: true, force: true });
+  }
+});
+
+test("Agent context, validate, preview, revision check, and commit use the same Studio document model", async () => {
+  const siteDir = await mkdtemp(join(tmpdir(), "edgepress-agent-flow-"));
+  const rootTemp = `${resolve(tmpdir())}${sep}`;
+  assert.ok(resolve(siteDir).startsWith(rootTemp), "Agent flow fixture must stay in the temp directory");
+  let studio;
+  try {
+    await mkdir(resolve(siteDir, "content/pages"), { recursive: true });
+    const file = resolve(siteDir, "content/pages/home.md");
+    await writeFile(file, "---\ntitle: Home\nlang: en\nurl: /\nhomepage: true\n---\n\n# Home\n");
+    const config = {
+      ...baseConfig,
+      site: { ...baseConfig.site, language: "en" },
+      build: { ...baseConfig.build, contentDir: "content", themesDir: resolve(root, "themes"), outputDir: "dist", cacheDir: ".edgepress-cache" }
+    };
+    studio = await startEditorServer(config, { cwd: siteDir, port: 0 });
+    const baseUrl = `http://${studio.host}:${studio.port}`;
+    const contextResponse = await fetch(`${baseUrl}/__edgepress/api/agent/context?file=pages%2Fhome.md`);
+    assert.equal(contextResponse.status, 200);
+    const context = await contextResponse.json();
+    assert.match(context.revision, /^[a-f0-9]{64}$/);
+    const payload = { file: context.file, revision: context.revision, operations: [{ type: "markdown.append", markdown: "## Added by agent" }] };
+    const previewResponse = await fetch(`${baseUrl}/__edgepress/api/agent/operations`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...payload, mode: "preview" })
+    });
+    assert.equal(previewResponse.status, 200);
+    const preview = await previewResponse.json();
+    assert.equal(preview.previewed, true);
+    assert.match(await readFile(file, "utf8"), /# Home\n$/);
+    const previewPage = await fetch(`${baseUrl}${preview.preview}`);
+    assert.equal(previewPage.status, 200);
+    assert.match(await previewPage.text(), /Added by agent/);
+
+    const commitResponse = await fetch(`${baseUrl}/__edgepress/api/agent/operations`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...payload, mode: "commit" })
+    });
+    assert.equal(commitResponse.status, 200);
+    const committed = await commitResponse.json();
+    assert.equal(committed.committed, true);
+    assert.notEqual(committed.revision, context.revision);
+    assert.match(await readFile(file, "utf8"), /## Added by agent/);
+
+    const staleResponse = await fetch(`${baseUrl}/__edgepress/api/agent/operations`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...payload, mode: "commit" })
+    });
+    assert.equal(staleResponse.status, 409);
   } finally {
     await studio?.close();
     await rm(siteDir, { recursive: true, force: true });

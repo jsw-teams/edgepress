@@ -1,4 +1,5 @@
 const ELEMENTS_MARKER = "<!-- edgepress:elements -->";
+const NOTION_MARKER = "<!-- edgepress:notion -->";
 
 function frontmatterBody(raw) {
   const match = String(raw || "").match(/^---\r?\n[\s\S]*?\r?\n---\r?\n/);
@@ -22,7 +23,7 @@ function blockEnd(lines, offsets, index) {
 function blockLabel(kind, source) {
   const first = source.split("\n")[0].trim();
   if (kind === "heading") return first.replace(/^#{1,4}\s+/, "").replace(/[*`]/g, "").slice(0, 90);
-  if (kind === "list") return first.replace(/^\s*(?:[-*]|\d+\.)\s+/, "").replace(/[*`]/g, "").slice(0, 90);
+  if (kind === "list") return first.replace(/^\s*(?:[-*]|\d+\.)\s+(?:\[[ xX]\]\s+)?/, "").replace(/[*`]/g, "").slice(0, 90);
   if (kind === "code") return first.replace(/^```/, "代码").slice(0, 90);
   if (kind === "quote") return first.replace(/^>\s?/, "").replace(/[*`]/g, "").slice(0, 90);
   if (kind === "table") return first.replace(/\|/g, " ").trim().slice(0, 90);
@@ -40,6 +41,7 @@ function parseSegment(source, rawOffset, segmentIndex, output) {
     const text = source.slice(startOffset, endOffset);
     output.push({
       id: `md-${segmentIndex}-${start}`,
+      segmentIndex,
       type: "markdown",
       kind,
       label: blockLabel(kind, text),
@@ -92,15 +94,51 @@ export function getMarkdownNodes(raw) {
   const body = text.slice(bodyStart);
   const nodes = [];
   let rawOffset = bodyStart;
+  const parts = body.split(/(<!-- edgepress:elements -->|<!-- edgepress:notion -->)/g);
   let segmentIndex = 0;
-  for (const segment of body.split(ELEMENTS_MARKER)) {
-    if (segment) {
-      parseSegment(segment, rawOffset, segmentIndex, nodes);
+  for (const part of parts) {
+    if (part === ELEMENTS_MARKER || part === NOTION_MARKER) {
+      rawOffset += part.length;
       segmentIndex++;
+      continue;
     }
-    rawOffset += segment.length + ELEMENTS_MARKER.length;
+    if (part) parseSegment(part, rawOffset, segmentIndex, nodes);
+    rawOffset += part.length;
   }
   return nodes;
+}
+
+export function moveMarkdownNode(raw, node, target, placement = "before") {
+  const text = String(raw || "");
+  if (!node || !target || node.id === target.id || node.segmentIndex !== target.segmentIndex) return { raw: text, start: node?.start ?? -1 };
+  const siblings = getMarkdownNodes(text).filter((item) => item.segmentIndex === node.segmentIndex).sort((a, b) => a.start - b.start);
+  const sourceIndex = siblings.findIndex((item) => item.id === node.id);
+  const targetIndex = siblings.findIndex((item) => item.id === target.id);
+  if (sourceIndex < 0 || targetIndex < 0) return { raw: text, start: node.start };
+  const ordered = [...siblings];
+  const [source] = ordered.splice(sourceIndex, 1);
+  const adjustedTarget = ordered.findIndex((item) => item.id === target.id);
+  const destination = adjustedTarget + (placement === "after" ? 1 : 0);
+  ordered.splice(destination, 0, source);
+  if (ordered.every((item, index) => item.id === siblings[index].id)) return { raw: text, start: node.start };
+
+  const start = siblings[0].start;
+  const end = siblings.at(-1).end;
+  const gaps = siblings.slice(0, -1).map((item, index) => text.slice(item.end, siblings[index + 1].start));
+  let cursor = start;
+  let sourceStart = -1;
+  let replacement = "";
+  for (let index = 0; index < ordered.length; index++) {
+    const item = ordered[index];
+    if (item.id === node.id) sourceStart = cursor;
+    replacement += item.source;
+    cursor += item.source.length;
+    if (index < gaps.length) {
+      replacement += gaps[index];
+      cursor += gaps[index].length;
+    }
+  }
+  return { raw: text.slice(0, start) + replacement + text.slice(end), start: sourceStart };
 }
 
 export function replaceMarkdownNode(raw, node, replacement) {

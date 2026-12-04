@@ -105,21 +105,41 @@ function attribute(attributes, name) {
 function textContent(markup) {
   return String(markup || "")
     .replace(/<img\b([^>]*)>/gi, (_, attributes) => attribute(attributes, "alt") || "")
-    .replace(/<svg\b[^>]*aria-label=(?:"([^"]*)"|'([^']*)')[^>]*>[\s\S]*?<\/svg>/gi, (_, doubleQuoted, singleQuoted) => doubleQuoted || singleQuoted || "")
     .replace(/<[^>]*>/g, " ")
     .replace(/&(?:nbsp|#160);/gi, " ")
     .replace(/&(?:[a-z]+|#\d+|#x[\da-f]+);/gi, "x")
     .trim();
 }
 
-function hasAccessibleName(attributes, inner = "") {
-  for (const name of ["aria-label", "title"]) {
-    const value = attribute(attributes, name);
-    if (value && value.trim()) return true;
-  }
+function hasAccessibleName(attributes, inner = "", source = "") {
+  const label = attribute(attributes, "aria-label");
+  if (label && label.trim()) return true;
   const labelledBy = attribute(attributes, "aria-labelledby");
-  if (labelledBy && labelledBy.trim()) return true;
+  if (labelledBy) {
+    const names = new Set(labelledBy.trim().split(/\s+/).filter(Boolean));
+    for (const match of source.matchAll(/<([a-z][a-z0-9:-]*)\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi)) {
+      if (names.has(attribute(match[2], "id")) && textContent(match[3])) return true;
+    }
+  }
   return Boolean(textContent(inner));
+}
+
+function hasExplicitControlLabel(attributes, source, matchIndex, elementHtml) {
+  if (hasAccessibleName(attributes, elementHtml, source)) return true;
+  const id = attribute(attributes, "id");
+  if (id) {
+    for (const label of source.matchAll(/<label\b([^>]*)>([\s\S]*?)<\/label\s*>/gi)) {
+      if (attribute(label[1], "for") === id && textContent(label[2])) return true;
+    }
+  }
+  const before = source.slice(0, matchIndex);
+  const openingLabel = before.lastIndexOf("<label");
+  const closingLabel = before.lastIndexOf("</label>");
+  if (openingLabel > closingLabel) {
+    const tail = source.slice(matchIndex + elementHtml.length);
+    if (tail.search(/<\/label\s*>/i) !== -1) return Boolean(textContent(source.slice(openingLabel, matchIndex)) || textContent(tail.slice(0, tail.search(/<\/label\s*>/i))));
+  }
+  return false;
 }
 
 export function assertAccessibleHtml(html, route = "/") {
@@ -130,30 +150,65 @@ export function assertAccessibleHtml(html, route = "/") {
   const failures = [];
   const htmlAttributes = source.match(/<html\b([^>]*)>/i)?.[1] || "";
   if (!attribute(htmlAttributes, "lang")?.trim()) failures.push("<html> needs a non-empty lang attribute");
-  const mainCount = [...source.matchAll(/<main\b/gi)].length;
+  const mainMatches = [...source.matchAll(/<main\b([^>]*)>/gi)];
+  const mainCount = mainMatches.length;
   if (mainCount !== 1) failures.push(`expected one main landmark, found ${mainCount}`);
+  const mainId = mainMatches.length === 1 ? attribute(mainMatches[0][1], "id") : "";
+  if (!mainId) failures.push("the main landmark needs a stable id so keyboard users can skip to it");
+  if (mainId && ![...source.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)].some((match) => attribute(match[1], "href") === `#${mainId}` && hasAccessibleName(match[1], match[2], source))) {
+    failures.push("the page needs a named skip link targeting its main landmark");
+  }
   const h1Count = [...source.matchAll(/<h1\b/gi)].length;
-  if (h1Count !== 1) failures.push(`expected one page-level h1, found ${h1Count}`);
+  if (h1Count < 1) failures.push("the page needs a page-level h1");
 
   for (const match of source.matchAll(/<img\b([^>]*)>/gi)) {
     if (attribute(match[1], "alt") === null) failures.push("an image is missing its alt attribute");
   }
+  if (/<svg\b/i.test(source)) failures.push("inline SVG elements are not supported; use the Tabler icon font or a raster image asset");
   for (const tag of ["a", "button"]) {
     for (const match of source.matchAll(new RegExp(`<${tag}\\b([^>]*)>([\\s\\S]*?)<\\/${tag}\\s*>`, "gi"))) {
-      if (!hasAccessibleName(match[1], match[2])) failures.push(`an unnamed <${tag}> control was found`);
+      if (!hasAccessibleName(match[1], match[2], source)) failures.push(`an unnamed <${tag}> control was found`);
     }
   }
-  for (const match of source.matchAll(/<(?:input|select|textarea)\b([^>]*)>/gi)) {
-    const attributes = match[1];
+  for (const match of source.matchAll(/<([a-z][a-z0-9:-]*)\b([^>]*)\brole\s*=\s*(["'])img\3([^>]*)>([\s\S]*?)<\/\1\s*>/gi)) {
+    const attributes = `${match[2]} ${match[4]}`;
+    if (!hasAccessibleName(attributes, match[5], source)) failures.push("an image role has no accessible name");
+  }
+  for (const match of source.matchAll(/<(input|select|textarea)\b([^>]*)>/gi)) {
+    const attributes = match[2];
     if (String(attribute(attributes, "type") || "").toLowerCase() === "hidden") continue;
-    if (hasAccessibleName(attributes)) continue;
-    const id = attribute(attributes, "id");
-    const hasForLabel = id && new RegExp(`<label\\b[^>]*\\bfor\\s*=\\s*(?:"${id}"|'${id}'|${id}(?:\\s|>))`, "i").test(source);
-    const hasWrappingLabel = /<label\b[^>]*>[\s\S]*$/i.test(source.slice(0, match.index)) && /<\/label\s*>/i.test(source.slice(match.index + match[0].length));
-    if (!hasForLabel && !hasWrappingLabel) failures.push("a form control has no accessible label");
+    if (!hasExplicitControlLabel(attributes, source, match.index, match[0])) failures.push("a form control has no associated label or accessible name");
   }
   for (const match of source.matchAll(/<iframe\b([^>]*)>/gi)) {
-    if (!hasAccessibleName(match[1])) failures.push("an iframe is missing a title or accessible name");
+    if (!hasAccessibleName(match[1], "", source)) failures.push("an iframe is missing a title or accessible name");
+  }
+  for (const tag of ["video", "audio"]) {
+    for (const match of source.matchAll(new RegExp(`<${tag}\\b([^>]*)>([\\s\\S]*?)<\\/${tag}\\s*>`, "gi"))) {
+      const attributes = match[1];
+      if (String(attribute(attributes, "aria-hidden") || "").toLowerCase() === "true") continue;
+      if (!hasAccessibleName(attributes, match[2], source)) failures.push(`a <${tag}> is missing an accessible name`);
+      if (!/\bcontrols(?:\s|=|$)/i.test(attributes)) failures.push(`a <${tag}> has no keyboard-operable controls`);
+    }
+  }
+  for (const match of source.matchAll(/<nav\b([^>]*)>([\s\S]*?)<\/nav\s*>/gi)) {
+    if (!hasAccessibleName(match[1], match[2], source)) failures.push("a navigation landmark has no accessible name");
+  }
+  for (const match of source.matchAll(/<table\b([^>]*)>([\s\S]*?)<\/table\s*>/gi)) {
+    const headers = [...match[2].matchAll(/<th\b([^>]*)>([\s\S]*?)<\/th\s*>/gi)];
+    if (!headers.length) failures.push("a data table has no header cells");
+    for (const header of headers) {
+      const scope = String(attribute(header[1], "scope") || "").toLowerCase();
+      if (!["row", "col", "rowgroup", "colgroup"].includes(scope)) failures.push("a table header needs a valid scope attribute");
+      if (!textContent(header[2])) failures.push("a table header cell has no text");
+    }
+  }
+  for (const match of source.matchAll(/<details\b[^>]*>([\s\S]*?)<\/details\s*>/gi)) {
+    const summary = match[1].match(/<summary\b([^>]*)>([\s\S]*?)<\/summary\s*>/i);
+    if (!summary || !hasAccessibleName(summary[1], summary[2], source)) failures.push("a disclosure control needs a named summary");
+  }
+  for (const match of source.matchAll(/<dialog\b([^>]*)>/gi)) {
+    if (String(attribute(match[1], "open") || "").toLowerCase() === "false") continue;
+    if (!hasAccessibleName(match[1], "", source)) failures.push("an open dialog needs an accessible name");
   }
   if (failures.length) throw new Error(`Accessibility check failed for ${route}:\n- ${[...new Set(failures)].join("\n- ")}`);
 }

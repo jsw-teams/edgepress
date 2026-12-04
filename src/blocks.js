@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 
 const ELEMENTS = new Map([
   ["container", "div"], ["section", "section"], ["heading", "h2"], ["text", "p"],
-  ["link", "a"], ["button", "button"], ["image", "img"], ["icon", "svg"], ["video", "video"],
+  ["link", "a"], ["button", "button"], ["image", "img"], ["icon", "span"], ["video", "video"],
   ["audio", "audio"], ["list", "ul"], ["item", "li"], ["divider", "hr"],
   ["spacer", "div"], ["input", "input"], ["textarea", "textarea"],
   ["select", "select"], ["option", "option"], ["custom", "div"], ["component", "div"]
@@ -19,13 +19,23 @@ const autoStates = { hover: ":hover", focus: ":focus-visible", pressed: ":active
 const customRenderers = new Map();
 
 /** Register trusted site-authored element renderers. Content files never execute JavaScript. */
-export function registerElementType(name, renderer) {
+export function registerElementType(name, renderer, options = {}) {
   const type = String(name || "");
   if (!/^[a-z][a-z0-9-]{0,40}$/.test(type) || ELEMENTS.has(type) || typeof renderer !== "function") {
     throw new Error("A custom element requires a new lowercase name and a renderer function");
   }
-  customRenderers.set(type, renderer);
-  return () => customRenderers.delete(type);
+  const entry = { type, renderer, assets: Array.isArray(options.assets) ? options.assets : [], editor: options.editor && typeof options.editor === "object" ? options.editor : null };
+  const previous = customRenderers.get(type);
+  customRenderers.set(type, entry);
+  return () => {
+    if (customRenderers.get(type) !== entry) return;
+    if (previous) customRenderers.set(type, previous);
+    else customRenderers.delete(type);
+  };
+}
+
+export function getRegisteredElementTypes() {
+  return [...customRenderers.values()].filter((entry) => entry.editor).map(({ type, editor }) => ({ type, ...structuredClone(editor) }));
 }
 
 export function sanitizeElementStyle(style = {}) {
@@ -160,7 +170,8 @@ function renderNode(node, context, depth = 0, componentStack = []) {
   if (context.count > context.maxElements) throw new Error(`Element layout exceeds ${context.maxElements} elements`);
 
   const type = String(node.type || "container");
-  const renderer = customRenderers.get(type);
+  const custom = customRenderers.get(type);
+  const renderer = custom?.renderer;
   const defaultTag = ELEMENTS.get(type);
   if (!defaultTag && !renderer) throw new Error(`Unsupported element type: ${type}`);
   const id = String(node.id || `ep-element-${context.count}`);
@@ -180,6 +191,12 @@ function renderNode(node, context, depth = 0, componentStack = []) {
   context.features.animations ||= Boolean(node.animation);
   context.features.bindings ||= Boolean(node.bindings || props.bindings);
   context.features.elements++;
+  for (const asset of custom?.assets || []) {
+    if (!asset || typeof asset !== "object" || !/^[a-z][a-z0-9-]{0,40}$/.test(String(asset.id || "")) || typeof asset.directory !== "string") {
+      throw new Error(`Custom element "${type}" declares an invalid asset bundle`);
+    }
+    context.features.extensions.set(asset.id, asset);
+  }
   const baseStyle = sanitizeElementStyle(props.style);
   if (baseStyle) context.css.push(`[data-ep-id="${escapeHtml(id)}"]{${baseStyle}}`);
   addResponsiveRules(node, context);
@@ -203,39 +220,55 @@ function renderNode(node, context, depth = 0, componentStack = []) {
   if (renderer) {
     const output = renderer({ node, props, children, tag, attributes: attrs.join(" "), escapeHtml });
     if (typeof output !== "string") throw new Error(`Custom element renderer "${type}" must return HTML`);
+    if (/<svg\b/i.test(output)) throw new Error(`Custom element renderer "${type}" cannot emit inline SVG; use a Tabler icon or a raster image asset`);
     return output;
   }
   if (type === "image") {
     if (!Object.hasOwn(props, "alt")) throw new Error(`Image element "${node.id || "(unknown)"}" must define alt text; use an empty string only when the image is decorative`);
     const src = safeUrl(props.src);
     const alt = String(props.alt ?? "");
+    if (!src) throw new Error(`Image element "${node.id || "(unknown)"}" needs a valid source URL`);
+    if (!alt.trim() && props.decorative !== true) throw new Error(`Image element "${node.id || "(unknown)"}" needs meaningful alt text or an explicit decorative setting`);
     const loading = props.loading === "eager" ? "eager" : "lazy";
     const dimensions = ["width", "height"].filter((key) => Number.isFinite(Number(props[key])) && Number(props[key]) > 0)
       .map((key) => `${key}="${Math.floor(Number(props[key]))}"`).join(" ");
-    return `<img ${attrs.join(" ")} src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" loading="${loading}" decoding="async" ${dimensions}>`;
+    const decorative = props.decorative === true ? ' role="presentation"' : "";
+    return `<img ${attrs.join(" ")} src="${escapeHtml(src)}" alt="${escapeHtml(alt)}"${decorative} loading="${loading}" decoding="async" ${dimensions}>`;
   }
   if (type === "icon") {
     const name = String(props.name || "").trim().toLowerCase();
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) throw new Error(`Invalid Tabler icon name: ${name || "(empty)"}`);
     const label = String(props["aria-label"] || "").trim();
+    const iconAttrs = attrs.map((attribute) => attribute.startsWith('class="')
+      ? attribute.replace(/"$/, ` ti ti-${escapeHtml(name)}"`)
+      : attribute);
+    iconAttrs.push(`data-ep-icon="${escapeHtml(name)}"`);
+    if (label) iconAttrs.push('role="img"');
+    else iconAttrs.push('aria-hidden="true"');
     const size = Number(props.size);
-    const dimensions = Number.isFinite(size) && size > 0 && size <= 512 ? ` width="${Math.round(size)}" height="${Math.round(size)}"` : ' width="1em" height="1em"';
-    const accessibility = label ? ' role="img"' : ' aria-hidden="true"';
-    return `<svg ${attrs.join(" ")} viewBox="0 0 24 24"${dimensions} focusable="false"${accessibility}><use data-ep-icon="${escapeHtml(name)}"></use></svg>`;
+    const dimensions = Number.isFinite(size) && size > 0 && size <= 512 ? ` style="font-size:${Math.round(size)}px"` : "";
+    return `<span ${iconAttrs.join(" ")}${dimensions}></span>`;
   }
   if (type === "video" || type === "audio") {
     const src = safeUrl(props.src);
     const controls = props.controls === false ? "" : " controls";
     const poster = type === "video" && safeUrl(props.poster) ? ` poster="${escapeHtml(safeUrl(props.poster))}"` : "";
-    return `<${tag} ${attrs.join(" ")} src="${escapeHtml(src)}"${poster}${controls} preload="none">${children}</${tag}>`;
+    const accessibleName = String(props.accessibleName || props["aria-label"] || "").trim();
+    if (!src) throw new Error(`${type} element "${node.id || "(unknown)"}" needs a valid source URL`);
+    if (!accessibleName && !children.trim()) throw new Error(`${type} element "${node.id || "(unknown)"}" needs an accessible name or a text alternative`);
+    if (props.controls === false) throw new Error(`${type} element "${node.id || "(unknown)"}" must keep native keyboard-operable controls`);
+    const label = accessibleName ? ` aria-label="${escapeHtml(accessibleName)}"` : "";
+    return `<${tag} ${attrs.join(" ")} src="${escapeHtml(src)}"${label}${poster}${controls} preload="none">${children}</${tag}>`;
   }
   if (type === "link" || type === "button") {
     const href = safeUrl(props.href);
     const external = /^https?:\/\//i.test(href);
-    const label = escapeHtml(props.text || (type === "button" ? "Button" : ""));
-    if (href || type === "link") {
-      return `<a ${attrs.join(" ")} href="${escapeHtml(href || "#")}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""}>${label}${children}</a>`;
+    const label = escapeHtml(props.text || "");
+    if (type === "link") {
+      if (!href) throw new Error(`Link element "${node.id || "(unknown)"}" needs a valid destination URL`);
+      return `<a ${attrs.join(" ")} href="${escapeHtml(href)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""}>${label}${children}</a>`;
     }
+    if (href) return `<a ${attrs.join(" ")} href="${escapeHtml(href)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""}>${label}${children}</a>`;
     return `<button ${attrs.join(" ")} type="button">${label}${children}</button>`;
   }
   if (type === "input") {
@@ -253,7 +286,7 @@ function createContext(options = {}) {
     count: 0,
     ids: new Set(),
     css: [],
-    features: { interactions: false, animations: false, bindings: false, elements: 0 },
+    features: { interactions: false, animations: false, bindings: false, elements: 0, extensions: new Map() },
     maxElements: options.maxElements ?? 2000,
     maxDepth: options.maxDepth ?? 40,
     breakpoints: { mobile: 640, tablet: 960, ...(options.breakpoints || {}) },
@@ -283,7 +316,8 @@ export function renderElementTree(tree, options = {}) {
     elementCount: context.count,
     usesInteractions: context.features.interactions,
     usesAnimations: context.features.animations,
-    usesBindings: context.features.bindings
+    usesBindings: context.features.bindings,
+    extensions: [...context.features.extensions.values()]
   };
 }
 

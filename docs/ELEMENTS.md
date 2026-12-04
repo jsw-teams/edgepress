@@ -31,7 +31,7 @@ The Markdown file remains the source of truth for prose. `<!-- edgepress:element
 
 Supported built-in types include text, heading, link, button, image, Tabler icon, video, audio, container, section, list, item, divider, spacer, input, textarea, select, option, custom element, and component instance. IDs must be unique within the rendered tree. The renderer validates nesting, component references, CSS names and values, CSS classes, and URLs before emitting markup.
 
-Use an `icon` element with `props.name` set to an icon in EdgePress's curated Tabler outline sprite, such as `upload`, `photo`, `copy`, or `link`. The build emits the shared SVG sprite only when an icon is used. Unknown icon names stop the build with an error. `props.className` accepts space-separated CSS class names for framework utilities and site-authored classes; unsafe tokens are rejected.
+Use an `icon` element with `props.name` set to a Tabler outline icon, such as `upload`, `photo`, `copy`, or `link`. It renders as a `span` with a local Tabler font glyph; decorative icons are hidden from assistive technology, while named icons use an image role. The build emits only the font subsets and icon rules required by the page content. Unknown icon names stop the build with an error. Inline SVG output is rejected. `props.className` accepts space-separated CSS class names for framework utilities and site-authored classes; unsafe tokens are rejected.
 
 `props.style` accepts CSS property names and values. `responsive` can override `style` by breakpoint; custom breakpoints are stored in `design.breakpoints`. State records can add styles for `hover`, `focus`, `pressed`, `disabled`, or arbitrary `data-ep-state` values.
 

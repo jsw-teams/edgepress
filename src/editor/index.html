@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>EdgePress Studio</title>
   <link rel="stylesheet" href="/_edgepress/bootstrap.min.css">
+  <link rel="stylesheet" href="/_edgepress/tabler-icons.css">
   <link rel="stylesheet" href="/_edgepress/editor.css">
   <script type="module" src="/_edgepress/editor.js"></script>
 </head>
@@ -23,40 +24,41 @@
       <button class="btn btn-outline-secondary" id="newPageButton" type="button" data-i18n="newContent">New page or article</button>
       <div class="toolbar-actions">
         <div class="history-actions btn-group btn-group-sm" role="group" aria-label="History">
-          <button class="btn btn-icon btn-link" id="undoButton" type="button" title="Ctrl+Z" aria-label="Undo" data-i18n-aria="undo"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#arrow-back-up"/></svg></button>
-          <button class="btn btn-icon btn-link" id="redoButton" type="button" title="Ctrl+Shift+Z" aria-label="Redo" data-i18n-aria="redo"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#arrow-forward-up"/></svg></button>
+          <button class="btn btn-icon btn-link" id="undoButton" type="button" title="Ctrl+Z" aria-label="Undo" data-i18n-aria="undo"><span class="icon ti ti-arrow-back-up" aria-hidden="true"></span></button>
+          <button class="btn btn-icon btn-link" id="redoButton" type="button" title="Ctrl+Shift+Z" aria-label="Redo" data-i18n-aria="redo"><span class="icon ti ti-arrow-forward-up" aria-hidden="true"></span></button>
         </div>
         <span class="save-state" id="saveState" role="status" aria-live="polite" data-i18n="saved">Saved</span>
         <button class="btn btn-primary" id="saveButton" type="button" data-i18n="save">Save</button>
         <button class="btn btn-outline-secondary" id="previewButton" type="button" data-i18n="preview">Preview</button>
         <button class="btn btn-outline-secondary" id="buildButton" type="button" data-i18n="build">Build</button>
-        <button class="btn btn-icon btn-link" id="siteLayoutButton" type="button" aria-label="Header and footer" title="Header and footer" data-i18n-aria="siteLayout" data-i18n-title="siteLayout"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#layout-navbar"/></svg></button>
+        <button class="btn btn-icon btn-link" id="siteLayoutButton" type="button" aria-label="Header and footer" title="Header and footer" data-i18n-aria="siteLayout" data-i18n-title="siteLayout"><span class="icon ti ti-layout-navbar" aria-hidden="true"></span></button>
         <button class="btn btn-link" id="pluginSettingsButton" type="button" data-i18n="sitePlugins">Site settings</button>
-        <button class="btn btn-icon btn-link" id="commandButton" type="button" aria-label="Commands" data-i18n-aria="commands" title="Ctrl+K"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#search"/></svg></button>
+        <button class="btn btn-icon btn-link" id="commandButton" type="button" aria-label="Commands" data-i18n-aria="commands" title="Ctrl+K"><span class="icon ti ti-search" aria-hidden="true"></span></button>
       </div>
     </header>
 
     <div class="workspace">
       <aside class="left-panel" id="leftPanel" aria-label="Project panels">
         <nav class="left-tabs nav nav-pills" aria-label="Project panels">
-          <button type="button" class="nav-link tab active is-active" data-pane="pagesPane" aria-label="Pages" data-i18n-aria="pages" title="Pages" data-i18n-title="pages"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#file-text"/></svg><span class="sr-only" data-i18n="pages">Pages</span></button>
-          <button type="button" class="nav-link tab" data-pane="layersPane" aria-label="Layers" data-i18n-aria="layers" title="Layers" data-i18n-title="layers"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#stack-2"/></svg><span class="sr-only" data-i18n="layers">Layers</span></button>
-          <button type="button" class="nav-link tab" data-pane="assetsPane" aria-label="Assets" data-i18n-aria="assets" title="Assets" data-i18n-title="assets"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#photo"/></svg><span class="sr-only" data-i18n="assets">Assets</span></button>
-          <button type="button" class="nav-link tab" data-pane="componentsPane" aria-label="Components" data-i18n-aria="components" title="Components" data-i18n-title="components"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#components"/></svg><span class="sr-only" data-i18n="components">Components</span></button>
+          <button type="button" class="nav-link tab active is-active" data-pane="pagesPane" aria-label="Pages" data-i18n-aria="pages" title="Pages" data-i18n-title="pages"><span class="icon ti ti-file-text" aria-hidden="true"></span><span class="sr-only" data-i18n="pages">Pages</span></button>
+          <button type="button" class="nav-link tab" data-pane="layersPane" aria-label="Layers" data-i18n-aria="layers" title="Layers" data-i18n-title="layers"><span class="icon ti ti-stack-2" aria-hidden="true"></span><span class="sr-only" data-i18n="layers">Layers</span></button>
+          <button type="button" class="nav-link tab" data-pane="assetsPane" aria-label="Assets" data-i18n-aria="assets" title="Assets" data-i18n-title="assets"><span class="icon ti ti-photo" aria-hidden="true"></span><span class="sr-only" data-i18n="assets">Assets</span></button>
+          <button type="button" class="nav-link tab" data-pane="componentsPane" aria-label="Components" data-i18n-aria="components" title="Components" data-i18n-title="components"><span class="icon ti ti-components" aria-hidden="true"></span><span class="sr-only" data-i18n="components">Components</span></button>
         </nav>
         <section class="left-pane" id="pagesPane">
-          <label class="search-field input-group input-group-sm"><svg class="icon input-group-text" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#search"/></svg><input class="form-control" id="pageSearch" type="search" autocomplete="off" data-i18n-placeholder="searchPages" placeholder="Search pages"></label>
+          <label class="search-field input-group input-group-sm"><span class="icon input-group-text ti ti-search" aria-hidden="true"></span><input class="form-control" id="pageSearch" type="search" autocomplete="off" data-i18n-placeholder="searchPages" placeholder="Search pages"></label>
           <div class="pane-heading"><h2 data-i18n="sitePages">Site pages</h2><button class="btn btn-link btn-sm text-button" id="addPageInline" type="button" data-i18n="add">Add</button></div>
           <div class="tree-list" id="pageList"></div>
         </section>
         <section class="left-pane" id="layersPane" hidden>
-          <div class="pane-heading"><h2 data-i18n="elementTree">Element tree</h2><button class="btn btn-link btn-sm text-button" id="addElementInline" type="button" data-i18n="addElement">Add element</button></div>
-          <label class="search-field input-group input-group-sm"><svg class="icon input-group-text" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#search"/></svg><input class="form-control" id="layerSearch" type="search" autocomplete="off" data-i18n-placeholder="searchElements" placeholder="Search elements"></label>
+          <div class="pane-heading"><h2 data-i18n="elementTree">Element tree</h2><div class="inline-actions"><button class="btn btn-link btn-sm text-button" id="notionImportButton" type="button" data-i18n="notionImport">Import Notion JSON</button><details class="notion-export-menu"><summary class="btn btn-link btn-sm text-button" data-i18n="notionExportMenu">Export</summary><div class="notion-export-options"><button class="btn btn-link btn-sm text-button" id="notionExportButton" type="button" data-i18n="notionExportJson">Export JSON</button><button class="btn btn-link btn-sm text-button" id="notionMarkdownExportButton" type="button" data-i18n="notionMarkdownExport">Export Markdown</button></div></details><button class="btn btn-link btn-sm text-button" id="addElementInline" type="button" data-i18n="addElement">Add element</button></div></div>
+          <input id="notionImportFile" type="file" accept="application/json,.json" hidden>
+          <label class="search-field input-group input-group-sm"><span class="icon input-group-text ti ti-search" aria-hidden="true"></span><input class="form-control" id="layerSearch" type="search" autocomplete="off" data-i18n-placeholder="searchElements" placeholder="Search elements"></label>
           <div class="tree-list" id="layerList"></div>
         </section>
         <section class="left-pane" id="assetsPane" hidden>
           <div class="pane-heading"><h2 data-i18n="siteAssets">Site assets</h2><label class="btn btn-link asset-upload-label"><span data-i18n="upload">Upload</span><input id="assetUpload" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif,audio/mpeg,audio/ogg,audio/wav,video/mp4,video/webm,application/pdf" hidden></label></div>
-          <label class="search-field input-group input-group-sm"><svg class="icon input-group-text" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#search"/></svg><input class="form-control" id="assetSearch" type="search" autocomplete="off" data-i18n-placeholder="searchAssets" placeholder="Search assets"></label>
+          <label class="search-field input-group input-group-sm"><span class="icon input-group-text ti ti-search" aria-hidden="true"></span><input class="form-control" id="assetSearch" type="search" autocomplete="off" data-i18n-placeholder="searchAssets" placeholder="Search assets"></label>
           <div class="asset-list" id="assetList"></div>
         </section>
         <section class="left-pane" id="componentsPane" hidden>
@@ -71,20 +73,20 @@
 
       <main class="canvas-area">
         <div class="canvas-toolbar">
-          <button class="btn btn-icon panel-toggle" id="openLeftPanel" type="button" aria-label="Open project panels" aria-controls="leftPanel" aria-expanded="false" title="Open project panels"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#layout-sidebar-left-expand"/></svg></button>
+          <button class="btn btn-icon panel-toggle" id="openLeftPanel" type="button" aria-label="Open project panels" aria-controls="leftPanel" aria-expanded="false" title="Open project panels"><span class="icon ti ti-layout-sidebar-left-expand" aria-hidden="true"></span></button>
           <div class="canvas-tabs nav nav-pills" role="tablist" aria-label="Canvas views">
             <button class="nav-link tab active is-active" id="visualTab" type="button" role="tab" aria-selected="true" data-i18n="visual">Visual</button>
             <button class="nav-link tab" id="markdownTab" type="button" role="tab" aria-selected="false">Markdown</button>
           </div>
           <span class="canvas-page-title" id="canvasPageTitle"></span>
           <div class="viewport-switch btn-group btn-group-sm" role="group" aria-label="Preview viewport">
-            <button type="button" class="btn btn-outline-secondary active is-active" data-width="100%" aria-label="Desktop" data-i18n-aria="desktop" title="Desktop" data-i18n-title="desktop"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#device-desktop"/></svg></button>
-            <button type="button" class="btn btn-outline-secondary" data-width="768px" aria-label="Tablet" data-i18n-aria="tablet" title="Tablet" data-i18n-title="tablet"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#device-tablet"/></svg></button>
-            <button type="button" class="btn btn-outline-secondary" data-width="390px" aria-label="Mobile" data-i18n-aria="mobile" title="Mobile" data-i18n-title="mobile"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#device-mobile"/></svg></button>
+            <button type="button" class="btn btn-outline-secondary active is-active" data-width="100%" aria-label="Desktop" data-i18n-aria="desktop" title="Desktop" data-i18n-title="desktop"><span class="icon ti ti-device-desktop" aria-hidden="true"></span></button>
+            <button type="button" class="btn btn-outline-secondary" data-width="768px" aria-label="Tablet" data-i18n-aria="tablet" title="Tablet" data-i18n-title="tablet"><span class="icon ti ti-device-tablet" aria-hidden="true"></span></button>
+            <button type="button" class="btn btn-outline-secondary" data-width="390px" aria-label="Mobile" data-i18n-aria="mobile" title="Mobile" data-i18n-title="mobile"><span class="icon ti ti-device-mobile" aria-hidden="true"></span></button>
           </div>
-          <button class="btn btn-primary" id="insertElementButton" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#plus"/></svg><span data-i18n="addElement">Add element</span></button>
+          <button class="btn btn-primary" id="insertElementButton" type="button"><span class="icon ti ti-plus" aria-hidden="true"></span><span data-i18n="addElement">Add element</span></button>
           <button class="btn btn-outline-secondary" id="motionButton" type="button" data-i18n="motion">Motion</button>
-          <button class="btn btn-icon panel-toggle" id="openInspector" type="button" aria-label="Open element settings" aria-controls="inspectorPanel" aria-expanded="false" title="Open element settings"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#adjustments-horizontal"/></svg></button>
+          <button class="btn btn-icon panel-toggle" id="openInspector" type="button" aria-label="Open element settings" aria-controls="inspectorPanel" aria-expanded="false" title="Open element settings"><span class="icon ti ti-adjustments-horizontal" aria-hidden="true"></span></button>
         </div>
         <div class="canvas-stage" id="canvasStage">
           <iframe id="previewFrame" title="Live page preview"></iframe>
@@ -107,7 +109,7 @@
       </main>
 
       <aside class="inspector" id="inspectorPanel" aria-label="Element settings">
-        <div class="inspector-heading"><div><span class="eyebrow" data-i18n="selectedElement">Selected element</span><h2 id="inspectorTitle" data-i18n="nothingSelected">Nothing selected</h2></div><button class="btn btn-icon inspector-close" id="closeInspector" type="button" aria-label="Close settings" data-i18n-aria="closeSettings"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#x"/></svg></button></div>
+        <div class="inspector-heading"><div><span class="eyebrow" data-i18n="selectedElement">Selected element</span><h2 id="inspectorTitle" data-i18n="nothingSelected">Nothing selected</h2></div><button class="btn btn-icon inspector-close" id="closeInspector" type="button" aria-label="Close settings" data-i18n-aria="closeSettings"><span class="icon ti ti-x" aria-hidden="true"></span></button></div>
         <nav class="task-tabs nav nav-pills" role="tablist" aria-label="Element tasks">
           <button type="button" class="nav-link tab active is-active" data-task="properties" data-i18n="properties">Properties</button>
           <button type="button" class="nav-link tab" data-task="interactions" data-i18n="interactions">Interactions</button>
@@ -128,23 +130,23 @@
     </section>
 
     <section class="popup element-picker" id="elementPicker" hidden aria-labelledby="elementPickerTitle">
-      <div class="popup-heading"><div><span class="eyebrow" data-i18n="insert">Insert</span><h2 id="elementPickerTitle" data-i18n="chooseElement">Choose an element</h2></div><button class="btn btn-icon" id="closeElementPicker" type="button" aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#x"/></svg></button></div>
-      <label class="search-field input-group input-group-sm"><svg class="icon input-group-text" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#search"/></svg><input class="form-control" id="elementSearch" type="search" data-i18n-placeholder="searchElementTypes" placeholder="Search element types"></label>
+      <div class="popup-heading"><div><span class="eyebrow" data-i18n="insert">Insert</span><h2 id="elementPickerTitle" data-i18n="chooseElement">Choose an element</h2></div><button class="btn btn-icon" id="closeElementPicker" type="button" aria-label="Close"><span class="icon ti ti-x" aria-hidden="true"></span></button></div>
+      <label class="search-field input-group input-group-sm"><span class="icon input-group-text ti ti-search" aria-hidden="true"></span><input class="form-control" id="elementSearch" type="search" data-i18n-placeholder="searchElementTypes" placeholder="Search element types"></label>
       <div class="element-options" id="elementOptions"></div>
     </section>
 
     <section class="popup command-palette" id="commandPalette" hidden aria-labelledby="commandTitle">
       <h2 class="sr-only" id="commandTitle" data-i18n="commands">Commands</h2>
-      <label class="search-field input-group input-group-sm"><svg class="icon input-group-text" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#search"/></svg><input class="form-control" id="commandSearch" type="search" autocomplete="off" data-i18n-placeholder="searchCommands" placeholder="Search commands"></label>
+      <label class="search-field input-group input-group-sm"><span class="icon input-group-text ti ti-search" aria-hidden="true"></span><input class="form-control" id="commandSearch" type="search" autocomplete="off" data-i18n-placeholder="searchCommands" placeholder="Search commands"></label>
       <div id="commandOptions"></div>
     </section>
 
     <dialog id="newPageDialog" class="dialog content-creation-dialog">
       <form method="dialog" id="newPageForm">
-        <div class="popup-heading"><div><span class="eyebrow" data-i18n="create">Create</span><h2 data-i18n="newContent">New page or article</h2></div><button class="btn btn-icon" type="submit" value="cancel" formnovalidate aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#x"/></svg></button></div>
+        <div class="popup-heading"><div><span class="eyebrow" data-i18n="create">Create</span><h2 data-i18n="newContent">New page or article</h2></div><button class="btn btn-icon" type="submit" value="cancel" formnovalidate aria-label="Close"><span class="icon ti ti-x" aria-hidden="true"></span></button></div>
         <label class="form-field"><span class="form-label" data-i18n="contentKind">Content type</span><select id="newContentKind" class="form-select form-select-sm"><option value="page" data-i18n="page">Page</option><option value="post" data-i18n="article">Article</option></select></label>
         <label class="form-field"><span class="form-label" data-i18n="contentTitle">Title</span><input id="newPageTitle" class="form-control form-control-sm" maxlength="120" required></label>
-        <div class="markdown-import-row"><button class="btn btn-outline-secondary markdown-import-trigger" id="chooseMarkdownImport" type="button"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#file-text"/></svg><span data-i18n="importMarkdown">Import Markdown</span></button><input id="markdownImport" type="file" accept=".md,.markdown,text/markdown,text/plain" hidden><span class="pane-hint" data-i18n="markdownImportHelp">Choose a Markdown file or type directly below.</span></div>
+        <div class="markdown-import-row"><button class="btn btn-outline-secondary markdown-import-trigger" id="chooseMarkdownImport" type="button"><span class="icon ti ti-file-text" aria-hidden="true"></span><span data-i18n="importMarkdown">Import Markdown</span></button><input id="markdownImport" type="file" accept=".md,.markdown,text/markdown,text/plain" hidden><span class="pane-hint" data-i18n="markdownImportHelp">Choose a Markdown file or type directly below.</span></div>
         <label class="form-field"><span class="form-label" data-i18n="markdownContent">Markdown content</span><textarea id="newMarkdownSource" class="form-control" rows="7" spellcheck="false" data-i18n-placeholder="newMarkdownPlaceholder" placeholder="Write Markdown here, or import a .md file."></textarea></label>
         <p class="empty-note markdown-import-status" id="markdownImportStatus" role="status" aria-live="polite"></p>
         <div class="dialog-actions d-flex justify-content-end gap-2"><button class="btn btn-outline-secondary" type="submit" value="cancel" formnovalidate data-i18n="cancel">Cancel</button><button class="btn btn-primary" type="submit" id="createPageSubmit" value="default" data-i18n="createContent">Create content</button></div>
@@ -152,7 +154,7 @@
     </dialog>
 
     <dialog id="pluginSettingsDialog" class="dialog plugin-settings-dialog" aria-labelledby="pluginSettingsTitle">
-      <div class="popup-heading"><div><span class="eyebrow" data-i18n="siteSettings">Site settings</span><h2 id="pluginSettingsTitle" data-i18n="sitePlugins">Site plugins</h2></div><button class="btn btn-icon" id="closePluginSettings" type="button" aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#x"/></svg></button></div>
+      <div class="popup-heading"><div><span class="eyebrow" data-i18n="siteSettings">Site settings</span><h2 id="pluginSettingsTitle" data-i18n="sitePlugins">Site plugins</h2></div><button class="btn btn-icon" id="closePluginSettings" type="button" aria-label="Close"><span class="icon ti ti-x" aria-hidden="true"></span></button></div>
       <p class="empty-note" data-i18n="pluginSettingsHint">These settings apply to the static site, outside the page element tree.</p>
       <section class="plugin-setting-group">
         <label class="plugin-setting-row"><span><strong data-i18n="pluginSearch">Search</strong><small data-i18n="pluginSearchHint">Build a static index and on-demand search UI.</small></span><input id="pluginSearchEnabled" class="form-check-input" type="checkbox"></label>
@@ -180,7 +182,7 @@
     </dialog>
 
     <dialog id="siteLayoutDialog" class="dialog site-layout-dialog" aria-labelledby="siteLayoutTitle">
-      <div class="popup-heading"><div><span class="eyebrow" data-i18n="siteLayout">Header and footer</span><h2 id="siteLayoutTitle" data-i18n="siteLayoutTitle">Edit header and footer</h2></div><button class="btn btn-icon" id="closeSiteLayout" type="button" aria-label="Close"><svg class="icon" aria-hidden="true" focusable="false"><use href="/_edgepress/icons.svg#x"/></svg></button></div>
+      <div class="popup-heading"><div><span class="eyebrow" data-i18n="siteLayout">Header and footer</span><h2 id="siteLayoutTitle" data-i18n="siteLayoutTitle">Edit header and footer</h2></div><button class="btn btn-icon" id="closeSiteLayout" type="button" aria-label="Close"><span class="icon ti ti-x" aria-hidden="true"></span></button></div>
       <p class="empty-note" data-i18n="siteLayoutHint">These shared regions appear across published pages.</p>
       <div class="site-layout-toolbar">
         <div class="site-layout-tabs" role="tablist" aria-label="Site regions" data-i18n-aria="siteRegions">

@@ -6,7 +6,7 @@
  */
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile, rm, stat } from "node:fs/promises";
-import { resolve, join, basename, extname, dirname, sep } from "node:path";
+import { resolve, join, basename, extname, dirname, relative, sep } from "node:path";
 import { mapPool, parseFrontmatter, renderMarkdown, renderContentAst, createContentAst, ELEMENTS_MARKER, minifyCss, escapeHtml } from "./content.js";
 import { renderElementTree } from "./blocks.js";
 import { loadTheme } from "./theme-engine.js";
@@ -15,6 +15,10 @@ import { createFaviconIco } from "./favicon.js";
 import { createBuiltInPlugins } from "./plugins/index.js";
 import { withPluginSettings } from "./plugins/settings.js";
 import { withSiteLayout } from "./site-layout.js";
+import { loadSiteExtensions } from "./extensions.js";
+import { renderNotionBlocks } from "./notion.js";
+import { writeTablerIconAssets } from "./tabler-icons.js";
+import { formatDocumentUrl } from "./permalinks.js";
 
 function sha256(str) {
   return createHash("sha256").update(str).digest("hex").slice(0, 12);
@@ -47,8 +51,13 @@ function canonicalUrl(path, siteBaseUrl, explicitCanonical = "") {
   try { return new URL(path, `${siteBaseUrl}/`).href; } catch { return ""; }
 }
 
-// Bump when Markdown, AST, or excerpt rendering semantics change.
-const CONTENT_RENDER_CACHE_VERSION = 2;
+async function renderEngineStamp() {
+  const digest = createHash("sha256");
+  for (const source of ["./build.js", "./content.js", "./blocks.js", "./extensions.js", "./notion.js", "./permalinks.js", "./theme-engine.js", "./accessibility.js", "./tabler-icons.js"]) {
+    digest.update(await readFile(new URL(source, import.meta.url)));
+  }
+  return digest.digest("hex").slice(0, 16);
+}
 
 async function listMarkdownFiles(dir) {
   try {
@@ -89,16 +98,50 @@ async function copyDirectory(source, destination) {
   }
 }
 
-function normalizeDocumentUrl(value, kind, slug) {
-  if (value === undefined || value === null || value === "") {
-    return kind === "post" ? `/posts/${slug}/` : `/pages/${slug}/`;
+async function listBundleFiles(root, base = root) {
+  const files = [];
+  for (const entry of (await readdir(root, { withFileTypes: true })).sort((left, right) => left.name.localeCompare(right.name))) {
+    const source = join(root, entry.name);
+    if (entry.isDirectory() && !entry.isSymbolicLink()) files.push(...await listBundleFiles(source, base));
+    else if (entry.isFile()) files.push({ source, path: source.slice(base.length + 1).replace(/\\/g, "/"), content: await readFile(source) });
   }
-  const raw = String(value).trim();
-  if (!raw.startsWith("/") || raw.startsWith("//") || /[?#\\\\]/.test(raw) || raw.split("/").includes("..")) {
-    throw new Error(`Invalid document URL: ${raw}`);
+  return files;
+}
+
+async function stageExtensionBundles(descriptors, outputDir) {
+  const unique = new Map();
+  for (const descriptor of descriptors) {
+    if (!descriptor || typeof descriptor !== "object") continue;
+    const id = String(descriptor.id || "");
+    if (!/^[a-z][a-z0-9-]{0,40}$/.test(id) || typeof descriptor.directory !== "string") throw new Error("Custom element extension assets need a valid id and directory");
+    const previous = unique.get(id);
+    if (previous && resolve(previous.directory) !== resolve(descriptor.directory)) throw new Error(`Extension asset id "${id}" points to more than one directory`);
+    unique.set(id, descriptor);
   }
-  const path = `/${raw.split("/").filter(Boolean).join("/")}`;
-  return path === "/" ? path : `${path}/`;
+  const destinationRoot = join(outputDir, "assets", "extensions");
+  await rm(destinationRoot, { recursive: true, force: true });
+  const staged = new Map();
+  for (const descriptor of unique.values()) {
+    const sourceRoot = resolve(descriptor.directory);
+    const files = await listBundleFiles(sourceRoot);
+    const digest = createHash("sha256");
+    for (const file of files) digest.update(file.path).update("\0").update(file.content);
+    const folder = `${descriptor.id}.${digest.digest("hex").slice(0, 12)}`;
+    const targetRoot = join(destinationRoot, folder);
+    for (const file of files) {
+      const target = join(targetRoot, file.path);
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, file.content);
+    }
+    const resolveFiles = (values) => (Array.isArray(values) ? values : []).map((value) => {
+      const path = String(value || "").replace(/\\/g, "/");
+      if (!path || path.startsWith("/") || path.split("/").some((part) => !part || part === "." || part === "..")) throw new Error(`Invalid extension asset path: ${value}`);
+      if (!files.some((file) => file.path === path)) throw new Error(`Extension asset was not found: ${descriptor.id}/${path}`);
+      return `/assets/extensions/${folder}/${path}`;
+    });
+    staged.set(descriptor.id, { stylesheets: resolveFiles(descriptor.stylesheets), modules: resolveFiles(descriptor.modules) });
+  }
+  return staged;
 }
 
 function estimateReadMinutes(text) {
@@ -129,10 +172,10 @@ function buildFooterLinkItems(links) {
 }
 
 const UI_STRINGS = {
-  en: { latest:"Recent writing", readMinutes:"min read", contents:"On this page", archive:"Archive", archiveCountPrefix:"Browse", archiveCountSuffix:"published posts", search:"Search", openSearch:"Open site search", searchLabel:"Search this site", searchPlaceholder:"Title, tag, or keyword", close:"Close", navigation:"Primary navigation", resources:"Site resources", rss:"RSS feed", sitemap:"Sitemap", privacy:"Privacy settings", error404Title:"Page not found", error404Message:"This address does not point to a published page.", error403Title:"Access denied", error403Message:"You do not have permission to view this page.", error5xxTitle:"Service unavailable", error5xxMessage:"The site could not complete this request. Please try again later.", errorHome:"Return home" },
-  "zh-CN": { latest:"近期文章", readMinutes:"分钟阅读", contents:"本页目录", archive:"文章归档", archiveCountPrefix:"共收录", archiveCountSuffix:"篇文章", search:"搜索", openSearch:"打开站内搜索", searchLabel:"搜索关键词", searchPlaceholder:"输入标题、标签或关键词", close:"关闭", navigation:"主导航", resources:"站点资源", rss:"RSS 订阅", sitemap:"站点地图", privacy:"隐私设置", error404Title:"页面不存在", error404Message:"这个地址没有对应的已发布页面。", error403Title:"无权访问", error403Message:"你没有权限查看此页面。", error5xxTitle:"服务暂不可用", error5xxMessage:"网站暂时无法完成此请求，请稍后重试。", errorHome:"返回首页" },
-  "zh-TW": { latest:"近期文章", readMinutes:"分鐘閱讀", contents:"本頁目錄", archive:"文章歸檔", archiveCountPrefix:"共收錄", archiveCountSuffix:"篇文章", search:"搜尋", openSearch:"開啟站內搜尋", searchLabel:"搜尋關鍵字", searchPlaceholder:"輸入標題、標籤或關鍵字", close:"關閉", navigation:"主導覽", resources:"網站資源", rss:"RSS 訂閱", sitemap:"網站地圖", privacy:"隱私設定", error404Title:"找不到頁面", error404Message:"這個網址沒有對應的已發布頁面。", error403Title:"無權存取", error403Message:"你沒有權限查看此頁面。", error5xxTitle:"服務暫時無法使用", error5xxMessage:"網站暫時無法完成此請求，請稍後再試。", errorHome:"返回首頁" },
-  ja: { latest:"最近の記事", readMinutes:"分で読めます", contents:"目次", archive:"記事一覧", archiveCountPrefix:"公開記事", archiveCountSuffix:"件", search:"検索", openSearch:"サイト内検索を開く", searchLabel:"サイト内を検索", searchPlaceholder:"タイトル、タグ、キーワード", close:"閉じる", navigation:"メインナビゲーション", resources:"サイト情報", rss:"RSS", sitemap:"サイトマップ", privacy:"プライバシー設定", error404Title:"ページが見つかりません", error404Message:"このアドレスに公開済みのページはありません。", error403Title:"アクセスできません", error403Message:"このページを表示する権限がありません。", error5xxTitle:"サービスを利用できません", error5xxMessage:"リクエストを完了できませんでした。しばらくしてからもう一度お試しください。", errorHome:"ホームに戻る" }
+  en: { latest:"Recent writing", readMinutes:"min read", contents:"On this page", archive:"Archive", archiveCountPrefix:"Browse", archiveCountSuffix:"published posts", search:"Search", openSearch:"Open site search", searchLabel:"Search this site", searchPlaceholder:"Title, tag, or keyword", close:"Close", navigation:"Primary navigation", resources:"Site resources", rss:"RSS feed", sitemap:"Sitemap", privacy:"Privacy settings", skipToContent:"Skip to main content", error404Title:"Page not found", error404Message:"This address does not point to a published page.", error403Title:"Access denied", error403Message:"You do not have permission to view this page.", error5xxTitle:"Service unavailable", error5xxMessage:"The site could not complete this request. Please try again later.", errorHome:"Return home" },
+  "zh-CN": { latest:"近期文章", readMinutes:"分钟阅读", contents:"本页目录", archive:"文章归档", archiveCountPrefix:"共收录", archiveCountSuffix:"篇文章", search:"搜索", openSearch:"打开站内搜索", searchLabel:"搜索关键词", searchPlaceholder:"输入标题、标签或关键词", close:"关闭", navigation:"主导航", resources:"站点资源", rss:"RSS 订阅", sitemap:"站点地图", privacy:"隐私设置", skipToContent:"跳转到正文", error404Title:"页面不存在", error404Message:"这个地址没有对应的已发布页面。", error403Title:"无权访问", error403Message:"你没有权限查看此页面。", error5xxTitle:"服务暂不可用", error5xxMessage:"网站暂时无法完成此请求，请稍后重试。", errorHome:"返回首页" },
+  "zh-TW": { latest:"近期文章", readMinutes:"分鐘閱讀", contents:"本頁目錄", archive:"文章歸檔", archiveCountPrefix:"共收錄", archiveCountSuffix:"篇文章", search:"搜尋", openSearch:"開啟站內搜尋", searchLabel:"搜尋關鍵字", searchPlaceholder:"輸入標題、標籤或關鍵字", close:"關閉", navigation:"主導覽", resources:"網站資源", rss:"RSS 訂閱", sitemap:"網站地圖", privacy:"隱私設定", skipToContent:"跳到正文", error404Title:"找不到頁面", error404Message:"這個網址沒有對應的已發布頁面。", error403Title:"無權存取", error403Message:"你沒有權限查看此頁面。", error5xxTitle:"服務暫時無法使用", error5xxMessage:"網站暫時無法完成此請求，請稍後再試。", errorHome:"返回首頁" },
+  ja: { latest:"最近の記事", readMinutes:"分で読めます", contents:"目次", archive:"記事一覧", archiveCountPrefix:"公開記事", archiveCountSuffix:"件", search:"検索", openSearch:"サイト内検索を開く", searchLabel:"サイト内を検索", searchPlaceholder:"タイトル、タグ、キーワード", close:"閉じる", navigation:"メインナビゲーション", resources:"サイト情報", rss:"RSS", sitemap:"サイトマップ", privacy:"プライバシー設定", skipToContent:"本文へ移動", error404Title:"ページが見つかりません", error404Message:"このアドレスに公開済みのページはありません。", error403Title:"アクセスできません", error403Message:"このページを表示する権限がありません。", error5xxTitle:"サービスを利用できません", error5xxMessage:"リクエストを完了できませんでした。しばらくしてからもう一度お試しください。", errorHome:"ホームに戻る" }
 };
 
 function selectLocaleValue(value, locale, fallback = []) {
@@ -325,6 +368,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const t0 = performance.now();
   config = await withPluginSettings(config, cwd);
   config = await withSiteLayout(config, cwd);
+  const extensionsStamp = await loadSiteExtensions(config, cwd);
+  const engineStamp = await renderEngineStamp();
   const siteBaseUrl = normalizeSiteBaseUrl(config.site?.url);
   const contentDir = resolve(cwd, config.build?.contentDir || "content");
   const themesDir = resolve(cwd, config.build?.themesDir || "themes");
@@ -378,6 +423,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   // 2. 加载主题（含 extends 继承链、Token 覆盖与 Hooks）
   const theme = await loadTheme(themesDir, config.theme?.name || "default", config.theme?.tokens);
   validateDesignTokens(theme.tokens, String(config.site?.title || config.site?.url || "site"));
+  await theme.runHook("beforeBuild", { config, cwd, outputDir, contentDir, startedAt: t0 });
 
   // 3. 处理并写入主题静态资源（CSS 自动压缩）
   const assetMap = await theme.collectThemeAssets();
@@ -456,7 +502,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     if (!value || !Array.isArray(value.elements)) throw new Error(`Invalid reusable component: ${file}`);
     components[name] = value;
   }
-  const componentStamp = sha256(JSON.stringify(components));
+  const componentStamp = sha256(`${JSON.stringify(components)}\0${extensionsStamp}`);
   for (const [name, component] of Object.entries(components)) {
     try { renderElementTree({ elements: component.elements }, { components }); }
     catch (error) { throw new Error(`Invalid reusable component "${name}": ${error.message}`); }
@@ -489,9 +535,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         blocks = JSON.parse(blocksRaw);
       }
     }
-    const hash = options.editorPreview === true
-      ? sha256(`studio\0${raw}\0${blocksRaw}\0${componentStamp}`)
-      : sha256(`${CONTENT_RENDER_CACHE_VERSION}\0${raw}\0${blocksRaw}\0${componentStamp}`);
+    const hash = sha256(`${engineStamp}\0${theme.stamp}\0${extensionsStamp}\0${raw}\0${blocksRaw}\0${componentStamp}${options.editorPreview === true ? "\0studio" : ""}`);
     const slug = basename(file, ".md");
     let parsed = renderCache[hash];
     if (!parsed) {
@@ -502,9 +546,19 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         (source) => {
           const editorPrefix = options.editorPreview === true ? `md-${markdownPart}-` : "";
           markdownPart++;
-          return renderMarkdown(source, editorPrefix ? { editorPrefix } : {});
+          return renderMarkdown(source, {
+            ...(editorPrefix ? { editorPrefix } : {}),
+            ...(theme.highlightCode ? { highlight: theme.highlightCode, highlightContext: { site: config.site, page: data, file } } : {})
+          });
         },
-        (layout) => renderElementTree(layout, { breakpoints: config.design?.breakpoints, components })
+        (layout) => renderElementTree(layout, { breakpoints: config.design?.breakpoints, components }),
+        (notionBlocks, renderContext) => renderNotionBlocks(notionBlocks, {
+          ...renderContext,
+          language: String(data.lang || config.site.language || "en"),
+          pageTitle: String(data.title || basename(file, ".md")),
+          editorPreview: options.editorPreview === true,
+          ...(theme.highlightCode ? { highlight: theme.highlightCode, highlightContext: { site: config.site, page: data, file } } : {})
+        })
       );
       const plain = body.replaceAll(ELEMENTS_MARKER, " ").replace(/[#*`>\[\]()_-]/g, " ").replace(/\s+/g, " ").trim();
       parsed = {
@@ -516,6 +570,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         usesInteractions: rendered.interactions,
         usesAnimations: rendered.animations,
         usesBindings: rendered.bindings,
+        extensions: rendered.extensions,
         toc: rendered.toc,
         readMinutes: estimateReadMinutes(plain),
         excerpt: data.summary || data.description || plain.slice(0, 140)
@@ -523,9 +578,21 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     }
     nextCache[hash] = parsed;
     const tags = Array.isArray(parsed.data.tags) ? parsed.data.tags : [];
-    const url = normalizeDocumentUrl(parsed.data.url || parsed.data.permalink, kind, slug);
     const language = String(parsed.data.lang || config.site.language || "en");
     const date = parsed.data.date || "2026-01-01";
+    const sourceRoot = join(contentDir, kind === "post" ? "posts" : "pages");
+    const sourcePath = relative(sourceRoot, file).replace(/\\/g, "/").replace(/\.md$/i, "");
+    const url = formatDocumentUrl({
+      explicit: parsed.data.url || parsed.data.permalink,
+      pattern: config.permalinks?.[kind],
+      kind, slug, data: {
+        ...parsed.data,
+        date,
+        sourcePath,
+        permalinkDefaults: config.permalink_defaults || config.permalinks?.defaults,
+        default_category: config.default_category
+      }, language
+    });
     const canonical = canonicalUrl(url, siteBaseUrl, parsed.data.canonical);
     return {
       kind,
@@ -552,6 +619,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       usesInteractions: Boolean(parsed.usesInteractions),
       usesAnimations: Boolean(parsed.usesAnimations),
       usesBindings: Boolean(parsed.usesBindings),
+      extensions: parsed.extensions || [],
       toc: parsed.toc,
       tocEnabled: parsed.data.toc === true,
       draft: Boolean(parsed.data.draft),
@@ -564,6 +632,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
   const pages = (await mapPool(pageFiles, concurrency, (f) => parseDoc(f, "page"))).filter((p) => !p.draft);
+  const extensionAssets = await stageExtensionBundles([...posts, ...pages].flatMap((doc) => doc.extensions || []), outputDir);
   const translationGroups = new Map();
   for (const doc of [...posts, ...pages]) {
     if (!doc.translationKey) continue;
@@ -576,7 +645,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const usesBindings = [...posts, ...pages].some((doc) => doc.usesBindings);
   const hasCodeBlocks = [...posts, ...pages].some((doc) => doc.html.includes("data-copy-code"));
   const hasElementIcons = [...posts, ...pages].some((doc) => doc.html.includes("data-ep-icon="));
-  const usesIcons = hasCodeBlocks || hasElementIcons || consentEnabled || siteSearchEnabled;
+  const usesIcons = hasCodeBlocks || hasElementIcons || siteSearchEnabled;
   const hasTocPages = tocPlugin.enabled && posts.some((post) => post.tocEnabled && post.toc?.length);
   const runtimeOut = assetsOutDir;
   const runtimeManifestFile = join(cacheDir, "runtime-assets.json");
@@ -590,27 +659,25 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const writeRuntime = async (name, sourceUrl, contentType = "js") => {
     let content = await readFile(sourceUrl);
     if (contentType === "css" && config.build?.minifyCss !== false) content = Buffer.from(minifyCss(content.toString("utf8")), "utf8");
-    const ext = contentType === "css" ? ".css" : contentType === "svg" ? ".svg" : ".js";
+    const ext = contentType === "css" ? ".css" : ".js";
     const file = `ep-${name}.${sha256(content)}${ext}`;
     await writeFile(join(runtimeOut, file), content);
     runtimeAssets.push(file);
-    if (name === "icons") {
-      const license = "ep-icons.LICENSE";
-      await writeFile(join(runtimeOut, license), await readFile(new URL("./editor/TablerIcons.LICENSE", import.meta.url)));
-      runtimeAssets.push(license);
-    }
     return `/assets/${file}`;
   };
   if (usesInteractions || usesAnimations || usesBindings || consentEnabled || siteSearchEnabled || dataSaverEnabled || hasTocPages || usesIcons) await mkdir(runtimeOut, { recursive: true });
   const runtimeUrls = {};
-  const iconSpriteSource = usesIcons ? await readFile(new URL("./editor/icons.svg", import.meta.url), "utf8") : "";
-  const iconNames = new Set([...iconSpriteSource.matchAll(/<symbol\s+id="([a-z0-9-]+)"/gi)].map((match) => match[1].toLowerCase()));
-  if (hasElementIcons) {
+  if (usesIcons) {
     const requestedIcons = new Set([...posts, ...pages].flatMap((doc) => [...doc.html.matchAll(/data-ep-icon="([a-z0-9-]+)"/gi)].map((match) => match[1].toLowerCase())));
-    const unknownIcons = [...requestedIcons].filter((name) => !iconNames.has(name));
-    if (unknownIcons.length) throw new Error(`Unknown Tabler icon${unknownIcons.length === 1 ? "" : "s"}: ${unknownIcons.join(", ")}`);
+    if (hasCodeBlocks) requestedIcons.add("copy");
+    if (siteSearchEnabled) { requestedIcons.add("search"); requestedIcons.add("x"); }
+    const emitted = await writeTablerIconAssets(requestedIcons, runtimeOut);
+    runtimeUrls.icons = emitted.href;
+    runtimeAssets.push(...emitted.assets);
+    const license = "ep-tabler-icons.LICENSE";
+    await writeFile(join(runtimeOut, license), await readFile(new URL("./editor/TablerIcons.LICENSE", import.meta.url)));
+    runtimeAssets.push(license);
   }
-  if (usesIcons) runtimeUrls.icons = await writeRuntime("icons", new URL("./editor/icons.svg", import.meta.url), "svg");
   if (usesInteractions) runtimeUrls.interactions = await writeRuntime("interactions", new URL("./runtime/interactions.js", import.meta.url));
   if (usesAnimations) {
     runtimeUrls.motion = await writeRuntime("motion", new URL("./runtime/vendor/motion.js", import.meta.url));
@@ -635,7 +702,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     runtimeUrls.dataSaverCss = await writeRuntime("data-saver", dataSaverPlugin.runtimeStylesheet, "css");
   }
   const activeRuntimeAssets = new Set(runtimeAssets);
-  const builtInPluginAsset = /^ep-(?:icons|search|consent|toc|data-saver|data-saver-bootstrap)\.[a-f0-9]{12}\.(?:svg|js|css)$/;
+  const builtInPluginAsset = /^(?:ep-icons\.[a-f0-9]{12}\.svg|ep-(?:tabler-icons\.[a-f0-9]{64}|search|consent|toc|data-saver|data-saver-bootstrap)\.[a-f0-9]{12,64}\.(?:js|css))$/;
   try {
     for (const entry of await readdir(runtimeOut, { withFileTypes: true })) {
       if (entry.isFile() && builtInPluginAsset.test(entry.name) && !activeRuntimeAssets.has(entry.name)) {
@@ -776,25 +843,27 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         start + content.replace(/<\/?h1\b/gi, (tag) => tag.replace(/h1/i, (name) => name.toLowerCase() === "h1" ? "h2" : "h2")) + end
       );
     }
-    if (runtimeUrls.icons) {
-      html = html.replace(/<use data-ep-icon="([a-z0-9-]+)"><\/use>/gi, (markup, name) =>
-        `<use href="${runtimeUrls.icons}#${name.toLowerCase()}"></use>`
-      );
-    }
     if (dataSaverEnabled) {
       html = deferPageMedia(html, dataSaverLabels.dataSaverManualLoad);
     }
     const pluginHeadTags = [];
     const pluginRuntimeTags = [];
+    if (runtimeUrls.icons) pluginHeadTags.push(`<link rel="stylesheet" href="${escapeHtml(runtimeUrls.icons)}">`);
+    for (const extension of pageData.extensions || []) {
+      const assets = extensionAssets.get(extension.id);
+      if (!assets) continue;
+      for (const href of assets.stylesheets) pluginHeadTags.push(`<link rel="stylesheet" href="${escapeHtml(href)}">`);
+      for (const src of assets.modules) pluginRuntimeTags.push(`<script type="module" src="${escapeHtml(src)}"></script>`);
+    }
     if (siteSearchEnabled) {
-      const searchPageConfig = searchPlugin.pageConfig(language, defaultLanguage, runtimeUrls.icons);
+      const searchPageConfig = searchPlugin.pageConfig(language, defaultLanguage);
       const searchData = Buffer.from(JSON.stringify(searchPageConfig), "utf8").toString("base64");
       pluginHeadTags.push(`<meta name="ep-search-config" content="${searchData}">`);
       pluginHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.searchCss}">`);
       pluginRuntimeTags.push(`<script defer src="${runtimeUrls.search}"></script>`);
     }
     if (consentEnabled) {
-      const consentPageConfig = consentPlugin.pageConfig(language, runtimeUrls.icons);
+      const consentPageConfig = consentPlugin.pageConfig(language);
       const consentData = Buffer.from(JSON.stringify(consentPageConfig), "utf8").toString("base64");
       pluginHeadTags.push(`<meta name="ep-consent-config" content="${consentData}">`);
       pluginHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.consentCss}">`);
@@ -822,6 +891,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       ...pluginRuntimeTags
     ].filter(Boolean).join("\n");
     if (runtimeTags) html = html.replace(/<\/body\s*>/i, `${runtimeTags}\n</body>`);
+    html = html.replace(/\sdata-ep-icon="[a-z0-9-]+"/gi, "");
     assertAccessibleHtml(html, relUrl || "/");
     await writeFile(join(targetDir, "index.html"), html, "utf8");
   }
@@ -1012,6 +1082,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
 
   // 8. 持久化增量缓存
   await writeFile(cacheFile, JSON.stringify(nextCache), "utf8");
+
+  await theme.runHook("afterBuild", { config, cwd, outputDir, posts, pages, startedAt: t0 });
 
   const durationMs = Number((performance.now() - t0).toFixed(2));
   return {

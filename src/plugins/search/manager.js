@@ -16,18 +16,9 @@
     return node;
   };
   const icon = (name, className = "") => {
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("focusable", "false");
-    if (className) svg.setAttribute("class", className);
-    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-    try {
-      const sprite = new URL(String(config.iconsUrl || ""), location.href);
-      if (sprite.origin === location.origin && /^\/(?:assets|_edgepress)\//.test(sprite.pathname)) use.setAttribute("href", `${sprite.pathname}${sprite.search}#${name}`);
-    } catch {}
-    svg.append(use);
-    return svg;
+    const node = make("span", `ep-search-icon ti ti-${name}${className ? ` ${className}` : ""}`);
+    node.setAttribute("aria-hidden", "true");
+    return node;
   };
   const trigger = make("button", "ep-search-trigger");
   trigger.type = "button";

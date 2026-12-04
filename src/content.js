@@ -83,6 +83,7 @@ export function parseFrontmatter(raw) {
 }
 
 export const ELEMENTS_MARKER = "<!-- edgepress:elements -->";
+export const NOTION_MARKER = "<!-- edgepress:notion -->";
 
 /**
  * Build the shared document AST used by Markdown editing, block editing and
@@ -91,17 +92,22 @@ export const ELEMENTS_MARKER = "<!-- edgepress:elements -->";
  */
 export function createContentAst(markdown, elements = null) {
   const source = String(markdown || "").replace(/\r\n/g, "\n");
-  const parts = source.split(ELEMENTS_MARKER);
-  if (elements && parts.length > 2) throw new Error("A document can contain only one element insertion marker");
+  const parts = source.split(/(<!-- edgepress:elements -->|<!-- edgepress:notion -->)/g);
   const children = [];
   for (let index = 0; index < parts.length; index++) {
-    if (parts[index]) children.push({ type: "markdown", source: parts[index] });
-    if (index < parts.length - 1 && elements) children.push({ type: "elements", layout: elements });
+    const part = parts[index];
+    if (part === ELEMENTS_MARKER) {
+      if (elements && Array.isArray(elements.elements) && elements.elements.length && !children.some((node) => node.type === "elements")) {
+        children.push({ type: "elements", layout: elements });
+      }
+    } else if (part === NOTION_MARKER) {
+      const notionBlocks = elements?.notion?.blocks;
+      if (!children.some((node) => node.type === "notion")) children.push({ type: "notion", blocks: Array.isArray(notionBlocks) ? notionBlocks : [] });
+    } else if (part) children.push({ type: "markdown", source: part });
   }
-  if (elements && !children.some((node) => node.type === "elements")) {
-    children.push({ type: "elements", layout: elements });
-  }
-  return { version: 1, type: "document", children };
+  if (elements && Array.isArray(elements.elements) && elements.elements.length && !children.some((node) => node.type === "elements")) children.push({ type: "elements", layout: elements });
+  if (Array.isArray(elements?.notion?.blocks) && !children.some((node) => node.type === "notion")) children.push({ type: "notion", blocks: elements.notion.blocks });
+  return { version: 2, type: "document", children };
 }
 
 export function serializeContentAst(ast) {
@@ -113,20 +119,26 @@ export function serializeContentAst(ast) {
     else if (node?.type === "elements" && !hasElements) {
       output.push(ELEMENTS_MARKER);
       hasElements = true;
-    }
+    } else if (node?.type === "notion" && !output.includes(NOTION_MARKER)) output.push(NOTION_MARKER);
   }
   return output.join("");
 }
 
-export function renderContentAst(ast, renderMarkdownNode, renderElementsNode) {
+export function renderContentAst(ast, renderMarkdownNode, renderElementsNode, renderNotionNode = () => "") {
   const html = [];
   const toc = [];
-  const features = { interactions: false, animations: false, bindings: false, elements: 0 };
+  const features = { interactions: false, animations: false, bindings: false, elements: 0, extensions: new Map() };
+  const markdownNodes = new Map();
+  for (const node of Array.isArray(ast?.children) ? ast.children : []) {
+    if (node?.type !== "markdown") continue;
+    const rendered = renderMarkdownNode(String(node.source || ""));
+    markdownNodes.set(node, rendered);
+    toc.push(...(rendered.toc || []));
+  }
   for (const node of Array.isArray(ast?.children) ? ast.children : []) {
     if (node?.type === "markdown") {
-      const rendered = renderMarkdownNode(String(node.source || ""));
+      const rendered = markdownNodes.get(node);
       if (rendered.html) html.push(rendered.html);
-      toc.push(...(rendered.toc || []));
     } else if (node?.type === "elements") {
       const rendered = renderElementsNode(node.layout);
       if (rendered.html) html.push(rendered.html);
@@ -134,9 +146,13 @@ export function renderContentAst(ast, renderMarkdownNode, renderElementsNode) {
       features.animations ||= Boolean(rendered.usesAnimations);
       features.bindings ||= Boolean(rendered.usesBindings);
       features.elements += Number(rendered.elementCount) || 0;
+      for (const extension of rendered.extensions || []) features.extensions.set(extension.id, extension);
+    } else if (node?.type === "notion") {
+      const rendered = renderNotionNode(node.blocks, { toc });
+      if (rendered) html.push(rendered);
     }
   }
-  return { html: html.join("\n"), toc, ...features };
+  return { html: html.join("\n"), toc, ...features, extensions: [...features.extensions.values()] };
 }
 
 function stripQuotes(s) {
@@ -202,6 +218,7 @@ export function renderMarkdown(markdown, options = {}) {
   const lines = String(markdown || "").replace(/\r\n/g, "\n").split("\n");
   const html = [];
   const toc = [];
+  const headingIds = new Map();
   let i = 0;
   const editorAttrs = (line) => options.editorPrefix
     ? ` data-ep-id="${escapeHtml(`${options.editorPrefix}${line}`)}" data-ep-type="markdown"`
@@ -228,9 +245,13 @@ export function renderMarkdown(markdown, options = {}) {
       }
       i++; // skip closing ```
       const langAttr = lang ? ` class="language-${escapeHtml(lang)}" data-lang="${escapeHtml(lang)}"` : "";
-      const copyControl = options.copyCode === false ? "" : `<button type="button" class="ep-code-copy" data-copy-code aria-label="Copy code"><svg class="ep-icon" aria-hidden="true" focusable="false"><use data-ep-icon="copy"></use></svg></button>`;
+      const copyControl = options.copyCode === false ? "" : `<button type="button" class="ep-code-copy" data-copy-code aria-label="Copy code"><span class="ep-icon ti ti-copy" data-ep-icon="copy" aria-hidden="true"></span></button>`;
+      const source = buf.join("\n");
+      const highlighted = typeof options.highlight === "function" ? options.highlight(source, lang || "text", options.highlightContext || {}) : null;
+      if (highlighted && typeof highlighted.then === "function") throw new Error("Markdown highlighter must be synchronous");
+      const codeHtml = highlighted == null ? escapeHtml(source) : String(highlighted);
       html.push(
-        `<div class="ep-code-block"${editorAttrs(start)}><div class="ep-code-bar"><span class="ep-code-lang">${escapeHtml(lang || "text")}</span>${copyControl}</div><pre><code${langAttr}>${escapeHtml(buf.join("\n"))}</code></pre></div>`
+        `<div class="ep-code-block"${editorAttrs(start)}><div class="ep-code-bar"><span class="ep-code-lang">${escapeHtml(lang || "text")}</span>${copyControl}</div><pre><code${langAttr}>${codeHtml}</code></pre></div>`
       );
       continue;
     }
@@ -240,7 +261,10 @@ export function renderMarkdown(markdown, options = {}) {
     if (headingMatch) {
       const level = headingMatch[1].length;
       const rawTitle = headingMatch[2].trim();
-      const id = slugifyHeading(rawTitle);
+      const baseId = slugifyHeading(rawTitle);
+      const occurrence = headingIds.get(baseId) || 0;
+      headingIds.set(baseId, occurrence + 1);
+      const id = occurrence ? `${baseId}-${occurrence + 1}` : baseId;
       if (level >= 2 && level <= 3) {
         toc.push({ level, id, text: rawTitle.replace(/[*`]/g, "") });
       }
@@ -257,7 +281,14 @@ export function renderMarkdown(markdown, options = {}) {
         buf.push(lines[i].trim().slice(2));
         i++;
       }
-      html.push(`<blockquote${editorAttrs(start)}><p>${renderInline(buf.join(" "))}</p></blockquote>`);
+      const callout = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(.*)$/i.exec(buf[0] || "");
+      if (callout) {
+        const tone = callout[1].toLowerCase();
+        const body = [callout[2], ...buf.slice(1)].filter(Boolean).join(" ");
+        html.push(`<aside class="ep-callout ep-callout--${tone}" role="note"${editorAttrs(start)}><p>${renderInline(body)}</p></aside>`);
+      } else {
+        html.push(`<blockquote${editorAttrs(start)}><p>${renderInline(buf.join(" "))}</p></blockquote>`);
+      }
       continue;
     }
 
@@ -277,7 +308,7 @@ export function renderMarkdown(markdown, options = {}) {
         rows.push(parseRow(lines[i]));
         i++;
       }
-      const thead = `<thead><tr>${headers.map((h) => `<th>${renderInline(h)}</th>`).join("")}</tr></thead>`;
+      const thead = `<thead><tr>${headers.map((h) => `<th scope="col">${renderInline(h)}</th>`).join("")}</tr></thead>`;
       const tbody = `<tbody>${rows
         .map((r) => `<tr>${r.map((c) => `<td>${renderInline(c)}</td>`).join("")}</tr>`)
         .join("")}</tbody>`;
@@ -290,10 +321,17 @@ export function renderMarkdown(markdown, options = {}) {
       const start = i;
       const items = [];
       while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
-        items.push(`<li>${renderInline(lines[i].replace(/^\s*[-*]\s+/, ""))}</li>`);
+        const content = lines[i].replace(/^\s*[-*]\s+/, "");
+        const task = /^\[([ xX])\]\s+(.*)$/.exec(content);
+        if (task) {
+          items.push(`<li class="ep-task-item${task[1].toLowerCase() === "x" ? " is-complete" : ""}"><span class="ep-task-box" aria-hidden="true">${task[1].toLowerCase() === "x" ? "✓" : ""}</span><span>${renderInline(task[2])}</span></li>`);
+        } else {
+          items.push(`<li>${renderInline(content)}</li>`);
+        }
         i++;
       }
-      html.push(`<ul${editorAttrs(start)}>${items.join("")}</ul>`);
+      const isTaskList = items.some((item) => item.includes("ep-task-item"));
+      html.push(`<ul${isTaskList ? ' class="ep-task-list"' : ""}${editorAttrs(start)}>${items.join("")}</ul>`);
       continue;
     }
 
