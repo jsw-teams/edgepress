@@ -1,4 +1,13 @@
 export default {
+  "writeMode": "编辑",
+  "designMode": "设计",
+  "documentEditorLabel": "文档编辑器",
+  "documentTitlePlaceholder": "无标题",
+  "documentContentLabel": "文档内容块",
+  "addBlock": "添加区块",
+  "addFirstBlock": "点击此处或输入 / 添加区块",
+  "blockActions": "区块操作",
+  "editBlockDetails": "编辑区块详情",
   "choosePage": "选择页面",
   "newPage": "新建页面",
   "newContent": "新建页面或文章",

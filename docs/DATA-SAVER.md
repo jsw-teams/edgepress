@@ -19,7 +19,7 @@ export default {
 };
 ```
 
-The old `privacy.dataSaver` configuration is still recognized. Studio stores general plugin preferences in `site.plugins.json`; vendor service URLs and credentials are not part of the plugin settings UI.
+The old `privacy.dataSaver` configuration is still recognized. Editor stores general plugin preferences in `site.plugins.json`; vendor service URLs and credentials are not part of the plugin settings UI.
 
 When enabled, the build moves image `src`/`srcset`, video `src`/`poster`, audio `src`, source `src`/`srcset`, and iframe `src` values into inert `data-ep-media-*` attributes. The browser therefore cannot request those resources until the runtime restores them. In `auto` mode, the plugin checks `navigator.connection.saveData` and the `slow-2g`/`2g` hint where supported. An explicit low-data choice keeps media deferred. Turning Data saver off restores media; the reader can also press `Alt+Shift+D`. Explicit choices are saved locally per site.
 

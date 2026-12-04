@@ -190,9 +190,6 @@
     let currentProgress = 0;
     let disposed = false;
     let animationsCreated = false;
-    let motionDriver = null;
-    let motionDriverDurationMs = duration / speed;
-    let motionDriverInfinite = false;
     const changedStyles = [];
 
     function setOwnedStyle(element, property, value) {
@@ -234,26 +231,6 @@
           }
         }
       }
-      if (animations.length && typeof window.Motion?.animate === "function") {
-        const endTimes = animations.map(({ animation }) => Number(animation.effect.getComputedTiming().endTime));
-        const cycles = animations.map(({ animation }) => {
-          const timing = animation.effect.getTiming();
-          return Math.max(0, Number(timing.delay) || 0) + Math.max(1, Number(timing.duration) || duration / speed);
-        });
-        motionDriverInfinite = endTimes.some((endTime) => !Number.isFinite(endTime));
-        motionDriverDurationMs = Math.max(1, ...(motionDriverInfinite ? cycles : endTimes.filter(Number.isFinite)));
-        motionDriver = window.Motion.animate(0, 1, {
-          duration: motionDriverDurationMs / 1000,
-          ease: "linear",
-          autoplay: false,
-          repeat: motionDriverInfinite ? Infinity : 0,
-          onUpdate() {
-            const elapsed = Number(motionDriver?.time);
-            if (Number.isFinite(elapsed)) setAnimationTime(elapsed * 1000);
-          }
-        });
-        motionDriver.pause();
-      }
     }
 
     function setAnimationTime(timeMs) {
@@ -271,48 +248,25 @@
       const elapsed = value * duration / speed;
       setAnimationTime(elapsed);
       currentProgress = value;
-      if (motionDriver) {
-        motionDriver.pause();
-        motionDriver.speed = 1;
-        motionDriver.time = Math.min(motionDriverDurationMs, elapsed) / 1000;
-      }
     }
 
     function play(direction = "normal") {
       if (!animations.length) createAnimations();
-      if (motionDriver) {
-        if (direction === "reverse") {
-          if (Number(motionDriver.time) <= 0) motionDriver.time = motionDriverDurationMs / 1000;
-          motionDriver.speed = -1;
-        } else if (direction !== "resume") {
-          motionDriver.speed = 1;
-          motionDriver.time = 0;
-        }
-        motionDriver.play();
-        return;
-      }
       for (const { animation } of animations) {
-        if (direction === "reverse") animation.reverse();
+        if (direction === "reverse") {
+          if (Number(animation.currentTime) <= 0) animation.currentTime = Number(animation.effect.getComputedTiming().endTime) || duration;
+          animation.reverse();
+        }
         else if (direction === "resume") animation.play();
         else { animation.currentTime = 0; animation.play(); }
       }
     }
 
     function pause() {
-      if (motionDriver) {
-        motionDriver.pause();
-        setAnimationTime(Number(motionDriver.time) * 1000);
-      }
-      else for (const { animation } of animations) animation.pause();
+      for (const { animation } of animations) animation.pause();
     }
     function reverse() {
       if (!animationsCreated) createAnimations();
-      if (motionDriver) {
-        if (Number(motionDriver.time) <= 0) motionDriver.time = motionDriverDurationMs / 1000;
-        motionDriver.speed = Number(motionDriver.speed) < 0 ? 1 : -1;
-        motionDriver.play();
-        return;
-      }
       for (const { animation } of animations) {
         if (Number(animation.currentTime) <= 0) animation.currentTime = Number(animation.effect.getComputedTiming().endTime) || duration;
         animation.reverse();
@@ -369,7 +323,6 @@
       reverse,
       dispose() {
         disposed = true;
-        motionDriver?.stop();
         group.resizeObserver?.disconnect();
         group.intersectionObserver?.disconnect();
         group.triggerCleanup?.();

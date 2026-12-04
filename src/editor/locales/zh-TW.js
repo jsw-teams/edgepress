@@ -1,4 +1,13 @@
 export default {
+  "writeMode": "編輯",
+  "designMode": "設計",
+  "documentEditorLabel": "文件編輯器",
+  "documentTitlePlaceholder": "未命名",
+  "documentContentLabel": "文件內容區塊",
+  "addBlock": "新增區塊",
+  "addFirstBlock": "點此或輸入 / 新增區塊",
+  "blockActions": "區塊操作",
+  "editBlockDetails": "編輯區塊詳細資料",
   "choosePage": "選擇頁面",
   "newPage": "新增頁面",
   "newContent": "新增頁面或文章",

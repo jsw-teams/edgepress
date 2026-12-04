@@ -11,7 +11,7 @@ Run commands from the site project root. EdgePress reads `site.config.js` there.
 | `edgepress generate` or `edgepress build` | Write the static site. `--force` disables incremental reuse. |
 | `edgepress server` or `edgepress serve` | Serve the current static output. |
 | `edgepress dev` | Build and serve a production-style static preview. |
-| `edgepress s` | Start Studio and the local editing preview on loopback. |
+| `edgepress s` | Start Editor and the local editing preview on loopback. |
 | `edgepress clean` | Remove generated `dist/` and `.edgepress/` data. |
 | `edgepress deploy` or `edgepress d` | Run only the explicit `deploy.command` configured by the site. |
 | `edgepress theme list` | List site-installed custom themes. |

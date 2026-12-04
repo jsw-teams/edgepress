@@ -1,4 +1,13 @@
 export default {
+  "writeMode": "執筆",
+  "designMode": "デザイン",
+  "documentEditorLabel": "ドキュメントエディター",
+  "documentTitlePlaceholder": "無題",
+  "documentContentLabel": "ドキュメントブロック",
+  "addBlock": "ブロックを追加",
+  "addFirstBlock": "ここをクリックするか / を入力してブロックを追加",
+  "blockActions": "ブロック操作",
+  "editBlockDetails": "ブロックの詳細を編集",
   "resizeProjectPanel": "プロジェクトパネルの幅を変更",
   "openPanels": "プロジェクトパネルを開く",
   "closePanels": "プロジェクトパネルを閉じる",

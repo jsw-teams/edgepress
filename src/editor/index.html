@@ -4,16 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>EdgePress Studio</title>
+  <title>EdgePress Editor</title>
   <link rel="stylesheet" href="/_edgepress/bootstrap.min.css">
   <link rel="stylesheet" href="/_edgepress/tabler-icons.css">
   <link rel="stylesheet" href="/_edgepress/editor.css">
   <script type="module" src="/_edgepress/editor.js"></script>
 </head>
 <body>
-  <div class="studio" id="studio">
-    <header class="toolbar" aria-label="Studio toolbar">
-      <a class="brand" href="/" aria-label="EdgePress Studio">
+  <div class="studio" id="studio" data-mode="write">
+    <header class="toolbar" aria-label="EdgePress editor toolbar">
+      <a class="brand" href="/" aria-label="EdgePress Editor">
         <span class="brand-mark" aria-hidden="true">E</span><span>EdgePress</span>
       </a>
       <span class="toolbar-divider" aria-hidden="true"></span>
@@ -37,7 +37,7 @@
       </div>
     </header>
 
-    <div class="workspace">
+    <div class="workspace" data-mode="write">
       <aside class="left-panel" id="leftPanel" aria-label="Project panels">
         <nav class="left-tabs nav nav-pills" aria-label="Project panels">
           <button type="button" class="nav-link tab active is-active" data-pane="pagesPane" aria-label="Pages" data-i18n-aria="pages" title="Pages" data-i18n-title="pages"><span class="icon ti ti-file-text" aria-hidden="true"></span><span class="sr-only" data-i18n="pages">Pages</span></button>
@@ -51,8 +51,7 @@
           <div class="tree-list" id="pageList"></div>
         </section>
         <section class="left-pane" id="layersPane" hidden>
-          <div class="pane-heading"><h2 data-i18n="elementTree">Element tree</h2><div class="inline-actions"><button class="btn btn-link btn-sm text-button" id="notionImportButton" type="button" data-i18n="notionImport">Import Notion JSON</button><details class="notion-export-menu"><summary class="btn btn-link btn-sm text-button" data-i18n="notionExportMenu">Export</summary><div class="notion-export-options"><button class="btn btn-link btn-sm text-button" id="notionExportButton" type="button" data-i18n="notionExportJson">Export JSON</button><button class="btn btn-link btn-sm text-button" id="notionMarkdownExportButton" type="button" data-i18n="notionMarkdownExport">Export Markdown</button></div></details><button class="btn btn-link btn-sm text-button" id="addElementInline" type="button" data-i18n="addElement">Add element</button></div></div>
-          <input id="notionImportFile" type="file" accept="application/json,.json" hidden>
+          <div class="pane-heading"><h2 data-i18n="elementTree">Element tree</h2><button class="btn btn-link btn-sm text-button" id="addElementInline" type="button" data-i18n="addElement">Add element</button></div>
           <label class="search-field input-group input-group-sm"><span class="icon input-group-text ti ti-search" aria-hidden="true"></span><input class="form-control" id="layerSearch" type="search" autocomplete="off" data-i18n-placeholder="searchElements" placeholder="Search elements"></label>
           <div class="tree-list" id="layerList"></div>
         </section>
@@ -71,11 +70,11 @@
 
       <div class="left-panel-resizer" id="leftPanelResizer" role="separator" aria-orientation="vertical" aria-controls="leftPanel" aria-valuemin="210" aria-valuemax="480" aria-valuenow="246" tabindex="0" aria-label="Resize project panel" data-i18n-aria="resizeProjectPanel" title="Resize project panel" data-i18n-title="resizeProjectPanel"></div>
 
-      <main class="canvas-area">
+      <main class="canvas-area" data-mode="write">
         <div class="canvas-toolbar">
           <button class="btn btn-icon panel-toggle" id="openLeftPanel" type="button" aria-label="Open project panels" aria-controls="leftPanel" aria-expanded="false" title="Open project panels"><span class="icon ti ti-layout-sidebar-left-expand" aria-hidden="true"></span></button>
           <div class="canvas-tabs nav nav-pills" role="tablist" aria-label="Canvas views">
-            <button class="nav-link tab active is-active" id="visualTab" type="button" role="tab" aria-selected="true" data-i18n="visual">Visual</button>
+            <button class="nav-link tab active is-active" id="writeTab" type="button" role="tab" aria-selected="true" data-i18n="writeMode">Write</button>
             <button class="nav-link tab" id="markdownTab" type="button" role="tab" aria-selected="false">Markdown</button>
           </div>
           <span class="canvas-page-title" id="canvasPageTitle"></span>
@@ -89,6 +88,25 @@
           <button class="btn btn-icon panel-toggle" id="openInspector" type="button" aria-label="Open element settings" aria-controls="inspectorPanel" aria-expanded="false" title="Open element settings"><span class="icon ti ti-adjustments-horizontal" aria-hidden="true"></span></button>
         </div>
         <div class="canvas-stage" id="canvasStage">
+          <section class="document-editor" id="documentEditor" aria-label="Document editor" data-i18n-aria="documentEditorLabel" hidden>
+            <header class="document-editor-toolbar">
+              <div class="document-breadcrumb"><span class="icon ti ti-file-text" aria-hidden="true"></span><span id="documentBreadcrumb"></span></div>
+              <div class="document-actions">
+                <input id="notionImportFile" type="file" accept="application/json,.json" hidden>
+                <button class="document-action" id="notionImportButton" type="button" aria-label="Import Notion JSON" title="Import Notion JSON" data-i18n-aria="notionImport" data-i18n-title="notionImport"><span class="icon ti ti-file-import" aria-hidden="true"></span></button>
+                <details class="notion-export-menu">
+                  <summary class="document-action" aria-label="Export" title="Export" data-i18n-aria="notionExportMenu" data-i18n-title="notionExportMenu"><span class="icon ti ti-file-export" aria-hidden="true"></span></summary>
+                  <div class="notion-export-options"><button class="btn btn-link btn-sm text-button" id="notionExportButton" type="button" data-i18n="notionExportJson">Export JSON</button><button class="btn btn-link btn-sm text-button" id="notionMarkdownExportButton" type="button" data-i18n="notionMarkdownExport">Export Markdown</button></div>
+                </details>
+                <button class="document-action document-add" id="documentAddBlock" type="button" aria-label="Add a block" title="Add a block" data-i18n-aria="addBlock" data-i18n-title="addBlock"><span class="icon ti ti-plus" aria-hidden="true"></span></button>
+              </div>
+            </header>
+            <article class="document-sheet">
+              <h1 class="document-title" id="documentTitle" contenteditable="true" role="textbox" aria-multiline="false" data-i18n-placeholder="documentTitlePlaceholder" aria-label="Page title" data-i18n-aria="pageTitle"></h1>
+              <div class="document-block-list" id="documentBlocks" role="list" aria-label="Document blocks" data-i18n-aria="documentContentLabel"></div>
+              <button class="document-add-line" id="documentAddLine" type="button" data-i18n="addFirstBlock">Add a block</button>
+            </article>
+          </section>
           <iframe id="previewFrame" title="Live page preview"></iframe>
           <div class="canvas-empty" id="emptyState" hidden>
             <strong data-i18n="selectPage">Select a page to start</strong>

@@ -2,7 +2,7 @@
 
 EdgePress registers built-in site capabilities through `src/plugins/index.js`. A plugin can add its own fingerprinted runtime assets and page configuration after the theme renders. Plugin controls are generated at runtime; they are not Markdown nodes, reusable elements, or part of the page AST. Search indexes, RSS, and the sitemap are static files. No page-rendering Worker or ESA Pages Function is created by these plugins; only the static site needs to be deployed. Dynamic business APIs can be hosted separately.
 
-Studio exposes site plugins in its toolbar. It stores the plugin preferences in `site.plugins.json`, separate from articles and their visual element sidecars. These values overlay the matching `site.config.js` settings; configure trusted vendor services in the site config, not in an article.
+Editor exposes site plugins in its toolbar. It stores the plugin preferences in `site.plugins.json`, separate from articles and their visual element sidecars. These values overlay the matching `site.config.js` settings; configure trusted vendor services in the site config, not in an article.
 
 ## Search
 
@@ -21,7 +21,7 @@ The builder creates search indexes only when Search is enabled. Its script and s
 
 ## RSS and Sitemap
 
-RSS and Sitemap are independent, site-level plugins. Both are enabled by default to preserve existing site output. Studio stores their switches in `site.plugins.json`, outside article metadata and page elements. They can also be configured in `site.config.js`:
+RSS and Sitemap are independent, site-level plugins. Both are enabled by default to preserve existing site output. Editor stores their switches in `site.plugins.json`, outside article metadata and page elements. They can also be configured in `site.config.js`:
 
 ```js
 plugins: {
@@ -97,7 +97,7 @@ plugins: {
 }
 ```
 
-Authors can enable it per article with `toc: true` in Markdown frontmatter or the article's Page settings in Studio. The builder emits the small runtime and stylesheet only if at least one published article both opts in and contains supported headings. The runtime creates a navigable outline from article `h2` and `h3` headings, follows the reading viewport with `IntersectionObserver`, and allows keyboard link activation. The control is inserted outside Markdown and the content element tree. Pages and articles that do not opt in do not load TOC assets.
+Authors can enable it per article with `toc: true` in Markdown frontmatter or the article's Page settings in Editor. The builder emits the small runtime and stylesheet only if at least one published article both opts in and contains supported headings. The runtime creates a navigable outline from article `h2` and `h3` headings, follows the reading viewport with `IntersectionObserver`, and allows keyboard link activation. The control is inserted outside Markdown and the content element tree. Pages and articles that do not opt in do not load TOC assets.
 
 ## Data saver
 

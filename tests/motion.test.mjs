@@ -9,7 +9,7 @@ import { ELEMENTS_MARKER } from "../src/content.js";
 
 const repositoryRoot = resolve(process.cwd());
 
-test("Motion assets are emitted only for animated pages and are removed when no animation remains", async () => {
+test("Native Web Animations runtime is emitted only for animated pages", async () => {
   const siteDir = await mkdtemp(join(tmpdir(), "edgepress-motion-build-"));
   const contentDir = join(siteDir, "content");
   const outputDir = join(siteDir, "dist");
@@ -66,19 +66,18 @@ test("Motion assets are emitted only for animated pages and are removed when no 
     await buildSite(config, siteDir);
     const home = await readFile(join(outputDir, "index.html"), "utf8");
     const animated = await readFile(join(outputDir, "posts", "motion", "index.html"), "utf8");
-    assert.doesNotMatch(home, /ep-motion\.[a-f0-9]+\.js|ep-animations\.[a-f0-9]+\.js/);
-    const motionAsset = animated.match(/src="\/assets\/(ep-motion\.[a-f0-9]+\.js)"/)?.[1];
+    assert.doesNotMatch(home, /ep-animations\.[a-f0-9]+\.js/);
     const runtimeAsset = animated.match(/src="\/assets\/(ep-animations\.[a-f0-9]+\.js)"/)?.[1];
-    assert.ok(motionAsset, "animated page should load the fingerprinted Motion runtime");
     assert.ok(runtimeAsset, "animated page should load the EdgePress animation runtime");
-    assert.ok(animated.indexOf(motionAsset) < animated.indexOf(runtimeAsset), "Motion must execute before the animation runtime");
-    assert.match(await readFile(join(outputDir, "assets", motionAsset), "utf8"), /Motion/);
-    assert.equal((await readdir(join(outputDir, "assets"))).filter((name) => name.startsWith("ep-motion.")).length, 1);
+    const runtimeSource = await readFile(join(outputDir, "assets", runtimeAsset), "utf8");
+    assert.match(runtimeSource, /\.animate\(/);
+    assert.doesNotMatch(runtimeSource, /window\.Motion/);
+    assert.equal((await readdir(join(outputDir, "assets"))).some((name) => name.startsWith("ep-motion.")), false);
 
     await writeFile(blocksFile, JSON.stringify({ version: 1, elements: [{ id: "motion-box", type: "container" }] }));
     await buildSite(config, siteDir);
     const withoutAnimation = await readFile(join(outputDir, "posts", "motion", "index.html"), "utf8");
-    assert.doesNotMatch(withoutAnimation, /ep-motion\.[a-f0-9]+\.js|ep-animations\.[a-f0-9]+\.js/);
+    assert.doesNotMatch(withoutAnimation, /ep-animations\.[a-f0-9]+\.js/);
     assert.equal((await readdir(join(outputDir, "assets"))).some((name) => name.startsWith("ep-motion.")), false);
   } finally {
     await rm(siteDir, { recursive: true, force: true });

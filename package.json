@@ -1,7 +1,7 @@
 {
   "name": "edgepress",
-  "version": "2026.12.9",
-  "description": "Lightweight static site generator with a Markdown-first visual editor and composable design system.",
+  "version": "2026.12.10",
+  "description": "Lightweight static site generator with a Markdown-first Notion-style document editor and composable design system.",
   "repository": {
     "type": "git",
     "url": "https://github.com/jsw-teams/edgepress"
@@ -30,8 +30,7 @@
   },
   "devDependencies": {
     "@tabler/icons-webfont": "^3.55.0",
-    "bootstrap": "^5.3.9",
-    "motion": "^14.14.0"
+    "bootstrap": "^5.3.9"
   },
   "keywords": [
     "static-site-generator",

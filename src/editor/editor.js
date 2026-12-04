@@ -1,4 +1,5 @@
 import { duplicateMarkdownNode, getMarkdownNodes, moveMarkdownNode, replaceMarkdownNode } from "./markdown.js";
+import { markdownSourceFromEditable, notionRichTextFromEditable, notionTextIsDirectlyEditable } from "./document-blocks.js";
 import { notionBlocksFromImport, notionObjectRecords, synchronizeNotionSourceObject } from "./notion.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -15,7 +16,7 @@ function setIconLabel(button, name, label) { button.replaceChildren(iconNode(nam
 
 let words = { en: {} };
 
-const state = { locale: "en", project: {}, pluginSettings: {}, extensions: [], notionTypes: [], siteLayout: null, siteLayoutLocale: "", siteLayoutTab: "header", docs: [], current: null, documentLoadId: 0, raw: "", blocks: null, markdownNodes: [], selected: null, blockPickerAnchor: null, task: "properties", viewport: "desktop", pane: "pagesPane", assets: [], components: [], dirty: false, previewMode: false, motionAdvanced: false, previewSeq: 0, draftTimer: 0, undo: [], redo: [], editBefore: null, multi: new Set(), draggedId: null };
+const state = { locale: "en", project: {}, pluginSettings: {}, extensions: [], notionTypes: [], siteLayout: null, siteLayoutLocale: "", siteLayoutTab: "header", docs: [], current: null, documentLoadId: 0, raw: "", blocks: null, markdownNodes: [], selected: null, blockPickerAnchor: null, blockPickerMode: "replace", pendingMarkdownAnchorStart: null, pendingMarkdownAnchorNodeId: null, pendingMarkdownKind: null, pendingMarkdownNodeId: null, pendingMarkdownHasValue: false, task: "properties", viewport: "desktop", editMode: "write", markdownReturnMode: "write", pane: "pagesPane", assets: [], components: [], dirty: false, previewMode: false, motionAdvanced: false, previewSeq: 0, draftTimer: 0, undo: [], redo: [], editBefore: null, multi: new Set(), draggedId: null };
 const elementTypes = ["container","section","heading","text","link","button","image","icon","video","audio","list","item","divider","spacer","input","textarea","select","option","custom","component"];
 const actionTypes = ["show","hide","toggleVisibility","setState","toggleState","setText","setData","filter","sort","setStyle","setAttribute","focus","scrollTo","playAnimation","pauseAnimation","reverseAnimation","dispatch","navigate","submit","module","delay","group","branch"];
 
@@ -79,6 +80,17 @@ function setFrontmatterBoolean(raw, key, value) {
   else lines.push(property);
   return `---\n${lines.join("\n")}\n---${match[0].slice(match[0].lastIndexOf("---") + 3)}${source.slice(match[0].length)}`;
 }
+function setFrontmatterTitle(raw, value) {
+  const source = String(raw || "");
+  const property = `title: ${JSON.stringify(String(value || ""))}`;
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(source);
+  if (!match) return `---\ntitle: ${JSON.stringify(String(value || ""))}\n---\n\n${source}`;
+  const lines = match[1].split(/\r?\n/);
+  const index = lines.findIndex((line) => /^\s*title\s*:/i.test(line));
+  if (index >= 0) lines[index] = property; else lines.unshift(property);
+  const end = match[0].match(/\r?\n$/)?.[0] || "\n";
+  return `---\n${lines.join("\n")}\n---${end}${source.slice(match[0].length)}`;
+}
 
 function applyTranslations() {
   document.documentElement.lang = state.locale;
@@ -111,6 +123,7 @@ function mutate(action) {
   commitHistory(before);
   dirty();
   renderLayers();
+  renderDocumentEditor();
   renderInspector();
   renderTimeline();
   if (state.task === "animation" && findNode(state.selected)?.node.animation) scheduleFrameSeek($("#timelineScrubber").value);
@@ -157,6 +170,7 @@ function updateNotionNode(id, updater) {
   updater(found.node);
   dirty();
   renderLayers();
+  renderDocumentEditor();
 }
 function notionApiWriteOnly(type) { return !state.notionTypes.find((item) => item.type === type)?.apiCreatable; }
 function notionBlockSource(node) { return JSON.stringify(node, null, 2); }
@@ -319,6 +333,258 @@ function renderLayers(filter = $("#layerSearch").value || "") {
   if (!nodes.length) { const empty = document.createElement("p"); empty.className = "empty-note"; empty.textContent = t("empty"); list.append(empty); }
   renderHistory();
 }
+function previewBlockFor(id) {
+  const source = $("#previewFrame").contentDocument;
+  if (!source || !id) return null;
+  return $$('[data-ep-id]', source).find((node) => node.dataset.epId === String(id)) || null;
+}
+function clonePreviewBlock(id, includeChildren = false) {
+  const source = previewBlockFor(id);
+  if (!source) return null;
+  const copy = source.cloneNode(true);
+  copy.removeAttribute("data-ep-id"); copy.removeAttribute("data-ep-type");
+  if (!includeChildren) for (const child of $$('[data-ep-id], [data-notion-id]', copy)) child.remove();
+  for (const node of [copy, ...$$("[id]", copy)]) node.removeAttribute("id");
+  return copy;
+}
+function markdownFallback(node) {
+  const source = String(node.source || "");
+  const text = source.replace(/^#{1,6}\s+/, "").replace(/^```[^\n]*\n?/, "").replace(/\n?```\s*$/, "").replace(/^>\s?/gm, "").replace(/^\s*(?:[-*+]\s+|\d+\.\s+)/gm, "");
+  if (node.kind === "heading") {
+    const level = Math.min(4, Math.max(1, (source.match(/^#{1,6}/)?.[0].length || 2)));
+    const element = document.createElement(`h${level}`); element.textContent = text; return element;
+  }
+  if (node.kind === "quote") { const element = document.createElement("blockquote"); element.textContent = text; return element; }
+  if (node.kind === "code") { const element = document.createElement("pre"); element.textContent = text; return element; }
+  if (node.kind === "divider") return document.createElement("hr");
+  if (node.kind === "table") { const element = document.createElement("pre"); element.textContent = source; return element; }
+  if (node.kind === "list") {
+    const ordered = /^\s*\d+\.\s/.test(source), list = document.createElement(ordered ? "ol" : "ul");
+    for (const line of source.split("\n")) { const item = document.createElement("li"); item.textContent = line.replace(/^\s*(?:[-*+]\s+|\d+\.\s+)(?:\[[ xX]\]\s+)?/, ""); list.append(item); }
+    return list;
+  }
+  const element = document.createElement("p"); element.textContent = text; return element;
+}
+function notionTextElement(node, label) {
+  const type = notionType(node), data = notionData(node);
+  const tag = type === "heading_1" ? "h1" : type === "heading_2" ? "h2" : type === "heading_3" || type === "heading_4" ? "h3" : type === "quote" ? "blockquote" : type === "code" ? "pre" : type === "bulleted_list_item" || type === "numbered_list_item" ? "p" : "p";
+  const element = document.createElement(tag); element.textContent = notionText(node) || data.accessibility_label || "";
+  if (type === "bulleted_list_item") element.classList.add("document-list-item", "is-bullet");
+  if (type === "numbered_list_item") element.classList.add("document-list-item", "is-numbered");
+  if (type === "to_do") { const checkbox = document.createElement("input"); checkbox.type = "checkbox"; checkbox.checked = Boolean(data.checked); checkbox.dataset.notionChecked = "true"; checkbox.setAttribute("aria-label", label); element.prepend(checkbox); }
+  if (type === "callout") element.classList.add("ep-notion-callout");
+  return element;
+}
+function documentEntries() {
+  const markdown = new Map();
+  for (const node of state.markdownNodes) { const list = markdown.get(node.segmentIndex) || []; list.push(node); markdown.set(node.segmentIndex, list); }
+  const markers = [...state.raw.matchAll(/<!-- edgepress:(elements|notion) -->/g)].map((match) => match[1]);
+  const output = [];
+  let notionAdded = false, elementsAdded = false;
+  const appendElements = (elements) => { for (const node of elements) output.push({ node, element: true, depth: 0 }); };
+  const appendNotion = (blocks, depth = 0) => {
+    for (const node of blocks) {
+      output.push({ node, notion: true, depth });
+      if (notionTextIsDirectlyEditable(node)) appendNotion(notionChildren(node), depth + 1);
+    }
+  };
+  const maxSegment = Math.max(0, ...state.markdownNodes.map((node) => node.segmentIndex));
+  for (let segment = 0; segment <= Math.max(maxSegment, markers.length); segment++) {
+    for (const node of markdown.get(segment) || []) output.push({ node, markdown: true, depth: 0 });
+    if (markers[segment] === "notion" && !notionAdded) { appendNotion(state.blocks?.notion?.blocks || []); notionAdded = true; }
+    if (markers[segment] === "elements" && !elementsAdded && currentElements().length) { appendElements(currentElements()); elementsAdded = true; }
+  }
+  if (!notionAdded && state.blocks?.notion?.blocks?.length) appendNotion(state.blocks.notion.blocks);
+  if (!elementsAdded && currentElements().length) appendElements(currentElements());
+  return output;
+}
+function documentAction(icon, label, action) {
+  const button = document.createElement("button"); button.type = "button"; button.className = "document-block-action"; button.title = label; button.setAttribute("aria-label", label); button.dataset[action] = ""; button.append(iconNode(icon)); return button;
+}
+function renderDocumentEditor() {
+  const title = $("#documentTitle"), list = $("#documentBlocks");
+  if (!title || !list) return;
+  title.dataset.placeholder = t("documentTitlePlaceholder");
+  title.textContent = state.current?.title || "";
+  $("#documentBreadcrumb").textContent = state.current?.title || "";
+  list.replaceChildren();
+  const entries = documentEntries();
+  const notionPresent = Boolean(state.blocks?.notion?.blocks?.length);
+  $(".document-actions .notion-export-menu").hidden = !notionPresent;
+  for (const entry of entries) {
+    const node = entry.node, id = String(node.id || "");
+    const row = document.createElement("div"); row.className = `document-block${state.selected === id ? " is-selected" : ""}`; row.dataset.id = id; row.dataset.nodeKind = entry.element ? "element" : entry.notion ? "notion" : "markdown"; row.dataset.depth = String(Math.min(entry.depth, 8)); row.style.setProperty("--document-depth", String(Math.min(entry.depth, 8))); row.draggable = true; row.setAttribute("role", "listitem");
+    const tools = document.createElement("div"); tools.className = "document-block-tools";
+    tools.append(documentAction("stack-2", t("blockActions"), "blockHandle"));
+    tools.append(documentAction("plus", t("addBlock"), "blockAdd"));
+    tools.append(documentAction("adjustments-horizontal", t("editBlockDetails"), "blockDetails"));
+    tools.append(documentAction("copy", t("duplicate"), "blockDuplicate"));
+    tools.append(documentAction("trash", t("delete"), "blockDelete"));
+    const content = document.createElement("div"); content.className = "document-block-content";
+    const type = entry.element ? node.type : entry.notion ? notionType(node) : node.kind;
+    let preview = entry.element ? clonePreviewBlock(id, true) : entry.notion ? clonePreviewBlock(id, !notionTextIsDirectlyEditable(node)) : clonePreviewBlock(id);
+    const canEdit = !entry.element && (entry.notion ? notionTextIsDirectlyEditable(node) : !["divider", "table"].includes(node.kind));
+    if (!preview) preview = entry.element ? document.createElement("div") : entry.notion ? notionTextElement(node, notionLabel(type)) : markdownFallback(node);
+    if (entry.element) {
+      for (const child of [preview, ...$$("[data-ep-id], [data-ep-type], [data-notion-id]", preview)]) { child.removeAttribute("data-ep-id"); child.removeAttribute("data-ep-type"); child.removeAttribute("data-notion-id"); }
+      preview.classList.add("document-element-preview");
+      preview.setAttribute("aria-label", `${words[state.locale]?.elements?.[type] || type}: ${node.props?.text || node.props?.alt || ""}`.trim());
+    }
+    if (entry.notion && notionTextIsDirectlyEditable(node)) {
+      for (const child of $$('[data-ep-id], [data-notion-id]', preview)) child.remove();
+      if (!preview.textContent.trim() && notionText(node)) preview.textContent = notionText(node);
+    }
+    preview.classList.add("document-block-value");
+    if (canEdit) {
+      preview.contentEditable = "true"; preview.dataset.documentEditable = "true"; preview.spellcheck = true;
+      preview.setAttribute("role", "textbox"); preview.setAttribute("aria-multiline", "true");
+      preview.setAttribute("aria-label", `${entry.notion ? notionLabel(type) : type}: ${entry.notion ? notionText(node) : node.label || ""}`.trim());
+      if (!preview.textContent.trim()) preview.dataset.placeholder = t("addFirstBlock");
+    } else {
+      preview.contentEditable = "false"; content.classList.add("is-complex");
+    }
+    content.append(preview);
+    if (!canEdit) { const details = document.createElement("button"); details.type = "button"; details.className = entry.element ? "document-element-open" : "document-block-details"; details.dataset.blockDetails = ""; details.textContent = t("editBlockDetails"); content.append(details); }
+    row.append(tools, content); list.append(row);
+    if (state.pendingMarkdownKind && state.pendingMarkdownAnchorNodeId === id) list.append(createDocumentComposer());
+  }
+  if (!state.pendingMarkdownKind || !state.pendingMarkdownAnchorNodeId) list.append(createDocumentComposer());
+  $("#documentAddLine").hidden = true;
+}
+function createDocumentComposer() {
+  const tailRow = document.createElement("div"); tailRow.className = "document-block document-tail"; tailRow.setAttribute("role", "listitem");
+  const tailTools = document.createElement("div"); tailTools.className = "document-block-tools";
+  tailTools.append(documentAction("plus", t("addBlock"), "blockAdd"));
+  const tailContent = document.createElement("p"); tailContent.className = "document-block-value"; tailContent.contentEditable = "true"; tailContent.dataset.documentTail = "true"; tailContent.spellcheck = true; tailContent.setAttribute("role", "textbox"); tailContent.setAttribute("aria-multiline", "true"); tailContent.setAttribute("aria-label", t("addFirstBlock")); tailContent.dataset.placeholder = t("addFirstBlock");
+  tailRow.append(tailTools, tailContent);
+  return tailRow;
+}
+function markdownForKind(value, kind) {
+  let inline;
+  if (value?.nodeType === Node.ELEMENT_NODE) inline = markdownSourceFromEditable(value, "paragraph", "");
+  else { const host = document.createElement("p"); host.textContent = String(value || ""); inline = markdownSourceFromEditable(host, "paragraph", ""); }
+  const text = value?.nodeType === Node.ELEMENT_NODE ? (value.innerText || value.textContent || "") : String(value || "");
+  if (kind === "heading1" || kind === "heading2" || kind === "heading3") return `${"#".repeat(Number(kind.at(-1)))} ${inline}`;
+  if (kind === "bulletedList") return `- ${inline}`;
+  if (kind === "numberedList") return `1. ${inline}`;
+  if (kind === "toDo") return `- [ ] ${inline}`;
+  if (kind === "quote") return `> ${inline}`;
+  if (kind === "callout") return `> [!NOTE]\n> ${inline}`;
+  if (kind === "code") return `\`\`\`\n${text}\n\`\`\``;
+  if (kind === "divider") return "---";
+  return inline;
+}
+function insertMarkdownAtDocumentEnd(source, anchorStart = null) {
+  const before = snapshot();
+  const node = insertMarkdownSource(source, anchorStart);
+  if (!node) return;
+  state.selected = node.id;
+  commitHistory(before); dirty(); renderLayers(); renderDocumentEditor(); renderInspector();
+  requestAnimationFrame(() => $$("#documentBlocks .document-block").find((row) => row.dataset.id === node.id)?.querySelector("[contenteditable='true']")?.focus());
+}
+function insertMarkdownSource(source, anchorStart = null) {
+  const base = state.raw;
+  const insertion = Number.isInteger(anchorStart) ? Math.max(0, Math.min(anchorStart, base.length)) : base.length;
+  const head = base.slice(0, insertion), tail = base.slice(insertion);
+  const separatorBefore = head && !head.endsWith("\n\n") ? (head.endsWith("\n") ? "\n" : "\n\n") : "";
+  const separatorAfter = tail && !tail.startsWith("\n\n") ? (tail.startsWith("\n") ? "\n" : "\n\n") : "";
+  state.raw = `${head}${separatorBefore}${source}${separatorAfter}${tail}`;
+  state.markdownNodes = getMarkdownNodes(state.raw);
+  const start = insertion + separatorBefore.length;
+  return state.markdownNodes.find((item) => item.start === start) || state.markdownNodes.find((item) => item.start >= insertion) || null;
+}
+function currentDocumentEditor() { return state.editMode === "write" && !state.previewMode; }
+function beginDocumentInput(event) {
+  beginFieldEdit();
+  const editable = event.target.closest("[data-document-editable], [data-document-tail], #documentTitle");
+  const row = editable?.closest(".document-block");
+  if (row?.dataset.id) state.selected = row.dataset.id;
+  if (editable?.dataset.documentTail === "true" && !state.pendingMarkdownKind) {
+    state.pendingMarkdownKind = "paragraph";
+    state.pendingMarkdownAnchorStart = state.raw.length;
+    state.pendingMarkdownNodeId = null;
+    state.pendingMarkdownHasValue = false;
+  }
+}
+function syncMarkdownDocumentInput(editable) {
+  const row = editable.closest(".document-block");
+  const found = findNode(row?.dataset.id);
+  if (!found?.markdown) return;
+  const source = markdownSourceFromEditable(editable, found.node.kind, found.node.source);
+  if (source === found.node.source) return;
+  const start = found.node.start;
+  state.raw = replaceMarkdownNode(state.raw, found.node, source);
+  state.markdownNodes = getMarkdownNodes(state.raw);
+  const current = state.markdownNodes.find((node) => node.start === start) || state.markdownNodes.find((node) => node.start <= start && node.end >= start);
+  if (current) state.selected = current.id;
+  if (!$("#markdownDock").hidden) $("#markdownEditor").value = state.raw;
+  dirty();
+}
+function syncNotionDocumentInput(editable) {
+  const row = editable.closest(".document-block"), found = findNode(row?.dataset.id);
+  if (!found?.notion) return;
+  const type = notionType(found.node), data = notionData(found.node);
+  const richTextKey = Array.isArray(data.rich_text) ? "rich_text" : Array.isArray(data.caption) ? "caption" : null;
+  if (richTextKey) data[richTextKey] = notionRichTextFromEditable(editable, data[richTextKey]);
+  else updateNotionText(found.node, editable.innerText || editable.textContent || "");
+  dirty();
+}
+function syncDocumentTail(editable) {
+  const text = editable.innerText || editable.textContent || "";
+  if (!text.trim()) {
+    const found = state.pendingMarkdownNodeId ? findNode(state.pendingMarkdownNodeId) : null;
+    if (found?.markdown && state.pendingMarkdownHasValue) {
+      state.raw = replaceMarkdownNode(state.raw, found.node, "");
+      state.markdownNodes = getMarkdownNodes(state.raw);
+      state.pendingMarkdownNodeId = null; state.pendingMarkdownHasValue = false;
+      dirty();
+    }
+    return;
+  }
+  const kind = state.pendingMarkdownKind || "paragraph";
+  const source = markdownForKind(editable, kind);
+  const found = state.pendingMarkdownNodeId ? findNode(state.pendingMarkdownNodeId) : null;
+  if (found?.markdown) {
+    const start = found.node.start;
+    state.raw = replaceMarkdownNode(state.raw, found.node, source);
+    state.markdownNodes = getMarkdownNodes(state.raw);
+    const current = state.markdownNodes.find((node) => node.start === start) || state.markdownNodes.find((node) => node.start <= start && node.end >= start);
+    state.pendingMarkdownNodeId = current?.id || null;
+    state.selected = current?.id || null;
+  } else {
+    const node = insertMarkdownSource(source, state.pendingMarkdownAnchorStart);
+    state.pendingMarkdownNodeId = node?.id || null;
+    state.selected = node?.id || null;
+  }
+  state.pendingMarkdownHasValue = true;
+  if (!$("#markdownDock").hidden) $("#markdownEditor").value = state.raw;
+  dirty();
+}
+function finishDocumentInput() {
+  if (!state.editBefore) return;
+  if (state.pendingMarkdownNodeId && !state.pendingMarkdownHasValue) {
+    const found = findNode(state.pendingMarkdownNodeId);
+    if (found?.markdown) state.raw = replaceMarkdownNode(state.raw, found.node, "");
+    state.markdownNodes = getMarkdownNodes(state.raw);
+  }
+  endFieldEdit();
+  state.pendingMarkdownAnchorStart = null; state.pendingMarkdownAnchorNodeId = null; state.pendingMarkdownKind = null; state.pendingMarkdownNodeId = null; state.pendingMarkdownHasValue = false;
+  renderLayers(); renderDocumentEditor(); renderInspector();
+  if (!$("#markdownDock").hidden) $("#markdownEditor").value = state.raw;
+}
+function setPendingMarkdownBlock(kind, anchorId = state.selected) {
+  const anchor = anchorId ? findNode(anchorId) : null;
+  state.pendingMarkdownKind = kind;
+  state.pendingMarkdownNodeId = null;
+  state.pendingMarkdownHasValue = false;
+  state.pendingMarkdownAnchorNodeId = anchor?.markdown ? anchor.node.id : null;
+  state.pendingMarkdownAnchorStart = anchor?.markdown ? anchor.node.end : state.raw.length;
+  $("#elementPicker").hidden = true;
+  renderDocumentEditor();
+  const composers = $$("[data-document-tail]");
+  const composer = state.pendingMarkdownAnchorNodeId ? composers.find((item) => item.closest(".document-block")?.previousElementSibling?.dataset.id === state.pendingMarkdownAnchorNodeId) : composers.at(-1);
+  if (composer) { composer.replaceChildren(); composer.focus(); }
+}
 function renderAssets() {
   const list = $("#assetList");
   list.replaceChildren();
@@ -417,7 +683,7 @@ function selectionFromFrame(id) {
   state.selected = id || null; state.multi.clear();
   renderLayers(); renderInspector(); renderTimeline();
   if (state.task === "animation" && findNode(state.selected)?.node.animation) scheduleFrameSeek($("#timelineScrubber").value);
-  if (id) setDrawerOpen("inspector", true);
+  if (id && !currentDocumentEditor()) setDrawerOpen("inspector", true);
 }
 function field(labelText, value, onInput, options = {}) {
   const wrapper = document.createElement("label"); wrapper.className = "form-field";
@@ -847,7 +1113,7 @@ function mediaUrlForEditor(data) { const media = data?.file || data?.external; r
 function updateNode(id, updater) {
   const found = findNode(id); if (!found) return;
   updater(found.node);
-  dirty(); renderLayers(); renderTimeline();
+  dirty(); renderLayers(); renderDocumentEditor(); renderTimeline();
   if (state.task === "animation" && found.node.animation) scheduleFrameSeek($("#timelineScrubber").value);
 }
 function renderInteractionPanel(parent, node) {
@@ -1235,11 +1501,20 @@ function scheduleFrameSeek(value) {
   $("#timelineTime").textContent=Math.round(Number(value)/1000*duration)+" ms";
   for(const playhead of $$(".timeline-playhead"))playhead.style.insetInlineStart=Number(value)/10+"%";
 }
-function openPicker() { state.blockPickerAnchor = null; $("#elementPicker").hidden=false; $("#elementSearch").value=""; $("#elementSearch").focus(); renderElementOptions(); }
-function openBlockPicker(id) { state.blockPickerAnchor=id; selectionFromFrame(id); $("#elementPicker").hidden=false; $("#elementSearch").value=""; $("#elementSearch").focus(); renderElementOptions(); }
+function openPicker() { if (currentDocumentEditor()) { openDocumentBlockPicker(state.selected); return; } state.blockPickerAnchor = null; state.blockPickerMode = "replace"; $("#elementPicker").hidden=false; $("#elementSearch").value=""; $("#elementSearch").focus(); renderElementOptions(); }
+function openBlockPicker(id) { if (state.editBefore) finishDocumentInput(); state.blockPickerAnchor=id; state.blockPickerMode = "replace"; if (state.editMode === "write") { state.selected = id; renderDocumentEditor(); } else selectionFromFrame(id); $("#elementPicker").hidden=false; $("#elementSearch").value=""; $("#elementSearch").focus(); renderElementOptions(); }
+function openDocumentBlockPicker(id) {
+  if (state.editBefore) finishDocumentInput();
+  const last = documentEntries().filter((entry) => entry.node).at(-1)?.node;
+  const anchorId = id || state.selected || last?.id || null;
+  state.blockPickerAnchor = anchorId;
+  state.blockPickerMode = "after";
+  if (anchorId) { state.selected = anchorId; renderDocumentEditor(); }
+  $("#elementPicker").hidden = false; $("#elementSearch").value = ""; renderElementOptions(); $("#elementSearch").focus();
+}
 function renderElementOptions(filter="") {
   const box=$("#elementOptions");box.replaceChildren();
-  if (state.blockPickerAnchor) {
+  if (state.blockPickerAnchor || (state.editMode === "write" && state.blockPickerMode === "after")) {
     const markdownGroup=document.createElement("div");markdownGroup.className="element-option-group";
     const heading=document.createElement("h3");heading.textContent=t("markdownBlocks");markdownGroup.append(heading);
     const blockTypes=["paragraph","heading1","heading2","heading3","bulletedList","numberedList","toDo","quote","callout","code","divider"];
@@ -1294,41 +1569,74 @@ function createNotionBlock(type) {
   return node;
 }
 function insertNotionBlock(type) {
+  if (state.editBefore) finishDocumentInput();
   if(!state.notionTypes.find((item)=>item.type===type&&item.editorCreatable))return;
   const before=snapshot();
   const anchor=state.blockPickerAnchor?findNode(state.blockPickerAnchor):null;
   if(anchor?.markdown){
     const insertion=anchor.node.start;
-    state.raw=replaceMarkdownNode(state.raw,anchor.node,"");
-    if(!state.raw.includes("<!-- edgepress:notion -->"))state.raw=state.raw.slice(0,insertion)+"\n\n<!-- edgepress:notion -->\n\n"+state.raw.slice(insertion);
+    if (state.blockPickerMode === "replace") state.raw=replaceMarkdownNode(state.raw,anchor.node,"");
+    if(!state.raw.includes("<!-- edgepress:notion -->")) {
+      if (state.blockPickerMode === "replace") state.raw=state.raw.slice(0,insertion)+"\n\n<!-- edgepress:notion -->\n\n"+state.raw.slice(insertion);
+      else state.raw=state.raw.replace(/\s*$/,"\n\n<!-- edgepress:notion -->\n");
+    }
   } else if(!state.raw.includes("<!-- edgepress:notion -->")) state.raw=state.raw.replace(/\s*$/,"\n\n<!-- edgepress:notion -->\n");
   const blocks=ensureBlocks();blocks.notion||={version:1,format:"notion-blocks",blocks:[]};blocks.notion.blocks||=[];
   const node=createNotionBlock(type);
-  if(anchor?.notion){
+  if(anchor?.notion && state.blockPickerMode !== "after"){
     const metadata=state.notionTypes.find((item)=>item.type===notionType(anchor.node));
     const children=notionChildren(anchor.node);
     if(metadata?.hasChildren){
       const data=notionData(anchor.node);
       if(Array.isArray(anchor.node.children))anchor.node.children.push(node);else if(Array.isArray(data.children))data.children.push(node);else data.children=[node];
     }else anchor.parent.splice(anchor.index+1,0,node);
-  }else blocks.notion.blocks.push(node);
-  state.markdownNodes=getMarkdownNodes(state.raw);state.selected=node.id;state.blockPickerAnchor=null;
-  commitHistory(before);dirty();renderLayers();renderInspector();renderTimeline();
-  $("#elementPicker").hidden=true;setPane("layersPane");setTask("properties");
+  }else if(anchor?.notion && state.blockPickerMode === "after") anchor.parent.splice(anchor.index+1,0,node);
+  else blocks.notion.blocks.push(node);
+  state.markdownNodes=getMarkdownNodes(state.raw);state.selected=node.id;state.blockPickerAnchor=null;state.blockPickerMode="replace";
+  commitHistory(before);dirty();renderLayers();renderDocumentEditor();renderInspector();renderTimeline();
+  $("#elementPicker").hidden=true;
+  if (state.editMode === "write") requestAnimationFrame(() => $$("#documentBlocks [contenteditable='true']").find((item) => item.closest(".document-block")?.dataset.id === node.id)?.focus());
+  else { setPane("layersPane");setTask("properties"); }
 }
 function insertElement(type, parentId = null) {
   const node=createNode(type);
   mutate(()=>{
     const explicit=parentId?findNode(parentId):null;
     const selected=findNode(state.selected);
-    const parentCandidate=explicit?.node || (!parentId ? selected?.node : null);
+    const visualExplicit=explicit&&!explicit.markdown&&!explicit.notion?explicit.node:null;
+    const visualSelected=selected&&!selected.markdown&&!selected.notion?selected:null;
+    const parentCandidate=visualExplicit || (!parentId ? visualSelected?.node : null);
     if(parentCandidate&&["container","section","list","item","component"].includes(parentCandidate.type)){
       parentCandidate.children ||= [];parentCandidate.children.push(node);
-    } else if(selected&&!selected.markdown&&!parentId){selected.parent.splice(selected.index+1,0,node);}
+    } else if(visualSelected&&!parentId){visualSelected.parent.splice(visualSelected.index+1,0,node);}
     else ensureBlocks().elements.push(node);
     state.selected=node.id;
   });
-  $("#elementPicker").hidden=true;setPane("layersPane");setTask("properties");
+  $("#elementPicker").hidden=true;
+  if (!currentDocumentEditor()) { setPane("layersPane"); setTask("properties"); }
+  else { renderDocumentEditor(); renderLayers(); }
+}
+function moveNotionByDrop(sourceId, targetId, placement = "before") {
+  const source = findNode(sourceId), target = findNode(targetId);
+  if (!source?.notion || !target?.notion || source.parent !== target.parent || sourceId === targetId) return;
+  const before = snapshot();
+  const [node] = source.parent.splice(source.index, 1);
+  const fresh = findNode(targetId);
+  if (!fresh?.notion || fresh.parent !== source.parent) { source.parent.splice(source.index, 0, node); return; }
+  fresh.parent.splice(fresh.index + (placement === "after" ? 1 : 0), 0, node);
+  state.selected = node.id;
+  commitHistory(before); dirty(); renderLayers(); renderDocumentEditor(); renderInspector();
+}
+function moveDocumentElementByDrop(sourceId, targetId, placement = "before") {
+  const source = findNode(sourceId), target = findNode(targetId);
+  if (!source || !target || source.markdown || source.notion || target.markdown || target.notion || source.parent !== target.parent || sourceId === targetId) return;
+  const before = snapshot();
+  const [node] = source.parent.splice(source.index, 1);
+  const fresh = findNode(targetId);
+  if (!fresh || fresh.parent !== source.parent) { source.parent.splice(source.index, 0, node); return; }
+  fresh.parent.splice(fresh.index + (placement === "after" ? 1 : 0), 0, node);
+  state.selected = node.id;
+  commitHistory(before); dirty(); renderLayers(); renderDocumentEditor(); renderInspector();
 }
 function moveElement(sourceId,targetId,asChild=false) {
   if(sourceId===targetId)return;
@@ -1354,7 +1662,7 @@ function moveIndex(id,direction){
     const target=siblings[siblings.indexOf(found.node)+(direction==="up"?-1:1)];if(!target)return;
     const before=snapshot();const moved=moveMarkdownNode(state.raw,found.node,target,direction==="up"?"before":"after");if(moved.raw===state.raw)return;
     state.raw=moved.raw;state.markdownNodes=getMarkdownNodes(state.raw);state.selected=state.markdownNodes.find((node)=>node.start===moved.start)?.id||null;
-    commitHistory(before);dirty();renderLayers();renderInspector();if(!$("#markdownDock").hidden)$("#markdownEditor").value=state.raw;return;
+    commitHistory(before);dirty();renderLayers();renderDocumentEditor();renderInspector();if(!$("#markdownDock").hidden)$("#markdownEditor").value=state.raw;return;
   }
   const next=found.index+(direction==="up"?-1:1);if(next<0||next>=found.parent.length)return;mutate(()=>{const [node]=found.parent.splice(found.index,1);found.parent.splice(next,0,node);});
 }
@@ -1362,7 +1670,7 @@ function moveMarkdownByDrop(sourceId,targetId,placement){
   const source=findNode(sourceId),target=findNode(targetId);if(!source?.markdown||!target?.markdown)return;
   const before=snapshot();const moved=moveMarkdownNode(state.raw,source.node,target.node,placement);if(moved.raw===state.raw)return;
   state.raw=moved.raw;state.markdownNodes=getMarkdownNodes(state.raw);state.selected=state.markdownNodes.find((node)=>node.start===moved.start)?.id||null;
-  commitHistory(before);dirty();renderLayers();renderInspector();if(!$("#markdownDock").hidden)$("#markdownEditor").value=state.raw;
+  commitHistory(before);dirty();renderLayers();renderDocumentEditor();renderInspector();if(!$("#markdownDock").hidden)$("#markdownEditor").value=state.raw;
 }
 function duplicateTree(source) {
   const copy=clone(source), ids=new Map();
@@ -1382,7 +1690,7 @@ function updateMarkdownSelection(id, source, refreshInspector = false) {
   state.raw = replaceMarkdownNode(state.raw, found.node, source);
   state.markdownNodes = getMarkdownNodes(state.raw);
   state.selected = state.markdownNodes.find((node) => node.id === id)?.id || null;
-  commitHistory(before); dirty(); renderLayers();
+  commitHistory(before); dirty(); renderLayers(); renderDocumentEditor();
   if (refreshInspector || !state.selected) renderInspector();
   if (!$("#markdownDock").hidden) $("#markdownEditor").value = state.raw;
 }
@@ -1405,7 +1713,7 @@ function convertMarkdownBlock(id, kind) {
   const anchor=found.node.start;
   updateMarkdownSelection(id,replacement,true);
   const selected=state.markdownNodes.find((node)=>node.start===anchor||node.source===replacement);
-  if(selected){state.selected=selected.id;renderLayers();renderInspector();}
+  if(selected){state.selected=selected.id;renderLayers();renderDocumentEditor();renderInspector();}
   state.blockPickerAnchor=null;$("#elementPicker").hidden=true;
 }
 function duplicateSelected() {
@@ -1413,14 +1721,14 @@ function duplicateSelected() {
   if(found.markdown){
     const before=snapshot();state.raw=duplicateMarkdownNode(state.raw,found.node);state.markdownNodes=getMarkdownNodes(state.raw);
     state.selected=state.markdownNodes.find((node)=>node.start>found.node.start&&node.source===found.node.source)?.id||found.node.id;
-    commitHistory(before);dirty();renderLayers();renderInspector();return;
+    commitHistory(before);dirty();renderLayers();renderDocumentEditor();renderInspector();return;
   }
   if(found.notion){mutate(()=>{const copy=duplicateNotionTree(found.node);found.parent.splice(found.index+1,0,copy);state.selected=copy.id;});return;}
   mutate(()=>{const copy=duplicateTree(found.node);found.parent.splice(found.index+1,0,copy);state.selected=copy.id;});
 }
 function deleteSelected() {
   const found=findNode(state.selected);if(!found)return;
-  if(found.markdown){const before=snapshot();state.raw=replaceMarkdownNode(state.raw,found.node,"");state.markdownNodes=getMarkdownNodes(state.raw);state.selected=null;commitHistory(before);dirty();renderLayers();renderInspector();if(!$("#markdownDock").hidden)$("#markdownEditor").value=state.raw;return;}
+  if(found.markdown){const before=snapshot();state.raw=replaceMarkdownNode(state.raw,found.node,"");state.markdownNodes=getMarkdownNodes(state.raw);state.selected=null;commitHistory(before);dirty();renderLayers();renderDocumentEditor();renderInspector();if(!$("#markdownDock").hidden)$("#markdownEditor").value=state.raw;return;}
   mutate(()=>{found.parent.splice(found.index,1);state.selected=null;});
 }
 async function pushDraft() {
@@ -1433,11 +1741,12 @@ async function pushDraft() {
   } catch(error) { setSaveState(error.message,"error"); }
 }
 async function save() {
+  finishDocumentInput();
   if(!state.current)return;
   clearTimeout(state.draftTimer);setSaveState(t("saving"));
   try {
     const result=await request("/__edgepress/api/save",{method:"POST",body:JSON.stringify({file:state.current.file,raw:state.raw,blocks:state.blocks})});
-    state.current=result;state.raw=result.raw;state.blocks=result.blocks;state.markdownNodes=getMarkdownNodes(state.raw);state.undo=[];state.redo=[];clean();renderDocumentList();renderLayers();renderInspector();
+    state.current=result;state.raw=result.raw;state.blocks=result.blocks;state.markdownNodes=getMarkdownNodes(state.raw);state.undo=[];state.redo=[];clean();renderDocumentList();renderLayers();renderDocumentEditor();renderInspector();
     await reloadPreview(result.url);
   } catch(error) { setSaveState(error.message,"error"); }
 }
@@ -1450,10 +1759,10 @@ async function loadDocument(file, force = false) {
   try {
     const doc=await request(`/__edgepress/api/document?file=${encodeURIComponent(file)}`);
     if (loadId !== state.documentLoadId) return;
-    state.current=doc;state.raw=doc.raw;state.blocks=doc.blocks;state.markdownNodes=getMarkdownNodes(state.raw);state.selected=null;state.multi.clear();state.undo=[];state.redo=[];state.task="properties";state.motionAdvanced=false;for(const button of $$(".task-tabs [data-task]")){const active=button.dataset.task==="properties";button.classList.toggle("is-active",active);button.classList.toggle("active",active);}clean();
+    state.current=doc;state.raw=doc.raw;state.blocks=doc.blocks;state.markdownNodes=getMarkdownNodes(state.raw);state.selected=null;state.multi.clear();state.undo=[];state.redo=[];state.task="properties";state.motionAdvanced=false;state.previewMode=false;for(const button of $$(".task-tabs [data-task]")){const active=button.dataset.task==="properties";button.classList.toggle("is-active",active);button.classList.toggle("active",active);}clean();
     $("#timelineSettings").replaceChildren();$("#timelineSettings").hidden=true;delete $("#timelineSettings").dataset.node;
     $("#canvasPageTitle").textContent=doc.title;$("#markdownEditor").value=doc.raw;$("#emptyState").hidden=true;$("#previewFrame").hidden=false;
-    renderDocumentList($("#pageSearch").value);renderLayers();renderInspector();renderTimeline();
+    renderDocumentList($("#pageSearch").value);renderLayers();renderDocumentEditor();renderInspector();renderTimeline();setEditorMode("write");
     await reloadPreview(doc.url);
     if (loadId !== state.documentLoadId) return;
     $("#documentSelect").value=file;
@@ -1515,7 +1824,7 @@ async function importNotionFile(file) {
     const target = ensureBlocks(); target.notion = imported;
     if (blocks.length && !state.raw.includes("<!-- edgepress:notion -->")) state.raw = `${state.raw.replace(/\s*$/, "")}\n\n<!-- edgepress:notion -->\n`;
     state.markdownNodes = getMarkdownNodes(state.raw); state.selected = imported.blocks[0]?.id || null;
-    commitHistory(before); dirty(); renderLayers(); renderInspector();
+    commitHistory(before); dirty(); renderLayers(); renderDocumentEditor(); renderInspector();
     setPane("layersPane"); setSaveState(`${t("notionImported")}: ${file.name}`, "success");
   } catch (error) { setSaveState(`${t("notionImportFailed")}: ${error.message}`, "error"); }
   finally { $("#notionImportFile").value = ""; }
@@ -1590,7 +1899,7 @@ async function createPage() {
   const markdown = $("#newMarkdownSource").value;
   try {
     const doc=await request("/__edgepress/api/new",{method:"POST",body:JSON.stringify({title,kind,language:state.project.language,markdown})});
-    $("#newPageDialog").close();resetContentCreationForm();await refreshDocuments(doc.file);openMarkdown();
+    $("#newPageDialog").close();resetContentCreationForm();await refreshDocuments(doc.file);setEditorMode("write");
   } catch(error) {
     const status=$("#markdownImportStatus");status.textContent=error.message;status.dataset.state="error";
     setSaveState(error.message,"error");
@@ -1753,7 +2062,25 @@ async function saveSiteLayout() {
     status.textContent = error.message; status.dataset.state = "error";
   } finally { button.disabled = false; }
 }
-function openMarkdown() { $("#markdownDock").hidden=false;$(".canvas-area").classList.add("has-markdown");$("#markdownEditor").value=state.raw;$("#markdownTab").classList.add("active");$("#visualTab").classList.remove("active");$("#markdownTab").setAttribute("aria-selected","true");$("#visualTab").setAttribute("aria-selected","false");$("#markdownEditor").focus(); }
+function setEditorMode(mode) {
+  if (!["write", "markdown"].includes(mode)) mode = "write";
+  if (mode === "markdown" && state.editMode !== "markdown") state.markdownReturnMode = state.editMode;
+  state.editMode = mode;
+  const studio = $("#studio"), workspace = $(".workspace"), canvas = $(".canvas-area");
+  studio.dataset.mode = mode; workspace.dataset.mode = mode; canvas.dataset.mode = mode;
+  if (mode !== "write") state.previewMode = false;
+  canvas.dataset.preview = String(mode === "write" && state.previewMode);
+  $("#documentEditor").hidden = mode !== "write" || !state.current || state.previewMode;
+  $("#markdownDock").hidden = mode !== "markdown";
+  canvas.classList.toggle("has-markdown", mode === "markdown");
+  const tabs = [["#writeTab", mode === "write"], ["#markdownTab", mode === "markdown"]];
+  for (const [selector, active] of tabs) { const button = $(selector); button.classList.toggle("active", active); button.classList.toggle("is-active", active); button.setAttribute("aria-selected", String(active)); }
+  $("#markdownEditor").value = state.raw;
+  const previewButton = $("#previewButton");
+  previewButton.textContent = t(state.previewMode ? "edit" : "preview");
+  if (mode === "write") renderDocumentEditor();
+}
+function openMarkdown() { finishDocumentInput(); setEditorMode("markdown"); $("#markdownEditor").focus(); }
 async function runBuild() { const button=$("#buildButton");button.disabled=true;setSaveState(t("building"));try{const result=await request("/__edgepress/api/build",{method:"POST",body:"{}"});setSaveState(`${t("built")} (${result.durationMs} ms)`);if(state.current&&!state.dirty)await reloadPreview(state.current.url);}catch(error){setSaveState(error.message,"error");}finally{button.disabled=false;} }
 function setDrawerOpen(name, open) {
   const leftPanel = $(".left-panel");
@@ -1774,7 +2101,7 @@ function dismissTransientUi() {
     handled = true;
   }
   const picker = $("#elementPicker");
-  if (!picker.hidden) { picker.hidden = true; focusTarget ||= $("#insertElementButton"); handled = true; }
+  if (!picker.hidden) { picker.hidden = true; focusTarget ||= currentDocumentEditor() ? $("#documentAddBlock") : $("#insertElementButton"); handled = true; }
   const commands = $("#commandPalette");
   if (!commands.hidden) { commands.hidden = true; focusTarget ||= $("#commandButton"); handled = true; }
   for (const id of ["newPageDialog", "pluginSettingsDialog", "siteLayoutDialog"]) {
@@ -1788,13 +2115,8 @@ function dismissTransientUi() {
   }
   const markdown = $("#markdownDock");
   if (!markdown.hidden) {
-    markdown.hidden = true;
-    $(".canvas-area").classList.remove("has-markdown");
-    $("#markdownTab").classList.remove("active");
-    $("#visualTab").classList.add("active");
-    $("#markdownTab").setAttribute("aria-selected", "false");
-    $("#visualTab").setAttribute("aria-selected", "true");
-    focusTarget ||= $("#visualTab");
+    setEditorMode("write");
+    focusTarget ||= $("#writeTab");
     handled = true;
   }
   const timeline = $("#timelineDock");
@@ -1835,6 +2157,22 @@ function installListeners() {
   $("#assetSearch").addEventListener("input",renderAssets);
   $("#documentSelect").addEventListener("change",(event)=>loadDocument(event.target.value));
   $("#pageList").addEventListener("click",(event)=>{const remove=event.target.closest("[data-delete-page]");if(remove){event.preventDefault();event.stopPropagation();deleteDocument(remove.dataset.deletePage);return;}const button=event.target.closest("[data-file]");if(button)loadDocument(button.dataset.file);});
+  $("#documentAddBlock").addEventListener("click",()=>openDocumentBlockPicker(state.selected));
+  $("#documentAddLine").addEventListener("click",()=>openDocumentBlockPicker(state.selected));
+  $("#documentTitle").addEventListener("focus",beginFieldEdit);
+  $("#documentTitle").addEventListener("input",(event)=>{const value=event.currentTarget.innerText||event.currentTarget.textContent||"";state.raw=setFrontmatterTitle(state.raw,value);state.current={...state.current,title:value};state.markdownNodes=getMarkdownNodes(state.raw);$("#canvasPageTitle").textContent=value;$("#documentBreadcrumb").textContent=value;dirty();});
+  $("#documentTitle").addEventListener("blur",()=>setTimeout(()=>{if(!$("#documentEditor").contains(document.activeElement)&&!$("#elementPicker").contains(document.activeElement)){finishDocumentInput();renderDocumentList($("#pageSearch").value);}},40));
+  $("#documentTitle").addEventListener("keydown",(event)=>{if(event.key==="Enter"){event.preventDefault();($$("#documentBlocks [data-document-editable]")[0]||$("[data-document-tail]")||$("#writeTab")).focus();}});
+  const documentBlocks=$("#documentBlocks");
+  documentBlocks.addEventListener("focusin",beginDocumentInput);
+  documentBlocks.addEventListener("input",(event)=>{const editable=event.target.closest("[data-document-editable], [data-document-tail]");if(!editable)return;if(editable.dataset.documentTail==="true")syncDocumentTail(editable);else if(editable.closest(".document-block")?.dataset.nodeKind==="notion")syncNotionDocumentInput(editable);else syncMarkdownDocumentInput(editable);});
+  documentBlocks.addEventListener("change",(event)=>{const checkbox=event.target.closest("[data-notion-checked]");if(!checkbox)return;const found=findNode(checkbox.closest(".document-block")?.dataset.id);if(!found?.notion)return;notionData(found.node).checked=checkbox.checked;dirty();});
+  $("#documentEditor").addEventListener("focusout",(event)=>{if(!event.target.matches("[data-document-editable], [data-document-tail], #documentTitle"))return;setTimeout(()=>{if(!$("#documentEditor").contains(document.activeElement)&&!$("#elementPicker").contains(document.activeElement)){finishDocumentInput();renderDocumentList($("#pageSearch").value);}},40);});
+  documentBlocks.addEventListener("keydown",(event)=>{const editable=event.target.closest("[data-document-editable], [data-document-tail]");if(!editable)return;if(event.key==="/"&&!String(editable.innerText||editable.textContent||"").trim()){event.preventDefault();const id=editable.closest(".document-block")?.dataset.id;if(editable.dataset.documentTail==="true")openDocumentBlockPicker(id||state.selected);else openBlockPicker(id);}});
+  documentBlocks.addEventListener("click",(event)=>{const row=event.target.closest(".document-block");if(!row)return;const action=event.target.closest("[data-block-add], [data-block-details], [data-block-duplicate], [data-block-delete]");if(event.target.closest("a")){event.preventDefault();return;}if(action){finishDocumentInput();if(action.hasAttribute("data-block-add")){openDocumentBlockPicker(row.dataset.id||state.selected);return;}state.selected=row.dataset.id||null;if(action.hasAttribute("data-block-details")){renderDocumentEditor();renderInspector();setTask("properties");setDrawerOpen("inspector",true);return;}if(action.hasAttribute("data-block-duplicate")){duplicateSelected();return;}if(action.hasAttribute("data-block-delete")){deleteSelected();return;}}if(row.dataset.id&&event.target.closest(".document-block-content")){state.selected=row.dataset.id;for(const item of $$(".document-block",documentBlocks))item.classList.toggle("is-selected",item===row);}});
+  documentBlocks.addEventListener("dragstart",(event)=>{const row=event.target.closest(".document-block[data-id]");if(!row)return;state.draggedId=row.dataset.id;event.dataTransfer.setData("text/plain",state.draggedId);event.dataTransfer.effectAllowed="move";});
+  documentBlocks.addEventListener("dragover",(event)=>{if(event.target.closest(".document-block[data-id]"))event.preventDefault();});
+  documentBlocks.addEventListener("drop",(event)=>{const target=event.target.closest(".document-block[data-id]");if(!target||!state.draggedId)return;event.preventDefault();const rect=target.getBoundingClientRect(),placement=event.clientY>=rect.top+rect.height/2?"after":"before";const source=findNode(state.draggedId),destination=findNode(target.dataset.id);if(source?.markdown&&destination?.markdown)moveMarkdownByDrop(state.draggedId,target.dataset.id,placement);else if(source?.notion&&destination?.notion)moveNotionByDrop(state.draggedId,target.dataset.id,placement);else if(source&&!source.markdown&&!source.notion&&destination&&!destination.markdown&&!destination.notion)moveDocumentElementByDrop(state.draggedId,target.dataset.id,placement);state.draggedId=null;});
   $("#leftPanel");
   for(const button of $$(".left-tabs [data-pane]"))button.addEventListener("click",()=>setPane(button.dataset.pane));
   for(const button of $$(".task-tabs [data-task]"))button.addEventListener("click",()=>setTask(button.dataset.task));
@@ -1847,7 +2185,7 @@ function installListeners() {
   for(const button of $$("[data-width]"))button.addEventListener("click",()=>{for(const item of $$("[data-width]")){const active=item===button;item.classList.toggle("is-active",active);item.classList.toggle("active",active);}$("#previewFrame").style.width=button.dataset.width;state.viewport=button.dataset.width==="390px"?"mobile":button.dataset.width==="768px"?"tablet":"desktop";renderInspector();});
   $("#insertElementButton").addEventListener("click",openPicker);$("#addElementInline").addEventListener("click",openPicker);
   $("#assetUpload").addEventListener("change",async(event)=>{const file=event.target.files?.[0];if(file)await uploadAsset(file);event.target.value="";});
-  $("#elementOptions").addEventListener("click",(event)=>{const block=event.target.closest("[data-markdown-block]");if(block){convertMarkdownBlock(state.blockPickerAnchor,block.dataset.markdownBlock);return;}const notion=event.target.closest("[data-notion-type]");if(notion){insertNotionBlock(notion.dataset.notionType);return;}const button=event.target.closest("[data-type]");if(button){state.blockPickerAnchor=null;insertElement(button.dataset.type);}});
+  $("#elementOptions").addEventListener("click",(event)=>{const block=event.target.closest("[data-markdown-block]");if(block){const kind=block.dataset.markdownBlock;if(currentDocumentEditor()&&state.blockPickerMode==="after"){const anchor=state.blockPickerAnchor?findNode(state.blockPickerAnchor):null;const anchorStart=anchor?.markdown?anchor.node.end:state.raw.length;if(kind==="divider"){state.blockPickerMode="replace";state.blockPickerAnchor=null;$("#elementPicker").hidden=true;insertMarkdownAtDocumentEnd(markdownForKind("",kind),anchorStart);}else setPendingMarkdownBlock(kind,anchor?.markdown?anchor.node.id:null);}else convertMarkdownBlock(state.blockPickerAnchor,kind);return;}const notion=event.target.closest("[data-notion-type]");if(notion){insertNotionBlock(notion.dataset.notionType);return;}const button=event.target.closest("[data-type]");if(button){state.blockPickerAnchor=null;state.blockPickerMode="replace";insertElement(button.dataset.type);}});
   $("#notionImportButton").addEventListener("click",()=>$("#notionImportFile").click());
   $("#notionImportFile").addEventListener("change",(event)=>importNotionFile(event.target.files?.[0]));
   $("#notionExportButton").addEventListener("click",()=>{ $(".notion-export-menu").open=false; exportNotionJson(); });
@@ -1886,9 +2224,9 @@ function installListeners() {
     links.splice(Number(remove.dataset.siteLayoutIndex),1);renderSiteLayoutLinks(remove.dataset.siteLayoutRemove);
   });
   $("#newPageForm").addEventListener("submit",(event)=>{event.preventDefault();if(event.submitter?.value==="cancel"){const dialog=$("#newPageDialog");resetContentCreationForm();if(dialog.open)dialog.close();else dialog.removeAttribute("open");return;}createPage();});
-  $("#markdownTab").addEventListener("click",openMarkdown);$("#visualTab").addEventListener("click",()=>{$("#markdownDock").hidden=true;$(".canvas-area").classList.remove("has-markdown");$("#visualTab").classList.add("active");$("#markdownTab").classList.remove("active");$("#visualTab").setAttribute("aria-selected","true");$("#markdownTab").setAttribute("aria-selected","false");});$("#closeMarkdown").addEventListener("click",()=>{$("#markdownDock").hidden=true;$(".canvas-area").classList.remove("has-markdown");$("#visualTab").classList.add("active");$("#markdownTab").classList.remove("active");$("#visualTab").setAttribute("aria-selected","true");$("#markdownTab").setAttribute("aria-selected","false");});
-  $("#markdownEditor").addEventListener("focus",beginFieldEdit);$("#markdownEditor").addEventListener("input",(event)=>{state.raw=event.target.value;state.markdownNodes=getMarkdownNodes(state.raw);dirty();renderLayers();});$("#markdownEditor").addEventListener("change",endFieldEdit);$("#markdownEditor").addEventListener("blur",endFieldEdit);
-  $("#saveButton").addEventListener("click",save);$("#undoButton").addEventListener("click",undo);$("#redoButton").addEventListener("click",redo);$("#buildButton").addEventListener("click",runBuild);$("#previewButton").addEventListener("click",()=>{state.previewMode=!state.previewMode;const button=$("#previewButton");button.textContent=t(state.previewMode?"edit":"preview");button.dataset.mode=state.previewMode?"preview":"edit";$("#previewFrame").contentWindow?.postMessage({type:"edgepress:mode",mode:state.previewMode?"preview":"edit"},location.origin);});
+  $("#writeTab").addEventListener("click",()=>{finishDocumentInput();state.previewMode=false;setEditorMode("write");$("#previewFrame").contentWindow?.postMessage({type:"edgepress:mode",mode:"edit"},location.origin);});$("#markdownTab").addEventListener("click",openMarkdown);$("#closeMarkdown").addEventListener("click",()=>{state.previewMode=false;setEditorMode("write");});
+  $("#markdownEditor").addEventListener("focus",beginFieldEdit);$("#markdownEditor").addEventListener("input",(event)=>{state.raw=event.target.value;state.markdownNodes=getMarkdownNodes(state.raw);dirty();renderLayers();renderDocumentEditor();});$("#markdownEditor").addEventListener("change",endFieldEdit);$("#markdownEditor").addEventListener("blur",endFieldEdit);
+  $("#saveButton").addEventListener("click",save);$("#undoButton").addEventListener("click",undo);$("#redoButton").addEventListener("click",redo);$("#buildButton").addEventListener("click",runBuild);$("#previewButton").addEventListener("click",async()=>{finishDocumentInput();if(!state.previewMode){clearTimeout(state.draftTimer);if(state.dirty)await pushDraft();}state.previewMode=!state.previewMode;setEditorMode("write");const button=$("#previewButton");button.dataset.mode=state.previewMode?"preview":"edit";$("#previewFrame").contentWindow?.postMessage({type:"edgepress:mode",mode:state.previewMode?"preview":"edit"},location.origin);});
   $("#motionButton").addEventListener("click",()=>setTask("animation"));$("#playTimeline").addEventListener("click",()=>$("#previewFrame").contentWindow?.postMessage({type:"edgepress:play",id:state.selected},location.origin));$("#pauseTimeline").addEventListener("click",()=>$("#previewFrame").contentWindow?.postMessage({type:"edgepress:pause",id:state.selected},location.origin));$("#reverseTimeline").addEventListener("click",()=>$("#previewFrame").contentWindow?.postMessage({type:"edgepress:reverse",id:state.selected},location.origin));$("#timelineScrubber").addEventListener("input",(event)=>scheduleFrameSeek(event.target.value));
   $("#closeTimeline").addEventListener("click",()=>{state.motionAdvanced=false;$("#timelineDock").hidden=true;$("#timelineSettings").hidden=true;$("#timelineSettings").replaceChildren();delete $("#timelineSettings").dataset.node;$(".canvas-area").classList.remove("has-timeline");});
   $("#closeInteractionWorkspace").addEventListener("click",()=>{setTask("properties");$(".task-tabs [data-task='properties']")?.focus();});
@@ -1932,7 +2270,7 @@ function installListeners() {
   $("#openInspector").addEventListener("click",()=>setDrawerOpen("inspector",!$(".inspector").classList.contains("is-open")));
   $("#closeInspector").addEventListener("click",()=>setDrawerOpen("inspector",false));
   $("#openLeftPanel").addEventListener("click",()=>setDrawerOpen("left",!$(".left-panel").classList.contains("is-open")));
-  $("#previewFrame").addEventListener("load",()=>{const frame=$("#previewFrame").contentWindow;frame?.postMessage({type:"edgepress:mode",mode:state.previewMode?"preview":"edit"},location.origin);const node=findNode(state.selected)?.node;if(node&&!state.previewMode)frame?.postMessage({type:"edgepress:select",id:node.id},location.origin);if(state.task==="animation"&&node?.animation)scheduleFrameSeek($("#timelineScrubber").value);});
+  $("#previewFrame").addEventListener("load",()=>{const frame=$("#previewFrame").contentWindow;frame?.postMessage({type:"edgepress:mode",mode:state.previewMode?"preview":"edit"},location.origin);const selected=findNode(state.selected),node=selected?.node;if(node&&!state.previewMode&&!selected.markdown&&!selected.notion&&!currentDocumentEditor()&&$(".inspector").classList.contains("is-open"))frame?.postMessage({type:"edgepress:select",id:node.id},location.origin);if(state.task==="animation"&&node?.animation)scheduleFrameSeek($("#timelineScrubber").value);if(currentDocumentEditor()&&!$("#documentEditor").contains(document.activeElement))renderDocumentEditor();});
   window.addEventListener("message",(event)=>{
     if(event.origin!==location.origin||event.source!==$("#previewFrame").contentWindow)return;
     const data=event.data||{};
@@ -1967,8 +2305,8 @@ function installListeners() {
   });
   window.addEventListener("keydown",handleEditorKey);
 }
-function undo() { const previous=state.undo.pop();if(!previous)return;state.redo.push(snapshot());state.raw=previous.raw;state.blocks=clone(previous.blocks);state.markdownNodes=getMarkdownNodes(state.raw);state.selected=previous.selected;$("#markdownEditor").value=state.raw;dirty();renderLayers();renderInspector();renderTimeline();renderHistory(); }
-function redo() { const next=state.redo.pop();if(!next)return;state.undo.push(snapshot());state.raw=next.raw;state.blocks=clone(next.blocks);state.markdownNodes=getMarkdownNodes(state.raw);state.selected=next.selected;$("#markdownEditor").value=state.raw;dirty();renderLayers();renderInspector();renderTimeline();renderHistory(); }
+function undo() { finishDocumentInput();const previous=state.undo.pop();if(!previous)return;state.redo.push(snapshot());state.raw=previous.raw;state.blocks=clone(previous.blocks);state.markdownNodes=getMarkdownNodes(state.raw);state.selected=previous.selected;$("#markdownEditor").value=state.raw;dirty();renderLayers();renderDocumentEditor();renderInspector();renderTimeline();renderHistory(); }
+function redo() { finishDocumentInput();const next=state.redo.pop();if(!next)return;state.undo.push(snapshot());state.raw=next.raw;state.blocks=clone(next.blocks);state.markdownNodes=getMarkdownNodes(state.raw);state.selected=next.selected;$("#markdownEditor").value=state.raw;dirty();renderLayers();renderDocumentEditor();renderInspector();renderTimeline();renderHistory(); }
 async function openAssets() { try{state.assets=await request("/__edgepress/api/assets");renderAssets();}catch(error){setSaveState(error.message,"error");} }
 async function openComponents() { try{state.components=await request("/__edgepress/api/components");renderComponents();}catch(error){setSaveState(error.message,"error");} }
 async function uploadAsset(file) {

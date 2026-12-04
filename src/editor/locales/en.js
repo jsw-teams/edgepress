@@ -1,4 +1,13 @@
 export default {
+  "writeMode": "Write",
+  "designMode": "Design",
+  "documentEditorLabel": "Document editor",
+  "documentTitlePlaceholder": "Untitled",
+  "documentContentLabel": "Document blocks",
+  "addBlock": "Add a block",
+  "addFirstBlock": "Click here or type / to add a block",
+  "blockActions": "Block actions",
+  "editBlockDetails": "Edit block details",
   "choosePage": "Choose page",
   "newPage": "New page",
   "newContent": "New page or article",

@@ -683,10 +683,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     runtimeAssets.push(license);
   }
   if (usesInteractions) runtimeUrls.interactions = await writeRuntime("interactions", new URL("./runtime/interactions.js", import.meta.url));
-  if (usesAnimations) {
-    runtimeUrls.motion = await writeRuntime("motion", new URL("./runtime/vendor/motion.js", import.meta.url));
-    runtimeUrls.animations = await writeRuntime("animations", new URL("./runtime/animations.js", import.meta.url));
-  }
+  if (usesAnimations) runtimeUrls.animations = await writeRuntime("animations", new URL("./runtime/animations.js", import.meta.url));
   if (usesBindings) runtimeUrls.bindings = await writeRuntime("bindings", new URL("./runtime/bindings.js", import.meta.url));
   if (consentEnabled) {
     runtimeUrls.consent = await writeRuntime("consent", consentPlugin.runtimeScript);
@@ -889,7 +886,6 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     if (pluginHeadTags.length) html = html.replace(/<\/head\s*>/i, `${pluginHeadTags.join("\n")}\n</head>`);
     const runtimeTags = [
       pageData.usesInteractions ? `<script defer src="${runtimeUrls.interactions}"></script>` : "",
-      pageData.usesAnimations ? `<script defer src="${runtimeUrls.motion}"></script>` : "",
       pageData.usesAnimations ? `<script defer src="${runtimeUrls.animations}"></script>` : "",
       pageData.usesBindings ? `<script defer src="${runtimeUrls.bindings}"></script>` : "",
       ...pluginRuntimeTags

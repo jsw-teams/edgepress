@@ -13,7 +13,7 @@ edgepress new page "About"
 
 Posts go under `content/posts/`; pages go under `content/pages/`. Markdown supports headings, paragraphs, links, images, quotes, ordered and unordered lists, tables, and fenced code. Set `url` in frontmatter when a site needs a specific legacy route.
 
-## 3. Use Studio
+## 3. Use Editor
 
 ```sh
 edgepress s

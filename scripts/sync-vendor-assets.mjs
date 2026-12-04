@@ -9,7 +9,6 @@ const webfontDir = dirname(require.resolve("@tabler/icons-webfont/package.json")
 const webfontRequire = createRequire(join(webfontDir, "package.json"));
 const webfontIconsDir = dirname(webfontRequire.resolve("@tabler/icons/package.json"));
 const bootstrapDir = dirname(require.resolve("bootstrap/package.json"));
-const motionDir = dirname(require.resolve("motion/package.json"));
 const editorDir = join(root, "src", "editor");
 const runtimeVendorDir = join(root, "src", "runtime", "vendor");
 const checkOnly = process.argv.includes("--check");
@@ -46,14 +45,19 @@ if (checkOnly) {
   try { await readFile(oldSprite); outdated.push("src/editor/icons.svg (remove obsolete SVG icon sprite)"); }
   catch {}
 } else await rm(oldSprite, { force: true });
-await syncFile("src/runtime/vendor/motion.js", await readFile(join(motionDir, "dist", "motion.js")));
-await syncFile("src/runtime/vendor/Motion.LICENSE", await readFile(join(motionDir, "LICENSE.md")));
+for (const oldAsset of ["src/runtime/vendor/motion.js", "src/runtime/vendor/Motion.LICENSE"]) {
+  const target = join(root, oldAsset);
+  if (checkOnly) {
+    try { await readFile(target); outdated.push(`${oldAsset} (remove obsolete animation dependency)`); }
+    catch {}
+  } else await rm(target, { force: true });
+}
 
 if (checkOnly && outdated.length) {
   console.error(`Vendored library assets need refresh:\n${outdated.map((file) => `- ${file}`).join("\n")}\nRun npm run vendor:sync after updating the design-library dependencies.`);
   process.exitCode = 1;
 } else if (checkOnly) {
-  console.log("Vendored Bootstrap, Tabler Icons, and Motion assets match package-lock.json.");
+  console.log("Vendored Bootstrap and Tabler Icons assets match package-lock.json.");
 } else {
-  console.log("Synced Bootstrap, Tabler Icons, and Motion assets from installed packages.");
+  console.log("Synced Bootstrap and Tabler Icons assets from installed packages.");
 }
