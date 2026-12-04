@@ -1,6 +1,6 @@
 {
   "name": "edgepress",
-  "version": "2026.12.10",
+  "version": "2026.12.11",
   "description": "Lightweight static site generator with a Markdown-first Notion-style document editor and composable design system.",
   "repository": {
     "type": "git",
