@@ -28,6 +28,7 @@ edgepress new "A post"
 
 - Write articles and pages in `content/posts/*.md` and `content/pages/*.md`.
 - Add visual elements in Studio. Layout data is stored beside Markdown as a `.blocks.json` file and referenced by frontmatter.
+- Import Notion API JSON or block-list responses in Studio. Edit Notion blocks in the layer list and canvas; text runs provide direct content, annotation, color, and link controls, while the JSON inspector preserves the full object data.
 - Edit the shared site header and footer from Studio's layout control. Brand text, localized navigation, footer copy, and footer links are saved in `site.layout.json`; saving rebuilds the static output and local preview. Existing trusted footer HTML is presented as editable text and links when this layout is first saved.
 - Use `container`, `section`, `list`, and `component` elements to arrange reusable content. Element styles and responsive overrides are part of the saved data.
 - Save a selected element as a reusable component in `content/components/`.

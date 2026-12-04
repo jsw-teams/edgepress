@@ -12,6 +12,10 @@ import {
 } from "../src/notion.js";
 import { assertAccessibleHtml } from "../src/accessibility.js";
 import { registerElementType, renderElementTree } from "../src/blocks.js";
+import enEditor from "../src/editor/locales/en.js";
+import zhCNEditor from "../src/editor/locales/zh-CN.js";
+import zhTWEditor from "../src/editor/locales/zh-TW.js";
+import jaEditor from "../src/editor/locales/ja.js";
 
 const richText = [{
   type: "text",
@@ -88,6 +92,31 @@ test("Notion Markdown export uses supported block tags, groups tabs and lists, a
   assert.match(markdown, /<ul><li>Example text\nExample text<\/li><\/ul>/);
   assert.match(markdown, /<tabs>[\s\S]*<tab icon="📄">First<\/tab>[\s\S]*<tab>Second<\/tab>[\s\S]*<\/tabs>/);
   assert.match(markdown, /<meeting-notes attendees="user:\/\/user-1">Review<meeting-notes-section-notes>Example text<\/meeting-notes-section-notes><meeting-notes-section-summary>Decisions<\/meeting-notes-section-summary><\/meeting-notes>/);
+});
+
+test("Notion rich-text annotation colors are localized and rendered with safe links", () => {
+  const colorKeys = Object.keys(enEditor.notionColors).sort();
+  assert.equal(colorKeys.length, 19);
+  for (const locale of [zhCNEditor, zhTWEditor, jaEditor]) {
+    assert.deepEqual(Object.keys(locale.notionColors).sort(), colorKeys);
+    for (const key of ["notionBold", "notionItalic", "notionStrikethrough", "notionUnderline", "notionCode", "notionColor", "notionLinkUrl"]) {
+      assert.ok(locale[key], `missing ${key} locale`);
+    }
+  }
+  const source = block("paragraph", { rich_text: [{
+    type: "text",
+    text: { content: "formatted", link: { url: "https://example.test/read" } },
+    annotations: { bold: true, italic: true, color: "blue_background" },
+    plain_text: "formatted",
+    href: "https://example.test/read"
+  }] });
+  const html = renderNotionBlocks([source], { language: "en" });
+  assert.match(html, /<a href="https:\/\/example\.test\/read"[^>]*><span class="ep-notion-color-blue_background"><em><strong>formatted<\/strong><\/em><\/span><\/a>/);
+  const unsafe = block("paragraph", { rich_text: [{
+    type: "text", text: { content: "unsafe", link: { url: "javascript:alert(1)" } },
+    plain_text: "unsafe", href: "javascript:alert(1)"
+  }] });
+  assert.doesNotMatch(renderNotionBlocks([unsafe]), /javascript:/i);
 });
 
 test("Notion meeting notes use current API attendee IDs and safe view links", () => {

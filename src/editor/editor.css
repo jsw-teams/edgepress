@@ -179,6 +179,11 @@ button:disabled { cursor: not-allowed; opacity: .52; }
 .plugin-setting-row strong { font-size: 12px; }
 .plugin-setting-row small { color: var(--studio-muted); font-size: 10px; line-height: 1.4; }
 .plugin-setting-row input[type="checkbox"] { width: 17px; height: 17px; flex: 0 0 auto; accent-color: var(--studio-brand); }
+.notion-text-format { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; min-width: 0; margin: 0; padding: 8px; border: 1px solid var(--studio-line); border-radius: 8px; }
+.notion-text-format legend { grid-column: 1 / -1; float: none; width: auto; margin: 0; padding: 0 4px; color: var(--studio-muted); font-size: 11px; }
+.notion-format-toggle { display: flex; align-items: center; gap: 6px; min-height: 28px; color: var(--studio-ink); font-size: 12px; }
+.notion-format-toggle input { width: 16px; height: 16px; flex: 0 0 auto; accent-color: var(--studio-brand); }
+.notion-text-format > .form-field { grid-column: 1 / -1; }
 
 .motion-preset-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .motion-preset { display: grid; gap: 7px; padding: 8px; border: 1px solid var(--studio-line); border-radius: 8px; background: #fff; color: var(--studio-ink); font-weight: 650; text-align: start; cursor: pointer; }

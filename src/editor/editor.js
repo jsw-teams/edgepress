@@ -675,6 +675,39 @@ function renderNotionInspector(parent, node) {
           valueAt.text.content = value;
           if (Object.hasOwn(valueAt, "plain_text")) valueAt.plain_text = value;
         })));
+        const format = document.createElement("fieldset"); format.className = "notion-text-format";
+        const legend = document.createElement("legend"); legend.textContent = t("notionFormat"); format.append(legend);
+        const annotation = part.annotations || {};
+        for (const [key, labelKey] of [["bold", "notionBold"], ["italic", "notionItalic"], ["strikethrough", "notionStrikethrough"], ["underline", "notionUnderline"], ["code", "notionCode"]]) {
+          const row = document.createElement("label"); row.className = "notion-format-toggle";
+          const label = document.createElement("span"); label.textContent = t(labelKey);
+          const toggle = document.createElement("input"); toggle.type = "checkbox"; toggle.checked = annotation[key] === true;
+          toggle.addEventListener("focus", beginFieldEdit);
+          toggle.addEventListener("change", () => {
+            updateNotionNode(node.id, (target) => {
+              const run = notionData(target)[isCaption ? "caption" : "rich_text"]?.[index];
+              if (!run?.text) return;
+              run.annotations ||= { bold: false, italic: false, strikethrough: false, underline: false, code: false, color: "default" };
+              run.annotations[key] = toggle.checked;
+            });
+            endFieldEdit();
+          });
+          row.append(label, toggle); format.append(row);
+        }
+        const colors = t("notionColors");
+        format.append(field(t("notionColor"), annotation.color || "default", (value) => updateNotionNode(node.id, (target) => {
+          const run = notionData(target)[isCaption ? "caption" : "rich_text"]?.[index];
+          if (!run?.text) return;
+          run.annotations ||= { bold: false, italic: false, strikethrough: false, underline: false, code: false, color: "default" };
+          run.annotations.color = value;
+        }), { options: Object.entries(colors).map(([value, label]) => ({ value, label })) }));
+        format.append(field(t("notionLinkUrl"), part.text.link?.url || "", (value) => updateNotionNode(node.id, (target) => {
+          const run = notionData(target)[isCaption ? "caption" : "rich_text"]?.[index];
+          if (!run?.text) return;
+          run.text.link = value.trim() ? { ...(run.text.link || {}), url: value.trim() } : null;
+          delete run.href;
+        }), { placeholder: "https://" }));
+        details.append(format);
       }
       const addRun = document.createElement("button"); addRun.type = "button"; addRun.className = "btn btn-link btn-sm text-button"; addRun.textContent = t("notionAddTextRun");
       addRun.addEventListener("click", () => { mutate(() => { const target=findNode(node.id)?.node;if(target){const key=isCaption?"caption":"rich_text";notionData(target)[key].push({type:"text",text:{content:"",link:null}});} });renderInspector(); });
