@@ -24,7 +24,7 @@ edgepress new "A post"
 
 ### Edit a page as a document
 
-![EdgePress document editor editing blocks, adding a heading, and switching to Markdown](docs/assets/editor-notion-editing.gif)
+![EdgePress document editor editing blocks, adding a heading, and switching to Markdown](docs/assets/editor-notion-document-editing.gif)
 
 The recording shows editing the page body directly, inserting a heading, switching to the Markdown source, and returning to preview.
 
