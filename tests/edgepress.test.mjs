@@ -468,6 +468,31 @@ test("Default theme builds a responsive, brandable site without a fixed theme sw
   }
 });
 
+test("Custom themes can bundle declared Tabler font icons without inline SVG", async () => {
+  const outDir = resolve(root, ".test-dist-theme-icons");
+  const cacheDir = resolve(root, ".test-cache-theme-icons");
+  const config = {
+    ...baseConfig,
+    theme: { ...baseConfig.theme, icons: ["book", "camera"] },
+    build: { ...baseConfig.build, outputDir: outDir, cacheDir }
+  };
+  try {
+    await buildSite(config, root);
+    const html = await readFile(resolve(outDir, "index.html"), "utf8");
+    assert.doesNotMatch(html, /<svg\b/i);
+    const stylesheet = html.match(/href="\/assets\/(ep-tabler-icons\.[a-f0-9]+\.css)"/)?.[1];
+    assert.ok(stylesheet, "a theme icon declaration emits the Tabler font stylesheet");
+    const css = await readFile(resolve(outDir, "assets", stylesheet), "utf8");
+    assert.match(css, /\.ti-book::before/);
+    assert.match(css, /\.ti-camera::before/);
+    const manifest = JSON.parse(await readFile(resolve(cacheDir, "runtime-assets.json"), "utf8"));
+    assert.ok(manifest.some((name) => name.endsWith(".woff2")), "the matching font subset is emitted");
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+    await rm(cacheDir, { recursive: true, force: true });
+  }
+});
+
 test("Build emits customizable static error pages without editor or client runtimes", async () => {
   const outDir = resolve(root, ".test-dist-static-errors");
   const cacheDir = resolve(root, ".test-cache-static-errors");

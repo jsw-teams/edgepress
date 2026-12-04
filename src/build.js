@@ -645,7 +645,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const usesBindings = [...posts, ...pages].some((doc) => doc.usesBindings);
   const hasCodeBlocks = [...posts, ...pages].some((doc) => doc.html.includes("data-copy-code"));
   const hasElementIcons = [...posts, ...pages].some((doc) => doc.html.includes("data-ep-icon="));
-  const usesIcons = hasCodeBlocks || hasElementIcons || siteSearchEnabled;
+  const configuredIcons = Array.isArray(config.theme?.icons) ? config.theme.icons : [];
+  const usesIcons = hasCodeBlocks || hasElementIcons || siteSearchEnabled || configuredIcons.length > 0;
   const hasTocPages = tocPlugin.enabled && posts.some((post) => post.tocEnabled && post.toc?.length);
   const runtimeOut = assetsOutDir;
   const runtimeManifestFile = join(cacheDir, "runtime-assets.json");
@@ -668,7 +669,10 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   if (usesInteractions || usesAnimations || usesBindings || consentEnabled || siteSearchEnabled || dataSaverEnabled || hasTocPages || usesIcons) await mkdir(runtimeOut, { recursive: true });
   const runtimeUrls = {};
   if (usesIcons) {
-    const requestedIcons = new Set([...posts, ...pages].flatMap((doc) => [...doc.html.matchAll(/data-ep-icon="([a-z0-9-]+)"/gi)].map((match) => match[1].toLowerCase())));
+    const requestedIcons = new Set([
+      ...[...posts, ...pages].flatMap((doc) => [...doc.html.matchAll(/data-ep-icon="([a-z0-9-]+)"/gi)].map((match) => match[1].toLowerCase())),
+      ...configuredIcons
+    ]);
     if (hasCodeBlocks) requestedIcons.add("copy");
     if (siteSearchEnabled) { requestedIcons.add("search"); requestedIcons.add("x"); }
     const emitted = await writeTablerIconAssets(requestedIcons, runtimeOut);

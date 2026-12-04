@@ -76,6 +76,8 @@ Fenced blocks use the trusted theme's `highlight` hook when configured. The hook
 
 The default theme is the only bundled theme. `edgepress theme create <name>` creates a child theme; `edgepress theme create <name> --blank` creates an independent theme scaffold. `edgepress extension create <name>` creates a trusted site JavaScript module for a custom element renderer. Extension renderers may declare local CSS/JS assets; the builder fingerprints these bundles and emits them only on pages that use the element. Do not return inline SVG from a renderer; use the Tabler font or raster artwork.
 
+Theme hooks may render additional Tabler font glyphs. Declare the required names once in `theme.icons`, for example `icons: ["code", "book", "link"]`; the builder validates the names and emits only the matching font subset and CSS rules. A theme can render the glyph as a decorative `<span class="ti ti-code" data-ep-icon="code" aria-hidden="true"></span>` without adding SVG markup or loading a full icon package at runtime.
+
 Locale strings for the built-in plugins are maintained as separate files in `src/plugins/locales/`. New pages use their BCP 47 `lang` and the matching editor language pack; plugin message fallback uses the most specific supported language family before English. For site-specific navigation and translated page content, keep the language routes and translation keys in content frontmatter and site layout settings.
 
 These customization points cover theme layout, templates, variables, helpers, highlighting, language content, permalinks, and trusted plugins. They are source-level extension points: they are not a sandbox for untrusted third-party code.
