@@ -340,6 +340,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const consentEnabled = consentPlugin.enabled;
   const rssEnabled = rssPlugin.enabled;
   const sitemapEnabled = sitemapPlugin.enabled;
+  const rssLinkEnabled = rssEnabled && rssPlugin.showLink;
+  const sitemapLinkEnabled = sitemapEnabled && sitemapPlugin.showLink;
   const dataSaverSource = config.plugins?.dataSaver ?? config.privacy?.dataSaver ?? null;
   const dataSaverEnabled = dataSaverPlugin.enabled;
   const siteSearchEnabled = searchPlugin.enabled;
@@ -724,8 +726,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const localPosts = posts.filter((post) => post.lang === language);
     const localPages = regularPages.filter((page) => page.lang === language);
     const languageHasRss = language === defaultLanguage || (/^[A-Za-z0-9-]{1,64}$/.test(language) && outputLanguages.includes(language));
-    const hasRss = Boolean(rssEnabled && siteBaseUrl && languageHasRss);
-    const hasSitemap = Boolean(sitemapEnabled && siteBaseUrl);
+    const hasRss = Boolean(rssLinkEnabled && siteBaseUrl && languageHasRss);
+    const hasSitemap = Boolean(sitemapLinkEnabled && siteBaseUrl);
     const rssHref = language === defaultLanguage ? "/rss.xml" : "/rss/" + language + ".xml";
     const dataSaverLabels = { ...dataSaverPlugin.pageConfig(language, config.site.url || config.site.title), ...(selectLocaleValue(dataSaverSource?.labels, language, {}) || {}) };
     const footerLinks = buildFooterLinkItems(selectLocaleValue(config.site.footerLinks, language, []));
@@ -907,8 +909,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const content = localizeErrorValue(errorSettings.content, "");
     const contentHtml = content ? renderMarkdown(content, { copyCode: false }).html : "";
     const pageHtml = `<section class="ep-error-page" aria-labelledby="ep-error-code"><p class="ep-error-code" id="ep-error-code">${escapeHtml(spec.code)}</p>${contentHtml}<p class="ep-error-home"><a class="ep-error-home-link" href="/">${escapeHtml(homeLabel)}</a></p></section>`;
-    const hasRss = Boolean(rssEnabled && siteBaseUrl);
-    const hasSitemap = Boolean(sitemapEnabled && siteBaseUrl);
+    const hasRss = Boolean(rssLinkEnabled && siteBaseUrl);
+    const hasSitemap = Boolean(sitemapLinkEnabled && siteBaseUrl);
     const errorFooterLinks = buildFooterLinkItems(selectLocaleValue(config.site.footerLinks, defaultErrorLanguage, []));
     const errorResourceLinks = [
       ...errorFooterLinks,
