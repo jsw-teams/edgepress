@@ -1,4 +1,4 @@
-const ESCAPE_MARKDOWN = /([\\`*_{}\[\]()#+\-.!|>~])/g;
+const ESCAPE_MARKDOWN = /([\\`*_{}\[\]()#+\-!|>~])/g;
 
 function markdownInline(node) {
   if (node.nodeType === Node.TEXT_NODE) return String(node.nodeValue || "").replace(ESCAPE_MARKDOWN, "\\$1");
@@ -6,6 +6,12 @@ function markdownInline(node) {
   const tag = node.tagName.toLowerCase();
   const content = [...node.childNodes].map(markdownInline).join("");
   if (tag === "br") return "  \n";
+  if (tag === "img") {
+    const src = String(node.getAttribute("src") || "").trim();
+    if (!src || !/^(?:https?:|\/|\.\.?\/|data:image\/(?:png|jpeg|gif|webp);base64,)/i.test(src)) return "";
+    const alt = String(node.getAttribute("alt") || "").replaceAll("]", "\\]");
+    return `![${alt}](${src.replaceAll(")", "%29")})`;
+  }
   if (tag === "strong" || tag === "b") return `**${content}**`;
   if (tag === "em" || tag === "i") return `*${content}*`;
   if (tag === "del" || tag === "s" || tag === "strike") return `~~${content}~~`;

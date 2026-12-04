@@ -11,7 +11,7 @@ npm install
 edgepress s
 ```
 
-Open `http://127.0.0.1:8788`. The editor opens each page as a document: headings, paragraphs, lists, quotes, code, and Notion blocks are edited in place. Use the plus controls or `/` to add blocks, drag blocks to reorder them, and use the contextual block controls to duplicate, delete, or edit structured properties. Switch to **Markdown** to edit the source directly, then return to the document view without leaving the page. Preview opens the generated page at its real route. `Ctrl/Cmd+S` saves, `Ctrl/Cmd+Z` undoes, and `Ctrl/Cmd+K` opens commands.
+Open `http://127.0.0.1:8788`. Articles open as a document canvas: headings, paragraphs, lists, quotes, code, imported Notion blocks, images, and video blocks stay in reading order. Select text for inline bold, italic, strikethrough, code, and link controls. Article details edit date, category, tags, and summary in frontmatter. Media blocks show their content in the canvas and expose source, alternative text, captions, accessible names, and replacement controls beside the media. Use `/` or the plus control to insert blocks, drag to reorder, and open a block's context menu to change type, edit details, duplicate, or delete. **Markdown** shows the same article source. Preview opens the page at its real route. `Ctrl/Cmd+S` saves, `Ctrl/Cmd+Z` undoes, and `Ctrl/Cmd+K` opens commands.
 
 ```sh
 edgepress build    # build a static site into dist/
@@ -34,7 +34,7 @@ The recording shows editing the page body directly, inserting a heading, switchi
 
 - Write articles and pages in `content/posts/*.md` and `content/pages/*.md`.
 - Add visual elements from the document's block picker. Layout data is stored beside Markdown as a `.blocks.json` file and referenced by frontmatter.
-- Import Notion API JSON or block-list responses in the editor. Supported block content is shown in the document surface; structured fields and lossless object details remain available in the contextual inspector. Import/export coverage is described in [Notion import and block editing](docs/NOTION.md).
+- Import Notion API JSON or block-list responses in the editor. Rich text and media appear in the document flow; image, video, audio, and file blocks expose their content and accessible metadata in context. Other structured fields remain editable in the block inspector. Import/export coverage is described in [Notion import and block editing](docs/NOTION.md).
 - Edit the shared site header and footer from the project layout control. Brand text, localized navigation, footer copy, and footer links are saved in `site.layout.json`; saving rebuilds the static output and local preview. Existing trusted footer HTML is presented as editable text and links when this layout is first saved.
 - Use `container`, `section`, `list`, and `component` elements to arrange reusable content. Element styles and responsive overrides are part of the saved data.
 - Save a selected element as a reusable component in `content/components/`.

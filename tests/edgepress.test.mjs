@@ -12,6 +12,7 @@ import { startEditorServer } from "../src/editor/server.js";
 import { parseFrontmatter, renderMarkdown, createContentAst, serializeContentAst, renderContentAst, ELEMENTS_MARKER } from "../src/content.js";
 import { renderElementTree } from "../src/blocks.js";
 import { duplicateMarkdownNode, getMarkdownNodes, replaceMarkdownNode } from "../src/editor/markdown.js";
+import { markdownSourceFromEditable } from "../src/editor/document-blocks.js";
 import { loadTheme, renderTemplate } from "../src/theme-engine.js";
 
 const root = resolve(process.cwd());
@@ -138,6 +139,21 @@ test("Markdown parser extracts frontmatter, headings TOC, tables, and code block
 test("Markdown paragraph editing preserves hard breaks and soft-wrapped lines", () => {
   const { html } = renderMarkdown("First line  \nsecond line\nthird line");
   assert.equal(html, "<p>First line<br>second line third line</p>");
+});
+
+test("Markdown document canvas preserves image content and alternative text", () => {
+  const originalNode = globalThis.Node;
+  globalThis.Node = { TEXT_NODE: 3, ELEMENT_NODE: 1 };
+  try {
+    const image = { nodeType: 1, tagName: "IMG", childNodes: [], getAttribute: (name) => ({ src: "/media/a%20b.png", alt: "Accessible image" })[name] || "" };
+    const paragraph = { nodeType: 1, tagName: "P", childNodes: [image] };
+    assert.equal(markdownSourceFromEditable(paragraph, "paragraph", ""), "![Accessible image](/media/a%20b.png)");
+    const sentence = { nodeType: 1, tagName: "P", childNodes: [{ nodeType: 3, nodeValue: "A sentence." }] };
+    assert.equal(markdownSourceFromEditable(sentence, "paragraph", ""), "A sentence.");
+  } finally {
+    if (originalNode === undefined) delete globalThis.Node;
+    else globalThis.Node = originalNode;
+  }
 });
 
 test("Markdown canvas blocks preserve source edits, deletion, and duplication", () => {

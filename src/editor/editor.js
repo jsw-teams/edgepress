@@ -16,7 +16,7 @@ function setIconLabel(button, name, label) { button.replaceChildren(iconNode(nam
 
 let words = { en: {} };
 
-const state = { locale: "en", project: {}, pluginSettings: {}, extensions: [], notionTypes: [], siteLayout: null, siteLayoutLocale: "", siteLayoutTab: "header", docs: [], current: null, documentLoadId: 0, raw: "", blocks: null, markdownNodes: [], selected: null, blockPickerAnchor: null, blockPickerMode: "replace", pendingMarkdownAnchorStart: null, pendingMarkdownAnchorNodeId: null, pendingMarkdownKind: null, pendingMarkdownNodeId: null, pendingMarkdownHasValue: false, task: "properties", viewport: "desktop", editMode: "write", markdownReturnMode: "write", pane: "pagesPane", assets: [], components: [], dirty: false, previewMode: false, motionAdvanced: false, previewSeq: 0, draftTimer: 0, undo: [], redo: [], editBefore: null, multi: new Set(), draggedId: null };
+const state = { locale: "en", project: {}, pluginSettings: {}, extensions: [], notionTypes: [], siteLayout: null, siteLayoutLocale: "", siteLayoutTab: "header", docs: [], current: null, documentLoadId: 0, raw: "", blocks: null, markdownNodes: [], selected: null, blockPickerAnchor: null, blockPickerMode: "replace", pendingMarkdownAnchorStart: null, pendingMarkdownAnchorNodeId: null, pendingMarkdownKind: null, pendingMarkdownNodeId: null, pendingMarkdownHasValue: false, task: "properties", viewport: "desktop", editMode: "write", markdownReturnMode: "write", pane: "pagesPane", assets: [], components: [], dirty: false, previewMode: false, motionAdvanced: false, previewSeq: 0, draftTimer: 0, undo: [], redo: [], editBefore: null, multi: new Set(), draggedId: null, articlePropertiesOpen: false, inlineRange: null };
 const elementTypes = ["container","section","heading","text","link","button","image","icon","video","audio","list","item","divider","spacer","input","textarea","select","option","custom","component"];
 const actionTypes = ["show","hide","toggleVisibility","setState","toggleState","setText","setData","filter","sort","setStyle","setAttribute","focus","scrollTo","playAnimation","pauseAnimation","reverseAnimation","dispatch","navigate","submit","module","delay","group","branch"];
 
@@ -90,6 +90,49 @@ function setFrontmatterTitle(raw, value) {
   if (index >= 0) lines[index] = property; else lines.unshift(property);
   const end = match[0].match(/\r?\n$/)?.[0] || "\n";
   return `---\n${lines.join("\n")}\n---${end}${source.slice(match[0].length)}`;
+}
+function setFrontmatterField(raw, key, value) {
+  const source = String(raw || "");
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(source);
+  const lines = match ? match[1].split(/\r?\n/) : [];
+  const escaped = String(key).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const property = new RegExp(`^\\s*${escaped}\\s*:`);
+  const index = lines.findIndex((line) => property.test(line));
+  let removeCount = index < 0 ? 0 : 1;
+  while (index >= 0 && /^\s+-\s+/.test(lines[index + removeCount] || "")) removeCount++;
+  const rendered = Array.isArray(value)
+    ? value.map((item) => String(item).trim()).filter(Boolean).length
+      ? [`${key}:`, ...value.map((item) => String(item).trim()).filter(Boolean).map((item) => `  - ${JSON.stringify(item)}`)]
+      : []
+    : String(value ?? "").trim() ? [`${key}: ${JSON.stringify(String(value).trim())}`] : [];
+  if (index >= 0) lines.splice(index, removeCount, ...rendered);
+  else if (rendered.length) lines.push(...rendered);
+  if (!match) return rendered.length ? `---\n${lines.join("\n")}\n---\n\n${source}` : source;
+  return `---\n${lines.join("\n")}\n---\n${source.slice(match[0].length)}`;
+}
+function parseEditorFrontmatter(raw) {
+  const match = String(raw || "").replace(/\r\n/g, "\n").match(/^---\n([\s\S]*?)\n---\n/);
+  const data = {};
+  if (!match) return { data };
+  const unquote = (value) => {
+    const text = String(value || "").trim();
+    if (text.startsWith('"') && text.endsWith('"')) { try { return JSON.parse(text); } catch { return text.slice(1, -1); } }
+    if (text.startsWith("'") && text.endsWith("'")) return text.slice(1, -1).replace(/''/g, "'");
+    return text;
+  };
+  let listKey = null;
+  for (const line of match[1].split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    if (trimmed.startsWith("- ") && listKey) { data[listKey].push(unquote(trimmed.slice(2))); continue; }
+    const colon = trimmed.indexOf(":");
+    if (colon < 0) continue;
+    const key = trimmed.slice(0, colon).trim(), value = trimmed.slice(colon + 1).trim();
+    if (!value) { data[key] = []; listKey = key; }
+    else if (value.startsWith("[") && value.endsWith("]")) { listKey = null; data[key] = value.slice(1, -1).split(",").map(unquote).filter(Boolean); }
+    else { listKey = null; data[key] = unquote(value); }
+  }
+  return { data };
 }
 
 function applyTranslations() {
@@ -401,12 +444,210 @@ function documentEntries() {
 function documentAction(icon, label, action) {
   const button = document.createElement("button"); button.type = "button"; button.className = "document-block-action"; button.title = label; button.setAttribute("aria-label", label); button.dataset[action] = ""; button.append(iconNode(icon)); return button;
 }
+function setDocumentMediaValue(entry, key, value) {
+  const id = String(entry.node.id || "");
+  const before = snapshot();
+  if (entry.markdown) {
+    const row = [...$("#documentBlocks").children].find((item) => item.dataset.id === id);
+    const preview = row?.querySelector(".document-block-value");
+    const media = preview?.querySelectorAll("img,video,audio")?.[entry.mediaIndex || 0];
+    if (!media) return;
+    if (key === "source") media.setAttribute("src", value);
+    else if (key === "alt" && media.tagName?.toLowerCase() === "img") media.setAttribute("alt", value);
+    const source = markdownSourceFromEditable(preview, entry.node.kind, entry.node.source);
+    if (source !== entry.node.source) {
+      state.raw = replaceMarkdownNode(state.raw, entry.node, source);
+      state.markdownNodes = getMarkdownNodes(state.raw);
+      commitHistory(before); dirty(); renderLayers();
+      if (!$("#markdownDock").hidden) $("#markdownEditor").value = state.raw;
+    }
+    return;
+  }
+  if (entry.notion) {
+    updateNotionNode(id, (target) => {
+      const data = notionData(target);
+      if (key === "source") {
+        if (data.file) data.file = { ...data.file, url: value };
+        else { data.type = "external"; data.external = { ...(data.external || {}), url: value }; delete data.file; }
+      } else if (key === "caption") data.caption = writeRichText(data.caption, value);
+      else if (key === "alt") { target.edgepress_alt = value; if (value.trim()) target.edgepress_decorative = false; }
+      else if (key === "accessibleName") target.edgepress_accessible_name = value;
+    });
+    commitHistory(before);
+    return;
+  }
+  updateNode(id, (target) => {
+    target.props ||= {};
+    if (key === "source") target.props.src = value;
+    else if (key === "caption") target.props.caption = value;
+    else if (key === "alt") target.props.alt = value;
+    else if (key === "accessibleName") target.props.accessibleName = value;
+  });
+  commitHistory(before);
+}
+function renderDocumentMediaControls(entry, preview) {
+  const node = entry.node, type = entry.notion ? notionType(node) : node.type;
+  const notionMedia = entry.notion && ["image", "video", "audio", "pdf", "file"].includes(type);
+  const elementMedia = entry.element && ["image", "video", "audio"].includes(type);
+  const inlineMedia = entry.markdown && preview?.querySelector("img,video,audio");
+  if (!notionMedia && !elementMedia && !inlineMedia) return null;
+  const data = entry.notion ? notionData(node) : node.props || {};
+  const mediaNodes = inlineMedia ? [...preview.querySelectorAll("img,video,audio")] : [preview?.matches?.("img,video,audio,a") ? preview : preview?.querySelector?.("img,video,audio,a")].filter(Boolean);
+  if (!mediaNodes.length && (notionMedia || elementMedia)) mediaNodes.push({ tagName: type === "image" ? "IMG" : type === "video" ? "VIDEO" : type === "audio" ? "AUDIO" : "A", getAttribute: () => "" });
+  const controls = document.createElement("div"); controls.className = "document-media-controls";
+  mediaNodes.forEach((media, mediaIndex) => {
+    const fields = document.createElement("div"); fields.className = "document-media-fields";
+    const addField = (key, labelKey, value) => {
+      const label = document.createElement("label"); label.className = "document-media-field";
+      const caption = document.createElement("span"); caption.textContent = t(labelKey);
+      const input = document.createElement("input"); input.type = "text"; input.value = String(value || ""); input.autocomplete = "off"; input.setAttribute("aria-label", caption.textContent);
+      input.addEventListener("change", () => {
+        const next = input.value.trim();
+        if (key === "source" && !safeMediaSource(next)) { input.setCustomValidity(t("invalidMediaUrl")); input.reportValidity(); return; }
+        input.setCustomValidity(""); setDocumentMediaValue({ ...entry, mediaIndex }, key, next);
+      });
+      label.append(caption, input); fields.append(label);
+    };
+    const mediaType = media.tagName.toLowerCase();
+    const url = entry.notion ? mediaUrlForEditor(data) : entry.element ? data.src || media.getAttribute("src") : media.getAttribute("src");
+    addField("source", entry.notion ? "notionMediaUrl" : "source", url);
+    if (mediaType === "img") addField("alt", "alternativeText", entry.notion ? node.edgepress_alt || media.getAttribute("alt") : entry.element ? data.alt || media.getAttribute("alt") : media.getAttribute("alt"));
+    if ((entry.notion || entry.element) && ["video", "audio"].includes(type)) addField("accessibleName", "accessibilityName", entry.notion ? node.edgepress_accessible_name || data.accessibility_label || "" : data.accessibleName || "");
+    if (entry.notion && ["image", "video", "audio"].includes(type)) addField("caption", "notionCaption", notionText(node));
+    controls.append(fields);
+  });
+  const mediaType = inlineMedia ? (mediaNodes[0]?.tagName === "IMG" ? "image" : mediaNodes[0]?.tagName === "VIDEO" ? "video" : "audio") : type;
+  const replace = document.createElement("button"); replace.type = "button"; replace.className = "document-media-replace"; replace.append(iconNode("upload"), document.createTextNode(` ${t(mediaType === "image" ? "replaceImage" : "replaceMedia")}`));
+  replace.addEventListener("click", () => { state.selected = String(node.id); $("#assetUpload").click(); });
+  controls.append(replace);
+  return controls;
+}
+function renderArticleProperties() {
+  const panel = $("#articleProperties"), fields = $("#articlePropertyFields");
+  if (!panel || !fields) return;
+  panel.hidden = state.current?.kind !== "post";
+  if (panel.hidden) { fields.replaceChildren(); return; }
+  panel.open = state.articlePropertiesOpen;
+  fields.replaceChildren();
+  const { data } = parseEditorFrontmatter(state.raw);
+  const addField = (key, value, type = "text", multiline = false) => {
+    const id = `article-property-${key}`;
+    const label = document.createElement("label"); label.className = "article-property-field"; label.htmlFor = id;
+    const caption = document.createElement("span"); caption.textContent = t(key === "date" ? "publishDate" : key);
+    const input = multiline ? document.createElement("textarea") : document.createElement("input");
+    input.id = id; input.value = Array.isArray(value) ? value.join(", ") : String(value || "");
+    input.setAttribute("aria-label", caption.textContent);
+    if (input instanceof HTMLInputElement) input.type = type;
+    if (multiline) input.rows = 2;
+    input.addEventListener("change", () => {
+      const next = key === "tags" ? input.value.split(",").map((item) => item.trim()).filter(Boolean) : input.value;
+      const before = snapshot();
+      state.raw = setFrontmatterField(state.raw, key, next);
+      state.markdownNodes = getMarkdownNodes(state.raw);
+      if (!$("#markdownDock").hidden) $("#markdownEditor").value = state.raw;
+      commitHistory(before); dirty(); renderDocumentList($("#pageSearch").value); renderDocumentEditor(); renderInspector();
+    });
+    label.append(caption, input); fields.append(label);
+  };
+  addField("date", data.date || "", "date");
+  addField("category", data.category || "");
+  addField("tags", data.tags || []);
+  addField("summary", data.summary || "", "text", true);
+}
+function safeMediaSource(value) {
+  const source = String(value || "").trim();
+  if (!source) return true;
+  if (/^(?:https?:\/\/|\/|\.\.?\/)/i.test(source)) {
+    try { return ["http:", "https:"].includes(new URL(source, location.origin).protocol); } catch { return false; }
+  }
+  return false;
+}
+function hideInlineFormatToolbar() {
+  const toolbar = $("#inlineFormatToolbar");
+  if (toolbar) { toolbar.hidden = true; $("#inlineLinkForm").hidden = true; }
+}
+function updateInlineFormatToolbar() {
+  const toolbar = $("#inlineFormatToolbar");
+  if (!toolbar || !currentDocumentEditor() || state.previewMode) { hideInlineFormatToolbar(); return; }
+  if (!toolbar.hidden && toolbar.contains(document.activeElement)) return;
+  const selection = document.getSelection();
+  if (!selection?.rangeCount || selection.isCollapsed) { hideInlineFormatToolbar(); return; }
+  const range = selection.getRangeAt(0);
+  const editable = range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
+    ? range.commonAncestorContainer.closest?.("[data-document-editable]")
+    : range.commonAncestorContainer.parentElement?.closest("[data-document-editable]");
+  if (!editable || !$("#documentEditor").contains(editable)) { hideInlineFormatToolbar(); return; }
+  state.inlineRange = range.cloneRange();
+  const rect = range.getBoundingClientRect();
+  if (!rect.width && !rect.height) { hideInlineFormatToolbar(); return; }
+  toolbar.hidden = false;
+  const bounds = toolbar.getBoundingClientRect(), width = bounds.width || 250, height = bounds.height || 40;
+  let top = rect.top - height - 10;
+  if (top < 8) top = rect.bottom + 10;
+  toolbar.style.left = `${Math.max(8, Math.min(window.innerWidth - width - 8, rect.left + rect.width / 2 - width / 2))}px`;
+  toolbar.style.top = `${Math.max(8, Math.min(window.innerHeight - height - 8, top))}px`;
+}
+function restoreInlineSelection() {
+  const range = state.inlineRange;
+  if (!range || !range.startContainer.isConnected || !range.endContainer.isConnected) return null;
+  const selection = document.getSelection();
+  selection.removeAllRanges(); selection.addRange(range);
+  const editable = range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
+    ? range.commonAncestorContainer.closest?.("[data-document-editable]")
+    : range.commonAncestorContainer.parentElement?.closest("[data-document-editable]");
+  return editable && $("#documentEditor").contains(editable) ? editable : null;
+}
+function dispatchInlineInput(editable, inputType) {
+  editable.dispatchEvent(new InputEvent("input", { bubbles: true, inputType }));
+  updateInlineFormatToolbar();
+}
+function applyInlineFormat(action) {
+  const editable = restoreInlineSelection();
+  if (!editable) return;
+  beginFieldEdit();
+  if (action === "code") {
+    const selection = document.getSelection();
+    if (!selection?.rangeCount || selection.isCollapsed) return;
+    const range = selection.getRangeAt(0);
+    const code = document.createElement("code"); code.append(range.extractContents());
+    range.insertNode(code); range.selectNodeContents(code);
+    selection.removeAllRanges(); selection.addRange(range);
+    state.inlineRange = range.cloneRange();
+    dispatchInlineInput(editable, "formatCode");
+    return;
+  }
+  const command = action === "strikethrough" ? "strikeThrough" : action;
+  try { document.execCommand(command, false); } catch { return; }
+  dispatchInlineInput(editable, `format${command}`);
+}
+function safeDocumentLink(value) {
+  const href = String(value || "").trim();
+  if (!href || /^(?:https?:\/\/|mailto:|tel:|\/|#|\.\.?\/)/i.test(href)) {
+    if (!href || /^(?:mailto:|tel:|\/|#|\.\.?\/)/i.test(href)) return href;
+    try { return ["http:", "https:"].includes(new URL(href).protocol) ? href : ""; } catch { return ""; }
+  }
+  return "";
+}
+function applyInlineLink(value) {
+  const editable = restoreInlineSelection(), href = safeDocumentLink(value);
+  if (!editable || !href) return false;
+  beginFieldEdit();
+  try { document.execCommand("createLink", false, href); } catch { return false; }
+  dispatchInlineInput(editable, "createLink");
+  return true;
+}
+function openBlockConversion(id) {
+  finishDocumentInput();
+  state.selected = id; state.blockPickerAnchor = id; state.blockPickerMode = "replace";
+  $("#elementPicker").hidden = false; $("#elementSearch").value = ""; renderElementOptions(); $("#elementSearch").focus();
+}
 function renderDocumentEditor() {
   const title = $("#documentTitle"), list = $("#documentBlocks");
   if (!title || !list) return;
   title.dataset.placeholder = t("documentTitlePlaceholder");
   title.textContent = state.current?.title || "";
   $("#documentBreadcrumb").textContent = state.current?.title || "";
+  renderArticleProperties();
   list.replaceChildren();
   const entries = documentEntries();
   const notionPresent = Boolean(state.blocks?.notion?.blocks?.length);
@@ -415,15 +656,30 @@ function renderDocumentEditor() {
     const node = entry.node, id = String(node.id || "");
     const row = document.createElement("div"); row.className = `document-block${state.selected === id ? " is-selected" : ""}`; row.dataset.id = id; row.dataset.nodeKind = entry.element ? "element" : entry.notion ? "notion" : "markdown"; row.dataset.depth = String(Math.min(entry.depth, 8)); row.style.setProperty("--document-depth", String(Math.min(entry.depth, 8))); row.draggable = true; row.setAttribute("role", "listitem");
     const tools = document.createElement("div"); tools.className = "document-block-tools";
-    tools.append(documentAction("stack-2", t("blockActions"), "blockHandle"));
     tools.append(documentAction("plus", t("addBlock"), "blockAdd"));
-    tools.append(documentAction("adjustments-horizontal", t("editBlockDetails"), "blockDetails"));
-    tools.append(documentAction("copy", t("duplicate"), "blockDuplicate"));
-    tools.append(documentAction("trash", t("delete"), "blockDelete"));
+    const menu = document.createElement("details"); menu.className = "document-block-menu";
+    const handle = document.createElement("summary"); handle.className = "document-block-action document-block-handle"; handle.title = t("blockActions"); handle.setAttribute("aria-label", t("blockActions")); handle.append(iconNode("stack-2")); menu.append(handle);
+    const menuItems = document.createElement("div"); menuItems.className = "document-block-menu-items"; menuItems.setAttribute("role", "group"); menuItems.setAttribute("aria-label", t("blockActions"));
+    for (const [icon, labelKey, action] of [["adjustments-horizontal", "editBlockDetails", "blockDetails"], ["copy", "duplicate", "blockDuplicate"], ...(entry.markdown ? [["arrow-forward-up", "changeBlockType", "blockConvert"]] : []), ["trash", "delete", "blockDelete"]]) {
+      const item = document.createElement("button"); item.type = "button"; item.className = `document-block-menu-item${action === "blockDelete" ? " is-danger" : ""}`; item.dataset[action] = ""; item.append(iconNode(icon), document.createTextNode(t(labelKey))); menuItems.append(item);
+    }
+    menu.append(menuItems); tools.append(menu);
     const content = document.createElement("div"); content.className = "document-block-content";
     const type = entry.element ? node.type : entry.notion ? notionType(node) : node.kind;
     let preview = entry.element ? clonePreviewBlock(id, true) : entry.notion ? clonePreviewBlock(id, !notionTextIsDirectlyEditable(node)) : clonePreviewBlock(id);
     const canEdit = !entry.element && (entry.notion ? notionTextIsDirectlyEditable(node) : !["divider", "table"].includes(node.kind));
+    if (!preview && (entry.notion && ["image", "video", "audio", "pdf", "file"].includes(type) || entry.element && ["image", "video", "audio"].includes(type))) {
+      const data = entry.notion ? notionData(node) : node.props || {};
+      const url = entry.notion ? mediaUrlForEditor(data) : data.src;
+      const figure = document.createElement("figure"); figure.className = "ep-notion-media document-media-fallback";
+      if (url && type === "image") { const image = document.createElement("img"); image.src = url; image.alt = entry.notion ? node.edgepress_alt || "" : data.alt || ""; image.loading = "lazy"; figure.append(image); }
+      else if (url && type === "video") { const video = document.createElement("video"); video.src = url; video.controls = true; video.preload = "metadata"; figure.append(video); }
+      else if (url && type === "audio") { const audio = document.createElement("audio"); audio.src = url; audio.controls = true; audio.preload = "metadata"; figure.append(audio); }
+      else if (url) { const link = document.createElement("a"); link.href = url; link.textContent = notionLabel(type); figure.append(link); }
+      else { const empty = document.createElement("div"); empty.className = "document-media-empty"; empty.append(iconNode(type === "image" ? "photo" : type === "video" ? "video" : type === "audio" ? "volume" : "file-text")); const label = document.createElement("span"); label.textContent = t("mediaNeedsSource"); empty.append(label); figure.append(empty); }
+      if (entry.notion && notionText(node)) { const caption = document.createElement("figcaption"); caption.textContent = notionText(node); figure.append(caption); }
+      preview = figure;
+    }
     if (!preview) preview = entry.element ? document.createElement("div") : entry.notion ? notionTextElement(node, notionLabel(type)) : markdownFallback(node);
     if (entry.element) {
       for (const child of [preview, ...$$("[data-ep-id], [data-ep-type], [data-notion-id]", preview)]) { child.removeAttribute("data-ep-id"); child.removeAttribute("data-ep-type"); child.removeAttribute("data-notion-id"); }
@@ -444,12 +700,40 @@ function renderDocumentEditor() {
       preview.contentEditable = "false"; content.classList.add("is-complex");
     }
     content.append(preview);
+    const mediaControls = renderDocumentMediaControls(entry, preview);
+    if (mediaControls) content.append(mediaControls);
     if (!canEdit) { const details = document.createElement("button"); details.type = "button"; details.className = entry.element ? "document-element-open" : "document-block-details"; details.dataset.blockDetails = ""; details.textContent = t("editBlockDetails"); content.append(details); }
     row.append(tools, content); list.append(row);
     if (state.pendingMarkdownKind && state.pendingMarkdownAnchorNodeId === id) list.append(createDocumentComposer());
   }
   if (!state.pendingMarkdownKind || !state.pendingMarkdownAnchorNodeId) list.append(createDocumentComposer());
   $("#documentAddLine").hidden = true;
+}
+function useAssetInDocument(url, file, mediaType) {
+  if (!safeMediaSource(url)) return;
+  const found = findNode(state.selected);
+  const nodeType = found?.notion ? notionType(found.node) : found?.node?.type;
+  const matches = found?.notion ? nodeType === mediaType || mediaType === "pdf" && nodeType === "file"
+    : found && !found.markdown ? nodeType === mediaType
+      : found?.markdown && mediaType === "image" && $("#documentBlocks [data-id=\"" + CSS.escape(found.node.id) + "\"] .document-block-value img");
+  if (matches) {
+    if (found.markdown) setDocumentMediaValue({ ...found, mediaIndex: 0 }, "source", url);
+    else setDocumentMediaValue({ ...found, element: !found.notion }, "source", url);
+    return;
+  }
+  if (mediaType === "pdf") {
+    insertElement("link");
+    const link = findNode(state.selected)?.node;
+    if (link?.type === "link") updateNode(link.id, (target) => { target.props.href = url; target.props.text = file; });
+    return;
+  }
+  insertElement(mediaType);
+  const inserted = findNode(state.selected)?.node;
+  if (inserted?.type === mediaType) updateNode(inserted.id, (target) => {
+    target.props ||= {}; target.props.src = url;
+    if (mediaType === "image") target.props.alt = file;
+    if (mediaType === "video" || mediaType === "audio") target.props.accessibleName = file;
+  });
 }
 function createDocumentComposer() {
   const tailRow = document.createElement("div"); tailRow.className = "document-block document-tail"; tailRow.setAttribute("role", "listitem");
@@ -2159,6 +2443,7 @@ function installListeners() {
   $("#pageList").addEventListener("click",(event)=>{const remove=event.target.closest("[data-delete-page]");if(remove){event.preventDefault();event.stopPropagation();deleteDocument(remove.dataset.deletePage);return;}const button=event.target.closest("[data-file]");if(button)loadDocument(button.dataset.file);});
   $("#documentAddBlock").addEventListener("click",()=>openDocumentBlockPicker(state.selected));
   $("#documentAddLine").addEventListener("click",()=>openDocumentBlockPicker(state.selected));
+  $("#articleProperties").addEventListener("toggle",(event)=>{state.articlePropertiesOpen=event.currentTarget.open;});
   $("#documentTitle").addEventListener("focus",beginFieldEdit);
   $("#documentTitle").addEventListener("input",(event)=>{const value=event.currentTarget.innerText||event.currentTarget.textContent||"";state.raw=setFrontmatterTitle(state.raw,value);state.current={...state.current,title:value};state.markdownNodes=getMarkdownNodes(state.raw);$("#canvasPageTitle").textContent=value;$("#documentBreadcrumb").textContent=value;dirty();});
   $("#documentTitle").addEventListener("blur",()=>setTimeout(()=>{if(!$("#documentEditor").contains(document.activeElement)&&!$("#elementPicker").contains(document.activeElement)){finishDocumentInput();renderDocumentList($("#pageSearch").value);}},40));
@@ -2169,7 +2454,21 @@ function installListeners() {
   documentBlocks.addEventListener("change",(event)=>{const checkbox=event.target.closest("[data-notion-checked]");if(!checkbox)return;const found=findNode(checkbox.closest(".document-block")?.dataset.id);if(!found?.notion)return;notionData(found.node).checked=checkbox.checked;dirty();});
   $("#documentEditor").addEventListener("focusout",(event)=>{if(!event.target.matches("[data-document-editable], [data-document-tail], #documentTitle"))return;setTimeout(()=>{if(!$("#documentEditor").contains(document.activeElement)&&!$("#elementPicker").contains(document.activeElement)){finishDocumentInput();renderDocumentList($("#pageSearch").value);}},40);});
   documentBlocks.addEventListener("keydown",(event)=>{const editable=event.target.closest("[data-document-editable], [data-document-tail]");if(!editable)return;if(event.key==="/"&&!String(editable.innerText||editable.textContent||"").trim()){event.preventDefault();const id=editable.closest(".document-block")?.dataset.id;if(editable.dataset.documentTail==="true")openDocumentBlockPicker(id||state.selected);else openBlockPicker(id);}});
-  documentBlocks.addEventListener("click",(event)=>{const row=event.target.closest(".document-block");if(!row)return;const action=event.target.closest("[data-block-add], [data-block-details], [data-block-duplicate], [data-block-delete]");if(event.target.closest("a")){event.preventDefault();return;}if(action){finishDocumentInput();if(action.hasAttribute("data-block-add")){openDocumentBlockPicker(row.dataset.id||state.selected);return;}state.selected=row.dataset.id||null;if(action.hasAttribute("data-block-details")){renderDocumentEditor();renderInspector();setTask("properties");setDrawerOpen("inspector",true);return;}if(action.hasAttribute("data-block-duplicate")){duplicateSelected();return;}if(action.hasAttribute("data-block-delete")){deleteSelected();return;}}if(row.dataset.id&&event.target.closest(".document-block-content")){state.selected=row.dataset.id;for(const item of $$(".document-block",documentBlocks))item.classList.toggle("is-selected",item===row);}});
+  documentBlocks.addEventListener("click",(event)=>{
+    const row=event.target.closest(".document-block");if(!row)return;
+    const action=event.target.closest("[data-block-add], [data-block-details], [data-block-duplicate], [data-block-delete], [data-block-convert]");
+    if(event.target.closest("a")){event.preventDefault();if(!action)return;}
+    if(action){
+      if(action.hasAttribute("data-block-add")){finishDocumentInput();openDocumentBlockPicker(row.dataset.id||state.selected);return;}
+      finishDocumentInput();state.selected=row.dataset.id||null;
+      const menu=action.closest(".document-block-menu");if(menu)menu.open=false;
+      if(action.hasAttribute("data-block-details")){renderDocumentEditor();renderInspector();setTask("properties");setDrawerOpen("inspector",true);return;}
+      if(action.hasAttribute("data-block-duplicate")){duplicateSelected();return;}
+      if(action.hasAttribute("data-block-delete")){deleteSelected();return;}
+      if(action.hasAttribute("data-block-convert")){openBlockConversion(row.dataset.id);return;}
+    }
+    if(row.dataset.id&&event.target.closest(".document-block-content")){state.selected=row.dataset.id;for(const item of $$(".document-block",documentBlocks))item.classList.toggle("is-selected",item===row);}
+  });
   documentBlocks.addEventListener("dragstart",(event)=>{const row=event.target.closest(".document-block[data-id]");if(!row)return;state.draggedId=row.dataset.id;event.dataTransfer.setData("text/plain",state.draggedId);event.dataTransfer.effectAllowed="move";});
   documentBlocks.addEventListener("dragover",(event)=>{if(event.target.closest(".document-block[data-id]"))event.preventDefault();});
   documentBlocks.addEventListener("drop",(event)=>{const target=event.target.closest(".document-block[data-id]");if(!target||!state.draggedId)return;event.preventDefault();const rect=target.getBoundingClientRect(),placement=event.clientY>=rect.top+rect.height/2?"after":"before";const source=findNode(state.draggedId),destination=findNode(target.dataset.id);if(source?.markdown&&destination?.markdown)moveMarkdownByDrop(state.draggedId,target.dataset.id,placement);else if(source?.notion&&destination?.notion)moveNotionByDrop(state.draggedId,target.dataset.id,placement);else if(source&&!source.markdown&&!source.notion&&destination&&!destination.markdown&&!destination.notion)moveDocumentElementByDrop(state.draggedId,target.dataset.id,placement);state.draggedId=null;});
@@ -2180,11 +2479,16 @@ function installListeners() {
   $("#layerList").addEventListener("dragstart",(event)=>{const row=event.target.closest("[data-id]");if(row){state.draggedId=row.dataset.id;event.dataTransfer.setData("text/plain",state.draggedId);event.dataTransfer.effectAllowed="move";}});
   $("#layerList").addEventListener("dragover",(event)=>{if(event.target.closest("[data-id]"))event.preventDefault();});
   $("#layerList").addEventListener("drop",(event)=>{const row=event.target.closest("[data-id]");if(!row||!state.draggedId)return;event.preventDefault();const source=findNode(state.draggedId),target=findNode(row.dataset.id);if(source?.markdown&&target?.markdown){const rect=row.getBoundingClientRect();moveMarkdownByDrop(state.draggedId,row.dataset.id,event.clientY<rect.top+rect.height/2?"before":"after");}else if(source&&!source.markdown&&target&&!target.markdown){const isNotionParent=target.notion&&state.notionTypes.some((item)=>item.type===notionType(target.node)&&item.hasChildren);moveElement(state.draggedId,row.dataset.id,target.notion?isNotionParent:Boolean(["container","section","list","component"].includes(target.node.type)));}state.draggedId=null;});
-  $("#assetList").addEventListener("click",(event)=>{const button=event.target.closest("[data-url]");if(!button)return;const current=findNode(state.selected)?.node;const mediaType=/\.(?:mp4|webm)$/i.test(button.dataset.file||"")?"video":/\.(?:mp3|m4a|ogg|wav)$/i.test(button.dataset.file||"")?"audio":"image";if(current?.type===mediaType){updateNode(current.id,(target)=>{target.props ||= {};target.props.src=button.dataset.url;if(mediaType==="image"&&!target.props.alt)target.props.alt=button.dataset.file||"";});return;}insertElement(mediaType);const node=findNode(state.selected)?.node;if(node?.type===mediaType)updateNode(node.id,(target)=>{target.props.src=button.dataset.url;target.props.alt=mediaType==="image"?(button.dataset.file||""):"";});});
+  $("#assetList").addEventListener("click",(event)=>{const button=event.target.closest("[data-url]");if(!button)return;const mediaType=/\.(?:mp4|webm)$/i.test(button.dataset.file||"")?"video":/\.(?:mp3|m4a|ogg|wav)$/i.test(button.dataset.file||"")?"audio":/\.pdf$/i.test(button.dataset.file||"")?"pdf":"image";useAssetInDocument(button.dataset.url,button.dataset.file||"",mediaType);});
   $("#componentList").addEventListener("click",(event)=>{const button=event.target.closest("[data-component]");if(!button)return;insertElement("component");const node=findNode(state.selected)?.node;if(node?.type==="component")updateNode(node.id,(target)=>{target.props.component=button.dataset.component;});});
   for(const button of $$("[data-width]"))button.addEventListener("click",()=>{for(const item of $$("[data-width]")){const active=item===button;item.classList.toggle("is-active",active);item.classList.toggle("active",active);}$("#previewFrame").style.width=button.dataset.width;state.viewport=button.dataset.width==="390px"?"mobile":button.dataset.width==="768px"?"tablet":"desktop";renderInspector();});
   $("#insertElementButton").addEventListener("click",openPicker);$("#addElementInline").addEventListener("click",openPicker);
   $("#assetUpload").addEventListener("change",async(event)=>{const file=event.target.files?.[0];if(file)await uploadAsset(file);event.target.value="";});
+  $("#inlineFormatToolbar").addEventListener("mousedown",(event)=>{if(event.target.closest("button"))event.preventDefault();});
+  $("#inlineFormatToolbar").addEventListener("click",(event)=>{const button=event.target.closest("[data-inline-format]");if(!button)return;applyInlineFormat(button.dataset.inlineFormat);});
+  $("#inlineLinkButton").addEventListener("click",()=>{if(!restoreInlineSelection())return;$("#inlineLinkForm").hidden=false;$("#inlineLinkUrl").value="";$("#inlineLinkUrl").focus();});
+  $("#inlineLinkForm").addEventListener("submit",(event)=>{event.preventDefault();const input=$("#inlineLinkUrl");const href=safeDocumentLink(input.value);if(!href){input.setCustomValidity(t("invalidLinkUrl"));input.reportValidity();return;}input.setCustomValidity("");if(applyInlineLink(href)){$("#inlineLinkForm").hidden=true;$("#inlineLinkButton").focus();}});
+  document.addEventListener("selectionchange",updateInlineFormatToolbar);
   $("#elementOptions").addEventListener("click",(event)=>{const block=event.target.closest("[data-markdown-block]");if(block){const kind=block.dataset.markdownBlock;if(currentDocumentEditor()&&state.blockPickerMode==="after"){const anchor=state.blockPickerAnchor?findNode(state.blockPickerAnchor):null;const anchorStart=anchor?.markdown?anchor.node.end:state.raw.length;if(kind==="divider"){state.blockPickerMode="replace";state.blockPickerAnchor=null;$("#elementPicker").hidden=true;insertMarkdownAtDocumentEnd(markdownForKind("",kind),anchorStart);}else setPendingMarkdownBlock(kind,anchor?.markdown?anchor.node.id:null);}else convertMarkdownBlock(state.blockPickerAnchor,kind);return;}const notion=event.target.closest("[data-notion-type]");if(notion){insertNotionBlock(notion.dataset.notionType);return;}const button=event.target.closest("[data-type]");if(button){state.blockPickerAnchor=null;state.blockPickerMode="replace";insertElement(button.dataset.type);}});
   $("#notionImportButton").addEventListener("click",()=>$("#notionImportFile").click());
   $("#notionImportFile").addEventListener("change",(event)=>importNotionFile(event.target.files?.[0]));
@@ -2316,11 +2620,8 @@ async function uploadAsset(file) {
     const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||""));reader.onerror=()=>reject(reader.error||new Error("File read failed"));reader.readAsDataURL(file);});
     const data=dataUrl.slice(dataUrl.indexOf(",")+1);
     const asset=await request("/__edgepress/api/assets",{method:"POST",body:JSON.stringify({name:file.name,type:file.type,data})});
-    const type=file.type.startsWith("video/")?"video":file.type.startsWith("audio/")?"audio":file.type==="application/pdf"?"link":"image";
-    const current=findNode(state.selected)?.node;
-    if(current?.type===type)updateNode(current.id,(target)=>{target.props ||= {};if(type==="link"){target.props.href=asset.url;target.props.text ||= file.name;}else{target.props.src=asset.url;if(type==="image"&&!target.props.alt)target.props.alt=file.name;}});
-    else if(type==="link"){insertElement("link");const node=findNode(state.selected)?.node;if(node)updateNode(node.id,(target)=>{target.props.href=asset.url;target.props.text=file.name;});}
-    else {insertElement(type);const node=findNode(state.selected)?.node;if(node)updateNode(node.id,(target)=>{target.props.src=asset.url;if(type==="image")target.props.alt=file.name;});}
+    const type=file.type.startsWith("video/")?"video":file.type.startsWith("audio/")?"audio":file.type==="application/pdf"?"pdf":"image";
+    useAssetInDocument(asset.url,file.name,type);
     await openAssets();setSaveState(`${file.name}: ${t("saved")}`);
   } catch(error) { setSaveState(error.message,"error"); }
   finally { input.disabled=false; }

@@ -103,9 +103,25 @@
             </header>
             <article class="document-sheet">
               <h1 class="document-title" id="documentTitle" contenteditable="true" role="textbox" aria-multiline="false" data-i18n-placeholder="documentTitlePlaceholder" aria-label="Page title" data-i18n-aria="pageTitle"></h1>
+              <details class="article-properties" id="articleProperties" hidden>
+                <summary><span class="icon ti ti-adjustments-horizontal" aria-hidden="true"></span><span data-i18n="articleProperties">Article details</span></summary>
+                <div class="article-property-fields" id="articlePropertyFields"></div>
+              </details>
               <div class="document-block-list" id="documentBlocks" role="list" aria-label="Document blocks" data-i18n-aria="documentContentLabel"></div>
               <button class="document-add-line" id="documentAddLine" type="button" data-i18n="addFirstBlock">Add a block</button>
             </article>
+            <div class="inline-format-toolbar" id="inlineFormatToolbar" role="toolbar" aria-label="Text formatting" data-i18n-aria="textFormatting" hidden>
+              <button type="button" data-inline-format="bold" aria-label="Bold" title="Bold" data-i18n-aria="bold" data-i18n-title="bold"><strong>B</strong></button>
+              <button type="button" data-inline-format="italic" aria-label="Italic" title="Italic" data-i18n-aria="italic" data-i18n-title="italic"><em>I</em></button>
+              <button type="button" data-inline-format="strikeThrough" aria-label="Strikethrough" title="Strikethrough" data-i18n-aria="strikethrough" data-i18n-title="strikethrough"><span aria-hidden="true">S̶</span></button>
+              <button type="button" data-inline-format="code" aria-label="Inline code" title="Inline code" data-i18n-aria="inlineCode" data-i18n-title="inlineCode"><span class="icon ti ti-code" aria-hidden="true"></span></button>
+              <button type="button" id="inlineLinkButton" aria-label="Add link" title="Add link" data-i18n-aria="addLink" data-i18n-title="addLink"><span class="icon ti ti-link" aria-hidden="true"></span></button>
+              <form id="inlineLinkForm" class="inline-link-form" hidden>
+                <label class="sr-only" for="inlineLinkUrl" data-i18n="linkUrl">Link URL</label>
+                <input id="inlineLinkUrl" type="text" inputmode="url" autocomplete="url" placeholder="https://" aria-label="Link URL" data-i18n-aria="linkUrl">
+                <button type="submit" aria-label="Apply link" title="Apply link" data-i18n-aria="applyLink" data-i18n-title="applyLink"><span class="icon ti ti-check" aria-hidden="true"></span></button>
+              </form>
+            </div>
           </section>
           <iframe id="previewFrame" title="Live page preview"></iframe>
           <div class="canvas-empty" id="emptyState" hidden>
