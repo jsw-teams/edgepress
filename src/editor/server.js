@@ -406,7 +406,7 @@ export async function startEditorServer(config, options = {}) {
         res.end(page);
         return;
       }
-      if (["/_edgepress/editor.js", "/_edgepress/editor.css", "/_edgepress/bootstrap.min.css", "/_edgepress/bridge.js", "/_edgepress/markdown.js", "/_edgepress/tabler-icons.css", "/_edgepress/tabler-icons.json"].includes(url.pathname)) {
+      if (["/_edgepress/editor.js", "/_edgepress/editor.css", "/_edgepress/bootstrap.min.css", "/_edgepress/bridge.js", "/_edgepress/markdown.js", "/_edgepress/notion.js", "/_edgepress/tabler-icons.css", "/_edgepress/tabler-icons.json"].includes(url.pathname)) {
         const file = join(EDITOR_DIR, url.pathname.split("/").at(-1));
         const body = await readFile(file);
         res.writeHead(200, { "Content-Type": MIME[extname(file)], "Content-Length": body.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });

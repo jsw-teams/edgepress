@@ -22,6 +22,12 @@ edgepress new page "About"
 edgepress new "A post"
 ```
 
+### Edit Notion blocks in Studio
+
+![EdgePress Studio applying text formatting, color, and a link to a Notion paragraph, then previewing the saved page](docs/assets/studio-notion-editing.gif)
+
+The recording shows selecting a Notion paragraph, changing its inline style and link, saving the block, and previewing the generated page.
+
 `edgepress s` opens the visual editor and local preview. `edgepress dev` remains the production-style static preview on port 8787.
 
 ## Content and design

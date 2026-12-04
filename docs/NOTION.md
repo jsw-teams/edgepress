@@ -12,9 +12,9 @@ Editor creation and Notion API creation are separate capabilities. The insert me
 
 ## Notion objects
 
-JSON imports preserve the source envelope and unknown fields for blocks, pages, databases, data sources, views, comments, comment attachments, comment display names, files, file uploads, users, parents, emoji, custom emoji, icons, external resources, and unfurl attributes. The editor exposes the preserved object graph as JSON when no individual block is selected. Editing the block tree is kept separate from editing the imported object envelope.
+JSON imports preserve the source envelope and unknown fields for blocks, pages, databases, data sources, views, comments, comment attachments, comment display names, files, file uploads, users, parents, emoji, custom emoji, icons, external resources, and unfurl attributes. A Notion `list` response contributes only actual block records to the content tree; pages, users, files, and other objects remain in the separate object graph. The editor exposes the preserved object graph as JSON when no individual block is selected. Editing the block tree is kept separate from editing the imported object envelope.
 
-Export writes an EdgePress Notion document sidecar. It includes the current editable block tree and preserved object source. When the source contains a top-level block list, export synchronizes its block records with the edited tree while retaining the response envelope and non-block fields.
+Export writes an EdgePress Notion document sidecar. It includes the current editable block tree and preserved object source. When the source contains a block list, export synchronizes insertions, edits, reordering, and deletions while retaining list pagination, response fields, non-block records, and unknown object fields.
 
 ## Import and Markdown view
 

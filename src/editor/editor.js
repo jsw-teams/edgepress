@@ -1,4 +1,5 @@
 import { duplicateMarkdownNode, getMarkdownNodes, moveMarkdownNode, replaceMarkdownNode } from "./markdown.js";
+import { notionBlocksFromImport, notionObjectRecords, synchronizeNotionSourceObject } from "./notion.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -1507,17 +1508,9 @@ async function importNotionFile(file) {
   if (file.size > 10 * 1024 * 1024) { setSaveState(t("notionImportTooLarge"), "error"); return; }
   try {
     const parsed = JSON.parse(await file.text());
-    let value = parsed, blocks = [];
-    if (Array.isArray(parsed)) blocks = parsed;
-    else if (parsed && typeof parsed === "object") {
-      if (Array.isArray(parsed.blocks)) blocks = parsed.blocks;
-      else if (Array.isArray(parsed.results) && (parsed.object === "list" || parsed.results.every((item) => item?.object === "block" || item?.type))) blocks = parsed.results;
-      else if (Array.isArray(parsed.records) && parsed.records.every((item) => item?.object === "block")) blocks = parsed.records;
-      else if (parsed.object === "block" || parsed.type && parsed.object === "block") blocks = [parsed];
-      else if (parsed.object === "page" && Array.isArray(parsed.children)) blocks = parsed.children;
-    }
-    const sourceRecord = Array.isArray(parsed) ? null : parsed && typeof parsed === "object" ? clone(parsed) : null;
-    const imported = normalizeNotionForEditor(value, blocks, sourceRecord);
+    const blocks = notionBlocksFromImport(parsed);
+    const sourceRecord = parsed && typeof parsed === "object" ? clone(parsed) : null;
+    const imported = normalizeNotionForEditor(parsed, blocks, sourceRecord);
     const before = snapshot();
     const target = ensureBlocks(); target.notion = imported;
     if (blocks.length && !state.raw.includes("<!-- edgepress:notion -->")) state.raw = `${state.raw.replace(/\s*$/, "")}\n\n<!-- edgepress:notion -->\n`;
@@ -1554,30 +1547,21 @@ function normalizeNotionForEditor(source, blocks, sourceRecord) {
   return normalized;
 }
 function extractNotionRecords(value) {
-  if (!value || typeof value !== "object") return [];
-  if (Array.isArray(value)) return value;
-  if (Array.isArray(value.records)) return value.records;
-  if (Array.isArray(value.results)) return value.results;
-  return [value];
+  return notionObjectRecords(value);
 }
 function synchronizeNotionSource(notion) {
   const output = clone(notion);
   const blocks = clone(output.blocks || []);
   const source = output.sourceObject;
-  if (Array.isArray(source)) output.sourceObject = blocks;
-  else if (source && typeof source === "object") {
-    if (source.object === "list" && Array.isArray(source.results) && source.results.every((item) => item?.object === "block")) source.results = blocks;
-    else if (source.object === "block" && blocks.length === 1) Object.assign(source, blocks[0]);
-    else if (source.object === "page" && Array.isArray(source.children)) source.children = blocks;
-    else if (Array.isArray(source.blocks)) source.blocks = blocks;
-    else if (Array.isArray(source.records) && source.records.every((item) => item?.object === "block")) source.records = blocks;
-    output.sourceObject = source;
+  if (source && typeof source === "object") {
+    output.sourceObject = synchronizeNotionSourceObject(source, blocks);
+    const synchronized = output.sourceObject;
     output.objectGraph = {
       ...(output.objectGraph || {}),
       format: "notion-object-graph",
-      records: clone(extractNotionRecords(source)),
-      raw: clone(source),
-      objectTypes: [...new Set(extractNotionRecords(source).map((record) => String(record?.object || record?.type || "unknown")))]
+      records: clone(extractNotionRecords(synchronized)),
+      raw: clone(synchronized),
+      objectTypes: [...new Set(extractNotionRecords(synchronized).map((record) => String(record?.object || record?.type || "unknown")))]
     };
   }
   return output;

@@ -16,6 +16,7 @@ import enEditor from "../src/editor/locales/en.js";
 import zhCNEditor from "../src/editor/locales/zh-CN.js";
 import zhTWEditor from "../src/editor/locales/zh-TW.js";
 import jaEditor from "../src/editor/locales/ja.js";
+import { isNotionBlockRecord, notionBlocksFromImport, notionObjectRecords, synchronizeNotionSourceObject } from "../src/editor/notion.js";
 
 const richText = [{
   type: "text",
@@ -59,6 +60,36 @@ test("Notion response and object types are represented without dropping unknown 
   assert.equal(graph.records[1].paragraph.future_block_field, "keep me");
   assert.deepEqual(graph.raw, source);
   assert.deepEqual(graph.raw.future_envelope_field, [1, 2, 3]);
+});
+
+test("Notion object lists separate content blocks from page and other object records", () => {
+  const page = { object: "page", id: "page-1", title: "A page", future_page_field: { keep: true } };
+  const first = block("paragraph", { rich_text: richText }, { id: "block-1" });
+  const second = block("paragraph", { rich_text: richText }, { id: "block-2" });
+  const source = { object: "list", type: "page", results: [page], has_more: true, next_cursor: "cursor-1" };
+  assert.deepEqual(notionBlocksFromImport(source), []);
+  assert.deepEqual(notionObjectRecords(source), [page]);
+  assert.equal(isNotionBlockRecord(page), false);
+  assert.equal(isNotionBlockRecord(first), true);
+
+  const mixed = { object: "list", type: "block", results: [first, page, second], has_more: true, next_cursor: "cursor-2", future_envelope_field: "keep" };
+  assert.deepEqual(notionBlocksFromImport(mixed), [first, second]);
+  const editedSecond = { ...second, paragraph: { rich_text: [{ ...richText[0], text: { content: "edited" }, plain_text: "edited" }], future_block_field: true } };
+  const added = block("quote", { rich_text: richText }, { id: "block-3" });
+  const exported = synchronizeNotionSourceObject(mixed, [editedSecond, added]);
+  assert.equal(exported.has_more, true);
+  assert.equal(exported.next_cursor, "cursor-2");
+  assert.equal(exported.future_envelope_field, "keep");
+  assert.deepEqual(exported.results, [editedSecond, page, added]);
+  assert.deepEqual(exported.results[1].future_page_field, { keep: true });
+  assert.equal(mixed.results[0].paragraph.rich_text[0].plain_text, "Example text");
+
+  const deleted = synchronizeNotionSourceObject(mixed, [editedSecond]);
+  assert.deepEqual(deleted.results, [editedSecond, page]);
+  const singleDeleted = synchronizeNotionSourceObject(first, []);
+  assert.deepEqual(singleDeleted.results, []);
+  const emptied = synchronizeNotionSourceObject({ object: "list", type: "block", results: [], has_more: false }, []);
+  assert.deepEqual(emptied.results, []);
 });
 
 test("Notion blocks retain source data through normalization, Markdown view, and JSON sidecar export", () => {
