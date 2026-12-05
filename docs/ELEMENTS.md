@@ -27,7 +27,7 @@ blocks: example.blocks.json
 }
 ```
 
-Markdown remains the source of truth for ordinary prose. Notion blocks and visual layout data share the page's block sidecar and are edited in document order on the canvas; there is no separate element-tree panel. `<!-- edgepress:elements -->` is an optional insertion point for visual layout data among Markdown sections. When the marker is absent, existing Markdown keeps its original order and visual elements render after it. Authors can mix prose and layouts without converting every paragraph into a JSON record.
+Markdown remains the source of truth for ordinary prose. Notion blocks and visual layout data share the page's block sidecar and the common document AST. They appear in document order on the canvas; nested visual elements each have their own row and controls, and there is no separate element-tree panel. `<!-- edgepress:elements -->` is an optional insertion point for visual layout data among Markdown sections. When the marker is absent, existing Markdown keeps its original order and visual elements render after it. Authors can mix prose and layouts without converting every paragraph into a JSON record.
 
 Supported built-in types include text, heading, link, button, image, Tabler icon, video, audio, container, section, list, item, divider, spacer, input, textarea, select, option, and custom element. IDs must be unique within the rendered layout. The renderer validates nesting, CSS names and values, CSS classes, accessible names, and URLs before emitting markup.
 

@@ -4,9 +4,9 @@ Start the local preview server with `edgepress server` or `edgepress s`. It bind
 
 ## Document editing
 
-The document canvas edits page content in reading order. Headings, paragraphs, lists, quotes, code blocks, tables, images, and imported Notion blocks use their content-specific presentation and editing behavior. Text is edited in place; selecting a passage opens formatting controls for bold, italic, strikethrough, inline code, and links. The Markdown view uses the same full-size canvas as the document view and shows the complete source with a line-number rail. Both views edit the same Markdown-backed document.
+The document canvas edits page content in reading order. Headings, paragraphs, lists, quotes, code blocks, tables, images, imported Notion blocks, and visual elements use their content-specific presentation and editing behavior. Text is edited in place; selecting a passage opens formatting controls for bold, italic, strikethrough, inline code, and links. The Markdown view uses the same full-size canvas as the document view and shows the complete source with a line-number rail. Both views edit the same Markdown-backed document.
 
-Use the plus controls or `/` to insert blocks. Drag the adjacent grip to reorder them. A block's own action menu provides move, duplicate, and delete actions; Delete also removes a focused block when the caret is not inside text. Selecting a block does not open a separate selected-element inspector.
+Use the plus controls or `/` to insert blocks. Drag the adjacent grip or use the block action menu to reorder. Each visual element, including nested children, has its own row and actions. The same menu supports opening the block's contextual properties, duplication, and deletion; Delete also removes a focused block when the caret is not inside text.
 
 Images and video or audio blocks appear as media previews in the same document flow. Their source, image alternative text, captions, and media accessible names can be changed beside the preview; **Replace** opens the project asset picker or upload flow. Markdown images remain ordinary `![alt](url)` source when changed on the canvas. Empty Notion media blocks show a clear source prompt rather than a broken-image glyph.
 
@@ -19,6 +19,10 @@ The left project panel switches between pages and assets. Resize it with the sep
 New pages start as blank pages and can be edited on the Canvas or Markdown view. Imported frontmatter is preserved. Site layout remains in `site.layout.json`.
 
 Visual element layouts remain stored in a sibling `*.blocks.json` file referenced by Markdown frontmatter. The document canvas exposes supported content editing inline. Imported Notion data with no dedicated editor control remains intact and can be inspected in the block's collapsed original-data section.
+
+Generated home and archive pages are included in the page list even before a Markdown source exists. Opening them shows a virtual document; Save creates the corresponding source file. The archive page retains its generated post list while allowing its title and introductory Markdown to be edited.
+
+Code content is edited in a visible high-contrast code surface. The language control detects common languages, presents the language-specific label and Tabler icon, and provides a searchable picker for the full Notion code-language list. The picker supports keyboard navigation and Escape.
 
 ## Notion content
 

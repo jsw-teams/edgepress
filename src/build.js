@@ -493,7 +493,22 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
 
   // 4. 并发解析所有文章与独立页面（支持增量哈希命中）
   const postFiles = await listMarkdownFiles(join(contentDir, "posts"));
+  const overrides = options.overrides || new Map();
+  const getOverride = (file) => overrides instanceof Map
+    ? overrides.get(resolve(file))
+    : overrides[resolve(file)];
   const pageFiles = await listMarkdownFiles(join(contentDir, "pages"));
+  if (options.editorPreview === true) {
+    const known = new Set(pageFiles.map((file) => resolve(file)));
+    const candidates = overrides instanceof Map ? [...overrides.keys()] : Object.keys(overrides);
+    for (const candidate of candidates) {
+      const file = resolve(candidate);
+      if (file.startsWith(resolve(join(contentDir, "pages")) + sep) && file.endsWith(".md") && !known.has(file)) {
+        pageFiles.push(file);
+        known.add(file);
+      }
+    }
+  }
   const components = Object.create(null);
   const componentFiles = await listJsonFiles(join(contentDir, "components"));
   for (const file of componentFiles) {
@@ -507,11 +522,6 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     try { renderElementTree({ elements: component.elements }, { components }); }
     catch (error) { throw new Error(`Invalid reusable component "${name}": ${error.message}`); }
   }
-  const overrides = options.overrides || new Map();
-  const getOverride = (file) => overrides instanceof Map
-    ? overrides.get(resolve(file))
-    : overrides[resolve(file)];
-
   const parseDoc = async (file, kind) => {
     const override = getOverride(file);
     const raw = override?.raw ?? await readFile(file, "utf8");
@@ -610,6 +620,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       canonical,
       translationKey: String(parsed.data.translationKey || parsed.data.translation || ""),
       homepage: Boolean(parsed.data.homepage),
+      archive: Boolean(parsed.data.archive) || /\/archives\/?$/.test(url.split(/[?#]/, 1)[0]),
       readMinutes: parsed.readMinutes,
       html: parsed.html,
       body: parsed.body,
@@ -718,7 +729,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const homePages = pages.filter((page) => page.homepage);
   const homePage = homePages.find((page) => page.lang === homepageLanguage) || homePages[0];
   const localizedHomePages = homePages.filter((page) => page !== homePage);
-  const regularPages = pages.filter((page) => !page.homepage);
+  const archiveSources = pages.filter((page) => page.archive);
+  const regularPages = pages.filter((page) => !page.homepage && !page.archive);
 
   // 5. 构建页面公共上下文
   const siteBase = {
@@ -743,9 +755,21 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const archiveLanguages = [...new Set([defaultLanguage, ...outputLanguages])];
   const archivePages = archiveLanguages.map((language) => {
     const home = homePages.find((page) => page.lang === language);
+    const source = archiveSources.find((page) => page.lang === language);
     const prefix = language === defaultLanguage ? "" : (home?.url && home.url !== "/" ? home.url.replace(/\/+$/, "") : `/${language.toLowerCase()}`);
-    const url = `${prefix}/archives/`;
-    return { lang: language, url, translationKey: "__edgepress_archives__", canonical: canonicalUrl(url, siteBaseUrl), isArchive: true };
+    const url = source?.url || `${prefix}/archives/`;
+    return {
+      ...(source || {}),
+      lang: language,
+      url,
+      title: source?.title || uiFor(language).archive,
+      heading: source?.title || uiFor(language).archive,
+      description: source?.summary || "",
+      html: source?.html || "",
+      translationKey: source?.translationKey || "__edgepress_archives__",
+      canonical: source?.canonical || canonicalUrl(url, siteBaseUrl),
+      isArchive: true
+    };
   });
 
   function languageDocuments(pageData) {
@@ -921,12 +945,14 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     })),
     ...archivePages.map((archive) => () => {
       const ui = uiFor(archive.lang);
-      const count = posts.filter((post) => post.lang === archive.lang).length;
       return emitPage(archive.url, "archive", {
         ...archive,
-        title: ui.archive,
-        description: `${ui.archiveCountPrefix} ${count} ${ui.archiveCountSuffix}`,
-        url: archive.url
+        title: archive.title || ui.archive,
+        heading: archive.heading || archive.title || ui.archive,
+        url: archive.url,
+        hasToc: Boolean(archive.toc?.length),
+        usesInteractions: Boolean(archive.usesInteractions),
+        usesAnimations: Boolean(archive.usesAnimations)
       });
     }),
     ...posts.map((post) => () =>
@@ -1068,7 +1094,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     ]);
   }
   if (sitemapEnabled && siteBaseUrl) {
-    const sitemapUrls = ["/", ...archivePages.map((archive) => archive.url), ...posts.map((post) => post.url), ...pages.map((page) => page.url)]
+    const sitemapUrls = ["/", ...archivePages.map((archive) => archive.url), ...posts.map((post) => post.url), ...pages.filter((page) => !page.archive).map((page) => page.url)]
       .map((path) => `<url><loc>${escapeHtml(absoluteSiteUrl(path))}</loc></url>`)
       .join("");
     await writeFile(

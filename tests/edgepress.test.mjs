@@ -9,11 +9,12 @@ import { buildSite } from "../src/build.js";
 import { createBuiltInPlugins } from "../src/plugins/index.js";
 import { startStaticServer } from "../src/server.js";
 import { startEditorServer } from "../src/editor/server.js";
-import { parseFrontmatter, renderMarkdown, createContentAst, serializeContentAst, renderContentAst, ELEMENTS_MARKER } from "../src/content.js";
+import { parseFrontmatter, renderMarkdown, createContentAst, serializeContentAst, renderContentAst, ELEMENTS_MARKER, NOTION_MARKER } from "../src/content.js";
 import { renderElementTree } from "../src/blocks.js";
 import { duplicateMarkdownNode, getMarkdownNodes, replaceMarkdownNode } from "../src/editor/markdown.js";
 import { markdownSourceFromEditable } from "../src/editor/document-blocks.js";
 import { loadTheme, renderTemplate } from "../src/theme-engine.js";
+import { codeLanguageIcon, detectCodeLanguage, normalizeCodeLanguage } from "../src/editor/code-language.js";
 
 const root = resolve(process.cwd());
 
@@ -207,10 +208,28 @@ test("Markdown and visual elements share a source-preserving document AST", () =
   const ast = createContentAst(markdown, layout);
   assert.deepEqual(ast.children.map((node) => node.type), ["markdown", "elements", "markdown"]);
   assert.equal(serializeContentAst(ast), markdown);
+  assert.equal(ast.children[1].children[0].id, "ast-button", "visual blocks are part of the shared AST, not a separate editor tree");
   const rendered = renderContentAst(ast, renderMarkdown, renderElementTree);
   assert.ok(rendered.html.indexOf("Before") < rendered.html.indexOf('data-ep-id="ast-button"'));
   assert.ok(rendered.html.indexOf('data-ep-id="ast-button"') < rendered.html.indexOf("After"));
   assert.match(rendered.html, /href="#run"/);
+
+  const combined = createContentAst(`${NOTION_MARKER}${ELEMENTS_MARKER}`, {
+    elements: [{ id: "combined-visual", type: "text", props: { text: "Visual" }, children: [] }],
+    notion: { blocks: [{ id: "combined-notion", type: "paragraph", paragraph: { rich_text: [] } }] }
+  });
+  assert.deepEqual(combined.children.map((node) => node.type), ["notion", "elements"]);
+  assert.equal(combined.children[0].children[0].id, "combined-notion");
+  assert.equal(combined.children[1].children[0].id, "combined-visual");
+});
+
+test("code language picker metadata detects common source languages", () => {
+  assert.equal(detectCodeLanguage("const answer = 42;\nconsole.log(answer);"), "javascript");
+  assert.equal(detectCodeLanguage("def answer():\n    return 42"), "python");
+  assert.equal(detectCodeLanguage('{"answer": 42}'), "json");
+  assert.equal(normalizeCodeLanguage("js"), "javascript");
+  assert.equal(codeLanguageIcon("javascript"), "brand-javascript");
+  assert.equal(detectCodeLanguage("a short note"), "plain text");
 });
 
 test("Tabler icon elements and the optional Bootstrap stylesheet build as local static assets", async () => {
@@ -351,7 +370,7 @@ test("Build omits absolute URL artifacts when the site URL is missing or invalid
   }
 });
 
-test("RSS and Sitemap site plugins independently control files and theme links", async () => {
+test("RSS and Sitemap files are directly available while page links stay hidden by default", async () => {
   const outputDirs = [resolve(root, ".test-dist-rss-off"), resolve(root, ".test-dist-sitemap-off")];
   const cacheDirs = [resolve(root, ".test-cache-rss-off"), resolve(root, ".test-cache-sitemap-off")];
   try {
@@ -362,13 +381,13 @@ test("RSS and Sitemap site plugins independently control files and theme links",
     }, root);
     const rssOffHome = await readFile(resolve(outputDirs[0], "index.html"), "utf8");
     assert.doesNotMatch(rssOffHome, /application\/rss\+xml|href="\/rss\.xml"|href="\/rss\//);
-    assert.match(rssOffHome, /href="\/sitemap\.xml"/);
+    assert.doesNotMatch(rssOffHome, /href="\/sitemap\.xml"/);
     await assert.rejects(readFile(resolve(outputDirs[0], "rss.xml"), "utf8"), { code: "ENOENT" });
     assert.match(await readFile(resolve(outputDirs[0], "sitemap.xml"), "utf8"), /<urlset/);
 
     await buildSite({
       ...baseConfig,
-      plugins: { ...baseConfig.plugins, rss: { enabled: true }, sitemap: { enabled: false } },
+      plugins: { ...baseConfig.plugins, rss: { enabled: true, showLink: true }, sitemap: { enabled: false } },
       build: { ...baseConfig.build, outputDir: outputDirs[1], cacheDir: cacheDirs[1] }
     }, root);
     const sitemapOffHome = await readFile(resolve(outputDirs[1], "index.html"), "utf8");
@@ -812,6 +831,8 @@ test("Studio plugin settings stay outside page metadata and reject invalid plugi
     assert.equal(initial.search.enabled, true);
     assert.equal(initial.rss.enabled, true);
     assert.equal(initial.sitemap.enabled, true);
+    assert.equal(initial.rss.showLink, false);
+    assert.equal(initial.sitemap.showLink, false);
     assert.equal(initial.toc.enabled, false);
     assert.deepEqual(initial.plugins.map((plugin) => plugin.name).sort(), ["consent", "search"]);
     const saveResponse = await fetch(`${baseUrl}/__edgepress/api/plugins`, {
@@ -838,7 +859,7 @@ test("Studio plugin settings stay outside page metadata and reject invalid plugi
     assert.match(output, /ep-data-saver-config/);
     assert.doesNotMatch(output, /ep-toc-config/);
     assert.doesNotMatch(output, /application\/rss\+xml|href="\/rss\.xml"/);
-    assert.match(output, /href="\/sitemap\.xml"/);
+    assert.doesNotMatch(output, /href="\/sitemap\.xml"/);
     await assert.rejects(readFile(resolve(siteDir, "dist/rss.xml"), "utf8"), { code: "ENOENT" });
     assert.match(await readFile(resolve(siteDir, "dist/sitemap.xml"), "utf8"), /<urlset/);
   } finally {
@@ -917,8 +938,8 @@ test("Studio edits localized site headers, navigation, and footers into the stat
     assert.doesNotMatch(english, /Old privacy/);
     assert.match(english, /href="\/privacy\/"[^>]*>Privacy<\/a>/);
     assert.match(english, /href="https:\/\/example\.net\/privacy" target="_blank" rel="noopener noreferrer">Outside<\/a>/);
-    assert.match(english, /href="\/rss\.xml"/);
-    assert.match(english, /href="\/sitemap\.xml"/);
+    assert.doesNotMatch(english, /href="\/rss\.xml"/);
+    assert.doesNotMatch(english, /href="\/sitemap\.xml"/);
     assert.match(chinese, /工作室品牌/);
     assert.match(chinese, /class="ep-nav-link" href="\/zh-cn\/"/);
     assert.match(chinese, /在工作室编辑的中文页脚/);
@@ -1028,6 +1049,75 @@ test("Studio creates pages and imports Markdown into a page that is immediately 
       body: JSON.stringify({ title: "Oversized Import", kind: "page", markdown: "x".repeat(5 * 1024 * 1024 + 1) })
     });
     assert.equal(oversizedResponse.status, 413);
+  } finally {
+    await studio?.close();
+    await rm(siteDir, { recursive: true, force: true });
+  }
+});
+
+test("Studio exposes editable home and archive pages and keeps visual blocks in the document flow", async () => {
+  const siteDir = await mkdtemp(join(tmpdir(), "edgepress-system-pages-"));
+  const rootTemp = `${resolve(tmpdir())}${sep}`;
+  assert.ok(resolve(siteDir).startsWith(rootTemp), "system page fixture must stay in the temp directory");
+  let studio;
+  try {
+    await mkdir(resolve(siteDir, "content/pages"), { recursive: true });
+    const config = {
+      ...baseConfig,
+      site: { ...baseConfig.site, language: "en", title: "System pages fixture" },
+      build: { ...baseConfig.build, contentDir: "content", themesDir: resolve(root, "themes"), outputDir: "dist", cacheDir: ".edgepress-cache" }
+    };
+    studio = await startEditorServer(config, { cwd: siteDir, port: 0 });
+    const baseUrl = `http://${studio.host}:${studio.port}`;
+    const listResponse = await fetch(`${baseUrl}/__edgepress/api/documents`);
+    assert.equal(listResponse.status, 200);
+    const documents = await listResponse.json();
+    const homeItem = documents.find((item) => item.systemPage === "home");
+    const archiveItem = documents.find((item) => item.systemPage === "archive");
+    assert.ok(homeItem?.virtual, "generated homepage is searchable as an editable page");
+    assert.ok(archiveItem?.virtual, "generated archive is searchable as an editable page");
+
+    const homeResponse = await fetch(`${baseUrl}/__edgepress/api/document?file=${encodeURIComponent(homeItem.file)}`);
+    assert.equal(homeResponse.status, 200);
+    const home = await homeResponse.json();
+    assert.equal(home.url, "/");
+    assert.equal(home.virtual, true);
+    const blocks = {
+      version: 1,
+      design: { breakpoints: { mobile: 640, tablet: 960 } },
+      elements: [{ id: "system-parent", type: "section", props: {}, children: [{ id: "system-child", type: "heading", props: { text: "Visual element in the page flow", level: 2 }, children: [] }] }],
+      notion: { version: 1, format: "notion-blocks", blocks: [{ id: "system-notion", type: "paragraph", paragraph: { rich_text: [{ type: "text", text: { content: "Notion block in the page flow", link: null } }] } }] }
+    };
+    const homeRaw = `${home.raw}# Markdown in the page flow\n\n${NOTION_MARKER}\n\n${ELEMENTS_MARKER}\n`;
+    const saveHome = await fetch(`${baseUrl}/__edgepress/api/save`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ file: home.file, raw: homeRaw, blocks })
+    });
+    assert.equal(saveHome.status, 200);
+    const savedHome = await saveHome.json();
+    assert.equal(savedHome.systemPage, "home");
+    assert.equal(savedHome.contentAst.children.find((node) => node.type === "elements").children[0].id, "system-parent");
+    const homePreview = await fetch(`${baseUrl}/?__edgepress_preview=1`);
+    assert.equal(homePreview.status, 200);
+    const homeHtml = await homePreview.text();
+    assert.match(homeHtml, /Markdown in the page flow/);
+    assert.match(homeHtml, /Notion block in the page flow/);
+    assert.match(homeHtml, /Visual element in the page flow/);
+
+    const archiveResponse = await fetch(`${baseUrl}/__edgepress/api/document?file=${encodeURIComponent(archiveItem.file)}`);
+    assert.equal(archiveResponse.status, 200);
+    const archive = await archiveResponse.json();
+    const archiveRaw = `${archive.raw}An introduction written in the archive page editor.\n`;
+    const saveArchive = await fetch(`${baseUrl}/__edgepress/api/save`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ file: archive.file, raw: archiveRaw, blocks: null })
+    });
+    assert.equal(saveArchive.status, 200);
+    const archivePreview = await fetch(`${baseUrl}/archives/?__edgepress_preview=1`);
+    assert.equal(archivePreview.status, 200);
+    assert.match(await archivePreview.text(), /An introduction written in the archive page editor\./);
+    const sitemap = await readFile(resolve(siteDir, "dist/sitemap.xml"), "utf8");
+    assert.equal((sitemap.match(/https:\/\/example\.org\/archives\//g) || []).length, 1, "an editable archive source must not duplicate its generated sitemap URL");
   } finally {
     await studio?.close();
     await rm(siteDir, { recursive: true, force: true });

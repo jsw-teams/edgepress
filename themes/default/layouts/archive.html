@@ -7,7 +7,8 @@
   {{> header}}
   <main class="ep-main" id="main-content">
     <div class="ep-container">
-      <header class="ep-page-header"><div><h1>{{site.ui.archive}}</h1><p>{{site.ui.archiveCountPrefix}} {{site.postCount}} {{site.ui.archiveCountSuffix}}</p></div></header>
+      <header class="ep-page-header"><div><h1>{{page.heading}}</h1><p>{{site.ui.archiveCountPrefix}} {{site.postCount}} {{site.ui.archiveCountSuffix}}</p>{{#if page.description}}<p>{{page.description}}</p>{{/if}}</div></header>
+      {{#if page.html}}<article class="ep-prose ep-archive-intro">{{{page.html}}}</article>{{/if}}
       <section class="ep-post-list" aria-label="{{site.ui.archive}}">
         {{#each posts}}
         <article class="ep-card">

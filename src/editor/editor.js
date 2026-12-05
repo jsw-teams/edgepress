@@ -1,12 +1,12 @@
 import { duplicateMarkdownNode, getMarkdownNodes, moveMarkdownNode, replaceMarkdownNode } from "./markdown.js";
 import { markdownSourceFromEditable, notionRichTextFromEditable, notionTextIsDirectlyEditable } from "./document-blocks.js";
 import { notionBlocksFromImport, notionObjectRecords, synchronizeNotionSourceObject } from "./notion.js";
+import { CODE_LANGUAGES, codeLanguageIcon, codeLanguageLabel, codeLanguageShortLabel, detectCodeLanguage, normalizeCodeLanguage } from "./code-language.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const clone = (value) => value === undefined ? undefined : structuredClone(value);
-const ICON_NAMES = new Set(["adjustments-horizontal","align-left","arrow-back-up","arrow-down","arrow-forward-up","arrow-up","article","box","circle-check","code","columns","copy","device-desktop","device-mobile","device-tablet","file-text","forms","grip-vertical","heading","layout-grid","layout-navbar","layout-sidebar-left-expand","link","list","news","photo","player-pause","player-play","pointer","plus","quote","search","stack-2","table","trash","upload","video","volume","x"]);
-const NOTION_CODE_LANGUAGES = ["abap","abc","agda","arduino","ascii art","assembly","bash","basic","bnf","c","c#","c++","clojure","coffeescript","coq","css","dart","dhall","diff","docker","ebnf","elixir","elm","erlang","f#","flow","fortran","gherkin","glsl","go","graphql","groovy","haskell","hcl","html","idris","java","javascript","json","julia","kotlin","latex","less","lisp","livescript","llvm ir","lua","makefile","markdown","markup","matlab","mathematica","mermaid","nix","notion formula","objective-c","ocaml","pascal","perl","php","plain text","powershell","prolog","protobuf","purescript","python","r","racket","reason","ruby","rust","sass","scala","scheme","scss","shell","smalltalk","solidity","sql","swift","toml","typescript","vb.net","verilog","vhdl","visual basic","webassembly","xml","yaml","java/c/c++/c#"];
+const ICON_NAMES = new Set(["adjustments-horizontal","align-left","arrow-back-up","arrow-down","arrow-forward-up","arrow-up","article","box","braces","brand-css3","brand-docker","brand-golang","brand-html5","brand-javascript","brand-php","brand-powershell","brand-python","brand-react","brand-rust","brand-typescript","brand-vue","circle-check","code","columns","coffee","copy","database","device-desktop","device-mobile","device-tablet","file-code","file-text","forms","grip-vertical","heading","layout-grid","layout-navbar","layout-sidebar-left-expand","link","list","markdown","news","photo","player-pause","player-play","pointer","plus","quote","search","stack-2","table","terminal-2","trash","upload","video","volume","x"]);
 function iconNode(name) {
   if (!ICON_NAMES.has(name)) throw new Error(`Unknown Tabler icon: ${name}`);
   const icon = document.createElement("span");
@@ -272,7 +272,7 @@ function findElementNode(id, list = currentElements(), parent = null) {
 }
 function findNode(id) {
   const element = findElementNode(id);
-  if (element) return element;
+  if (element) return { ...element, element: true };
   const notion = findNotionNode(id);
   if (notion) return notion;
   const index = state.markdownNodes.findIndex((node) => node.id === id);
@@ -290,7 +290,8 @@ function renderHistory() {
 function renderDocumentList(filter = "") {
   const list = $("#pageList");
   list.replaceChildren();
-  const docs = state.docs.filter((doc) => `${doc.title} ${doc.file}`.toLowerCase().includes(filter.toLowerCase()));
+  const docLabel = (doc) => doc.systemPage === "home" ? t("homePage") : doc.systemPage === "archive" ? t("archivePage") : doc.title;
+  const docs = state.docs.filter((doc) => `${docLabel(doc)} ${doc.title} ${doc.file}`.toLowerCase().includes(filter.toLowerCase()));
   for (const doc of docs) {
     const row = document.createElement("div"); row.className = "page-row";
     const button = document.createElement("button");
@@ -298,17 +299,21 @@ function renderDocumentList(filter = "") {
     button.className = `tree-item page-select${state.current?.file === doc.file ? " is-selected" : ""}`;
     button.dataset.file = doc.file;
     const icon = document.createElement("span"); icon.className = "tree-type"; icon.append(iconNode("file-text"));
-    const label = document.createElement("span"); label.className = "tree-label"; label.textContent = doc.title;
+    const label = document.createElement("span"); label.className = "tree-label"; label.textContent = docLabel(doc);
     button.append(icon, label);
-    const remove = document.createElement("button"); remove.type = "button"; remove.className = "page-delete"; remove.dataset.deletePage = doc.file; remove.append(iconNode("trash")); remove.title = t("deletePage"); remove.setAttribute("aria-label", t("deletePage") + ": " + doc.title);
-    row.append(button, remove); list.append(row);
+    row.append(button);
+    if (!doc.virtual) {
+      const remove = document.createElement("button"); remove.type = "button"; remove.className = "page-delete"; remove.dataset.deletePage = doc.file; remove.append(iconNode("trash")); remove.title = t("deletePage"); remove.setAttribute("aria-label", t("deletePage") + ": " + docLabel(doc));
+      row.append(remove);
+    }
+    list.append(row);
   }
   if (!docs.length) { const empty = document.createElement("p"); empty.className = "empty-note"; empty.textContent = t("empty"); list.append(empty); }
   const select = $("#documentSelect");
   const previous = state.current?.file;
   select.replaceChildren();
   for (const doc of state.docs) {
-    const option = document.createElement("option"); option.value = doc.file; option.textContent = doc.title; option.selected = doc.file === previous; select.append(option);
+    const option = document.createElement("option"); option.value = doc.file; option.textContent = docLabel(doc); option.selected = doc.file === previous; select.append(option);
   }
 }
 function previewBlockFor(id) {
@@ -323,6 +328,12 @@ function clonePreviewBlock(id, includeChildren = false) {
   copy.removeAttribute("data-ep-id"); copy.removeAttribute("data-ep-type");
   if (!includeChildren) for (const child of $$('[data-ep-id], [data-notion-id]', copy)) child.remove();
   for (const node of [copy, ...$$("[id]", copy)]) node.removeAttribute("id");
+  return copy;
+}
+function cloneElementPreview(id) {
+  const copy = clonePreviewBlock(id, true);
+  if (!copy) return null;
+  for (const nested of $$('[data-ep-id], [data-ep-type], [data-notion-id]', copy)) nested.remove();
   return copy;
 }
 function markdownFallback(node) {
@@ -398,31 +409,115 @@ function notionTextElement(node, label) {
   if (type === "callout") element.classList.add("ep-notion-callout");
   return element;
 }
+function codeTextForEntry(entry) {
+  if (entry.notion) return notionText(entry.node) || "";
+  const source = String(entry.node.source || "");
+  const match = /^```[^\r\n]*\r?\n([\s\S]*?)\r?\n```\s*$/.exec(source);
+  return match ? match[1] : source.replace(/^```[^\r\n]*\r?\n?/, "").replace(/\r?\n?```\s*$/, "");
+}
+function codeLanguageForEntry(entry) {
+  if (entry.notion) return normalizeCodeLanguage(notionData(entry.node).language || "plain text");
+  return normalizeCodeLanguage(/^```([^\r\n]*)/.exec(entry.node.source || "")?.[1] || "plain text");
+}
+function effectiveCodeLanguage(entry) {
+  const language = codeLanguageForEntry(entry);
+  return language === "plain text" ? detectCodeLanguage(codeTextForEntry(entry)) : language;
+}
+function codeEditorElement(entry) {
+  const language = effectiveCodeLanguage(entry);
+  const editor = document.createElement("pre");
+  const code = document.createElement("code");
+  code.textContent = codeTextForEntry(entry);
+  editor.append(code);
+  editor.className = "document-block-value document-code";
+  editor.contentEditable = "plaintext-only";
+  editor.dataset.documentEditable = "true";
+  editor.spellcheck = false;
+  editor.setAttribute("role", "textbox");
+  editor.setAttribute("aria-multiline", "true");
+  editor.setAttribute("aria-label", `${t("codeBlockEditor")} ${codeLanguageLabel(language)}`);
+  return editor;
+}
+function applyCodeLanguage(entry, value) {
+  const language = normalizeCodeLanguage(value);
+  const before = snapshot();
+  if (entry.notion) {
+    notionData(entry.node).language = language;
+  } else {
+    const marker = language === "plain text" ? "```" : `\`\`\`${language}`;
+    const source = String(entry.node.source || "").replace(/^```[^\r\n]*/, marker);
+    if (source === entry.node.source) return;
+    state.raw = replaceMarkdownNode(state.raw, entry.node, source);
+    state.markdownNodes = getMarkdownNodes(state.raw);
+    if (!$("#markdownDock").hidden) syncMarkdownEditor();
+  }
+  state.activeId = String(entry.node.id || "");
+  commitHistory(before); dirty(); renderDocumentEditor(); renderInspector();
+  requestAnimationFrame(() => $(`#documentBlocks [data-id="${CSS.escape(state.activeId)}"] .document-code-language-trigger`)?.focus());
+}
+let codePickerSequence = 0;
 function createCodeLanguageControl(entry) {
   const node = entry.node;
-  const type = entry.notion ? notionType(node) : node.kind;
-  const current = entry.notion ? String(notionData(node).language || "plain text") : (/^```([^\n]*)/.exec(node.source)?.[1] || "plain text").trim() || "plain text";
-  const label = document.createElement("label"); label.className = "document-code-language";
-  const caption = document.createElement("span"); caption.textContent = t("codeLanguage");
-  const select = document.createElement("select"); select.setAttribute("aria-label", caption.textContent);
-  const values = [...new Set([current, "plain text", ...NOTION_CODE_LANGUAGES])];
-  for (const value of values) { const option = document.createElement("option"); option.value = value; option.textContent = value; option.selected = value === current; select.append(option); }
-  select.addEventListener("focus", beginFieldEdit);
-  select.addEventListener("change", () => {
-    const before = state.editBefore || snapshot();
-    if (entry.notion) notionData(node).language = select.value;
-    else {
-      const source = node.source.replace(/^```[^\n]*/, `\`\`\`${select.value === "plain text" ? "" : select.value}`);
-      state.raw = replaceMarkdownNode(state.raw, node, source);
-      state.markdownNodes = getMarkdownNodes(state.raw);
-      if (!$("#markdownDock").hidden) $("#markdownEditor").value = state.raw;
+  const specified = codeLanguageForEntry(entry);
+  const detected = detectCodeLanguage(codeTextForEntry(entry));
+  const automatic = !String(entry.notion ? notionData(node).language || "" : (/^```([^\r\n]*)/.exec(node.source || "")?.[1] || "")).trim() || specified === "plain text";
+  const displayed = automatic ? detected : specified;
+  const root = document.createElement("div"); root.className = "document-code-language";
+  const caption = document.createElement("span"); caption.className = "document-code-language-caption"; caption.textContent = t("codeLanguage");
+  const id = `code-language-list-${++codePickerSequence}`;
+  const trigger = document.createElement("button"); trigger.type = "button"; trigger.className = "document-code-language-trigger";
+  trigger.setAttribute("aria-haspopup", "listbox"); trigger.setAttribute("aria-expanded", "false"); trigger.setAttribute("aria-controls", id);
+  trigger.setAttribute("aria-label", `${t("codeLanguage")}: ${codeLanguageLabel(displayed)}${automatic ? `, ${t("codeLanguageDetected")}` : ""}`);
+  const icon = iconNode(codeLanguageIcon(displayed)); icon.classList.add("document-code-language-icon");
+  const short = document.createElement("span"); short.className = "document-code-language-short"; short.textContent = codeLanguageShortLabel(displayed); short.setAttribute("aria-hidden", "true");
+  const name = document.createElement("span"); name.className = "document-code-language-name"; name.textContent = codeLanguageLabel(displayed);
+  const status = document.createElement("span"); status.className = "document-code-language-status"; status.textContent = automatic ? t("codeLanguageDetected") : "";
+  const chevron = iconNode("arrow-down"); chevron.classList.add("document-code-language-chevron");
+  trigger.append(icon, short, name, status, chevron);
+  const popover = document.createElement("div"); popover.className = "document-code-language-popover"; popover.hidden = true;
+  const search = document.createElement("input"); search.type = "search"; search.className = "document-code-language-search"; search.placeholder = t("codeLanguageSearch"); search.setAttribute("aria-label", t("codeLanguageSearch"));
+  const detectedButton = document.createElement("button"); detectedButton.type = "button"; detectedButton.className = "document-code-language-detect";
+  const detectedIcon = iconNode(codeLanguageIcon(detected)); detectedIcon.classList.add("document-code-language-icon");
+  const detectedText = document.createElement("span"); detectedText.textContent = `${t("codeLanguageAutoDetect")}: ${codeLanguageLabel(detected)}`;
+  detectedButton.append(detectedIcon, detectedText);
+  const options = document.createElement("div"); options.className = "document-code-language-options"; options.id = id; options.setAttribute("role", "listbox"); options.setAttribute("aria-label", t("codeLanguage"));
+  const values = [...new Set([specified, ...CODE_LANGUAGES])];
+  const renderOptions = (filter = "") => {
+    options.replaceChildren();
+    const filtered = values.filter((value) => codeLanguageLabel(value).toLowerCase().includes(filter.trim().toLowerCase()));
+    for (const value of filtered) {
+      const option = document.createElement("div"); option.className = "document-code-language-option"; option.setAttribute("role", "option"); option.setAttribute("aria-selected", String(normalizeCodeLanguage(value) === specified)); option.tabIndex = -1;
+      const optionIcon = iconNode(codeLanguageIcon(value)); optionIcon.classList.add("document-code-language-icon");
+      const code = document.createElement("span"); code.className = "document-code-language-short"; code.textContent = codeLanguageShortLabel(value); code.setAttribute("aria-hidden", "true");
+      const label = document.createElement("span"); label.textContent = codeLanguageLabel(value);
+      option.append(optionIcon, code, label);
+      option.addEventListener("click", () => { close(); applyCodeLanguage(entry, value); });
+      option.addEventListener("keydown", (event) => {
+        const siblings = [...options.querySelectorAll('[role="option"]')]; const index = siblings.indexOf(option);
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") { event.preventDefault(); siblings[(index + (event.key === "ArrowDown" ? 1 : -1) + siblings.length) % siblings.length]?.focus(); }
+        else if (event.key === "Home" || event.key === "End") { event.preventDefault(); siblings[event.key === "Home" ? 0 : siblings.length - 1]?.focus(); }
+        else if (event.key === "Enter" || event.key === " ") { event.preventDefault(); option.click(); }
+        else if (event.key === "Escape") { event.preventDefault(); close(true); }
+      });
+      options.append(option);
     }
-    endFieldEdit(); dirty(); renderDocumentEditor();
-    const active = $(`#documentBlocks [data-id="${CSS.escape(node.id)}"] .document-code-language select`); active?.focus();
+    if (!filtered.length) { const empty = document.createElement("p"); empty.className = "document-code-language-empty"; empty.textContent = t("noLanguagesFound"); options.append(empty); }
+  };
+  const close = (restoreFocus = false) => { popover.hidden = true; trigger.setAttribute("aria-expanded", "false"); if (restoreFocus) trigger.focus(); };
+  trigger.addEventListener("click", () => {
+    const open = popover.hidden;
+    popover.hidden = !open; trigger.setAttribute("aria-expanded", String(open));
+    if (open) { search.value = ""; renderOptions(); requestAnimationFrame(() => search.focus()); }
   });
-  select.addEventListener("blur", endFieldEdit);
-  label.append(caption, select);
-  return label;
+  search.addEventListener("input", () => renderOptions(search.value));
+  search.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") { event.preventDefault(); close(true); }
+    else if (event.key === "ArrowDown") { event.preventDefault(); options.querySelector('[role="option"]')?.focus(); }
+    else if (event.key === "Enter") { event.preventDefault(); options.querySelector('[role="option"]')?.click(); }
+  });
+  detectedButton.addEventListener("click", () => { close(); applyCodeLanguage(entry, detected); });
+  popover.append(search, detectedButton, options); root.append(caption, trigger, popover);
+  return root;
 }
 function documentEntries() {
   const markdown = new Map();
@@ -430,7 +525,12 @@ function documentEntries() {
   const markers = [...state.raw.matchAll(/<!-- edgepress:(elements|notion) -->/g)].map((match) => match[1]);
   const output = [];
   let notionAdded = false, elementsAdded = false;
-  const appendElements = (elements) => { for (const node of elements) output.push({ node, element: true, depth: 0 }); };
+  const appendElements = (elements, depth = 0) => {
+    for (const node of elements) {
+      output.push({ node, element: true, depth });
+      if (Array.isArray(node.children) && node.children.length) appendElements(node.children, depth + 1);
+    }
+  };
   const appendNotion = (blocks, depth = 0) => {
     for (const node of blocks) {
       output.push({ node, notion: true, depth });
@@ -457,6 +557,15 @@ function openBlockActionMenu(row) {
   state.activeId=id;
   const menu=current.querySelector(".document-block-menu");if(!menu)return;
   menu.open=true;menu.querySelector("button")?.focus();
+}
+function openBlockSettings(id) {
+  finishDocumentInput();
+  state.activeId = String(id || "") || null;
+  state.task = "properties";
+  for (const button of $$(".task-tabs [data-task]")) { const active = button.dataset.task === "properties"; button.classList.toggle("is-active", active); button.classList.toggle("active", active); }
+  renderInspector();
+  setDrawerOpen("right", true);
+  requestAnimationFrame(() => $("#inspectorPanel")?.querySelector("input,textarea,select,button")?.focus());
 }
 function setDocumentMediaValue(entry, key, value) {
   const id = String(entry.node.id || "");
@@ -671,19 +780,22 @@ function renderDocumentEditor() {
     const node = entry.node, id = String(node.id || "");
     const type = entry.element ? node.type : entry.notion ? notionType(node) : node.kind;
     const semanticType = String(type || "block").toLowerCase().replace(/[^a-z0-9_-]+/g, "-");
-    const row = document.createElement("div"); row.className = "document-block document-block--" + semanticType; row.dataset.id = id; row.dataset.blockType = semanticType; row.dataset.nodeKind = entry.element ? "element" : entry.notion ? "notion" : "markdown"; row.dataset.depth = String(Math.min(entry.depth, 8)); row.style.setProperty("--document-depth", String(Math.min(entry.depth, 8))); row.setAttribute("role", "listitem");
+    const row = document.createElement("div"); row.className = "document-block document-block--" + semanticType; row.classList.toggle("is-active", state.activeId === id); row.dataset.id = id; row.dataset.blockType = semanticType; row.dataset.nodeKind = entry.element ? "element" : entry.notion ? "notion" : "markdown"; row.dataset.depth = String(Math.min(entry.depth, 8)); row.style.setProperty("--document-depth", String(Math.min(entry.depth, 8))); row.setAttribute("role", "listitem");
+    const accessibleType = entry.element ? (words[state.locale]?.elements?.[type] || type) : entry.notion ? notionLabel(type) : (words[state.locale]?.blocks?.[type] || type);
+    row.setAttribute("aria-label", `${accessibleType}${entry.depth ? `, ${entry.depth}` : ""}`);
     const tools = document.createElement("div"); tools.className = "document-block-tools";
     tools.append(documentAction("plus", t("addBlock"), "blockAdd"));
     const dragHandle = documentAction("grip-vertical", t("reorderBlock"), "blockHandle"); dragHandle.draggable = true; dragHandle.setAttribute("aria-describedby", "documentBreadcrumb"); tools.append(dragHandle);
     const menu = document.createElement("details"); menu.className = "document-block-menu";
     const handle = document.createElement("summary"); handle.className = "document-block-action document-block-handle"; handle.title = t("blockActions"); handle.setAttribute("aria-label", t("blockActions")); handle.append(iconNode("stack-2")); menu.append(handle);
     const menuItems = document.createElement("div"); menuItems.className = "document-block-menu-items"; menuItems.setAttribute("role", "group"); menuItems.setAttribute("aria-label", t("blockActions"));
-    for (const [icon, labelKey, action] of [["arrow-up", "moveUp", "blockMoveUp"], ["arrow-down", "moveDown", "blockMoveDown"], ["copy", "duplicate", "blockDuplicate"], ["trash", "delete", "blockDelete"]]) {
+    for (const [icon, labelKey, action] of [["adjustments-horizontal", "editBlockSettings", "blockEditSettings"], ["arrow-up", "moveUp", "blockMoveUp"], ["arrow-down", "moveDown", "blockMoveDown"], ["copy", "duplicate", "blockDuplicate"], ["trash", "delete", "blockDelete"]]) {
       const item = document.createElement("button"); item.type = "button"; item.className = `document-block-menu-item${action === "blockDelete" ? " is-danger" : ""}`; item.dataset[action] = ""; item.append(iconNode(icon), document.createTextNode(t(labelKey))); menuItems.append(item);
     }
     menu.append(menuItems); tools.append(menu);
     const content = document.createElement("div"); content.className = "document-block-content document-block-content--" + semanticType;
-    let preview = entry.element ? clonePreviewBlock(id, true) : entry.notion ? clonePreviewBlock(id, false) : clonePreviewBlock(id);
+    const isCodeBlock = (entry.notion && type === "code") || (entry.markdown && node.kind === "code");
+    let preview = isCodeBlock ? codeEditorElement(entry) : entry.element ? cloneElementPreview(id) : entry.notion ? clonePreviewBlock(id, false) : clonePreviewBlock(id);
     const editableElement = entry.element && ["heading", "text", "link", "button", "item", "option"].includes(type) && typeof node.props?.text === "string";
     const editableEquation = entry.notion && type === "equation";
     const canEdit = editableElement || editableEquation || !entry.element && (entry.notion ? notionTextIsDirectlyEditable(node) : !["divider", "table"].includes(node.kind));
@@ -722,14 +834,14 @@ function renderDocumentEditor() {
     if (canEdit) {
       if (editableElement) preview.textContent = node.props.text || "";
       if (editableEquation) preview.textContent = notionData(node).expression || "";
-      preview.contentEditable = "true"; preview.dataset.documentEditable = "true"; preview.spellcheck = true;
+      preview.contentEditable = type === "code" ? "plaintext-only" : "true"; preview.dataset.documentEditable = "true"; preview.spellcheck = type !== "code";
       preview.setAttribute("role", "textbox"); preview.setAttribute("aria-multiline", "true");
-      preview.setAttribute("aria-label", `${entry.notion ? notionLabel(type) : words[state.locale]?.elements?.[type] || type}`.trim());
+      preview.setAttribute("aria-label", type === "code" ? `${t("codeBlockEditor")}: ${codeLanguageLabel(effectiveCodeLanguage(entry))}` : `${entry.notion ? notionLabel(type) : words[state.locale]?.elements?.[type] || type}`.trim());
       if (!preview.textContent.trim()) preview.dataset.placeholder = t("addFirstBlock");
     } else {
       preview.contentEditable = "false"; content.classList.add("is-complex");
     }
-    if ((entry.notion && type === "code") || (entry.markdown && node.kind === "code")) content.append(createCodeLanguageControl(entry));
+    if (isCodeBlock) content.append(createCodeLanguageControl(entry));
     content.append(preview);
     const mediaControls = renderDocumentMediaControls(entry, preview);
     if (mediaControls) content.append(mediaControls);
@@ -1072,7 +1184,7 @@ function renderInspector() {
   $("#interactionWorkspace").hidden = !interactionOpen;
   const found = state.activeId ? findNode(state.activeId) : null;
   const node = found?.node;
-  const selectedExtension=node&&!found?.markdown?state.extensions.find((item)=>item.type===node.type):null;
+  const selectedExtension=node&&found?.element?state.extensions.find((item)=>item.type===node.type):null;
   setText($("#inspectorTitle"), found?.markdown ? node.label : found?.notion ? notionLabel(notionType(node)) : node ? localized(selectedExtension?.label,words[state.locale]?.elements?.[node.type] || node.type) : (state.current?.title || t("nothingSelected")));
   if (state.current) {
     const settings = section(t("pageSettings"));
@@ -2524,7 +2636,7 @@ function handleEditorKey(event) {
     return;
   }
   const command = event.ctrlKey || event.metaKey;
-  const editingText = event.target.closest?.("input,textarea,select,[contenteditable=true]");
+  const editingText = event.target.closest?.('input,textarea,select,[contenteditable="true"],[contenteditable="plaintext-only"]');
   if (editingText && !(command && ["s", "k"].includes(event.key.toLowerCase()))) return;
   if (command && event.key.toLowerCase() === "s") { event.preventDefault(); save(); }
   else if (command && event.key.toLowerCase() === "z" && !event.shiftKey) { event.preventDefault(); undo(); }
@@ -2558,25 +2670,30 @@ function installListeners() {
   documentBlocks.addEventListener("keydown",(event)=>{
     const row=event.target.closest(".document-block[data-id]");
     if((event.key==="ContextMenu"||event.shiftKey&&event.key==="F10")&&row){event.preventDefault();openBlockActionMenu(row);return;}
-    if(event.key==="Delete"&&row&&!event.target.closest("[contenteditable=true],input,textarea,select")){event.preventDefault();state.activeId=row.dataset.id;deleteSelected();return;}
+    if(event.key==="Delete"&&row&&!event.target.closest('[contenteditable="true"], [contenteditable="plaintext-only"], input, textarea, select')){event.preventDefault();state.activeId=row.dataset.id;deleteSelected();return;}
     const editable=event.target.closest("[data-document-editable], [data-document-tail]");if(!editable)return;
      if(event.key==="Tab"&&!event.shiftKey&&row?.querySelector(".document-code")){event.preventDefault();document.execCommand("insertText",false,"  ");return;}
     if(event.key==="/"&&!String(editable.innerText||editable.textContent||"").trim()){event.preventDefault();const id=editable.closest(".document-block")?.dataset.id;if(editable.dataset.documentTail==="true")openDocumentBlockPicker(id||state.activeId);else openBlockPicker(id);}
   });
   documentBlocks.addEventListener("click",(event)=>{
     const row=event.target.closest(".document-block");if(!row)return;
-    const action=event.target.closest("[data-block-add], [data-block-move-up], [data-block-move-down], [data-block-duplicate], [data-block-delete]");
+    const action=event.target.closest("[data-block-add], [data-block-edit-settings], [data-block-move-up], [data-block-move-down], [data-block-duplicate], [data-block-delete]");
     if(event.target.closest("a")){event.preventDefault();if(!action)return;}
     if(action){
       if(action.hasAttribute("data-block-add")){finishDocumentInput();openDocumentBlockPicker(row.dataset.id||state.activeId);return;}
       finishDocumentInput();state.activeId=row.dataset.id||null;
       const menu=action.closest(".document-block-menu");if(menu)menu.open=false;
+      if(action.hasAttribute("data-block-edit-settings")){openBlockSettings(state.activeId);return;}
       if(action.hasAttribute("data-block-move-up")){moveIndex(state.activeId,"up");return;}
       if(action.hasAttribute("data-block-move-down")){moveIndex(state.activeId,"down");return;}
       if(action.hasAttribute("data-block-duplicate")){duplicateSelected();return;}
       if(action.hasAttribute("data-block-delete")){deleteSelected();return;}
     }
-    if(row.dataset.id&&event.target.closest(".document-block-content"))state.activeId=row.dataset.id;
+    if(row.dataset.id&&event.target.closest(".document-block-content")){
+      state.activeId=row.dataset.id;
+      for(const item of $$(".document-block",documentBlocks))item.classList.toggle("is-active",item===row);
+      renderInspector(); renderTimeline();
+    }
   });
   documentBlocks.addEventListener("contextmenu",(event)=>{const row=event.target.closest(".document-block[data-id]");if(!row)return;event.preventDefault();openBlockActionMenu(row);});
   documentBlocks.addEventListener("dragstart",(event)=>{const handle=event.target.closest("[data-block-handle]");const row=handle?.closest(".document-block[data-id]");if(!row){event.preventDefault();return;}state.draggedId=row.dataset.id;event.dataTransfer.setData("text/plain",state.draggedId);event.dataTransfer.effectAllowed="move";});

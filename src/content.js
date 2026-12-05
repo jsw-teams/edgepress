@@ -98,15 +98,18 @@ export function createContentAst(markdown, elements = null) {
     const part = parts[index];
     if (part === ELEMENTS_MARKER) {
       if (elements && Array.isArray(elements.elements) && elements.elements.length && !children.some((node) => node.type === "elements")) {
-        children.push({ type: "elements", layout: elements });
+        children.push({ type: "elements", layout: elements, children: elements.elements });
       }
     } else if (part === NOTION_MARKER) {
       const notionBlocks = elements?.notion?.blocks;
-      if (!children.some((node) => node.type === "notion")) children.push({ type: "notion", blocks: Array.isArray(notionBlocks) ? notionBlocks : [] });
+      if (!children.some((node) => node.type === "notion")) {
+        const blocks = Array.isArray(notionBlocks) ? notionBlocks : [];
+        children.push({ type: "notion", blocks, children: blocks });
+      }
     } else if (part) children.push({ type: "markdown", source: part });
   }
-  if (elements && Array.isArray(elements.elements) && elements.elements.length && !children.some((node) => node.type === "elements")) children.push({ type: "elements", layout: elements });
-  if (Array.isArray(elements?.notion?.blocks) && !children.some((node) => node.type === "notion")) children.push({ type: "notion", blocks: elements.notion.blocks });
+  if (elements && Array.isArray(elements.elements) && elements.elements.length && !children.some((node) => node.type === "elements")) children.push({ type: "elements", layout: elements, children: elements.elements });
+  if (Array.isArray(elements?.notion?.blocks) && !children.some((node) => node.type === "notion")) children.push({ type: "notion", blocks: elements.notion.blocks, children: elements.notion.blocks });
   return { version: 2, type: "document", children };
 }
 

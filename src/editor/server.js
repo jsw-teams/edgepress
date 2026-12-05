@@ -64,6 +64,65 @@ function routeFor(file, kind, data) {
   return kind === "post" ? `/posts/${slug}/` : `/pages/${slug}/`;
 }
 
+const SYSTEM_HOME_FILE = "pages/__edgepress-home__.md";
+const SYSTEM_ARCHIVE_FILE = "pages/__edgepress-archive__.md";
+
+function systemPageForFile(relativeFile) {
+  if (relativeFile === SYSTEM_HOME_FILE) return "home";
+  if (relativeFile === SYSTEM_ARCHIVE_FILE) return "archive";
+  return "";
+}
+
+function virtualSystemDocument(relativeFile, contentDir, config) {
+  const systemPage = systemPageForFile(relativeFile);
+  if (!systemPage) return null;
+  const language = String(config.i18n?.defaultLanguage || config.site?.defaultLanguage || config.site?.language || "en");
+  const isHome = systemPage === "home";
+  const title = isHome ? String(config.site?.title || "Home") : "Archive";
+  const url = isHome ? "/" : "/archives/";
+  const raw = [
+    "---",
+    `title: ${JSON.stringify(title)}`,
+    `lang: ${JSON.stringify(language)}`,
+    `url: ${JSON.stringify(url)}`,
+    ...(isHome ? ["homepage: true"] : ["archive: true", 'layout: "archive"']),
+    "---",
+    "",
+    ""
+  ].join("\n");
+  return {
+    file: relativeFile,
+    kind: "page",
+    title,
+    url,
+    language,
+    homepage: isHome,
+    archive: !isHome,
+    systemPage,
+    raw,
+    body: "",
+    blocks: null,
+    contentAst: createContentAst("", null),
+    blocksFile: "",
+    virtual: true
+  };
+}
+
+async function readStudioDocument(relativeFile, contentDir, config) {
+  try {
+    return await readDocument(relativeFile, contentDir);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    let exists = false;
+    try { await stat(resolve(contentDir, relativeFile)); exists = true; }
+    catch (statError) { if (statError.code !== "ENOENT") throw statError; }
+    if (exists) throw error;
+    const virtual = virtualSystemDocument(relativeFile, contentDir, config);
+    if (virtual) return virtual;
+    throw error;
+  }
+}
+
 function documentKind(file) { return file.startsWith("posts/") ? "post" : "page"; }
 
 function setFrontmatterScalar(lines, key, value) {
@@ -143,7 +202,10 @@ async function readDocument(relativeFile, contentDir) {
   const sidecar = blockReference(data, file);
   let blocks = null;
   if (sidecar) blocks = JSON.parse(await readFile(sidecar, "utf8"));
-  return { file: relativeFile.replace(/\\/g, "/"), kind, title: data.title || basename(file, ".md"), url: routeFor(file, kind, data), language: data.lang || "", homepage: data.homepage === true, raw, body, blocks, contentAst: createContentAst(body, blocks), blocksFile: sidecar ? relative(contentDir, sidecar).replace(/\\/g, "/") : "" };
+  const url = routeFor(file, kind, data);
+  const systemPage = systemPageForFile(relativeFile);
+  const archive = data.archive === true || /\/archives\/?$/.test(url.split(/[?#]/, 1)[0]);
+  return { file: relativeFile.replace(/\\/g, "/"), kind, title: data.title || basename(file, ".md"), url, language: data.lang || "", homepage: data.homepage === true || systemPage === "home", archive: archive || systemPage === "archive", systemPage, raw, body, blocks, contentAst: createContentAst(body, blocks), blocksFile: sidecar ? relative(contentDir, sidecar).replace(/\\/g, "/") : "" };
 }
 
 function documentRevision(document) {
@@ -200,7 +262,8 @@ function validatePluginSettings(value) {
     const plugin = read(name);
     if (!plugin) continue;
     if (typeof plugin.enabled !== "boolean") throw new Error(`${name === "rss" ? "RSS" : "Sitemap"} enabled must be boolean`);
-    settings[name] = { enabled: plugin.enabled };
+    if (plugin.showLink !== undefined && typeof plugin.showLink !== "boolean") throw new Error(`${name === "rss" ? "RSS" : "Sitemap"} link setting must be boolean`);
+    settings[name] = { enabled: plugin.enabled, ...(plugin.showLink === true ? { showLink: true } : {}) };
   }
   const toc = read("toc");
   if (toc) {
@@ -239,8 +302,8 @@ async function currentPluginSettings(config, cwd) {
       expiryDays: Number.isInteger(Number(consent.expiryDays)) ? Math.max(1, Math.min(730, Number(consent.expiryDays))) : 180,
       showBanner: consent.showBanner !== false
     },
-    rss: { enabled: rss.enabled !== false },
-    sitemap: { enabled: sitemap.enabled !== false },
+    rss: { enabled: rss.enabled !== false, showLink: rss.showLink === true },
+    sitemap: { enabled: sitemap.enabled !== false, showLink: sitemap.showLink === true },
     toc: { enabled: toc.enabled === true },
     dataSaver: { enabled: dataSaver.enabled === true, mode: ["auto", "low", "normal"].includes(dataSaver.mode) ? dataSaver.mode : "auto" }
   };
@@ -314,7 +377,7 @@ export async function startEditorServer(config, options = {}) {
     const fullPath = resolve(contentDir, relativeFile);
     return enqueueBuild(async () => {
       let current;
-      try { current = await readDocument(relativeFile, contentDir); }
+      try { current = await readStudioDocument(relativeFile, contentDir, config); }
       catch (error) { if (error.code === "ENOENT") error.status = 404; throw error; }
       if (expectedRevision && documentRevision(current) !== expectedRevision) throw Object.assign(new Error("The source document changed after the agent read it"), { status: 409, code: "revision_conflict" });
       let nextRaw = raw;
@@ -582,15 +645,23 @@ export async function startEditorServer(config, options = {}) {
         for (const kind of ["pages", "posts"]) {
           for (const name of await listFiles(join(contentDir, kind))) {
             const record = await readDocument(`${kind}/${name}`, contentDir);
-            records.push({ file: record.file, kind: record.kind, title: record.title, url: record.url, language: record.language, homepage: record.homepage, hasElements: Boolean(record.blocks) });
+            records.push({ file: record.file, kind: record.kind, title: record.title, url: record.url, language: record.language, homepage: record.homepage, archive: record.archive, systemPage: record.systemPage, virtual: false, hasElements: Boolean(record.blocks) });
           }
+        }
+        if (!records.some((record) => record.kind === "page" && record.homepage)) {
+          const home = virtualSystemDocument(SYSTEM_HOME_FILE, contentDir, config);
+          records.push({ file: home.file, kind: home.kind, title: home.title, url: home.url, language: home.language, homepage: true, archive: false, systemPage: "home", virtual: true, hasElements: false });
+        }
+        if (!records.some((record) => record.kind === "page" && record.archive)) {
+          const archive = virtualSystemDocument(SYSTEM_ARCHIVE_FILE, contentDir, config);
+          records.push({ file: archive.file, kind: archive.kind, title: archive.title, url: archive.url, language: archive.language, homepage: false, archive: true, systemPage: "archive", virtual: true, hasElements: false });
         }
         return json(res, records.sort((a, b) => Number(b.homepage) - Number(a.homepage) || a.kind.localeCompare(b.kind) || a.title.localeCompare(b.title, undefined, { sensitivity: "base" })));
       }
       if (url.pathname === "/__edgepress/api/document" && method === "GET") {
         const relativeFile = safeRelativePath(url.searchParams.get("file"));
         if (!relativeFile) return json(res, { error: "invalid_document_path" }, 400);
-        return json(res, await readDocument(relativeFile, contentDir));
+        return json(res, await readStudioDocument(relativeFile, contentDir, config));
       }
       if (url.pathname === "/__edgepress/api/delete" && method === "POST") {
         const data = JSON.parse(await readRequestBody(req));
