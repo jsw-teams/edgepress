@@ -9,9 +9,9 @@ Run commands from the site project root. EdgePress reads `site.config.js` there.
 | `edgepress new page <title>` | Create a page under `content/pages/`. |
 | `edgepress list` | List project pages and articles. |
 | `edgepress generate` or `edgepress build` | Write the static site. `--force` disables incremental reuse. |
-| `edgepress server` or `edgepress serve` | Serve the current static output. |
-| `edgepress dev` | Build and serve a production-style static preview. |
-| `edgepress s` | Start Editor and the local editing preview on loopback. |
+| `edgepress server` or `edgepress s` | Start the local preview server. The site opens at `/`; the editor is only served from `/__edgepress/edit`. |
+| `edgepress serve` | Serve the existing static `dist/` output. |
+| `edgepress dev` | Build and serve static `dist/` output. |
 | `edgepress clean` | Remove generated `dist/` and `.edgepress/` data. |
 | `edgepress deploy` or `edgepress d` | Run only the explicit `deploy.command` configured by the site. |
 | `edgepress theme list` | List site-installed custom themes. |
@@ -28,9 +28,13 @@ serving the result, cleaning output, and running a configured deployment. The
 aliases make common operations short, while deployment remains explicit and
 site-specific.
 
-`edgepress dev` and `edgepress s` serve different jobs. `dev` serves generated
-static output; `s` runs the editor against its real route-aware preview. Both
-bind to loopback by default.
+`edgepress server` and `edgepress s` bind to loopback and show the generated
+site preview by default. Enter `/__edgepress/edit` to open the editor; append
+`?file=pages%2Fabout.md` to open a specific Markdown page. The Markdown and
+document-canvas views occupy the same full-size workspace.
+
+`edgepress serve` and `edgepress dev` serve generated static files without the
+editor APIs. Use these commands to inspect the deployable `dist/` output.
 
 For design customization, see [theme development](THEME_DEV.md). For structured
 agent editing, see [Agent editing](AGENT_API.md).

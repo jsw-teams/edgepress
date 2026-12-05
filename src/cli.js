@@ -84,9 +84,11 @@ async function cmdStudio() {
   const srv = await startEditorServer(config, {
     cwd: process.cwd(),
     host: process.env.HOST || config.editor?.host || "127.0.0.1",
-    port: Number(process.env.PORT || config.editor?.port || 8788)
+    port: Number(options.port || process.env.PORT || config.editor?.port || 8788)
   });
-  console.log(`EdgePress Studio 与本地实时预览已启动 -> http://${srv.host}:${srv.port}/`);
+  console.log(`EdgePress 本地预览已启动 -> http://${srv.host}:${srv.port}/`);
+  console.log(`编辑器入口 -> http://${srv.host}:${srv.port}/__edgepress/edit`);
+  console.log(`指定页面示例 -> http://${srv.host}:${srv.port}/__edgepress/edit?file=pages%2Fabout.md`);
   const stop = async () => {
     await srv.close();
     process.exit(0);
@@ -442,7 +444,7 @@ async function cmdBench() {
 }
 
 function printHelp() {
-  console.log(`EdgePress ${edgepressVersion} — Markdown static site builder\n\nProject commands:\n  edgepress init [site-title]          Create project folders and site.config.js\n  edgepress new [post|page] <title>    Create Markdown content\n  edgepress list                       List pages and posts\n  edgepress generate [--force] [--deploy]\n                                       Build static output; aliases: build\n  edgepress server [--port <port>]     Serve dist/; aliases: serve\n  edgepress dev                        Start local editor preview\n  edgepress s                          Open the visual editor\n  edgepress deploy                     Run site.config.js deploy command; alias: d\n  edgepress clean                      Remove dist/ and .edgepress/\n  edgepress version                    Show package and Node versions\n\nContent options:\n  --path <path> --slug <slug> --replace\nTheme commands:\n  edgepress theme list\n  edgepress theme create <name> [--blank]\n\nUse edgepress <command> --help for command options.`);
+  console.log(`EdgePress ${edgepressVersion} — Markdown static site builder\n\nProject commands:\n  edgepress init [site-title]          Create project folders and site.config.js\n  edgepress new [post|page] <title>    Create Markdown content\n  edgepress list                       List pages and posts\n  edgepress generate [--force] [--deploy]\n                                       Build static output; aliases: build\n  edgepress server [--port <port>]     Open local preview; edit at /__edgepress/edit\n  edgepress s                          Alias for the local preview server\n  edgepress serve [--port <port>]      Serve generated dist/ files\n  edgepress dev                        Build and serve generated dist/\n  edgepress deploy                     Run site.config.js deploy command; alias: d\n  edgepress clean                      Remove dist/ and .edgepress/\n  edgepress version                    Show package and Node versions\n\nContent options:\n  --path <path> --slug <slug> --replace\nTheme commands:\n  edgepress theme list\n  edgepress theme create <name> [--blank]\n\nUse edgepress <command> --help for command options.`);
   console.log("\nMore commands:\n  edgepress agent <capabilities|context|apply>  Read or edit project content as an agent\n  edgepress extension create <name>             Scaffold trusted custom element code");
 }
 
@@ -503,8 +505,10 @@ else switch (cmd) {
     await cmdServe(true);
     break;
   case "serve":
-  case "server":
     await cmdServe(false);
+    break;
+  case "server":
+    await cmdStudio();
     break;
   case "list":
     await cmdList();

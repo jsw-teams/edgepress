@@ -1,28 +1,28 @@
 # EdgePress Editor
 
-Start the editor from a site project with `edgepress s`. It binds to loopback, prepares the local preview, and serves the editor at `http://127.0.0.1:8788` by default. Set `PORT` to use another port. The editor is local tooling; its UI and editing scripts are not included in production output.
+Start the local preview server with `edgepress server` or `edgepress s`. It binds to loopback and opens the generated site at `http://127.0.0.1:8788/`. Enter `/__edgepress/edit` to load the editor; append `?file=pages%2Fabout.md` to open a specific page. Set `PORT` to use another port. The editor is local tooling and is not included in production output.
 
 ## Document editing
 
-The default view is an article document canvas, not a plain source textarea. Headings, paragraphs, lists, quotes, code blocks, tables, images, and imported Notion blocks stay in reading order. Click text to edit it in place; select a passage to open the inline toolbar for bold, italic, strikethrough, inline code, and links. The Markdown view keeps these edits in source form. Article details open from the title and write the publication date, category, tags, and summary to frontmatter.
+The document canvas edits page content in reading order. Headings, paragraphs, lists, quotes, code blocks, tables, images, and imported Notion blocks use their content-specific presentation and editing behavior. Text is edited in place; selecting a passage opens formatting controls for bold, italic, strikethrough, inline code, and links. The Markdown view uses the same full-size canvas as the document view and shows the complete source with a line-number rail. Both views edit the same Markdown-backed document.
 
-Use the plus buttons or `/` to insert supported Markdown blocks. The block picker can add headings, paragraphs, lists, quotes, code, to-do items, callouts, dividers, Notion blocks, and visual elements. Drag a block to reorder it. The six-dot block menu provides type conversion for Markdown, contextual properties, duplicate, and delete actions. Undo and redo include formatting, frontmatter, block operations, and media changes.
+Use the plus controls or `/` to insert blocks. Drag the adjacent grip to reorder them. A block's own action menu provides move, duplicate, and delete actions; Delete also removes a focused block when the caret is not inside text. Selecting a block does not open a separate selected-element inspector.
 
 Images and video or audio blocks appear as media previews in the same document flow. Their source, image alternative text, captions, and media accessible names can be changed beside the preview; **Replace** opens the project asset picker or upload flow. Markdown images remain ordinary `![alt](url)` source when changed on the canvas. Empty Notion media blocks show a clear source prompt rather than a broken-image glyph.
 
-Choose **Markdown** to edit the source document directly. Return to **Write** to see the same content as editable blocks. Use **Preview** to open the generated page at its real route. Preview changes are built into `.edgepress/editor-preview/`; the normal static build writes to `dist/` and excludes editor selection metadata.
+Choose **Markdown** to edit the entire source document in the full canvas workspace. Return to **Canvas** to edit semantic blocks in place. **Preview** shows the generated page at its real route. Unsaved edits are built into `.edgepress/editor-preview/`; the normal static build writes to `dist/` and excludes editor-only metadata.
 
 ## Pages and project controls
 
-The left project panel switches between pages, the element tree, assets, and reusable components. Resize it with the separator; the width is saved for the local editor origin. The top toolbar provides document selection, page/article creation, undo and redo, save state, save, preview, build, shared site layout, site settings, and searchable commands.
+The left project panel switches between pages and assets. Resize it with the separator; the width is saved for the local editor origin. The top toolbar keeps the page picker, save state, Save, and Preview. Page creation remains available in the pages panel. The editor does not show a build action, element tree, or selected-element inspector.
 
-New pages and articles can start from Markdown typed into the creation form or from an imported `.md` file. Imported frontmatter is preserved. Missing title, language, date, and route values are filled from the form and project settings. The shared header and footer are edited from the project layout control and saved in `site.layout.json`.
+New pages start as blank pages and can be edited on the Canvas or Markdown view. Imported frontmatter is preserved. Site layout remains in `site.layout.json`.
 
-Visual element layouts are stored in a sibling `*.blocks.json` file referenced by Markdown frontmatter. Select an element in the document or element tree to open its contextual properties. Element settings include layout, styles, states, data, interactions, and animation where supported. This inspector is an on-demand property workspace; it is not a separate default design canvas.
+Visual element layouts remain stored in a sibling `*.blocks.json` file referenced by Markdown frontmatter. The document canvas exposes supported content editing inline. Imported Notion data with no dedicated editor control remains intact and can be inspected in the block's collapsed original-data section.
 
 ## Notion content
 
-Import Notion API JSON or block-list responses from the document actions. Supported text, image, video, audio, list, callout, table, embed, and layout blocks are rendered in the document surface. Text blocks support inline editing and formatting; media blocks keep their preview and editing controls in the flow. Select a block to reorder, duplicate, delete, or open its structured fields. The JSON inspector preserves object fields that do not have a dedicated control.
+Import Notion API JSON or block-list responses from the document actions. Supported content is rendered in the document flow. Text and table content is edited in place; media keeps its preview and available controls beside it. Every imported block retains its original response payload in a collapsed details view, including response-only types and fields without dedicated controls. Reorder, duplicate, and delete remain block-level actions.
 
 Notion API writeability and local editing are separate capabilities. The editor can change local imported block data even where the Notion API does not expose a write endpoint. See [Notion import and block editing](NOTION.md) for supported object coverage and conversion limits.
 
@@ -33,7 +33,7 @@ Notion API writeability and local editing are separate capabilities. The editor 
 - `Ctrl/Cmd+K`: open searchable commands.
 - `Ctrl/Cmd+D`: duplicate the selected Markdown block or visual element.
 - `Alt+Up` / `Alt+Down`: move the selected element.
-- `Delete` / `Backspace`: remove the selected element.
+- `Delete`: remove the selected block when focus is outside text editing.
 - `/` in the document: open the block picker.
 
 Text inputs retain their native selection, editing, and undo shortcuts. These controls only affect the local project and editor preview until saved; they do not alter a deployed site.

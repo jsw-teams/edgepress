@@ -808,10 +808,12 @@ test("Studio plugin settings stay outside page metadata and reject invalid plugi
     const baseUrl = `http://${studio.host}:${studio.port}`;
     const initialResponse = await fetch(`${baseUrl}/__edgepress/api/plugins`);
     const initial = await initialResponse.json();
+    assert.equal((await fetch(`${baseUrl}/__edgepress/api/components`)).status, 404);
     assert.equal(initial.search.enabled, true);
     assert.equal(initial.rss.enabled, true);
     assert.equal(initial.sitemap.enabled, true);
     assert.equal(initial.toc.enabled, false);
+    assert.deepEqual(initial.plugins.map((plugin) => plugin.name).sort(), ["consent", "search"]);
     const saveResponse = await fetch(`${baseUrl}/__edgepress/api/plugins`, {
       method: "PUT", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ search: { enabled: false, maxResults: 12 }, consent: { enabled: true, version: 2, expiryDays: 90, showBanner: true }, rss: { enabled: false }, sitemap: { enabled: true }, toc: { enabled: true }, dataSaver: { enabled: true, mode: "low" } })
@@ -821,6 +823,7 @@ test("Studio plugin settings stay outside page metadata and reject invalid plugi
     assert.equal(saved.settings.toc.enabled, true);
     assert.equal(saved.settings.rss.enabled, false);
     assert.equal(saved.settings.sitemap.enabled, true);
+    assert.deepEqual(saved.plugins.map((plugin) => plugin.name).sort(), ["consent", "dataSaver", "rss", "search", "sitemap", "toc"]);
     assert.match(await readFile(resolve(siteDir, "site.plugins.json"), "utf8"), /"dataSaver"/);
     const rssOff = await readFile(resolve(siteDir, "site.plugins.json"), "utf8");
     assert.match(rssOff, /"rss":\s*\{\s*"enabled": false/);
@@ -926,7 +929,7 @@ test("Studio edits localized site headers, navigation, and footers into the stat
   }
 });
 
-test("Studio creates pages and Markdown articles that are immediately available in the preview", async () => {
+test("Studio creates pages and imports Markdown into a page that is immediately available in the preview", async () => {
   const siteDir = await mkdtemp(join(tmpdir(), "edgepress-new-page-preview-"));
   const rootTemp = `${resolve(tmpdir())}${sep}`;
   assert.ok(resolve(siteDir).startsWith(rootTemp), "preview fixture must stay in the temp directory");
@@ -976,24 +979,31 @@ test("Studio creates pages and Markdown articles that are immediately available 
       "Keep **Markdown formatting**.",
       ""
     ].join("\n");
-    const articleResponse = await fetch(`${baseUrl}/__edgepress/api/new`, {
+    const rejectedArticleResponse = await fetch(`${baseUrl}/__edgepress/api/new`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ title: "Imported Markdown Article", kind: "post", language: "zh-CN", markdown: importedMarkdown })
     });
-    assert.equal(articleResponse.status, 201);
-    const article = await articleResponse.json();
-    assert.equal(article.kind, "post");
-    assert.equal(article.file, "posts/imported-markdown-article.md");
-    assert.equal(article.url, "/posts/imported-markdown-article/");
-    assert.match(article.raw, /title: "Imported Markdown Article"/);
-    assert.match(article.raw, /category: edgepress/);
-    assert.match(article.raw, /customField: retained/);
-    assert.match(article.raw, /lang: "zh-CN"/);
-    assert.match(article.raw, /date: "\d{4}-\d{2}-\d{2}"/);
-    assert.match(article.body, /Keep \*\*Markdown formatting\*\*/);
-    const articlePreview = await fetch(`${baseUrl}${article.url}?__edgepress_preview=1`);
-    assert.equal(articlePreview.status, 200);
-    assert.match(await articlePreview.text(), /Imported Markdown Article/);
+    assert.equal(rejectedArticleResponse.status, 400, "new content uses pages only");
+    assert.deepEqual(await rejectedArticleResponse.json(), { error: "new_document_must_be_a_page" });
+
+    const importedPageResponse = await fetch(`${baseUrl}/__edgepress/api/new`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Imported Markdown Page", kind: "page", language: "zh-CN", markdown: importedMarkdown })
+    });
+    assert.equal(importedPageResponse.status, 201);
+    const importedPage = await importedPageResponse.json();
+    assert.equal(importedPage.kind, "page");
+    assert.equal(importedPage.file, "pages/imported-markdown-page.md");
+    assert.equal(importedPage.url, "/imported-markdown-page/");
+    assert.match(importedPage.raw, /title: "Imported Markdown Page"/);
+    assert.match(importedPage.raw, /category: edgepress/);
+    assert.match(importedPage.raw, /customField: retained/);
+    assert.match(importedPage.raw, /lang: "zh-CN"/);
+    assert.doesNotMatch(importedPage.raw, /date:/);
+    assert.match(importedPage.body, /Keep \*\*Markdown formatting\*\*/);
+    const importedPagePreview = await fetch(`${baseUrl}${importedPage.url}?__edgepress_preview=1`);
+    assert.equal(importedPagePreview.status, 200);
+    assert.match(await importedPagePreview.text(), /Imported Markdown Page/);
 
     const directResponse = await fetch(`${baseUrl}/__edgepress/api/new`, {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -1263,5 +1273,40 @@ test("High-concurrency static server serves Gzip, ETag 304, and concurrent reque
   } finally {
     await srv.close();
     await rm(outDir, { recursive: true, force: true });
+  }
+});
+
+test("Editor server defaults to the site preview and opens editing only at its explicit route", async () => {
+  const siteDir = await mkdtemp(join(tmpdir(), "edgepress-preview-first-"));
+  const rootTemp = resolve(tmpdir()) + sep;
+  assert.ok(resolve(siteDir).startsWith(rootTemp), "preview-first fixture must stay in the temp directory");
+  let studio;
+  try {
+    await mkdir(resolve(siteDir, "content/pages"), { recursive: true });
+    await writeFile(resolve(siteDir, "content/pages/home.md"), "---\ntitle: Preview home\nlang: en\nurl: /\nhomepage: true\n---\n\n# Preview home\n");
+    await writeFile(resolve(siteDir, "content/pages/about.md"), "---\ntitle: About page\nlang: en\nurl: /about/\n---\n\n# About page\n");
+    const config = {
+      ...baseConfig,
+      site: { ...baseConfig.site, language: "en", title: "Preview-first fixture" },
+      build: { ...baseConfig.build, contentDir: "content", themesDir: resolve(root, "themes"), outputDir: "dist", cacheDir: ".edgepress-cache" }
+    };
+    studio = await startEditorServer(config, { cwd: siteDir, port: 0 });
+    const baseUrl = "http://" + studio.host + ":" + studio.port;
+    const rootResponse = await fetch(baseUrl + "/");
+    assert.equal(rootResponse.status, 200);
+    const rootHtml = await rootResponse.text();
+    assert.match(rootHtml, /Preview home/);
+    assert.doesNotMatch(rootHtml, /id="studio"/);
+    assert.match(rootHtml, /\/_edgepress\/preview-assets\//);
+    const aboutResponse = await fetch(baseUrl + "/about/");
+    assert.equal(aboutResponse.status, 200);
+    assert.match(await aboutResponse.text(), /About page/);
+    const editorResponse = await fetch(baseUrl + "/__edgepress/edit?file=pages%2Fabout.md");
+    assert.equal(editorResponse.status, 200);
+    assert.match(await editorResponse.text(), /id="studio"/);
+    assert.equal((await fetch(baseUrl + "/_edgepress/editor.js")).status, 200);
+  } finally {
+    await studio?.close();
+    await rm(siteDir, { recursive: true, force: true });
   }
 });

@@ -8,10 +8,10 @@ Use Node.js 18.18 or later.
 
 ```sh
 npm install
-edgepress s
+edgepress server
 ```
 
-Open `http://127.0.0.1:8788`. Articles open as a document canvas: headings, paragraphs, lists, quotes, code, imported Notion blocks, images, and video blocks stay in reading order. Select text for inline bold, italic, strikethrough, code, and link controls. Article details edit date, category, tags, and summary in frontmatter. Media blocks show their content in the canvas and expose source, alternative text, captions, accessible names, and replacement controls beside the media. Use `/` or the plus control to insert blocks, drag to reorder, and open a block's context menu to change type, edit details, duplicate, or delete. **Markdown** shows the same article source. Preview opens the page at its real route. `Ctrl/Cmd+S` saves, `Ctrl/Cmd+Z` undoes, and `Ctrl/Cmd+K` opens commands.
+The server opens the generated site preview at `http://127.0.0.1:8788/`. Enter `/__edgepress/edit` to open the editor, or pass a page file such as `/__edgepress/edit?file=pages%2Fabout.md`. The editor uses one full-size canvas for direct block editing and Markdown source; Markdown has a full-height source surface with line numbers. Blocks stay in reading order. Use `/` or the plus control to insert, drag the grip to reorder, and use a block's action menu or Delete key to duplicate or remove it. The top toolbar keeps only Save and Preview.
 
 ```sh
 edgepress build    # build a static site into dist/
@@ -28,16 +28,16 @@ edgepress new "A post"
 
 The recording shows editing the page body directly, inserting a heading, switching to the Markdown source, and returning to preview.
 
-`edgepress s` opens the document editor and local preview. `edgepress dev` remains the production-style static preview on port 8787.
+`edgepress server` and `edgepress s` open the same local preview server. The site preview is the default route; the editor is loaded only from `/__edgepress/edit`. `edgepress serve` and `edgepress dev` serve static `dist/` output.
 
 ## Content and design
 
-- Write articles and pages in `content/posts/*.md` and `content/pages/*.md`.
+- Existing Markdown pages and posts stay in `content/pages/*.md` and `content/posts/*.md`; the editor creates new pages without a separate article type.
 - Add visual elements from the document's block picker. Layout data is stored beside Markdown as a `.blocks.json` file and referenced by frontmatter.
-- Import Notion API JSON or block-list responses in the editor. Rich text and media appear in the document flow; image, video, audio, and file blocks expose their content and accessible metadata in context. Other structured fields remain editable in the block inspector. Import/export coverage is described in [Notion import and block editing](docs/NOTION.md).
-- Edit the shared site header and footer from the project layout control. Brand text, localized navigation, footer copy, and footer links are saved in `site.layout.json`; saving rebuilds the static output and local preview. Existing trusted footer HTML is presented as editable text and links when this layout is first saved.
-- Use `container`, `section`, `list`, and `component` elements to arrange reusable content. Element styles and responsive overrides are part of the saved data.
-- Save a selected element as a reusable component in `content/components/`.
+- Import Notion API JSON or block-list responses in the editor. Supported content appears in the same document flow and is edited there. Each imported block keeps its original response data in a collapsible, localized view, including response-only block types and fields without a dedicated control. Import/export coverage is described in [Notion import and block editing](docs/NOTION.md).
+- Shared header and footer content remains stored in `site.layout.json`; project settings are not exposed in the editor's main toolbar.
+- Use `container`, `section`, `list`, and nested blocks to arrange page content. The editor keeps pages and assets in the project panel and does not expose an element tree or component library.
+- Configure site plugins in `edgepress.config.*`. Enabled plugins contribute their output and runtime assets.
 - Configure element interactions and Web Animations API keyframes from the contextual property workspace. Pages without those capabilities do not receive those runtimes.
 - The animation runtime uses the browser Web Animations API; no third-party animation JavaScript library is bundled. Pages without animation definitions do not receive the runtime.
 - The shipped theme directory contains only `themes/default`. Its CSS variables are the starting design system; site tokens and authored CSS can override them.
@@ -48,7 +48,7 @@ The recording shows editing the page body directly, inserting a heading, switchi
 - Configure built-in capabilities under `plugins`. Search, RSS, and Sitemap are enabled by default. Set each plugin's `enabled` property to `false` to omit its generated assets, files, and links. RSS and Sitemap require a valid public `site.url`. The former `site.search.enabled` option remains supported.
 - Set `plugins.consent.enabled: true` to add the privacy choices plugin. `privacy.consent` remains supported for existing sites. Entries in `services` describe scripts that may run after consent. Entries in `disclosures` describe services and providers without loading code. Only configured purposes are shown; when no optional service is configured, the consent plugin and its footer control are omitted. Changes to the configured service policy invalidate earlier saved choices.
 - Every production page receives EdgePress keyboard-focus and forced-colors styles. Builds check core design-token contrast and fail with the route and missing accessible names when required page landmarks, headings, image alternatives, links, buttons, or form labels are missing.
-- Set `plugins.toc.enabled: true` to make the reading-navigation plugin available, then add `toc: true` to an article's frontmatter to show its viewport-aware table of contents. The per-article editor control enables the site plugin when needed and saves the setting to Markdown.
+- Set `plugins.toc.enabled: true` to make the reading-navigation plugin available, then add `toc: true` to a page or post's frontmatter to show its viewport-aware table of contents.
 - Set `plugins.dataSaver.enabled: true` to defer media requests. In full mode, no persistent switch is shown. If the document load remains pending, a temporary text-first option appears; saver mode uses media placeholders with explicit load and retry controls, and its footer links back to the full version. Browsers without JavaScript receive safe direct links to eligible media.
 - Configure `site.errors` to customize the static `404.html`, `403.html`, `5xx.html`, `500.html`, `502.html`, `503.html`, and `504.html` files. These pages use the selected theme and site styles, include no editor, business, or plugin runtime, and set `noindex` metadata. Configure the static host to use the matching file for each status code.
 - The editor's document surface and editing behavior are project-authored CSS and JavaScript. Bootstrap supplies existing workspace primitives and Tabler supplies common icons. Production pages receive only the runtimes and vendor assets they use; the editor is not included in the site output. `npm run vendor:sync` refreshes the checked-in vendor assets from the locked dependencies, and `npm run vendor:check` verifies that they match.
@@ -62,9 +62,9 @@ The element format is documented in [Element layouts](docs/ELEMENTS.md). Editor 
 
 ## Build properties
 
-- Markdown remains the source for ordinary article content.
+- Markdown remains the source for ordinary page content; existing posts continue to render from their current files.
 - Element layouts are validated before preview and save. Content files cannot execute arbitrary JavaScript.
-- Interaction, animation, consent, TOC, search, and data-saver assets are emitted only when their features are enabled and used. TOC assets are limited to author-enabled articles. The small accessibility stylesheet is included on all production pages. Editor-only selection metadata is added to local preview output, not production pages.
+- Interaction, animation, consent, TOC, search, and data-saver assets are emitted only when their features are enabled and used. TOC assets are limited to author-enabled documents. The small accessibility stylesheet is included on all production pages. Editor-only selection metadata is added to local preview output, not production pages.
 - Static output can be hosted on any static file service. EdgePress does not require a database, API server, or cloud-specific runtime.
 - `edgepress s` binds to loopback by default. Set `HOST` and `PORT` only when the editor must listen elsewhere.
 

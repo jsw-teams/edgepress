@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   NOTION_BLOCK_TYPES,
+  NOTION_BLOCK_WRITE_TYPES,
   NOTION_LEGACY_BLOCK_TYPES,
   NOTION_OBJECT_TYPES,
   normalizeNotionDocument,
@@ -33,16 +34,23 @@ function block(type, data = {}, extra = {}) {
 test("Notion response and object types are represented without dropping unknown response fields", () => {
   assert.equal(NOTION_BLOCK_TYPES.length, 36);
   assert.ok(NOTION_BLOCK_TYPES.every((entry) => entry.type && typeof entry.apiCreatable === "boolean" && typeof entry.editorCreatable === "boolean"));
+  assert.equal(NOTION_BLOCK_TYPES.find((entry) => entry.type === "unsupported").editorCreatable, false);
   assert.deepEqual(NOTION_LEGACY_BLOCK_TYPES.map((entry) => entry.type), ["transcription"]);
-  assert.equal(NOTION_LEGACY_BLOCK_TYPES[0].apiCreatable, false);
+  assert.equal(NOTION_LEGACY_BLOCK_TYPES[0].editorCreatable, false);
   const meetingNotes = NOTION_BLOCK_TYPES.find((entry) => entry.type === "meeting_notes");
   assert.equal(meetingNotes.apiCreatable, true);
   assert.equal(meetingNotes.apiUpdatable, false);
   assert.match(meetingNotes.apiCreateOperation, /\/v1\/blocks\/meeting_notes/);
+  assert.equal(meetingNotes.editorCreatable, false, "meeting notes are generated response blocks, not generic canvas insertions");
   const template = NOTION_BLOCK_TYPES.find((entry) => entry.type === "template");
   assert.equal(template.editorCreatable, true);
   assert.equal(template.apiCreatable, false);
-  assert.equal(template.apiCreateOperation, "response-only");
+  assert.match(template.apiCreateOperation, /not-supported/);
+  assert.equal(NOTION_BLOCK_WRITE_TYPES.length, 30);
+  assert.ok(NOTION_BLOCK_TYPES.filter((entry) => entry.editorCreatable).every((entry) => entry.apiCreatable || entry.type === "template"));
+  for (const type of ["child_page", "child_database", "link_preview", "meeting_notes", "unsupported"]) {
+    assert.equal(NOTION_BLOCK_TYPES.find((entry) => entry.type === type).editorCreatable, false);
+  }
   assert.ok(NOTION_OBJECT_TYPES.includes("data_source"));
   assert.ok(NOTION_OBJECT_TYPES.includes("unfurl_attribute"));
   const source = {
@@ -228,7 +236,7 @@ test("all Notion block types render semantic, accessible markup without insertin
     ["file", { type: "external", external: { url: "https://example.test/file.bin" }, caption: richText }],
     ["audio", { type: "external", external: { url: "https://example.test/audio.mp3" }, caption: richText }, { edgepress_accessible_name: "Example audio" }],
     ["link_preview", { url: "https://example.test/preview", caption: richText }],
-    ["unsupported", { raw_value: "preserved" }]
+    ["unsupported", { block_type: "future_block", future_response_field: { id: 7 } }]
   ];
   assert.deepEqual(examples.map(([type]) => type), types);
   const source = examples.map(([type, data, extra]) => block(type, data, extra));
@@ -266,4 +274,32 @@ test("Tabler icon spans are accessible and custom renderers cannot inject SVG el
   try {
     assert.throws(() => renderElementTree({ elements: [{ id: "unsafe-svg", type: "x-svg-injection-test" }] }), /cannot emit inline SVG/);
   } finally { unregister(); }
+});
+
+test("form elements require an accessible name and apply the editor-provided label", () => {
+  assert.throws(() => renderElementTree({ elements: [
+    { id: "unnamed-search", type: "input", props: { inputType: "search" } }
+  ] }), /needs an accessible name/);
+  const html = renderElementTree({ elements: [
+    { id: "named-search", type: "input", props: { inputType: "search", accessibleName: "Search pages" } }
+  ] }).html;
+  assert.match(html, /<input[^>]*aria-label="Search pages"/);
+});
+
+test("unknown response blocks stay visible and retain their unrecognized fields", () => {
+  const responseOnly = block("future_block", { raw_value: "preserved" }, { future_response_field: { id: 7 } });
+  const normalized = normalizeNotionDocument([responseOnly]);
+  assert.deepEqual(normalized.blocks[0], responseOnly);
+  const html = renderNotionBlocks(normalized.blocks, { language: "en" });
+  assert.match(html, /data-notion-type="future_block"/);
+  assert.match(html, /class="ep-notion-response"/);
+  assert.match(html, /future_response_field/);
+  assert.match(html, /raw_value/);
+});
+
+test("Notion tab children use the official tab.children response shape", () => {
+  const source = block("tab", { children: [block("paragraph", { rich_text: richText }, { id: "tab-child" })] }, { id: "tab-parent" });
+  const normalized = normalizeNotionDocument([source]);
+  assert.equal(normalized.blocks[0].tab.children[0].id, "tab-child");
+  assert.match(renderNotionBlocks(normalized.blocks, { language: "en" }), /Example text/);
 });

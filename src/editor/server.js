@@ -9,6 +9,7 @@ import { getRegisteredElementTypes, validateElementTree } from "../blocks.js";
 import { NOTION_BLOCK_TYPES, normalizeNotionDocument, notionBlocksToMarkdown } from "../notion.js";
 import { AGENT_API_CAPABILITIES, applyAgentOperations } from "../agent-api.js";
 import { normalizeSiteLayoutForSave, SITE_LAYOUT_FILE, siteLayoutForEditor } from "../site-layout.js";
+import { createBuiltInPlugins } from "../plugins/index.js";
 
 const EDITOR_DIR = dirname(fileURLToPath(import.meta.url));
 const MIME = {
@@ -78,7 +79,7 @@ function setFrontmatterScalar(lines, key, value) {
   lines[index] = replacement;
 }
 
-function prepareMarkdownSource(markdown, { title, language, kind, slug, date }) {
+function prepareMarkdownSource(markdown, { title, language, slug }) {
   const text = String(markdown || "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
   if (Buffer.byteLength(text, "utf8") > MAX_MARKDOWN_BYTES) throw Object.assign(new Error("Markdown file is larger than 5 MiB"), { status: 413 });
   const hasFrontmatter = text.startsWith("---\n");
@@ -86,8 +87,7 @@ function prepareMarkdownSource(markdown, { title, language, kind, slug, date }) 
   if (hasFrontmatter && end < 0) throw Object.assign(new Error("Markdown frontmatter is not closed"), { status: 400 });
   if (!hasFrontmatter) {
     const fields = [`title: ${JSON.stringify(title)}`, `lang: ${JSON.stringify(language)}`];
-    if (kind === "posts") fields.push(`date: ${JSON.stringify(date)}`);
-    fields.push(`url: ${JSON.stringify(kind === "posts" ? `/posts/${slug}/` : `/${slug}/`)}`);
+    fields.push(`url: ${JSON.stringify(`/${slug}/`)}`);
     return `---\n${fields.join("\n")}\n---\n\n${text}`;
   }
 
@@ -95,8 +95,7 @@ function prepareMarkdownSource(markdown, { title, language, kind, slug, date }) 
   const parsed = parseFrontmatter(text);
   setFrontmatterScalar(lines, "title", title);
   if (!parsed.data.lang) setFrontmatterScalar(lines, "lang", language);
-  if (kind === "posts" && !parsed.data.date) setFrontmatterScalar(lines, "date", date);
-  if (!parsed.data.url && !parsed.data.permalink) setFrontmatterScalar(lines, "url", kind === "posts" ? `/posts/${slug}/` : `/${slug}/`);
+  if (!parsed.data.url && !parsed.data.permalink) setFrontmatterScalar(lines, "url", `/${slug}/`);
   return `---\n${lines.join("\n")}\n---\n${text.slice(end + 5)}`;
 }
 
@@ -232,7 +231,7 @@ async function currentPluginSettings(config, cwd) {
   const sitemap = { ...(config.plugins?.sitemap || {}), ...(saved.sitemap || {}) };
   const toc = { ...(config.plugins?.toc || {}), ...(saved.toc || {}) };
   const dataSaver = { ...(config.plugins?.dataSaver || config.privacy?.dataSaver || {}), ...(saved.dataSaver || {}) };
-  return {
+  const settings = {
     search: { enabled: search.enabled !== false, maxResults: Number.isInteger(Number(search.maxResults)) ? Math.max(1, Math.min(30, Number(search.maxResults))) : 8 },
     consent: {
       enabled: consent.enabled === true,
@@ -245,6 +244,22 @@ async function currentPluginSettings(config, cwd) {
     toc: { enabled: toc.enabled === true },
     dataSaver: { enabled: dataSaver.enabled === true, mode: ["auto", "low", "normal"].includes(dataSaver.mode) ? dataSaver.mode : "auto" }
   };
+  const pluginConfig = {
+    ...config,
+    site: { ...config.site, search: settings.search },
+    privacy: { ...config.privacy, consent: settings.consent, dataSaver: settings.dataSaver },
+    plugins: { ...config.plugins, ...settings }
+  };
+  const declared = new Set(Object.keys(saved));
+  const configured = isRecord(config.plugins) ? config.plugins : {};
+  for (const name of PLUGIN_SETTING_NAMES) if (Object.hasOwn(configured, name)) declared.add(name);
+  if (isRecord(config.site) && Object.hasOwn(config.site, "search")) declared.add("search");
+  if (isRecord(config.privacy) && Object.hasOwn(config.privacy, "consent")) declared.add("consent");
+  if (isRecord(config.privacy) && Object.hasOwn(config.privacy, "dataSaver")) declared.add("dataSaver");
+  const plugins = Object.values(createBuiltInPlugins(pluginConfig))
+    .filter((plugin) => declared.has(plugin.name))
+    .map((plugin) => ({ name: plugin.name, enabled: plugin.enabled === true }));
+  return { ...settings, plugins };
 }
 
 async function resolveStatic(root, rawPath) {
@@ -400,7 +415,7 @@ export async function startEditorServer(config, options = {}) {
     if (url.pathname.startsWith("/__edgepress/api/") && !localOrigin(req)) return json(res, { error: "cross_origin_denied" }, 403);
 
     try {
-      if ((url.pathname === "/" || url.pathname === "/_edgepress/") && !url.searchParams.has("__edgepress_preview")) {
+      if (url.pathname === "/__edgepress/edit" || url.pathname === "/__edgepress/edit/") {
         const page = await readFile(join(EDITOR_DIR, "index.html"));
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Content-Length": page.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
         res.end(page);
@@ -497,7 +512,8 @@ export async function startEditorServer(config, options = {}) {
           await atomicWrite(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
           return rebuildSiteAndPreview();
         });
-        return json(res, { saved: true, settings, durationMs: result.durationMs });
+        const current = await currentPluginSettings(config, cwd);
+        return json(res, { saved: true, settings, plugins: current.plugins, durationMs: result.durationMs });
       }
       if (url.pathname === "/__edgepress/api/assets" && method === "GET") {
         const staticDir = config.build?.staticDir ? resolve(cwd, config.build.staticDir) : "";
@@ -532,33 +548,10 @@ export async function startEditorServer(config, options = {}) {
         });
         return json(res, { file: "uploads/" + file, url: "/uploads/" + encodeURIComponent(file), type: mime, bytes: bytes.length }, 201);
       }
-      if (url.pathname === "/__edgepress/api/components" && method === "GET") {
-        const files = await walkFiles(componentsDir, 500).then((list) => list.filter((file) => file.endsWith(".json")));
-        const components = [];
-        for (const file of files) {
-          try {
-            const value = JSON.parse(await readFile(join(componentsDir, file), "utf8"));
-            components.push({ name: file.slice(0, -5), title: value.title || file.slice(0, -5), elements: value.elements || [] });
-          } catch { /* Invalid component files stay out of the editor library. */ }
-        }
-        return json(res, components);
-      }
-      if (url.pathname === "/__edgepress/api/components" && method === "POST") {
-        const data = JSON.parse(await readRequestBody(req));
-        const title = String(data.title || "").trim().slice(0, 80);
-        const name = String(data.name || title).toLowerCase().trim().replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s+/g, "-").slice(0, 64);
-        const elements = Array.isArray(data.elements) ? data.elements : [];
-        if (!name || !elements.length) return json(res, { error: "component_requires_name_and_elements" }, 400);
-        validateElementTree({ elements }, { components: await loadComponentMap(componentsDir) });
-        await enqueueBuild(async () => {
-          await atomicWrite(join(componentsDir, `${name}.json`), JSON.stringify({ version: 1, name, title: title || name, elements }, null, 2) + "\n");
-          await rebuildSiteAndPreview();
-        });
-        return json(res, { name, title: title || name }, 201);
-      }
       if (url.pathname === "/__edgepress/api/new" && method === "POST") {
         const data = JSON.parse(await readRequestBody(req));
-        const kind = data.kind === "post" ? "posts" : "pages";
+        if (data.kind !== undefined && data.kind !== "page") return json(res, { error: "new_document_must_be_a_page" }, 400);
+        const kind = "pages";
         if (data.markdown !== undefined && typeof data.markdown !== "string") return json(res, { error: "invalid_markdown" }, 400);
         if (typeof data.markdown === "string" && Buffer.byteLength(data.markdown, "utf8") > MAX_MARKDOWN_BYTES) return json(res, { error: "markdown_too_large" }, 413);
         const markdown = String(data.markdown || "");
@@ -571,10 +564,9 @@ export async function startEditorServer(config, options = {}) {
         const file = `${kind}/${slug}.md`;
         const target = resolve(contentDir, file);
         const language = String(data.language || config.site?.language || "en");
-        const date = new Date().toISOString().slice(0, 10);
         const raw = imported
-          ? prepareMarkdownSource(markdown, { title, language, kind, slug, date })
-          : `---\ntitle: ${JSON.stringify(title)}\nlang: ${JSON.stringify(language)}\n${kind === "posts" ? `date: ${JSON.stringify(date)}\nurl: ${JSON.stringify(`/posts/${slug}/`)}\n` : `url: ${JSON.stringify(`/${slug}/`)}\n`}---\n\n`;
+          ? prepareMarkdownSource(markdown, { title, language, slug })
+          : `---\ntitle: ${JSON.stringify(title)}\nlang: ${JSON.stringify(language)}\nurl: ${JSON.stringify(`/${slug}/`)}\n---\n\n`;
         const created = await enqueueBuild(async () => {
           try { await stat(target); return null; }
           catch (error) { if (error.code !== "ENOENT") throw error; }
@@ -697,9 +689,13 @@ export async function startEditorServer(config, options = {}) {
         res.end(body);
         return;
       }
-      const staticFile = await resolveStatic(outputDir, url.pathname);
+      const staticFile = await resolveStatic(previewDir, url.pathname);
       if (!staticFile) { res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("Not Found"); return; }
-      const body = await readFile(staticFile);
+      let body = await readFile(staticFile);
+      if (extname(staticFile).toLowerCase() === ".html") {
+        const html = body.toString("utf8").replace(/(?<![A-Za-z0-9_/:.])\/assets\//g, "/_edgepress/preview-assets/");
+        body = Buffer.from(html);
+      }
       res.writeHead(200, { "Content-Type": MIME[extname(staticFile)] || "application/octet-stream", "Content-Length": body.length, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
       res.end(body);
     } catch (error) {

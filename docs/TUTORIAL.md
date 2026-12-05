@@ -16,10 +16,10 @@ Posts go under `content/posts/`; pages go under `content/pages/`. Markdown suppo
 ## 3. Use Editor
 
 ```sh
-edgepress s
+edgepress server
 ```
 
-Open the printed loopback URL. Create a page, edit Markdown, add visual elements, arrange elements in containers, and set responsive properties. Save a selected element as a component to reuse its structure. Interaction and animation controls are available as separate element tasks. Unsaved changes render in an isolated preview; Save writes source files and rebuilds `dist/`.
+The loopback root opens the site preview. Enter /__edgepress/edit to load the editor, optionally adding ?file=pages%2Fabout.md for a specific page. The Canvas and Markdown views use the same full-size workspace. Edit blocks in the page flow or edit the source with line numbers. Save writes source files and refreshes the local preview; Preview switches to the generated page.
 
 ## 4. Build and inspect
 

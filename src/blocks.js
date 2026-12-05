@@ -115,6 +115,11 @@ function attrsFor(node, props, type) {
     `data-ep-type="${escapeHtml(type)}"`
   ];
   attrs.push(...safeAttributes(props));
+  if (["input", "textarea", "select"].includes(type)) {
+    const accessibleName = String(props.accessibleName || props["aria-label"] || "").trim();
+    if (!accessibleName) throw new Error(`${type} element "${node.id || "(unknown)"}" needs an accessible name`);
+    if (!String(props["aria-label"] || "").trim()) attrs.push(`aria-label="${escapeHtml(accessibleName)}"`);
+  }
   for (const [key, value] of [["interactions", node.interactions], ["animation", node.animation], ["bindings", node.bindings || props.bindings]]) {
     if (key === "interactions" && Array.isArray(value) && value.length) attrs.push(`data-ep-interactions="${escapeHtml(JSON.stringify(value))}"`);
     if (key === "animation" && value) attrs.push(`data-ep-animation="${escapeHtml(JSON.stringify(value))}"`);

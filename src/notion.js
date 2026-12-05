@@ -11,13 +11,14 @@ const NOTION_TYPES = [
 
 const LEGACY_NOTION_TYPES = ["transcription"];
 const TYPE_SET = new Set([...NOTION_TYPES, ...LEGACY_NOTION_TYPES]);
-const WRITABLE_TYPES = new Set([
+const API_APPEND_TYPES = new Set([
   "embed", "bookmark", "image", "video", "pdf", "file", "audio", "code", "equation",
   "divider", "breadcrumb", "tab", "table_of_contents", "link_to_page", "table_row", "table",
   "column_list", "column", "heading_1", "heading_2", "heading_3", "heading_4", "paragraph",
   "bulleted_list_item", "numbered_list_item", "quote", "to_do", "toggle", "callout", "synced_block"
 ]);
-export const NOTION_BLOCK_WRITE_TYPES = Object.freeze([...WRITABLE_TYPES]);
+const EDITOR_CREATABLE_TYPES = new Set([...API_APPEND_TYPES, "template"]);
+export const NOTION_BLOCK_WRITE_TYPES = Object.freeze([...API_APPEND_TYPES]);
 export const NOTION_OBJECT_TYPES = Object.freeze([
   "block", "page", "database", "data_source", "view", "comment", "comment_attachment",
   "comment_display_name", "file", "file_upload", "user", "list", "parent", "rich_text",
@@ -41,10 +42,10 @@ function describeNotionBlockType(type) {
     "child_page", "child_database", "paragraph", "quote", "heading_1", "heading_2", "heading_3", "heading_4"
   ].includes(type),
   richText: TEXT_TYPES.has(type) && type !== "code" && type !== "meeting_notes" && type !== "transcription",
-  apiCreatable: WRITABLE_TYPES.has(type) || ["child_page", "child_database", "meeting_notes"].includes(type),
-  apiUpdatable: WRITABLE_TYPES.has(type) && type !== "synced_block",
-  apiCreateOperation: type === "child_page" ? "POST /v1/pages" : type === "child_database" ? "POST /v1/databases" : type === "meeting_notes" ? "POST /v1/blocks/meeting_notes or POST /v1/meeting_notes" : WRITABLE_TYPES.has(type) ? "PATCH /v1/blocks/{block_id}/children" : "response-only",
-  editorCreatable: type !== "unsupported",
+  apiCreatable: API_APPEND_TYPES.has(type) || ["child_page", "child_database", "meeting_notes"].includes(type),
+  apiUpdatable: API_APPEND_TYPES.has(type) && type !== "synced_block",
+  apiCreateOperation: type === "template" ? "not-supported: deprecated by Notion" : type === "child_page" ? "POST /v1/pages" : type === "child_database" ? "POST /v1/databases" : type === "meeting_notes" ? "POST /v1/blocks/meeting_notes" : API_APPEND_TYPES.has(type) ? "PATCH /v1/blocks/{block_id}/children" : "response-only",
+  editorCreatable: EDITOR_CREATABLE_TYPES.has(type),
   editorEditable: true
   });
 }
@@ -58,7 +59,6 @@ export const NOTION_LEGACY_BLOCK_TYPES = Object.freeze(LEGACY_NOTION_TYPES.map((
   apiUpdatable: false,
   apiCreateOperation: "legacy-response-only"
 })));
-
 const NOTION_OBJECT_SET = new Set(NOTION_OBJECT_TYPES);
 
 export function notionObjectType(value) {
@@ -128,16 +128,17 @@ function safeUrl(value) {
 }
 
 export function notionBlockType(block) {
-  if (!block || typeof block !== "object" || Array.isArray(block)) return "unsupported";
-  if (typeof block.type === "string") return TYPE_SET.has(block.type) ? block.type : "unsupported";
+  if (!block || typeof block !== "object" || Array.isArray(block)) return "unknown";
+  if (typeof block.type === "string") return block.type;
   for (const type of NOTION_TYPES) if (Object.hasOwn(block, type)) return type;
-  return "unsupported";
+  return "unknown";
 }
 
 function childrenOf(block) {
   if (Array.isArray(block?.children)) return block.children;
   const value = block?.[notionBlockType(block)];
-  return Array.isArray(value?.children) ? value.children : [];
+  if (Array.isArray(value?.children)) return value.children;
+  return Array.isArray(value?.tab?.children) ? value.tab.children : [];
 }
 
 function cloneJson(value) {
@@ -151,16 +152,14 @@ function cloneJson(value) {
 function normalizeBlock(block, path, warnings) {
   if (!block || typeof block !== "object" || Array.isArray(block)) {
     warnings.push({ path, code: "invalid_block", message: "Block must be a JSON object." });
-    return { id: `edgepress-${path.replace(/[^a-z0-9-]/gi, "-")}`, type: "unsupported", edgepress_raw: cloneJson(block) };
+    return { id: `edgepress-${path.replace(/[^a-z0-9-]/gi, "-")}`, type: "unknown", edgepress_raw: cloneJson(block) };
   }
   const output = cloneJson(block);
   const type = notionBlockType(output);
-  if (!TYPE_SET.has(output.type)) {
-    if (type === "unsupported" && output.type && !TYPE_SET.has(output.type)) {
-      warnings.push({ path, code: "unknown_type", type: String(output.type), message: "Unknown Notion block type is retained without rewriting." });
-    } else if (!output.type) {
-      output.type = type;
-    }
+  if (output.type && !TYPE_SET.has(output.type)) {
+    warnings.push({ path, code: "unknown_type", type: String(output.type), message: "Unknown Notion block type is retained without rewriting." });
+  } else if (!output.type && TYPE_SET.has(type)) {
+    output.type = type;
   }
   if (!output.id) output.id = `edgepress-${path.replace(/[^a-z0-9-]/gi, "-")}`;
   const childBlocks = childrenOf(output);
@@ -384,8 +383,7 @@ function renderBlock(block, context) {
       if (type === "audio") return `<figure${attrs} class="ep-notion-media"><audio controls preload="metadata" src="${esc(href)}"${label}></audio>${figureCaption}</figure>`;
       return `<figure${attrs} class="ep-notion-media"><a href="${esc(href)}" rel="noopener noreferrer">${caption || esc(type)}</a>${figureCaption}</figure>`;
     }
-    case "unsupported": return `<aside${attrs} class="ep-notion-unsupported"><code>${esc(String(block?.type || "unknown"))}</code><pre>${esc(JSON.stringify(block, null, 2))}</pre></aside>`;
-    default: return `<aside${attrs} class="ep-notion-unsupported"><code>${esc(String(block?.type || type))}</code><pre>${esc(JSON.stringify(block, null, 2))}</pre></aside>`;
+    default: return `<aside${attrs} class="ep-notion-response"><code>${esc(String(block?.type || type))}</code><pre>${esc(JSON.stringify(block, null, 2))}</pre></aside>`;
   }
 }
 

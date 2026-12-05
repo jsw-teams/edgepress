@@ -21,19 +21,19 @@
         <span class="sr-only" data-i18n="choosePage">Choose page</span>
         <select id="documentSelect" class="form-select form-select-sm" aria-label="Choose page"></select>
       </label>
-      <button class="btn btn-outline-secondary" id="newPageButton" type="button" data-i18n="newContent">New page or article</button>
+      <button class="btn btn-outline-secondary" id="newPageButton" type="button" data-i18n="newPage" hidden>New page</button>
       <div class="toolbar-actions">
-        <div class="history-actions btn-group btn-group-sm" role="group" aria-label="History">
+        <div class="history-actions btn-group btn-group-sm" role="group" aria-label="History" hidden>
           <button class="btn btn-icon btn-link" id="undoButton" type="button" title="Ctrl+Z" aria-label="Undo" data-i18n-aria="undo"><span class="icon ti ti-arrow-back-up" aria-hidden="true"></span></button>
           <button class="btn btn-icon btn-link" id="redoButton" type="button" title="Ctrl+Shift+Z" aria-label="Redo" data-i18n-aria="redo"><span class="icon ti ti-arrow-forward-up" aria-hidden="true"></span></button>
         </div>
         <span class="save-state" id="saveState" role="status" aria-live="polite" data-i18n="saved">Saved</span>
         <button class="btn btn-primary" id="saveButton" type="button" data-i18n="save">Save</button>
         <button class="btn btn-outline-secondary" id="previewButton" type="button" data-i18n="preview">Preview</button>
-        <button class="btn btn-outline-secondary" id="buildButton" type="button" data-i18n="build">Build</button>
-        <button class="btn btn-icon btn-link" id="siteLayoutButton" type="button" aria-label="Header and footer" title="Header and footer" data-i18n-aria="siteLayout" data-i18n-title="siteLayout"><span class="icon ti ti-layout-navbar" aria-hidden="true"></span></button>
-        <button class="btn btn-link" id="pluginSettingsButton" type="button" data-i18n="sitePlugins">Site settings</button>
-        <button class="btn btn-icon btn-link" id="commandButton" type="button" aria-label="Commands" data-i18n-aria="commands" title="Ctrl+K"><span class="icon ti ti-search" aria-hidden="true"></span></button>
+        <button class="btn btn-outline-secondary" id="buildButton" type="button" data-i18n="build" hidden>Build</button>
+        <button class="btn btn-icon btn-link" id="siteLayoutButton" type="button" aria-label="Header and footer" title="Header and footer" data-i18n-aria="siteLayout" data-i18n-title="siteLayout" hidden><span class="icon ti ti-layout-navbar" aria-hidden="true"></span></button>
+        <button class="btn btn-link" id="pluginSettingsButton" type="button" data-i18n="sitePlugins" hidden>Site settings</button>
+        <button class="btn btn-icon btn-link" id="commandButton" type="button" aria-label="Commands" data-i18n-aria="commands" title="Ctrl+K" hidden><span class="icon ti ti-search" aria-hidden="true"></span></button>
       </div>
     </header>
 
@@ -41,30 +41,17 @@
       <aside class="left-panel" id="leftPanel" aria-label="Project panels">
         <nav class="left-tabs nav nav-pills" aria-label="Project panels">
           <button type="button" class="nav-link tab active is-active" data-pane="pagesPane" aria-label="Pages" data-i18n-aria="pages" title="Pages" data-i18n-title="pages"><span class="icon ti ti-file-text" aria-hidden="true"></span><span class="sr-only" data-i18n="pages">Pages</span></button>
-          <button type="button" class="nav-link tab" data-pane="layersPane" aria-label="Layers" data-i18n-aria="layers" title="Layers" data-i18n-title="layers"><span class="icon ti ti-stack-2" aria-hidden="true"></span><span class="sr-only" data-i18n="layers">Layers</span></button>
           <button type="button" class="nav-link tab" data-pane="assetsPane" aria-label="Assets" data-i18n-aria="assets" title="Assets" data-i18n-title="assets"><span class="icon ti ti-photo" aria-hidden="true"></span><span class="sr-only" data-i18n="assets">Assets</span></button>
-          <button type="button" class="nav-link tab" data-pane="componentsPane" aria-label="Components" data-i18n-aria="components" title="Components" data-i18n-title="components"><span class="icon ti ti-components" aria-hidden="true"></span><span class="sr-only" data-i18n="components">Components</span></button>
         </nav>
         <section class="left-pane" id="pagesPane">
           <label class="search-field input-group input-group-sm"><span class="icon input-group-text ti ti-search" aria-hidden="true"></span><input class="form-control" id="pageSearch" type="search" autocomplete="off" data-i18n-placeholder="searchPages" placeholder="Search pages"></label>
           <div class="pane-heading"><h2 data-i18n="sitePages">Site pages</h2><button class="btn btn-link btn-sm text-button" id="addPageInline" type="button" data-i18n="add">Add</button></div>
           <div class="tree-list" id="pageList"></div>
         </section>
-        <section class="left-pane" id="layersPane" hidden>
-          <div class="pane-heading"><h2 data-i18n="elementTree">Element tree</h2><button class="btn btn-link btn-sm text-button" id="addElementInline" type="button" data-i18n="addElement">Add element</button></div>
-          <label class="search-field input-group input-group-sm"><span class="icon input-group-text ti ti-search" aria-hidden="true"></span><input class="form-control" id="layerSearch" type="search" autocomplete="off" data-i18n-placeholder="searchElements" placeholder="Search elements"></label>
-          <div class="tree-list" id="layerList"></div>
-        </section>
         <section class="left-pane" id="assetsPane" hidden>
           <div class="pane-heading"><h2 data-i18n="siteAssets">Site assets</h2><label class="btn btn-link asset-upload-label"><span data-i18n="upload">Upload</span><input id="assetUpload" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif,audio/mpeg,audio/ogg,audio/wav,video/mp4,video/webm,application/pdf" hidden></label></div>
           <label class="search-field input-group input-group-sm"><span class="icon input-group-text ti ti-search" aria-hidden="true"></span><input class="form-control" id="assetSearch" type="search" autocomplete="off" data-i18n-placeholder="searchAssets" placeholder="Search assets"></label>
           <div class="asset-list" id="assetList"></div>
-        </section>
-        <section class="left-pane" id="componentsPane" hidden>
-          <div class="pane-heading"><h2 data-i18n="reusableComponents">Reusable components</h2></div>
-          <p class="pane-hint" data-i18n="componentsHint">Save a selection to reuse it on another page.</p>
-          <button class="btn btn-outline-secondary w-100" id="saveComponentButton" type="button" data-i18n="saveAsComponent">Save selection as component</button>
-          <div class="tree-list" id="componentList"></div>
         </section>
       </aside>
 
@@ -74,8 +61,8 @@
         <div class="canvas-toolbar">
           <button class="btn btn-icon panel-toggle" id="openLeftPanel" type="button" aria-label="Open project panels" aria-controls="leftPanel" aria-expanded="false" title="Open project panels"><span class="icon ti ti-layout-sidebar-left-expand" aria-hidden="true"></span></button>
           <div class="canvas-tabs nav nav-pills" role="tablist" aria-label="Canvas views">
-            <button class="nav-link tab active is-active" id="writeTab" type="button" role="tab" aria-selected="true" data-i18n="writeMode">Write</button>
-            <button class="nav-link tab" id="markdownTab" type="button" role="tab" aria-selected="false">Markdown</button>
+            <button class="nav-link tab active is-active" id="writeTab" type="button" role="tab" aria-selected="true" data-i18n="canvas">Canvas</button>
+            <button class="nav-link tab" id="markdownTab" type="button" role="tab" aria-selected="false" data-i18n="markdown">Markdown</button>
           </div>
           <span class="canvas-page-title" id="canvasPageTitle"></span>
           <div class="viewport-switch btn-group btn-group-sm" role="group" aria-label="Preview viewport">
@@ -83,9 +70,9 @@
             <button type="button" class="btn btn-outline-secondary" data-width="768px" aria-label="Tablet" data-i18n-aria="tablet" title="Tablet" data-i18n-title="tablet"><span class="icon ti ti-device-tablet" aria-hidden="true"></span></button>
             <button type="button" class="btn btn-outline-secondary" data-width="390px" aria-label="Mobile" data-i18n-aria="mobile" title="Mobile" data-i18n-title="mobile"><span class="icon ti ti-device-mobile" aria-hidden="true"></span></button>
           </div>
-          <button class="btn btn-primary" id="insertElementButton" type="button"><span class="icon ti ti-plus" aria-hidden="true"></span><span data-i18n="addElement">Add element</span></button>
-          <button class="btn btn-outline-secondary" id="motionButton" type="button" data-i18n="motion">Motion</button>
-          <button class="btn btn-icon panel-toggle" id="openInspector" type="button" aria-label="Open element settings" aria-controls="inspectorPanel" aria-expanded="false" title="Open element settings"><span class="icon ti ti-adjustments-horizontal" aria-hidden="true"></span></button>
+          <button class="btn btn-primary" id="insertElementButton" type="button" hidden><span class="icon ti ti-plus" aria-hidden="true"></span><span data-i18n="addElement">Add element</span></button>
+          <button class="btn btn-outline-secondary" id="motionButton" type="button" data-i18n="motion" hidden>Motion</button>
+          <button class="btn btn-icon panel-toggle" id="openInspector" type="button" aria-label="Open element settings" aria-controls="inspectorPanel" aria-expanded="false" title="Open element settings" hidden><span class="icon ti ti-adjustments-horizontal" aria-hidden="true"></span></button>
         </div>
         <div class="canvas-stage" id="canvasStage">
           <section class="document-editor" id="documentEditor" aria-label="Document editor" data-i18n-aria="documentEditorLabel" hidden>
@@ -103,9 +90,9 @@
             </header>
             <article class="document-sheet">
               <h1 class="document-title" id="documentTitle" contenteditable="true" role="textbox" aria-multiline="false" data-i18n-placeholder="documentTitlePlaceholder" aria-label="Page title" data-i18n-aria="pageTitle"></h1>
-              <details class="article-properties" id="articleProperties" hidden>
-                <summary><span class="icon ti ti-adjustments-horizontal" aria-hidden="true"></span><span data-i18n="articleProperties">Article details</span></summary>
-                <div class="article-property-fields" id="articlePropertyFields"></div>
+              <details class="page-properties" id="pageProperties" hidden>
+                <summary><span class="icon ti ti-adjustments-horizontal" aria-hidden="true"></span><span data-i18n="pageProperties">Page properties</span></summary>
+                <div class="page-property-fields" id="pagePropertyFields"></div>
               </details>
               <div class="document-block-list" id="documentBlocks" role="list" aria-label="Document blocks" data-i18n-aria="documentContentLabel"></div>
               <button class="document-add-line" id="documentAddLine" type="button" data-i18n="addFirstBlock">Add a block</button>
@@ -123,16 +110,17 @@
               </form>
             </div>
           </section>
+          <section class="markdown-dock" id="markdownDock" aria-label="Markdown source editor" data-i18n-aria="markdownSource" hidden>
+            <div class="dock-heading"><div><h2 data-i18n="markdownContent">Markdown</h2><p data-i18n="markdownHint">Edit the source while keeping the whole canvas available.</p></div><div class="markdown-dock-actions"><button class="btn btn-outline-secondary markdown-import-trigger" id="chooseMarkdownImport" type="button"><span class="icon ti ti-file-import" aria-hidden="true"></span><span data-i18n="importMarkdown">Import Markdown</span></button><input id="markdownImport" type="file" accept=".md,.markdown,text/markdown,text/plain" hidden><button class="btn btn-link btn-sm text-button" id="closeMarkdown" type="button" data-i18n="canvas">Canvas</button></div></div>
+            <p class="empty-note markdown-import-status" id="markdownImportStatus" role="status" aria-live="polite"></p>
+            <div class="markdown-editor-frame"><pre class="markdown-gutter" id="markdownGutter" aria-hidden="true">1</pre><textarea id="markdownEditor" class="form-control" spellcheck="false" wrap="off" aria-label="Markdown source" data-i18n-aria="markdownSource"></textarea></div>
+          </section>
           <iframe id="previewFrame" title="Live page preview"></iframe>
           <div class="canvas-empty" id="emptyState" hidden>
             <strong data-i18n="selectPage">Select a page to start</strong>
-            <button class="btn btn-primary" id="emptyNewPage" type="button" data-i18n="newContent">New page or article</button>
+            <button class="btn btn-primary" id="emptyNewPage" type="button" data-i18n="newPage">New page</button>
           </div>
         </div>
-        <section class="markdown-dock" id="markdownDock" hidden>
-          <div class="dock-heading"><div><h2 data-i18n="markdownContent">Markdown content</h2><p data-i18n="markdownHint">Changes are rendered in the preview as you type.</p></div><button class="btn btn-link btn-sm text-button" id="closeMarkdown" type="button" data-i18n="close">Close</button></div>
-          <textarea id="markdownEditor" class="form-control" spellcheck="false" aria-label="Markdown source"></textarea>
-        </section>
         <section class="timeline-dock" id="timelineDock" hidden>
           <div class="dock-heading"><div><h2 data-i18n="timeline">Animation timeline</h2><p data-i18n="timelineHint">Scrub the playhead to preview the selected animation.</p></div><div class="timeline-actions"><button class="btn btn-link btn-sm text-button" id="reverseTimeline" type="button" data-i18n="reverse">Reverse</button><button class="btn btn-link btn-sm text-button" id="playTimeline" type="button" data-i18n="play">Play</button><button class="btn btn-link btn-sm text-button" id="pauseTimeline" type="button" data-i18n="pause">Pause</button><button class="btn btn-link btn-sm text-button" id="closeTimeline" type="button" data-i18n="close">Close</button></div></div>
           <div id="timelineSettings" class="timeline-settings" hidden></div>
@@ -177,38 +165,35 @@
 
     <dialog id="newPageDialog" class="dialog content-creation-dialog">
       <form method="dialog" id="newPageForm">
-        <div class="popup-heading"><div><span class="eyebrow" data-i18n="create">Create</span><h2 data-i18n="newContent">New page or article</h2></div><button class="btn btn-icon" type="submit" value="cancel" formnovalidate aria-label="Close"><span class="icon ti ti-x" aria-hidden="true"></span></button></div>
-        <label class="form-field"><span class="form-label" data-i18n="contentKind">Content type</span><select id="newContentKind" class="form-select form-select-sm"><option value="page" data-i18n="page">Page</option><option value="post" data-i18n="article">Article</option></select></label>
+        <div class="popup-heading"><div><span class="eyebrow" data-i18n="create">Create</span><h2 data-i18n="newPage">New page</h2></div><button class="btn btn-icon" type="submit" value="cancel" formnovalidate aria-label="Close"><span class="icon ti ti-x" aria-hidden="true"></span></button></div>
         <label class="form-field"><span class="form-label" data-i18n="contentTitle">Title</span><input id="newPageTitle" class="form-control form-control-sm" maxlength="120" required></label>
-        <div class="markdown-import-row"><button class="btn btn-outline-secondary markdown-import-trigger" id="chooseMarkdownImport" type="button"><span class="icon ti ti-file-text" aria-hidden="true"></span><span data-i18n="importMarkdown">Import Markdown</span></button><input id="markdownImport" type="file" accept=".md,.markdown,text/markdown,text/plain" hidden><span class="pane-hint" data-i18n="markdownImportHelp">Choose a Markdown file or type directly below.</span></div>
-        <label class="form-field"><span class="form-label" data-i18n="markdownContent">Markdown content</span><textarea id="newMarkdownSource" class="form-control" rows="7" spellcheck="false" data-i18n-placeholder="newMarkdownPlaceholder" placeholder="Write Markdown here, or import a .md file."></textarea></label>
-        <p class="empty-note markdown-import-status" id="markdownImportStatus" role="status" aria-live="polite"></p>
-        <div class="dialog-actions d-flex justify-content-end gap-2"><button class="btn btn-outline-secondary" type="submit" value="cancel" formnovalidate data-i18n="cancel">Cancel</button><button class="btn btn-primary" type="submit" id="createPageSubmit" value="default" data-i18n="createContent">Create content</button></div>
+        <p class="empty-note" id="pageCreationStatus" role="status" aria-live="polite"></p>
+        <div class="dialog-actions d-flex justify-content-end gap-2"><button class="btn btn-outline-secondary" type="submit" value="cancel" formnovalidate data-i18n="cancel">Cancel</button><button class="btn btn-primary" type="submit" id="createPageSubmit" value="default" data-i18n="createPage">Create page</button></div>
       </form>
     </dialog>
 
     <dialog id="pluginSettingsDialog" class="dialog plugin-settings-dialog" aria-labelledby="pluginSettingsTitle">
       <div class="popup-heading"><div><span class="eyebrow" data-i18n="siteSettings">Site settings</span><h2 id="pluginSettingsTitle" data-i18n="sitePlugins">Site plugins</h2></div><button class="btn btn-icon" id="closePluginSettings" type="button" aria-label="Close"><span class="icon ti ti-x" aria-hidden="true"></span></button></div>
-      <p class="empty-note" data-i18n="pluginSettingsHint">These settings apply to the static site, outside the page element tree.</p>
-      <section class="plugin-setting-group">
+      <p class="empty-note" data-i18n="pluginSettingsHint">Only plugins configured for this site appear here.</p>
+      <section class="plugin-setting-group" data-plugin-setting="search">
         <label class="plugin-setting-row"><span><strong data-i18n="pluginSearch">Search</strong><small data-i18n="pluginSearchHint">Build a static index and on-demand search UI.</small></span><input id="pluginSearchEnabled" class="form-check-input" type="checkbox"></label>
         <label class="form-field"><span data-i18n="pluginSearchLimit">Maximum results</span><input id="pluginSearchLimit" class="form-control form-control-sm" type="number" min="1" max="30" step="1"></label>
       </section>
-      <section class="plugin-setting-group">
+      <section class="plugin-setting-group" data-plugin-setting="rss">
         <label class="plugin-setting-row"><span><strong data-i18n="pluginRss">RSS feed</strong><small data-i18n="pluginRssHint">Generate RSS files and show feed links when a public site URL is configured.</small></span><input id="pluginRssEnabled" class="form-check-input" type="checkbox"></label>
       </section>
-      <section class="plugin-setting-group">
+      <section class="plugin-setting-group" data-plugin-setting="sitemap">
         <label class="plugin-setting-row"><span><strong data-i18n="pluginSitemap">Sitemap</strong><small data-i18n="pluginSitemapHint">Generate sitemap.xml and show its link when a public site URL is configured.</small></span><input id="pluginSitemapEnabled" class="form-check-input" type="checkbox"></label>
       </section>
-      <section class="plugin-setting-group">
+      <section class="plugin-setting-group" data-plugin-setting="consent">
         <label class="plugin-setting-row"><span><strong data-i18n="pluginConsent">Privacy choices</strong><small data-i18n="pluginConsentHint">Optional scripts stay off until a purpose is selected.</small></span><input id="pluginConsentEnabled" class="form-check-input" type="checkbox"></label>
         <div class="plugin-setting-fields"><label class="form-field"><span data-i18n="pluginConsentVersion">Preference version</span><input id="pluginConsentVersion" class="form-control form-control-sm" type="number" min="1" step="1"></label><label class="form-field"><span data-i18n="pluginConsentExpiry">Preference expiry (days)</span><input id="pluginConsentExpiry" class="form-control form-control-sm" type="number" min="1" max="730" step="1"></label></div>
         <label class="plugin-setting-row"><span><strong data-i18n="pluginConsentBanner">Show choices banner</strong><small data-i18n="pluginConsentBannerHint">Visitors can always reopen settings from the footer.</small></span><input id="pluginConsentBanner" class="form-check-input" type="checkbox"></label>
       </section>
-      <section class="plugin-setting-group">
-        <label class="plugin-setting-row"><span><strong data-i18n="pluginToc">Table of contents</strong><small data-i18n="pluginTocHint">Enable the plugin globally; authors opt in per article.</small></span><input id="pluginTocEnabled" class="form-check-input" type="checkbox"></label>
+      <section class="plugin-setting-group" data-plugin-setting="toc">
+        <label class="plugin-setting-row"><span><strong data-i18n="pluginToc">Table of contents</strong><small data-i18n="pluginTocHint">Enable the plugin globally; authors opt in per page.</small></span><input id="pluginTocEnabled" class="form-check-input" type="checkbox"></label>
       </section>
-      <section class="plugin-setting-group">
+      <section class="plugin-setting-group" data-plugin-setting="dataSaver">
         <label class="plugin-setting-row"><span><strong data-i18n="pluginDataSaver">Data saver</strong><small data-i18n="pluginDataSaverHint">Keep text and navigation available while media waits to load.</small></span><input id="pluginDataSaverEnabled" class="form-check-input" type="checkbox"></label>
         <label class="form-field"><span data-i18n="pluginDataSaverMode">Default behavior</span><select id="pluginDataSaverMode" class="form-select form-select-sm"><option value="auto" data-i18n="modeAuto">Automatic</option><option value="low" data-i18n="modeLow">Low data</option><option value="normal" data-i18n="modeNormal">Full mode</option></select></label>
       </section>

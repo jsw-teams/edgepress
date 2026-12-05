@@ -123,8 +123,8 @@ p { color: var(--ep-color-muted); }
 .ep-notion-table-row dl > div { display: grid; grid-template-columns: minmax(6rem, .4fr) minmax(0, 1fr); gap: .75rem; }
 .ep-notion-table-row dt { color: var(--ep-color-text-muted); font-weight: 600; }
 .ep-notion-table-row dd { margin: 0; }
-.ep-notion-unsupported { overflow: auto; padding: .75rem; border-inline-start: 3px solid var(--ep-color-warning); background: var(--ep-color-surface-muted); }
-.ep-notion-unsupported pre { max-height: 24rem; overflow: auto; white-space: pre-wrap; }
+.ep-notion-response { overflow: auto; padding: .75rem; border-inline-start: 3px solid var(--ep-color-warning); background: var(--ep-color-surface-muted); }
+.ep-notion-response pre { max-height: 24rem; overflow: auto; white-space: pre-wrap; }
 @media (max-width: 640px) { .ep-notion-columns { grid-auto-flow: row; grid-auto-columns: auto; } }
 .ep-task-item { display: flex; align-items: baseline; gap: .65rem; }
 .ep-task-box { display: inline-grid; flex: none; place-items: center; width: 1.05em; height: 1.05em; border: 1px solid var(--ep-color-muted); border-radius: 3px; color: var(--ep-color-brand); font: 700 .78em/1 var(--ep-font-sans); }

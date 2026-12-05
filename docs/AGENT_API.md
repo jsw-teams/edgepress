@@ -14,7 +14,7 @@ edgepress agent apply --input .edgepress/operations.json --mode preview
 edgepress agent apply --input .edgepress/operations.json --mode commit
 ```
 
-Operations can also be provided as JSON on standard input. `context` returns a revision, selected document metadata, the Markdown source, element layout, Notion blocks, components, configured languages, and supported operation types. `capabilities` reports the current implementation rather than a future roadmap.
+Operations can also be provided as JSON on standard input. `context` returns a revision, selected page metadata, the Markdown source, visual elements, Notion blocks, configured languages, and supported operation types. `capabilities` reports the current implementation rather than a future roadmap.
 
 An apply request includes a document path, the revision returned by `context`, and an ordered operation list. The server validates paths, operation shapes, stable IDs, element limits, references, and content before a commit. A stale revision fails with the current revision so the agent must refresh context and reconcile edits instead of overwriting newer work. `validate` and `preview` never write source files; only `commit` writes Markdown or sidecars.
 
