@@ -27,6 +27,7 @@ function blockLabel(kind, source) {
   if (kind === "code") return first.replace(/^```/, "代码").slice(0, 90);
   if (kind === "quote") return first.replace(/^>\s?/, "").replace(/[*`]/g, "").slice(0, 90);
   if (kind === "table") return first.replace(/\|/g, " ").trim().slice(0, 90);
+  if (kind === "directive") return first.replace(/^:::\s*/, "布局：").slice(0, 90);
   if (kind === "divider") return "分隔线";
   return first.replace(/[*`]/g, "").slice(0, 90) || "Markdown 内容";
 }
@@ -56,6 +57,18 @@ function parseSegment(source, rawOffset, segmentIndex, output) {
     const line = lines[index];
     if (!line.trim()) { index++; continue; }
     const start = index;
+    if (/^:::\s*(?:hero|cards|steps|split|callout)(?:\s+#[A-Za-z][A-Za-z0-9_-]{0,63})?\s*$/.test(line.trim())) {
+      index++;
+      let inFence = false;
+      while (index < lines.length) {
+        const candidate = lines[index].trim();
+        if (candidate.startsWith("```")) { inFence = !inFence; index++; continue; }
+        if (!inFence && /^:::\s*$/.test(candidate)) { index++; break; }
+        index++;
+      }
+      push(start, index, "directive");
+      continue;
+    }
     if (line.trim().startsWith("```")) {
       index++;
       while (index < lines.length && !lines[index].trim().startsWith("```")) index++;

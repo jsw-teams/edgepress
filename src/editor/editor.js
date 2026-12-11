@@ -794,11 +794,12 @@ function renderDocumentEditor() {
     }
     menu.append(menuItems); tools.append(menu);
     const content = document.createElement("div"); content.className = "document-block-content document-block-content--" + semanticType;
+    if (entry.markdown && node.kind === "directive") content.classList.add("is-complex");
     const isCodeBlock = (entry.notion && type === "code") || (entry.markdown && node.kind === "code");
     let preview = isCodeBlock ? codeEditorElement(entry) : entry.element ? cloneElementPreview(id) : entry.notion ? clonePreviewBlock(id, false) : clonePreviewBlock(id);
     const editableElement = entry.element && ["heading", "text", "link", "button", "item", "option"].includes(type) && typeof node.props?.text === "string";
     const editableEquation = entry.notion && type === "equation";
-    const canEdit = editableElement || editableEquation || !entry.element && (entry.notion ? notionTextIsDirectlyEditable(node) : !["divider", "table"].includes(node.kind));
+    const canEdit = editableElement || editableEquation || !entry.element && (entry.notion ? notionTextIsDirectlyEditable(node) : !["divider", "table", "directive"].includes(node.kind));
     if (!preview && (entry.notion && ["image", "video", "audio", "pdf", "file"].includes(type) || entry.element && ["image", "video", "audio"].includes(type))) {
       const data = entry.notion ? notionData(node) : node.props || {};
       const url = entry.notion ? mediaUrlForEditor(data) : data.src;

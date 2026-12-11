@@ -1,6 +1,6 @@
 # EdgePress
 
-EdgePress is a small static site builder for Markdown content and reusable visual elements. The production output is plain HTML, CSS, JavaScript, optional RSS and sitemap files when `site.url` is configured, and—when enabled—a local search index. The Notion-style document editor is served only by the local development command.
+EdgePress is a static site builder whose page source is Markdown. Markdown layout directives compose familiar headings, paragraphs, lists, and links into responsive sections. Themes extend a shared default with layouts, assets, tokens, and optional hooks. Production output is static HTML, CSS, JavaScript, and optional RSS, sitemap, and search files.
 
 ## Start editing
 
@@ -11,7 +11,7 @@ npm install
 edgepress server
 ```
 
-The server opens the generated site preview at `http://127.0.0.1:8788/`. Enter `/__edgepress/edit` to open the editor, or pass a page file such as `/__edgepress/edit?file=pages%2Fabout.md`. The editor uses one full-size canvas for direct block editing and Markdown source; Markdown has a full-height source surface with line numbers. Blocks stay in reading order. Use `/` or the plus control to insert, drag the grip to reorder, and use a block's action menu or Delete key to duplicate or remove it. The top toolbar keeps only Save and Preview.
+Start with `content/pages/*.md` and `content/posts/*.md`. `edgepress server` opens the site preview at `http://127.0.0.1:8788/`; `/__edgepress/edit` is an optional local editing interface. Markdown remains the source for ordinary page structure and content.
 
 ```sh
 edgepress build    # build a static site into dist/
@@ -22,23 +22,16 @@ edgepress new page "About"
 edgepress new "A post"
 ```
 
-### Edit a page as a document
-
-![EdgePress document editor editing blocks, adding a heading, and switching to Markdown](docs/assets/editor-notion-document-editing.gif)
-
-The recording shows editing the page body directly, inserting a heading, switching to the Markdown source, and returning to preview.
-
-`edgepress server` and `edgepress s` open the same local preview server. The site preview is the default route; the editor is loaded only from `/__edgepress/edit`. `edgepress serve` and `edgepress dev` serve static `dist/` output.
+`edgepress server` and `edgepress s` open the same local preview server. The site preview is the default route; the optional editor is loaded only from `/__edgepress/edit`. `edgepress serve` and `edgepress dev` serve static `dist/` output.
 
 ## Content and design
 
 - Existing Markdown pages and posts stay in `content/pages/*.md` and `content/posts/*.md`; the editor creates new pages without a separate article type.
 - Generated home and archive routes appear in the page list as editable pages. Saving either creates a Markdown source document; archive prose and title are rendered with the generated post list.
-- Add visual elements from the document's block picker. Layout data is stored beside Markdown as a `.blocks.json` file and referenced by frontmatter.
-- Markdown, imported Notion blocks, and visual elements share one ordered document AST and Canvas block list. Nested visual elements receive their own editable rows and block actions rather than disappearing inside a container preview.
-- Import Notion API JSON or block-list responses in the editor. Supported content appears in the same document flow and is edited there. Each imported block keeps its original response data in a collapsible, localized view, including response-only block types and fields without a dedicated control. Import/export coverage is described in [Notion import and block editing](docs/NOTION.md).
+- Write page structure and content in Markdown. Use the layout directives below for responsive sections; ordinary page composition does not need a `.blocks.json` sidecar.
+- Optional editor and Notion integrations remain available for importing or editing existing documents. Imported data keeps its original response fields; coverage is described in [Notion import and block editing](docs/NOTION.md).
 - Shared header and footer content remains stored in `site.layout.json`; project settings are not exposed in the editor's main toolbar.
-- Use `container`, `section`, `list`, and nested blocks to arrange page content. The editor keeps pages and assets in the project panel and does not expose an element tree or component library.
+- Theme authors can extend `themes/default` with a theme directory containing `theme.json`, layouts, assets, and optional `theme.hooks.js`. A child theme can override only the files or tokens it needs and inherit the rest.
 - Configure site plugins in `edgepress.config.*`. Enabled plugins contribute their output and runtime assets.
 - Configure element interactions and Web Animations API keyframes from the contextual property workspace. Pages without those capabilities do not receive those runtimes.
 - The animation runtime uses the browser Web Animations API; no third-party animation JavaScript library is bundled. Pages without animation definitions do not receive the runtime.
@@ -59,7 +52,53 @@ The recording shows editing the page body directly, inserting a heading, switchi
 - Define `permalinks.post` and `permalinks.page` patterns with `:year`, `:month`, `:i_month`, `:day`, `:i_day`, `:hour`, `:minute`, `:second`, `:timestamp`, `:title`, `:post_title`, `:name`, `:slug`, `:id`, `:category`, `:hash`, `:lang`, and scalar frontmatter fields. Explicit `url` or `permalink` frontmatter takes precedence.
 - Custom themes may provide synchronous helpers in `theme.hooks.js`, a `highlight(code, language, context)` function for fenced code, and `beforeBuild` or `afterBuild` lifecycle hooks. Helper results are escaped with `{{helper:name ...}}`; use `{{{helper:name ...}}}` only for intentional trusted markup.
 - Declare custom theme glyphs in `theme.icons` as Tabler icon names. EdgePress validates the names and emits only the required font subset and CSS rules; themes can render accessible spans without inline SVG.
-- Custom elements and theme hooks are trusted project JavaScript. Generated content cannot register modules, and inline SVG returned by a custom element renderer fails the build. Use Tabler font icons and raster artwork.
+- Theme hooks are trusted project JavaScript. Generated content cannot register modules, and inline SVG returned by a custom element renderer fails the build. Prefer CSS and text for decoration; use content images only when they explain the material.
+
+### Markdown layout sections
+
+Layout directives wrap regular Markdown. Headings, paragraphs, lists, inline formatting, and links keep their usual syntax; the wrapper supplies a responsive layout that themes can style. `hero` and `split` use a line containing only `---` to separate their two columns. `cards` formats an unordered list as a responsive collection, `steps` formats an ordered list, and `callout` presents a note beside the main reading flow.
+
+```md
+::: hero
+# A useful, specific page title
+
+Explain what the visitor can do in one short paragraph.
+
+[Open the service](/service/)
+
+---
+
+### Start here
+
+- [Browse the guide](/guide/)
+- [Read the latest update](/journal/)
+:::
+
+::: cards
+## Choose a starting point
+
+Related services or topics belong in this list.
+
+- [Service one](/one/) — A short description of the task it supports.
+- [Service two](/two/) — A distinct description and a direct destination.
+:::
+
+::: steps
+## How it works
+
+1. **Choose a page.** Start with the route that matches the task.
+2. **Follow the instructions.** Keep each step focused on one action.
+3. **Check the result.** State what the visitor should see next.
+:::
+
+::: callout
+**A practical note**
+
+Use a callout for a limitation or next step that readers need beside this section.
+:::
+```
+
+The supported names are `hero`, `cards`, `steps`, `split`, and `callout`. Layouts use theme tokens and collapse to one column on narrow screens. Nested directives produce a source-line error; ordinary fenced code examples remain unchanged.
 
 The element format is documented in [Element layouts](docs/ELEMENTS.md). Editor workflows and saved files are described in [Editor](docs/EDITOR.md). See [CLI commands](docs/CLI.md), [Notion import and block editing](docs/NOTION.md), [Agent editing](docs/AGENT_API.md), [Theme and Hexo-style customization](docs/THEME_DEV.md), [Interactions](docs/INTERACTIONS.md), [Animations](docs/ANIMATIONS.md), [Languages](docs/I18N.md), [Data saver](docs/DATA-SAVER.md), and [Build and deployment](docs/DEPLOYMENT.md).
 

@@ -221,7 +221,7 @@ export function renderMarkdown(markdown, options = {}) {
   const lines = String(markdown || "").replace(/\r\n/g, "\n").split("\n");
   const html = [];
   const toc = [];
-  const headingIds = new Map();
+  const headingIds = options.headingIds instanceof Map ? options.headingIds : new Map();
   let i = 0;
   const editorAttrs = (line) => options.editorPrefix
     ? ` data-ep-id="${escapeHtml(`${options.editorPrefix}${line}`)}" data-ep-type="markdown"`
@@ -259,12 +259,58 @@ export function renderMarkdown(markdown, options = {}) {
       continue;
     }
 
+    // Layout directives keep their content as ordinary Markdown while giving
+    // themes a stable, responsive wrapper for common page compositions.
+    const directive = /^:::\s*([a-z][a-z-]*)(?:\s+#([A-Za-z][A-Za-z0-9_-]{0,63}))?\s*$/.exec(line.trim());
+    if (directive) {
+      const name = directive[1].toLowerCase();
+      const supported = new Set(["hero", "cards", "steps", "split", "callout"]);
+      if (!supported.has(name)) throw new Error(`Unknown Markdown layout "${name}" on line ${i + 1}`);
+      const start = i;
+      let end = i + 1;
+      let inFence = false;
+      for (; end < lines.length; end++) {
+        const candidate = lines[end].trim();
+        if (candidate.startsWith("```")) { inFence = !inFence; continue; }
+        if (!inFence && /^:::\s*$/.test(candidate)) break;
+        if (!inFence && /^:::\s*[a-z][a-z-]*\s*$/.test(candidate)) {
+          throw new Error(`Nested Markdown layouts are not supported (line ${end + 1})`);
+        }
+      }
+      if (end >= lines.length) throw new Error(`Markdown layout "${name}" opened on line ${start + 1} has no closing :::`);
+      const source = lines.slice(start + 1, end).join("\n");
+      const parts = splitLayoutSource(source);
+      const renderPart = (value, layoutMode = "") => {
+        const rendered = renderMarkdown(value, { ...options, editorPrefix: undefined, headingIds, layoutMode });
+        toc.push(...rendered.toc);
+        return rendered.html;
+      };
+      const wrapper = `${directive[2] ? ` id="${escapeHtml(directive[2])}"` : ""}${editorAttrs(start)}`;
+      if (name === "hero") {
+        const secondary = parts.length > 1 && parts[1].trim()
+          ? `<div class="ep-layout__secondary">${renderPart(parts[1])}</div>`
+          : "";
+        html.push(`<div class="ep-layout ep-layout--hero"${wrapper}><div class="ep-layout__primary">${renderPart(parts[0])}</div>${secondary}</div>`);
+      } else if (name === "split") {
+        const secondary = parts.length > 1 ? `<div class="ep-layout__secondary">${renderPart(parts[1])}</div>` : "";
+        html.push(`<div class="ep-layout ep-layout--split"${wrapper}><div class="ep-layout__primary">${renderPart(parts[0])}</div>${secondary}</div>`);
+      } else if (name === "callout") {
+        html.push(`<aside class="ep-layout ep-layout--callout" role="note"${wrapper}>${renderPart(source)}</aside>`);
+      } else {
+        html.push(`<div class="ep-layout ep-layout--${name}"${wrapper}>${renderPart(source, name)}</div>`);
+      }
+      i = end + 1;
+      continue;
+    }
+
     // 标题 #..####
     const headingMatch = line.match(/^(#{1,4})\s+(.+)$/);
     if (headingMatch) {
       const level = headingMatch[1].length;
-      const rawTitle = headingMatch[2].trim();
-      const baseId = slugifyHeading(rawTitle);
+      const headingSource = headingMatch[2].trim();
+      const explicitHeading = /^(.*?)\s+\{#([A-Za-z][A-Za-z0-9_-]{0,63})\}$/.exec(headingSource);
+      const rawTitle = (explicitHeading ? explicitHeading[1] : headingSource).trim();
+      const baseId = explicitHeading?.[2] || slugifyHeading(rawTitle);
       const occurrence = headingIds.get(baseId) || 0;
       headingIds.set(baseId, occurrence + 1);
       const id = occurrence ? `${baseId}-${occurrence + 1}` : baseId;
@@ -334,7 +380,11 @@ export function renderMarkdown(markdown, options = {}) {
         i++;
       }
       const isTaskList = items.some((item) => item.includes("ep-task-item"));
-      html.push(`<ul${isTaskList ? ' class="ep-task-list"' : ""}${editorAttrs(start)}>${items.join("")}</ul>`);
+      const listClass = isTaskList ? "ep-task-list" : options.layoutMode === "cards" ? "ep-layout-list ep-layout-list--cards" : "";
+      const cardItems = !isTaskList && options.layoutMode === "cards"
+        ? items.map((item) => item.replace(/^<li>/, '<li class="ep-layout-card">'))
+        : items;
+      html.push(`<ul${listClass ? ` class="${listClass}"` : ""}${editorAttrs(start)}>${cardItems.join("")}</ul>`);
       continue;
     }
 
@@ -346,7 +396,9 @@ export function renderMarkdown(markdown, options = {}) {
         items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+\.\s+/, ""))}</li>`);
         i++;
       }
-      html.push(`<ol${editorAttrs(start)}>${items.join("")}</ol>`);
+      const listClass = options.layoutMode === "steps" ? ' class="ep-layout-list ep-layout-list--steps"' : "";
+      const stepItems = options.layoutMode === "steps" ? items.map((item) => item.replace(/^<li>/, '<li class="ep-layout-step">')) : items;
+      html.push(`<ol${listClass}${editorAttrs(start)}>${stepItems.join("")}</ol>`);
       continue;
     }
 
@@ -375,6 +427,17 @@ export function renderMarkdown(markdown, options = {}) {
   }
 
   return { html: html.join("\n"), toc };
+}
+
+function splitLayoutSource(source) {
+  const lines = String(source || "").split("\n");
+  let inFence = false;
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index].trim();
+    if (line.startsWith("```")) { inFence = !inFence; continue; }
+    if (!inFence && line === "---") return [lines.slice(0, index).join("\n"), lines.slice(index + 1).join("\n")];
+  }
+  return [String(source || "")];
 }
 
 export function minifyCss(css) {

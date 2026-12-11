@@ -1,6 +1,6 @@
 # Theme development
 
-The package includes one theme, `default`. Site-specific visual identity belongs in CSS variables, authored styles, page elements, and layouts. Custom themes are supported but are not bundled as additional EdgePress defaults.
+The package includes one theme, `default`. New page structure belongs in Markdown files and uses the built-in layout directives when a responsive composition is needed. Site-specific presentation belongs in an inheritable theme. Custom themes are project code and are not bundled as additional EdgePress defaults.
 
 ## Override design variables
 
@@ -19,7 +19,7 @@ export default {
 };
 ```
 
-Variables live in `themes/default/assets/tokens.css`. They cover brand, surface, text, borders, focus, typography, spacing, content widths, radius, shadows, and motion timing. A page or element can define its own CSS custom properties in its visual layout.
+Variables live in `themes/default/assets/tokens.css`. They cover brand, surface, text, borders, focus, typography, spacing, content widths, radius, shadows, and motion timing. Keep shared visual values in tokens or the child theme's stylesheets.
 
 ## Create a custom theme
 
@@ -30,6 +30,21 @@ edgepress theme create my-brand
 The command creates `themes/my-brand/`, extending `default`. Override a layout or partial by adding a file at the same relative path. CSS files in the theme's `assets/` directory are collected and fingerprinted by the builder.
 
 Set `theme.name` to `my-brand` in the site config. For a fully independent theme, create it with `--blank` and provide the layouts and assets it needs.
+
+## Compose page layouts in Markdown
+
+Write page and post content in Markdown. `hero`, `cards`, `steps`, `split`, and `callout` directives add a responsive wrapper while keeping the content inside ordinary Markdown. `hero` and `split` use a line containing only `---` to divide two columns. A directive may include an explicit anchor ID, for example `::: cards #services`.
+
+```md
+::: cards #services
+## Choose a service
+
+- [Read the guide](/guide/) — Follow the documented steps.
+- [Open the archive](/archive/) — Browse related articles.
+:::
+```
+
+Themes control the presentation of these stable wrappers through CSS. Ordinary page composition does not need a `.blocks.json` sidecar. The sidecar renderer remains available for existing projects and specialized imports.
 
 ## Template syntax and hooks
 
@@ -74,7 +89,7 @@ Fenced blocks use the trusted theme's `highlight` hook when configured. The hook
 
 ## Theme and site extensions
 
-The default theme is the only bundled theme. `edgepress theme create <name>` creates a child theme; `edgepress theme create <name> --blank` creates an independent theme scaffold. `edgepress extension create <name>` creates a trusted site JavaScript module for a custom element renderer. Extension renderers may declare local CSS/JS assets; the builder fingerprints these bundles and emits them only on pages that use the element. Do not return inline SVG from a renderer; use the Tabler font or raster artwork.
+The default theme is the only bundled theme. `edgepress theme create <name>` creates a child theme; `edgepress theme create <name> --blank` creates an independent theme scaffold. Existing extension renderers can declare local CSS/JavaScript assets; the builder fingerprints them and emits them only on pages that use the renderer. Do not return inline SVG from a renderer; prefer CSS, text, and the bundled Tabler font, and use content images only when they explain the material.
 
 Theme hooks may render additional Tabler font glyphs. Declare the required names once in `theme.icons`, for example `icons: ["code", "book", "link"]`; the builder validates the names and emits only the matching font subset and CSS rules. A theme can render the glyph as a decorative `<span class="ti ti-code" data-ep-icon="code" aria-hidden="true"></span>` without adding SVG markup or loading a full icon package at runtime.
 

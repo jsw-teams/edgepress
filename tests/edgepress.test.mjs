@@ -137,6 +137,41 @@ test("Markdown parser extracts frontmatter, headings TOC, tables, and code block
   assert.ok(html.includes("<strong>world</strong>"));
 });
 
+test("Markdown layout directives derive responsive layouts and stable anchors from Markdown", () => {
+  const source = [
+    "::: hero #home-hero",
+    "# A practical title {#home-title}",
+    "",
+    "A short explanation.",
+    "",
+    "---",
+    "",
+    "### Start here",
+    "",
+    "- [Read the guide](/guide/)",
+    ":::",
+    "",
+    "::: cards #services",
+    "## Choose a service",
+    "",
+    "- **[First service](/one/)** — One clear task.",
+    "- **[Second service](/two/)** — Another clear task.",
+    ":::"
+  ].join("\n");
+  const { html, toc } = renderMarkdown(source);
+  assert.match(html, /class="ep-layout ep-layout--hero" id="home-hero"/);
+  assert.match(html, /<h1 id="home-title">A practical title<\/h1>/);
+  assert.match(html, /class="ep-layout-list ep-layout-list--cards"/);
+  assert.match(html, /class="ep-layout-card"><strong><a href="\/one\/">First service<\/a><\/strong>/);
+  assert.match(html, /class="ep-layout ep-layout--cards" id="services"/);
+  assert.deepEqual(toc.map((item) => item.id), ["start-here", "choose-a-service"]);
+});
+
+test("Markdown layout directives reject unknown and unclosed layouts", () => {
+  assert.throws(() => renderMarkdown("::: carousel\n- Item\n:::"), /Unknown Markdown layout/);
+  assert.throws(() => renderMarkdown("::: cards\n- Item"), /has no closing/);
+});
+
 test("Markdown paragraph editing preserves hard breaks and soft-wrapped lines", () => {
   const { html } = renderMarkdown("First line  \nsecond line\nthird line");
   assert.equal(html, "<p>First line<br>second line third line</p>");
@@ -170,6 +205,13 @@ test("Markdown canvas blocks preserve source edits, deletion, and duplication", 
   assert.equal(getMarkdownNodes(duplicated).filter((node) => node.source === "A changed paragraph.").length, 2);
   const deleted = replaceMarkdownNode(duplicated, getMarkdownNodes(duplicated)[1], "");
   assert.equal(getMarkdownNodes(deleted).filter((node) => node.source === "A changed paragraph.").length, 1);
+});
+
+test("Markdown canvas keeps layout directives with explicit anchors as one source block", () => {
+  const source = "::: cards #services\n## Choose a service\n\n- [Read the guide](/guide/)\n:::\n\n## After the cards";
+  const nodes = getMarkdownNodes(source);
+  assert.deepEqual(nodes.map((node) => node.kind), ["directive", "heading"]);
+  assert.equal(nodes[0].source, "::: cards #services\n## Choose a service\n\n- [Read the guide](/guide/)\n:::");
 });
 
 test("Studio builds expose Markdown selection IDs only in the preview output", async () => {
@@ -313,6 +355,46 @@ test("responsive element styles override desktop styles through the generated CS
   assert.match(css, /@media \(max-width:640px\)\{\[data-ep-id="responsive-hero"\]\{grid-template-columns:1fr;gap:1rem\}\}/);
   assert.ok(css.indexOf("@media") > css.indexOf("grid-template-columns:1fr 2fr"));
   assert.doesNotMatch(rendered.html, /style="[^"]*grid-template-columns/);
+});
+
+test("reusable component defaults are applied before the build validates their Markdown-linked output", async () => {
+  const outDir = resolve(root, ".test-dist-component-defaults");
+  const cacheDir = resolve(root, ".test-cache-component-defaults");
+  const contentDir = resolve(root, ".test-content-component-defaults");
+  try {
+    await mkdir(resolve(contentDir, "pages"), { recursive: true });
+    await mkdir(resolve(contentDir, "components"), { recursive: true });
+    await writeFile(resolve(contentDir, "pages/home.md"), "---\ntitle: Component check\nlang: en\nurl: /\nhomepage: true\nblocks: home.blocks.json\n---\n\n<!-- edgepress:elements -->\n");
+    await writeFile(resolve(contentDir, "components/resource-link.json"), JSON.stringify({
+      version: 1,
+      parameters: { label: "Read the guide", href: "/guide/" },
+      elements: [{ id: "resource-link", type: "link", props: { text: "{{label}}", href: "{{href}}" }, children: [] }]
+    }));
+    await writeFile(resolve(contentDir, "pages/home.blocks.json"), JSON.stringify({ version: 1, elements: [
+      { id: "resource-link-instance", type: "component", props: { component: "resource-link" }, children: [] }
+    ] }));
+    await buildSite({
+      ...baseConfig,
+      site: {
+        ...baseConfig.site,
+        title: "Component check",
+        language: "en",
+        url: "https://components.example",
+        footer: "",
+        footerHtml: '<div class="site-filing">Filing information</div>',
+        footerLinks: [{ label: "Privacy policy", url: "/privacy-policy/" }]
+      },
+      i18n: { defaultLanguage: "en" },
+      build: { ...baseConfig.build, contentDir, staticDir: null, assetsDir: null, outputDir: outDir, cacheDir }
+    }, root);
+    const html = await readFile(resolve(outDir, "index.html"), "utf8");
+    assert.match(html, /href="\/guide\/">Read the guide<\/a>/);
+    assert.match(html, /<footer class="ep-footer">/);
+    assert.match(html, /class="site-filing">Filing information/);
+    assert.match(html, /href="\/privacy-policy\/">Privacy policy<\/a>/);
+  } finally {
+    await Promise.all([rm(outDir, { recursive: true, force: true }), rm(cacheDir, { recursive: true, force: true }), rm(contentDir, { recursive: true, force: true })]);
+  }
 });
 
 test("Frontmatter canonical URLs are restricted to safe absolute web addresses", async () => {

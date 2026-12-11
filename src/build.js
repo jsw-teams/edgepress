@@ -24,6 +24,25 @@ function sha256(str) {
   return createHash("sha256").update(str).digest("hex").slice(0, 12);
 }
 
+function hasUsableUrlDefaults(component) {
+  const parameters = component.parameters || {};
+  const safeUrl = /^(?:https?:\/\/|mailto:|tel:|\/|\.\/|\.\.\/|#)/i;
+  let usable = true;
+  const visit = (node) => {
+    if (!node || typeof node !== "object") return;
+    for (const key of ["href", "src"]) {
+      const raw = node.props?.[key];
+      if (typeof raw !== "string" || !raw.includes("{{")) continue;
+      const resolved = raw.replace(/\{\{\s*([A-Za-z0-9_-]+)\s*\}\}/g, (match, name) =>
+        Object.hasOwn(parameters, name) ? String(parameters[name]) : match);
+      if (/\{\{/.test(resolved) || !safeUrl.test(resolved.trim())) usable = false;
+    }
+    for (const child of node.children || []) visit(child);
+  };
+  for (const element of component.elements || []) visit(element);
+  return usable;
+}
+
 function normalizeSiteBaseUrl(value) {
   if (typeof value !== "string" || !value.trim()) return "";
   try {
@@ -180,7 +199,8 @@ const UI_STRINGS = {
 
 function selectLocaleValue(value, locale, fallback = []) {
   if (Array.isArray(value)) return value;
-  if (!value || typeof value !== "object") return fallback;
+  if (value === undefined || value === null) return fallback;
+  if (typeof value !== "object") return value;
   const tag = String(locale || "en");
   return value[tag] || value[tag.toLowerCase()] || value[tag.split("-")[0]] || value.default || fallback;
 }
@@ -519,7 +539,17 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   }
   const componentStamp = sha256(`${JSON.stringify(components)}\0${extensionsStamp}`);
   for (const [name, component] of Object.entries(components)) {
-    try { renderElementTree({ elements: component.elements }, { components }); }
+    if (!hasUsableUrlDefaults(component)) continue;
+    try {
+      renderElementTree({
+        elements: [{
+          id: `validate-${name}`,
+          type: "component",
+          props: { component: name, parameters: component.parameters || {} },
+          children: []
+        }]
+      }, { components });
+    }
     catch (error) { throw new Error(`Invalid reusable component "${name}": ${error.message}`); }
   }
   const parseDoc = async (file, kind) => {
@@ -823,11 +853,17 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const rssHref = language === defaultLanguage ? "/rss.xml" : "/rss/" + language + ".xml";
     const dataSaverLabels = { ...dataSaverPlugin.pageConfig(language, config.site.url || config.site.title), ...(selectLocaleValue(dataSaverSource?.labels, language, {}) || {}) };
     const footerLinks = buildFooterLinkItems(selectLocaleValue(config.site.footerLinks, language, []));
+    const footerText = selectLocaleValue(config.site.footer, language, "");
+    const footerHtml = selectLocaleValue(config.site.footerHtml, language, "");
     const resourceLinks = [
       ...footerLinks,
       ...(hasRss ? [`<a href="${escapeHtml(rssHref)}">${escapeHtml(uiFor(language).rss)}</a>`] : []),
       ...(hasSitemap ? [`<a href="/sitemap.xml">${escapeHtml(uiFor(language).sitemap)}</a>`] : [])
     ];
+    const footerContentHtml = [
+      footerText ? `<span>${escapeHtml(String(footerText))}</span>` : "",
+      typeof footerHtml === "string" ? footerHtml : ""
+    ].filter(Boolean).join("\n");
     const pageDataSaver = dataSaverEnabled
       ? { ...siteBase.dataSaver, data: Buffer.from(JSON.stringify(dataSaverLabels), "utf8").toString("base64"), labels: dataSaverLabels }
       : siteBase.dataSaver;
@@ -837,7 +873,9 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         language,
         defaultLanguage,
         headerLabel: selectLocaleValue(config.site.headerLabel, language, config.site.title),
-        footer: selectLocaleValue(config.site.footer, language, ""),
+        footer: footerText,
+        footerContentHtml,
+        hasFooter: Boolean(footerContentHtml || resourceLinks.length),
         direction: pageDirection(language, config.i18n?.directions?.[language] || config.site.direction),
         ui: uiFor(language),
         languageSelectorHtml: buildLanguageSelectorHtml(language, languageDocs),
