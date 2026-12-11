@@ -135,6 +135,7 @@ const UI_STRINGS = {
 };
 
 function selectLocaleValue(value, locale, fallback = []) {
+  if (typeof value === "string") return value;
   if (Array.isArray(value)) return value;
   if (!value || typeof value !== "object") return fallback;
   const tag = String(locale || "en");

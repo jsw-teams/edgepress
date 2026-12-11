@@ -384,6 +384,26 @@ test("the default theme omits an empty footer without hiding consent or data-sav
   }
 });
 
+test("plain string footer content appears in regular and static error page layouts", async () => {
+  const outputDir = resolve(root, ".test-dist-string-footer");
+  const cacheDir = resolve(root, ".test-cache-string-footer");
+  try {
+    await buildSite({
+      ...baseConfig,
+      site: { ...baseConfig.site, footer: "© 2026 Footer Fixture", footerHtml: "", footerLinks: [] },
+      build: { ...baseConfig.build, outputDir, cacheDir }
+    }, root);
+
+    const home = await readFile(resolve(outputDir, "index.html"), "utf8");
+    const error = await readFile(resolve(outputDir, "404.html"), "utf8");
+    assert.match(home, /<footer class="ep-footer">[\s\S]*© 2026 Footer Fixture[\s\S]*<\/footer>/);
+    assert.match(error, /<footer class="ep-footer">[\s\S]*© 2026 Footer Fixture[\s\S]*<\/footer>/);
+  } finally {
+    await rm(outputDir, { recursive: true, force: true });
+    await rm(cacheDir, { recursive: true, force: true });
+  }
+});
+
 test("Element insertion markers stay out of the generated page description", async () => {
   const outDir = resolve(root, ".test-dist-element-excerpt");
   const file = resolve(root, "content/pages/about.md");
