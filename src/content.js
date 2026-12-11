@@ -263,12 +263,14 @@ export function renderMarkdown(markdown, options = {}) {
 
     // Layout directives keep their content as ordinary Markdown while giving
     // themes a stable, responsive wrapper for common page compositions.
-    const directive = /^:::\s*([a-z][a-z-]*)(?:\s+#([A-Za-z][A-Za-z0-9_-]{0,63}))?(?:\s+([a-z][a-z0-9-]*))?\s*$/.exec(line.trim());
+    const directive = /^:::\s*([a-z][a-z-]*)(?:\s+#([A-Za-z][A-Za-z0-9_-]{0,63}))?(?:\s+([a-z][a-z0-9-]*))?(?:\s+"([^"\r\n]{1,120})")?\s*$/.exec(line.trim());
     if (directive) {
       const name = directive[1].toLowerCase();
       const variant = directive[3]?.toLowerCase() || "";
+      const label = directive[4] || "";
       if (!markdownLayoutNames.has(name)) throw new Error(`Unknown Markdown layout "${name}" on line ${i + 1}`);
       if (!isMarkdownLayoutVariant(name, variant)) throw new Error(`Unknown "${variant}" variant for Markdown layout "${name}" on line ${i + 1}`);
+      if (label && name !== "mount") throw new Error(`Markdown layout labels are only supported by "mount" on line ${i + 1}`);
       const start = i;
       let end = i + 1;
       let inFence = false;
@@ -289,7 +291,7 @@ export function renderMarkdown(markdown, options = {}) {
         return rendered.html;
       };
       const wrapper = `${directive[2] ? ` id="${escapeHtml(directive[2])}"` : ""}${editorAttrs(start)}`;
-      html.push(renderMarkdownLayout({ name, variant, wrapper, source, parts, renderPart }));
+      html.push(renderMarkdownLayout({ name, variant, label, wrapper, source, parts, renderPart }));
       i = end + 1;
       continue;
     }

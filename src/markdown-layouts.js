@@ -11,6 +11,7 @@ const layoutVariants = Object.freeze({
   faq: new Set(["flat"]),
   action: new Set(["brand"]),
   links: new Set(["rows"]),
+  mount: new Set(),
 });
 
 export const markdownLayoutNames = new Set(Object.keys(layoutVariants));
@@ -21,6 +22,16 @@ export function isMarkdownLayoutVariant(name, variant) {
 
 function layoutClass(name, variant) {
   return `ep-layout ep-layout--${name}${variant ? ` ep-layout--variant-${variant}` : ""}`;
+}
+
+function escapeAttribute(value) {
+  return String(value).replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  })[character]);
 }
 
 function renderFaq(source, render) {
@@ -42,7 +53,13 @@ function renderFaq(source, render) {
   return output + html.slice(cursor);
 }
 
-export function renderMarkdownLayout({ name, variant, wrapper, source, parts, renderPart }) {
+export function renderMarkdownLayout({ name, variant, label, wrapper, source, parts, renderPart }) {
+  if (name === "mount") {
+    if (source.trim()) throw new Error('Markdown "mount" layout only accepts its label in the directive');
+    if (!label?.trim()) throw new Error('Markdown "mount" layout requires a quoted accessible label');
+    return `<div class="${layoutClass(name, variant)}"${wrapper} data-tool-mount="" role="region" aria-label="${escapeAttribute(label.trim())}"></div>`;
+  }
+
   if (name === "hero" || name === "split" || name === "feature") {
     const secondary = parts[1]?.trim()
       ? `<div class="ep-layout__secondary">${renderPart(parts[1])}</div>`

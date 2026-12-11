@@ -1,6 +1,6 @@
 {
   "name": "default",
-  "version": "2026.12.12",
+  "version": "2026.12.13",
   "description": "A responsive base theme for Markdown content and semantic page layouts.",
   "slots": ["beforeHeader", "afterHero", "sidebar", "afterPost", "beforeFooter"],
   "tokens": {

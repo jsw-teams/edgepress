@@ -119,9 +119,16 @@ Yes. Answers may contain paragraphs, lists, links, and code.
 :::
 ```
 
-The supported layouts are `hero`, `cards`, `steps`, `split`, `callout`, `feature`, `tiles`, `timeline`, `metrics`, `faq`, `action`, and `links`. Variants are validated per layout. FAQ sections use native `<details>` elements; there is no added JavaScript request. Layouts use theme tokens and adapt to narrow screens. Nested directives produce a source-line error; ordinary fenced code examples remain unchanged.
+The supported layouts are `hero`, `cards`, `steps`, `split`, `callout`, `feature`, `tiles`, `timeline`, `metrics`, `faq`, `action`, `links`, and `mount`. Variants are validated per layout. FAQ sections use native `<details>` elements; there is no added JavaScript request. A quoted accessible label lets Markdown declare an empty mount point for a site's own interaction script:
 
-The element format is documented in [Element layouts](docs/ELEMENTS.md). Editor workflows and saved files are described in [Editor](docs/EDITOR.md). See [CLI commands](docs/CLI.md), [Notion import and block editing](docs/NOTION.md), [Agent editing](docs/AGENT_API.md), [Theme and Hexo-style customization](docs/THEME_DEV.md), [Interactions](docs/INTERACTIONS.md), [Animations](docs/ANIMATIONS.md), [Languages](docs/I18N.md), [Data saver](docs/DATA-SAVER.md), and [Build and deployment](docs/DEPLOYMENT.md).
+```md
+::: mount #camera-tool "Camera and photo question search"
+:::
+```
+
+Layouts use theme tokens and adapt to narrow screens. Nested directives produce a source-line error; ordinary fenced code examples remain unchanged. Markdown stays the source for page content and composition; an application mount contains only the small boundary needed to start that page's own interaction.
+
+Markdown pages are the primary authoring format. Existing structured page files can be read during migration; the current layout grammar is the reference for new pages. See [CLI commands](docs/CLI.md), [Theme and Hexo-style customization](docs/THEME_DEV.md), [Interactions](docs/INTERACTIONS.md), [Animations](docs/ANIMATIONS.md), [Languages](docs/I18N.md), [Data saver](docs/DATA-SAVER.md), and [Build and deployment](docs/DEPLOYMENT.md).
 
 ## Build properties
 

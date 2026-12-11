@@ -239,6 +239,7 @@ p { color: var(--ep-color-muted); }
 .ep-layout--action p { max-width: 60ch; margin-block-end: 0; color: var(--ep-color-muted); }
 .ep-layout--action a { display: inline-flex; min-height: 44px; align-items: center; justify-content: center; padding: .65rem 1rem; border-radius: var(--ep-radius-sm); background: var(--ep-color-text); color: var(--ep-color-surface); font-weight: 650; text-decoration: none; }
 .ep-layout--action a:focus-visible { outline: 3px solid var(--ep-color-focus); outline-offset: 3px; }
+.ep-layout--mount { min-width: 0; }
 .ep-layout--action.ep-layout--variant-brand { border: 0; background: var(--ep-color-text); color: var(--ep-color-surface); }
 .ep-layout--variant-brand h2,
 .ep-layout--variant-brand p { color: var(--ep-color-surface); }
