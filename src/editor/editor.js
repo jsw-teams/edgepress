@@ -1133,7 +1133,9 @@ async function openPluginSettings() {
     $("#pluginSearchEnabled").checked = settings.search.enabled;
     $("#pluginSearchLimit").value = settings.search.maxResults;
     $("#pluginRssEnabled").checked = settings.rss.enabled;
+    $("#pluginRssShowLink").checked = settings.rss.showLink;
     $("#pluginSitemapEnabled").checked = settings.sitemap.enabled;
+    $("#pluginSitemapShowLink").checked = settings.sitemap.showLink;
     $("#pluginConsentEnabled").checked = settings.consent.enabled;
     $("#pluginConsentVersion").value = settings.consent.version;
     $("#pluginConsentExpiry").value = settings.consent.expiryDays;
@@ -1156,8 +1158,8 @@ async function savePluginSettings() {
     if (state.dirty) await pushDraft();
     const settings = {
       search: { enabled: $("#pluginSearchEnabled").checked, maxResults: Number($("#pluginSearchLimit").value) || 8 },
-      rss: { enabled: $("#pluginRssEnabled").checked },
-      sitemap: { enabled: $("#pluginSitemapEnabled").checked },
+      rss: { enabled: $("#pluginRssEnabled").checked, showLink: $("#pluginRssShowLink").checked },
+      sitemap: { enabled: $("#pluginSitemapEnabled").checked, showLink: $("#pluginSitemapShowLink").checked },
       consent: { enabled: $("#pluginConsentEnabled").checked, version: Number($("#pluginConsentVersion").value) || 1, expiryDays: Number($("#pluginConsentExpiry").value) || 180, showBanner: $("#pluginConsentBanner").checked },
       toc: { enabled: $("#pluginTocEnabled").checked },
       dataSaver: { enabled: $("#pluginDataSaverEnabled").checked, mode: $("#pluginDataSaverMode").value }

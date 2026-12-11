@@ -339,6 +339,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const consentEnabled = consentPlugin.enabled;
   const rssEnabled = rssPlugin.enabled;
   const sitemapEnabled = sitemapPlugin.enabled;
+  const rssShowLink = rssPlugin.showLink;
+  const sitemapShowLink = sitemapPlugin.showLink;
   const dataSaverSource = config.plugins?.dataSaver ?? config.privacy?.dataSaver ?? null;
   const dataSaverEnabled = dataSaverPlugin.enabled;
   const siteSearchEnabled = searchPlugin.enabled;
@@ -723,8 +725,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const footerLinks = buildFooterLinkItems(selectLocaleValue(config.site.footerLinks, language, []));
     const resourceLinks = [
       ...footerLinks,
-      ...(hasRss ? [`<a href="${escapeHtml(rssHref)}">${escapeHtml(uiFor(language).rss)}</a>`] : []),
-      ...(hasSitemap ? [`<a href="/sitemap.xml">${escapeHtml(uiFor(language).sitemap)}</a>`] : [])
+      ...(hasRss && rssShowLink ? [`<a href="${escapeHtml(rssHref)}">${escapeHtml(uiFor(language).rss)}</a>`] : []),
+      ...(hasSitemap && sitemapShowLink ? [`<a href="/sitemap.xml">${escapeHtml(uiFor(language).sitemap)}</a>`] : [])
     ];
     const pageDataSaver = dataSaverEnabled
       ? { ...siteBase.dataSaver, data: Buffer.from(JSON.stringify(dataSaverLabels), "utf8").toString("base64"), labels: dataSaverLabels }
@@ -893,8 +895,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const errorFooterLinks = buildFooterLinkItems(selectLocaleValue(config.site.footerLinks, defaultErrorLanguage, []));
     const errorResourceLinks = [
       ...errorFooterLinks,
-      ...(hasRss ? ['<a href="/rss.xml">' + escapeHtml(errorUi.rss) + '</a>'] : []),
-      ...(hasSitemap ? ['<a href="/sitemap.xml">' + escapeHtml(errorUi.sitemap) + '</a>'] : [])
+      ...(hasRss && rssShowLink ? ['<a href="/rss.xml">' + escapeHtml(errorUi.rss) + '</a>'] : []),
+      ...(hasSitemap && sitemapShowLink ? ['<a href="/sitemap.xml">' + escapeHtml(errorUi.sitemap) + '</a>'] : [])
     ];
     let html = await theme.render("page", {
       site: {

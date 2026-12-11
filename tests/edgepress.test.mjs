@@ -31,7 +31,9 @@ test("Built-in plugins localize and normalize their settings", () => {
   assert.equal(plugins.consent.pageConfig("en").version, 4);
   assert.equal(plugins.consent.enabled, true);
   assert.equal(plugins.rss.enabled, true);
+  assert.equal(plugins.rss.showLink, true);
   assert.equal(plugins.sitemap.enabled, true);
+  assert.equal(plugins.sitemap.showLink, true);
   assert.equal(plugins.toc.enabled, true);
   assert.equal(plugins.toc.pageConfig("ja-JP").title, "目次");
   assert.equal(plugins.dataSaver.enabled, true);
@@ -324,6 +326,30 @@ test("RSS and Sitemap site plugins independently control files and theme links",
     await assert.rejects(readFile(resolve(outputDirs[1], "sitemap.xml"), "utf8"), { code: "ENOENT" });
   } finally {
     for (const path of [...outputDirs, ...cacheDirs]) await rm(path, { recursive: true, force: true });
+  }
+});
+
+test("RSS and sitemap footer links can be hidden without removing their files or RSS discovery metadata", async () => {
+  const outputDir = resolve(root, ".test-dist-resource-links-hidden");
+  const cacheDir = resolve(root, ".test-cache-resource-links-hidden");
+  try {
+    await buildSite({
+      ...baseConfig,
+      plugins: {
+        ...baseConfig.plugins,
+        rss: { enabled: true, showLink: false },
+        sitemap: { enabled: true, showLink: false }
+      },
+      build: { ...baseConfig.build, outputDir, cacheDir }
+    }, root);
+    const home = await readFile(resolve(outputDir, "index.html"), "utf8");
+    assert.match(home, /rel="alternate" type="application\/rss\+xml"/);
+    assert.doesNotMatch(home, /<a href="\/rss\.xml"|<a href="\/sitemap\.xml"/);
+    assert.match(await readFile(resolve(outputDir, "rss.xml"), "utf8"), /<rss/);
+    assert.match(await readFile(resolve(outputDir, "sitemap.xml"), "utf8"), /<urlset/);
+  } finally {
+    await rm(outputDir, { recursive: true, force: true });
+    await rm(cacheDir, { recursive: true, force: true });
   }
 });
 
@@ -707,32 +733,45 @@ test("Studio plugin settings stay outside page metadata and reject invalid plugi
     const initial = await initialResponse.json();
     assert.equal(initial.search.enabled, true);
     assert.equal(initial.rss.enabled, true);
+    assert.equal(initial.rss.showLink, true);
     assert.equal(initial.sitemap.enabled, true);
+    assert.equal(initial.sitemap.showLink, true);
     assert.equal(initial.toc.enabled, false);
     const saveResponse = await fetch(`${baseUrl}/__edgepress/api/plugins`, {
       method: "PUT", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ search: { enabled: false, maxResults: 12 }, consent: { enabled: true, version: 2, expiryDays: 90, showBanner: true }, rss: { enabled: false }, sitemap: { enabled: true }, toc: { enabled: true }, dataSaver: { enabled: true, mode: "low" } })
+      body: JSON.stringify({ search: { enabled: false, maxResults: 12 }, consent: { enabled: true, version: 2, expiryDays: 90, showBanner: true }, rss: { enabled: false, showLink: false }, sitemap: { enabled: true, showLink: false }, toc: { enabled: true }, dataSaver: { enabled: true, mode: "low" } })
     });
     assert.equal(saveResponse.status, 200);
     const saved = await saveResponse.json();
     assert.equal(saved.settings.toc.enabled, true);
     assert.equal(saved.settings.rss.enabled, false);
+    assert.equal(saved.settings.rss.showLink, false);
     assert.equal(saved.settings.sitemap.enabled, true);
+    assert.equal(saved.settings.sitemap.showLink, false);
     assert.match(await readFile(resolve(siteDir, "site.plugins.json"), "utf8"), /"dataSaver"/);
     const rssOff = await readFile(resolve(siteDir, "site.plugins.json"), "utf8");
     assert.match(rssOff, /"rss":\s*\{\s*"enabled": false/);
     assert.match(rssOff, /"sitemap":\s*\{\s*"enabled": true/);
+    const savedPlugins = JSON.parse(rssOff);
+    assert.equal(savedPlugins.rss.showLink, false);
+    assert.equal(savedPlugins.sitemap.showLink, false);
     const invalidResponse = await fetch(`${baseUrl}/__edgepress/api/plugins`, {
       method: "PUT", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ dataSaver: { enabled: true, mode: "remote" } })
     });
     assert.equal(invalidResponse.status, 400);
     assert.match(await invalidResponse.text(), /Data saver settings are invalid/);
+    const invalidLinkVisibility = await fetch(`${baseUrl}/__edgepress/api/plugins`, {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rss: { enabled: true, showLink: "no" } })
+    });
+    assert.equal(invalidLinkVisibility.status, 400);
+    assert.match(await invalidLinkVisibility.text(), /link visibility must be boolean/);
     const output = await readFile(resolve(siteDir, "dist/index.html"), "utf8");
     assert.match(output, /ep-data-saver-config/);
     assert.doesNotMatch(output, /ep-toc-config/);
     assert.doesNotMatch(output, /application\/rss\+xml|href="\/rss\.xml"/);
-    assert.match(output, /href="\/sitemap\.xml"/);
+    assert.doesNotMatch(output, /<a href="\/sitemap\.xml"/);
     await assert.rejects(readFile(resolve(siteDir, "dist/rss.xml"), "utf8"), { code: "ENOENT" });
     assert.match(await readFile(resolve(siteDir, "dist/sitemap.xml"), "utf8"), /<urlset/);
   } finally {

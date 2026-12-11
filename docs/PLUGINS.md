@@ -25,12 +25,12 @@ RSS and Sitemap are independent, site-level plugins. Both are enabled by default
 
 ```js
 plugins: {
-  rss: { enabled: false },
-  sitemap: { enabled: false }
+  rss: { enabled: true, showLink: false },
+  sitemap: { enabled: true, showLink: false }
 }
 ```
 
-RSS generates `rss.xml` and language-specific feeds; Sitemap generates `sitemap.xml`. Disabling one removes its generated files and the default theme's matching footer link; RSS also controls the RSS alternate link in each page head. Both require a valid public `site.url` origin before emitting absolute URLs. With no public URL, the build omits the feeds and sitemap and the theme hides both links. These outputs are static files and do not create server routes or page elements.
+RSS generates `rss.xml` and language-specific feeds; Sitemap generates `sitemap.xml`. Set `enabled: false` to omit a plugin's files. Set `showLink: false` to keep its files available while hiding its default footer link; RSS remains discoverable through its alternate link in each page head. Both settings default to `true` for backward compatibility and can be edited separately in Studio. The plugins require a valid public `site.url` origin before emitting absolute URLs. With no public URL, the build omits the feeds and sitemap and the theme hides both links. These outputs are static files and do not create server routes or page elements.
 
 ## Privacy choices
 

@@ -195,7 +195,8 @@ function validatePluginSettings(value) {
     const plugin = read(name);
     if (!plugin) continue;
     if (typeof plugin.enabled !== "boolean") throw new Error(`${name === "rss" ? "RSS" : "Sitemap"} enabled must be boolean`);
-    settings[name] = { enabled: plugin.enabled };
+    if (plugin.showLink !== undefined && typeof plugin.showLink !== "boolean") throw new Error(`${name === "rss" ? "RSS" : "Sitemap"} link visibility must be boolean`);
+    settings[name] = { enabled: plugin.enabled, showLink: plugin.showLink !== false };
   }
   const toc = read("toc");
   if (toc) {
@@ -234,8 +235,8 @@ async function currentPluginSettings(config, cwd) {
       expiryDays: Number.isInteger(Number(consent.expiryDays)) ? Math.max(1, Math.min(730, Number(consent.expiryDays))) : 180,
       showBanner: consent.showBanner !== false
     },
-    rss: { enabled: rss.enabled !== false },
-    sitemap: { enabled: sitemap.enabled !== false },
+    rss: { enabled: rss.enabled !== false, showLink: rss.showLink !== false },
+    sitemap: { enabled: sitemap.enabled !== false, showLink: sitemap.showLink !== false },
     toc: { enabled: toc.enabled === true },
     dataSaver: { enabled: dataSaver.enabled === true, mode: ["auto", "low", "normal"].includes(dataSaver.mode) ? dataSaver.mode : "auto" }
   };
