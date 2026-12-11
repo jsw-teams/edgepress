@@ -353,6 +353,37 @@ test("RSS and sitemap footer links can be hidden without removing their files or
   }
 });
 
+test("the default theme omits an empty footer without hiding consent or data-saver controls", async () => {
+  const outputDir = resolve(root, ".test-dist-empty-footer");
+  const cacheDir = resolve(root, ".test-cache-empty-footer");
+  try {
+    await buildSite({
+      ...baseConfig,
+      site: { ...baseConfig.site, footer: "", footerHtml: "", footerLinks: [] },
+      plugins: {
+        ...baseConfig.plugins,
+        consent: { enabled: true },
+        dataSaver: { enabled: true, mode: "low" },
+        rss: { enabled: true, showLink: false },
+        sitemap: { enabled: true, showLink: false }
+      },
+      privacy: { consent: { enabled: true, showBanner: true, version: 1, expiryDays: 90, services: [] } },
+      build: { ...baseConfig.build, outputDir, cacheDir }
+    }, root);
+
+    const home = await readFile(resolve(outputDir, "index.html"), "utf8");
+    const error = await readFile(resolve(outputDir, "404.html"), "utf8");
+    assert.doesNotMatch(home, /<footer class="ep-footer"/);
+    assert.doesNotMatch(error, /<footer class="ep-footer"/);
+    assert.match(home, /ep-consent-config/);
+    assert.match(home, /ep-data-saver-config/);
+    assert.match(await readFile(resolve(outputDir, "assets", home.match(/ep-data-saver\.([a-f0-9]+)\.js/)?.[0]), "utf8"), /\.ep-main/);
+  } finally {
+    await rm(outputDir, { recursive: true, force: true });
+    await rm(cacheDir, { recursive: true, force: true });
+  }
+});
+
 test("Element insertion markers stay out of the generated page description", async () => {
   const outDir = resolve(root, ".test-dist-element-excerpt");
   const file = resolve(root, "content/pages/about.md");

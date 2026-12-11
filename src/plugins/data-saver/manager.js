@@ -113,7 +113,8 @@
 
   function createFullVersionLink() {
     const footer = document.querySelector(".ep-footer-inner") || document.querySelector(".ep-footer");
-    if (!footer || footer.querySelector("[data-ep-full-version]")) return;
+    const container = footer || document.querySelector(".ep-main") || document.body;
+    if (container.querySelector("[data-ep-full-version]")) return;
     const link = document.createElement("a");
     link.className = "ep-data-saver-full-version";
     link.href = location.pathname + location.search + location.hash;
@@ -125,7 +126,7 @@
       try { localStorage.setItem(key, preference); } catch {}
       location.reload();
     });
-    footer.append(link);
+    container.append(link);
   }
 
   function applyMode(low) {

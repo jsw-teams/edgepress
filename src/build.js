@@ -728,6 +728,16 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       ...(hasRss && rssShowLink ? [`<a href="${escapeHtml(rssHref)}">${escapeHtml(uiFor(language).rss)}</a>`] : []),
       ...(hasSitemap && sitemapShowLink ? [`<a href="/sitemap.xml">${escapeHtml(uiFor(language).sitemap)}</a>`] : [])
     ];
+    const footerText = selectLocaleValue(config.site.footer, language, "");
+    const footerHtml = selectLocaleValue(config.site.footerHtml, language, "");
+    const hasFooter = Boolean(
+      (typeof footerText === "string" && footerText.trim()) ||
+      (typeof footerHtml === "string" && footerHtml.trim()) ||
+      resourceLinks.length
+    );
+    const footerContentHtml = typeof footerHtml === "string" && footerHtml.trim()
+      ? footerHtml
+      : escapeHtml(typeof footerText === "string" ? footerText : "");
     const pageDataSaver = dataSaverEnabled
       ? { ...siteBase.dataSaver, data: Buffer.from(JSON.stringify(dataSaverLabels), "utf8").toString("base64"), labels: dataSaverLabels }
       : siteBase.dataSaver;
@@ -737,7 +747,10 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         language,
         defaultLanguage,
         headerLabel: selectLocaleValue(config.site.headerLabel, language, config.site.title),
-        footer: selectLocaleValue(config.site.footer, language, ""),
+        footer: footerText,
+        footerHtml,
+        footerContentHtml,
+        hasFooter,
         direction: pageDirection(language, config.i18n?.directions?.[language] || config.site.direction),
         ui: uiFor(language),
         languageSelectorHtml: buildLanguageSelectorHtml(language, languageDocs),
@@ -898,13 +911,26 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       ...(hasRss && rssShowLink ? ['<a href="/rss.xml">' + escapeHtml(errorUi.rss) + '</a>'] : []),
       ...(hasSitemap && sitemapShowLink ? ['<a href="/sitemap.xml">' + escapeHtml(errorUi.sitemap) + '</a>'] : [])
     ];
+    const errorFooterText = selectLocaleValue(config.site.footer, defaultErrorLanguage, "");
+    const errorFooterHtml = selectLocaleValue(config.site.footerHtml, defaultErrorLanguage, "");
+    const hasErrorFooter = Boolean(
+      (typeof errorFooterText === "string" && errorFooterText.trim()) ||
+      (typeof errorFooterHtml === "string" && errorFooterHtml.trim()) ||
+      errorResourceLinks.length
+    );
+    const errorFooterContentHtml = typeof errorFooterHtml === "string" && errorFooterHtml.trim()
+      ? errorFooterHtml
+      : escapeHtml(typeof errorFooterText === "string" ? errorFooterText : "");
     let html = await theme.render("page", {
       site: {
         ...siteBase,
         language: defaultErrorLanguage,
         defaultLanguage,
         headerLabel: selectLocaleValue(config.site.headerLabel, defaultErrorLanguage, config.site.title),
-        footer: selectLocaleValue(config.site.footer, defaultErrorLanguage, ""),
+        footer: errorFooterText,
+        footerHtml: errorFooterHtml,
+        footerContentHtml: errorFooterContentHtml,
+        hasFooter: hasErrorFooter,
         direction: pageDirection(defaultErrorLanguage, config.i18n?.directions?.[defaultErrorLanguage] || config.site.direction),
         ui: errorUi,
         postCount: posts.filter((post) => post.lang === defaultErrorLanguage).length,
