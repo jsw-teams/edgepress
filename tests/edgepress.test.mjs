@@ -482,6 +482,8 @@ test("Default theme builds a responsive, brandable site without a fixed theme sw
     assert.match(consentRuntime, /function categoryIsAllowed\(/);
     assert.match(consentRuntime, /preferences: \{ \.\.\.record\.categories \}/);
     assert.match(consentRuntime, /if \(!input\.disabled\) choice\[category\] = input\.checked/);
+    assert.match(consentRuntime, /else if \(footer\) footer\.append\(privacyButton\)/);
+    assert.match(consentRuntime, /privacyButton\.classList\.add\("ep-consent-launcher"\)/);
     assert.doesNotMatch(consentRuntime, /choice\[category\] = false/);
     const consentCss = await readFile(resolve(outDir, "assets", consentStyle[1]), "utf8");
     assert.match(consentCss, /prefers-reduced-motion/);
