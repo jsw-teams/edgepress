@@ -56,7 +56,7 @@ edgepress new "A post"
 
 ### Markdown layout sections
 
-Layout directives wrap regular Markdown. Headings, paragraphs, lists, inline formatting, and links keep their usual syntax; the wrapper supplies a responsive layout that themes can style. `hero` and `split` use a line containing only `---` to separate their two columns. `cards` formats an unordered list as a responsive collection, `steps` formats an ordered list, and `callout` presents a note beside the main reading flow.
+Layout directives wrap regular Markdown. Headings, paragraphs, lists, tables, inline formatting, and links keep their usual syntax. Add an optional anchor and a named variant after the layout name, for example `::: hero #welcome spotlight`. `hero`, `split`, and `feature` use a line containing only `---` to separate their columns.
 
 ```md
 ::: hero
@@ -96,16 +96,37 @@ Related services or topics belong in this list.
 
 Use a callout for a limitation or next step that readers need beside this section.
 :::
+
+::: metrics #service-facts compact
+## At a glance
+
+| Item | Value | Note |
+| --- | ---: | --- |
+| Public pages | 12 | Current site routes |
+| Languages | 3 | English and Chinese |
+:::
+
+::: faq #common-questions flat
+## Common questions
+
+### Does this need a script?
+
+No. The disclosure uses native HTML and works without JavaScript.
+
+### Can answers contain Markdown?
+
+Yes. Answers may contain paragraphs, lists, links, and code.
+:::
 ```
 
-The supported names are `hero`, `cards`, `steps`, `split`, and `callout`. Layouts use theme tokens and collapse to one column on narrow screens. Nested directives produce a source-line error; ordinary fenced code examples remain unchanged.
+The supported layouts are `hero`, `cards`, `steps`, `split`, `callout`, `feature`, `tiles`, `timeline`, `metrics`, `faq`, `action`, and `links`. Variants are validated per layout. FAQ sections use native `<details>` elements; there is no added JavaScript request. Layouts use theme tokens and adapt to narrow screens. Nested directives produce a source-line error; ordinary fenced code examples remain unchanged.
 
 The element format is documented in [Element layouts](docs/ELEMENTS.md). Editor workflows and saved files are described in [Editor](docs/EDITOR.md). See [CLI commands](docs/CLI.md), [Notion import and block editing](docs/NOTION.md), [Agent editing](docs/AGENT_API.md), [Theme and Hexo-style customization](docs/THEME_DEV.md), [Interactions](docs/INTERACTIONS.md), [Animations](docs/ANIMATIONS.md), [Languages](docs/I18N.md), [Data saver](docs/DATA-SAVER.md), and [Build and deployment](docs/DEPLOYMENT.md).
 
 ## Build properties
 
 - Markdown remains the source for ordinary page content; existing posts continue to render from their current files.
-- Element layouts are validated before preview and save. Content files cannot execute arbitrary JavaScript.
+- Markdown layout names and variants are validated before rendering. Content files cannot execute arbitrary JavaScript.
 - Interaction, animation, consent, TOC, search, and data-saver assets are emitted only when their features are enabled and used. TOC assets are limited to author-enabled documents. The small accessibility stylesheet is included on all production pages. Editor-only selection metadata is added to local preview output, not production pages.
 - Static output can be hosted on any static file service. EdgePress does not require a database, API server, or cloud-specific runtime.
 - `edgepress s` binds to loopback by default. Set `HOST` and `PORT` only when the editor must listen elsewhere.

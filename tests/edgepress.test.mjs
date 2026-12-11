@@ -170,6 +170,69 @@ test("Markdown layout directives derive responsive layouts and stable anchors fr
 test("Markdown layout directives reject unknown and unclosed layouts", () => {
   assert.throws(() => renderMarkdown("::: carousel\n- Item\n:::"), /Unknown Markdown layout/);
   assert.throws(() => renderMarkdown("::: cards\n- Item"), /has no closing/);
+  assert.throws(() => renderMarkdown("::: hero unknown\n# Title\n:::"), /Unknown "unknown" variant/);
+});
+
+test("Markdown-derived feature, tile, timeline, metric, FAQ, action, and link layouts render semantic HTML", () => {
+  const source = [
+    "::: feature #guide-feature line",
+    "## A useful guide",
+    "The left column explains the task.",
+    "---",
+    "### In this guide",
+    "- [First topic](/one/)",
+    "- [Second topic](/two/)",
+    ":::",
+    "",
+    "::: tiles #destinations featured",
+    "## Choose a destination",
+    "- **[One](/one/)** — First task.",
+    "- **[Two](/two/)** — Second task.",
+    ":::",
+    "",
+    "::: timeline #history compact",
+    "## Recent changes",
+    "1. **2026-01.** First change.",
+    "2. **2026-02.** Second change.",
+    ":::",
+    "",
+    "::: metrics #service-facts",
+    "## Service facts",
+    "| Item | Value | Note |",
+    "| --- | ---: | --- |",
+    "| Routes | 12 | Public pages |",
+    ":::",
+    "",
+    "::: faq #questions flat",
+    "## Questions",
+    "### Does this use JavaScript?",
+    "No. The disclosure uses native HTML.",
+    "### Can answers contain links?",
+    "Yes, [they can](/guide/).",
+    ":::",
+    "",
+    "::: action #start-here brand",
+    "## Start with a practical guide",
+    "Choose one task and follow its steps.",
+    "[Open the guide](/guide/)",
+    ":::",
+    "",
+    "::: links #related-links rows",
+    "## Related pages",
+    "- [About](/about/) — Site information.",
+    "- [Privacy](/privacy/) — Data handling.",
+    ":::"
+  ].join("\n");
+  const { html, toc } = renderMarkdown(source);
+  assert.match(html, /class="ep-layout ep-layout--feature ep-layout--variant-line" id="guide-feature"/);
+  assert.match(html, /class="ep-layout-list ep-layout-list--tiles"/);
+  assert.match(html, /class="ep-layout ep-layout--tiles ep-layout--variant-featured" id="destinations"/);
+  assert.match(html, /class="ep-layout-list ep-layout-list--timeline"/);
+  assert.match(html, /class="ep-table ep-layout-table--metrics"/);
+  assert.match(html, /<details class="ep-faq-item"><summary id="does-this-use-javascript">Does this use JavaScript\?<\/summary><div class="ep-faq-answer"><p>No\./);
+  assert.match(html, /class="ep-layout ep-layout--action ep-layout--variant-brand" id="start-here"/);
+  assert.match(html, /class="ep-layout-list ep-layout-list--links"/);
+  assert.ok(toc.some((item) => item.id === "does-this-use-javascript"));
 });
 
 test("Markdown paragraph editing preserves hard breaks and soft-wrapped lines", () => {

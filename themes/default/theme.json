@@ -1,7 +1,7 @@
 {
   "name": "default",
-  "version": "2026.11.3",
-  "description": "A neutral, responsive base for Markdown and freely composed element layouts.",
+  "version": "2026.12.12",
+  "description": "A responsive base theme for Markdown content and semantic page layouts.",
   "slots": ["beforeHeader", "afterHero", "sidebar", "afterPost", "beforeFooter"],
   "tokens": {
     "--ep-color-brand": "#315f4a",

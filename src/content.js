@@ -1,3 +1,5 @@
+import { isMarkdownLayoutVariant, markdownLayoutNames, renderMarkdownLayout } from "./markdown-layouts.js";
+
 /**
  * 受控并发执行池 & 轻量内容解析工具（零依赖）
  * - mapPool: 限制同时打开的文件描述符数量，防止 EMFILE 与内存峰值抖动
@@ -261,11 +263,12 @@ export function renderMarkdown(markdown, options = {}) {
 
     // Layout directives keep their content as ordinary Markdown while giving
     // themes a stable, responsive wrapper for common page compositions.
-    const directive = /^:::\s*([a-z][a-z-]*)(?:\s+#([A-Za-z][A-Za-z0-9_-]{0,63}))?\s*$/.exec(line.trim());
+    const directive = /^:::\s*([a-z][a-z-]*)(?:\s+#([A-Za-z][A-Za-z0-9_-]{0,63}))?(?:\s+([a-z][a-z0-9-]*))?\s*$/.exec(line.trim());
     if (directive) {
       const name = directive[1].toLowerCase();
-      const supported = new Set(["hero", "cards", "steps", "split", "callout"]);
-      if (!supported.has(name)) throw new Error(`Unknown Markdown layout "${name}" on line ${i + 1}`);
+      const variant = directive[3]?.toLowerCase() || "";
+      if (!markdownLayoutNames.has(name)) throw new Error(`Unknown Markdown layout "${name}" on line ${i + 1}`);
+      if (!isMarkdownLayoutVariant(name, variant)) throw new Error(`Unknown "${variant}" variant for Markdown layout "${name}" on line ${i + 1}`);
       const start = i;
       let end = i + 1;
       let inFence = false;
@@ -286,19 +289,7 @@ export function renderMarkdown(markdown, options = {}) {
         return rendered.html;
       };
       const wrapper = `${directive[2] ? ` id="${escapeHtml(directive[2])}"` : ""}${editorAttrs(start)}`;
-      if (name === "hero") {
-        const secondary = parts.length > 1 && parts[1].trim()
-          ? `<div class="ep-layout__secondary">${renderPart(parts[1])}</div>`
-          : "";
-        html.push(`<div class="ep-layout ep-layout--hero"${wrapper}><div class="ep-layout__primary">${renderPart(parts[0])}</div>${secondary}</div>`);
-      } else if (name === "split") {
-        const secondary = parts.length > 1 ? `<div class="ep-layout__secondary">${renderPart(parts[1])}</div>` : "";
-        html.push(`<div class="ep-layout ep-layout--split"${wrapper}><div class="ep-layout__primary">${renderPart(parts[0])}</div>${secondary}</div>`);
-      } else if (name === "callout") {
-        html.push(`<aside class="ep-layout ep-layout--callout" role="note"${wrapper}>${renderPart(source)}</aside>`);
-      } else {
-        html.push(`<div class="ep-layout ep-layout--${name}"${wrapper}>${renderPart(source, name)}</div>`);
-      }
+      html.push(renderMarkdownLayout({ name, variant, wrapper, source, parts, renderPart }));
       i = end + 1;
       continue;
     }
@@ -361,7 +352,8 @@ export function renderMarkdown(markdown, options = {}) {
       const tbody = `<tbody>${rows
         .map((r) => `<tr>${r.map((c) => `<td>${renderInline(c)}</td>`).join("")}</tr>`)
         .join("")}</tbody>`;
-      html.push(`<div class="ep-table-wrap"${editorAttrs(start)}><table class="ep-table">${thead}${tbody}</table></div>`);
+      const tableLayoutClass = options.layoutMode === "metrics" ? " ep-layout-table--metrics" : "";
+      html.push(`<div class="ep-table-wrap"${editorAttrs(start)}><table class="ep-table${tableLayoutClass}">${thead}${tbody}</table></div>`);
       continue;
     }
 
@@ -380,8 +372,11 @@ export function renderMarkdown(markdown, options = {}) {
         i++;
       }
       const isTaskList = items.some((item) => item.includes("ep-task-item"));
-      const listClass = isTaskList ? "ep-task-list" : options.layoutMode === "cards" ? "ep-layout-list ep-layout-list--cards" : "";
-      const cardItems = !isTaskList && options.layoutMode === "cards"
+      const cardLayout = options.layoutMode === "cards" || options.layoutMode === "tiles";
+      const listClass = isTaskList ? "ep-task-list" : cardLayout
+        ? `ep-layout-list ep-layout-list--${options.layoutMode}`
+        : options.layoutMode === "links" ? "ep-layout-list ep-layout-list--links" : "";
+      const cardItems = !isTaskList && cardLayout
         ? items.map((item) => item.replace(/^<li>/, '<li class="ep-layout-card">'))
         : items;
       html.push(`<ul${listClass ? ` class="${listClass}"` : ""}${editorAttrs(start)}>${cardItems.join("")}</ul>`);
@@ -396,8 +391,9 @@ export function renderMarkdown(markdown, options = {}) {
         items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+\.\s+/, ""))}</li>`);
         i++;
       }
-      const listClass = options.layoutMode === "steps" ? ' class="ep-layout-list ep-layout-list--steps"' : "";
-      const stepItems = options.layoutMode === "steps" ? items.map((item) => item.replace(/^<li>/, '<li class="ep-layout-step">')) : items;
+      const numberedLayout = options.layoutMode === "steps" || options.layoutMode === "timeline";
+      const listClass = numberedLayout ? ` class="ep-layout-list ep-layout-list--${options.layoutMode}"` : "";
+      const stepItems = numberedLayout ? items.map((item) => item.replace(/^<li>/, '<li class="ep-layout-step">')) : items;
       html.push(`<ol${listClass}${editorAttrs(start)}>${stepItems.join("")}</ol>`);
       continue;
     }
