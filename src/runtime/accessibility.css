@@ -4,6 +4,25 @@
   box-shadow: none !important;
 }
 
+.ep-skip-link {
+  position: fixed;
+  z-index: 1000;
+  inset-block-start: .5rem;
+  inset-inline-start: .5rem;
+  transform: translateY(calc(-100% - 1rem));
+  padding: .65rem 1rem;
+  border-radius: .35rem;
+  background: var(--ep-color-brand, #315f4a);
+  color: var(--ep-color-surface, #fff);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.ep-skip-link:focus-visible {
+  transform: translateY(0);
+  color: var(--ep-color-surface, #fff);
+}
+
 .ep-a11y-heading {
   position: absolute !important;
   width: 1px !important;

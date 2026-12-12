@@ -147,6 +147,8 @@ test("static build keeps SEO, language alternates, media previews, and no editor
     };
     await buildSite(config, root);
     const home = await readFile(join(outputDir, "index.html"), "utf8");
+    assert.match(home, /<a class="ep-skip-link" href="#main-content">Skip to main content<\/a>/);
+    assert.match(await readFile(join(outputDir, "zh-tw", "index.html"), "utf8"), /跳至主要內容/);
     assert.match(home, /<link rel="canonical" href="https:\/\/fixture\.example\//);
     assert.match(home, /property="og:title" content="Field notes"/);
     assert.match(home, /application\/ld\+json/);

@@ -30,6 +30,18 @@ function normalizeSiteBaseUrl(value) {
   } catch { return ""; }
 }
 
+function ensureSkipLink(html, language) {
+  if (/<a\b[^>]*\bhref\s*=\s*["']#main-content["'][^>]*>/i.test(html)) return html;
+  const locale = String(language || "en").toLowerCase();
+  const label = locale.startsWith("ja")
+    ? "本文へ移動"
+    : locale.startsWith("zh")
+      ? (/-(?:tw|hk|mo)(?:-|$)/i.test(locale) ? "跳至主要內容" : "跳至主要内容")
+      : "Skip to main content";
+  const link = `<a class="ep-skip-link" href="#main-content">${label}</a>`;
+  return html.replace(/<body\b[^>]*>/i, (body) => `${body}\n${link}`);
+}
+
 function normalizeExplicitCanonical(value) {
   if (typeof value !== "string" || !value.trim()) return "";
   try {
@@ -753,6 +765,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       posts: localPosts,
       recentPosts: localPosts.slice(0, 6)
     });
+    html = ensureSkipLink(html, language);
     if (pageData.homepage) {
       if (![...html.matchAll(/<h1\b/gi)].length) {
         const heading = escapeHtml(pageData.heading || config.site?.title || "Home");
@@ -930,6 +943,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       recentPosts: []
     });
     html = html.replace(/<\/head\s*>/i, '<meta name="robots" content="noindex, nofollow">\n</head>');
+    html = ensureSkipLink(html, defaultErrorLanguage);
     assertAccessibleHtml(html, `/${spec.filename}`);
     await writeFile(join(outputDir, spec.filename), html, "utf8");
   }

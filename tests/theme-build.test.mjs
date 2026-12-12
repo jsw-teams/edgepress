@@ -51,11 +51,11 @@ test("theme helper, highlight, and lifecycle hooks run during a static build", a
     const html = await readFile(join(outputDir, "index.html"), "utf8");
     const accessibilityFile = (await readdir(join(outputDir, "assets"))).find((name) => name.startsWith("ep-accessibility.") && name.endsWith(".css"));
     const accessibilityCss = await readFile(join(outputDir, "assets", accessibilityFile), "utf8");
-    assert.doesNotMatch(html, /ep-skip-link|Skip to content/);
+    assert.match(html, /<a class="ep-skip-link" href="#main-content">Skip to main content<\/a>/);
     assert.match(html, /&lt;span&gt;Ready&lt;\/span&gt;/);
     assert.match(html, /<em>Ready<\/em>/);
     assert.match(html, /<span class="highlight-js">const answer = 42;<\/span>/);
-    assert.doesNotMatch(accessibilityCss, /ep-skip-link/);
+    assert.match(accessibilityCss, /\.ep-skip-link:focus-visible/);
     assert.doesNotMatch(html, /<svg\b/i);
     assert.equal(await readFile(join(outputDir, "theme-hook.txt"), "utf8"), "after");
   } finally { await rm(root, { recursive: true, force: true }); }
