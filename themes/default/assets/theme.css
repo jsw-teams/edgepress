@@ -347,6 +347,3 @@ p { color: var(--ep-color-muted); }
 @media (max-width: 560px) {
   .ep-cols-2, .ep-cols-3, .ep-cols-4 { grid-template-columns: minmax(0, 1fr) !important; }
 }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
-}
