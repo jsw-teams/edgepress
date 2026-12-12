@@ -154,10 +154,7 @@ export function assertAccessibleHtml(html, route = "/") {
   const mainCount = mainMatches.length;
   if (mainCount !== 1) failures.push(`expected one main landmark, found ${mainCount}`);
   const mainId = mainMatches.length === 1 ? attribute(mainMatches[0][1], "id") : "";
-  if (!mainId) failures.push("the main landmark needs a stable id so keyboard users can skip to it");
-  if (mainId && ![...source.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)].some((match) => attribute(match[1], "href") === `#${mainId}` && hasAccessibleName(match[1], match[2], source))) {
-    failures.push("the page needs a named skip link targeting its main landmark");
-  }
+  if (!mainId) failures.push("the main landmark needs a stable id");
   const h1Count = [...source.matchAll(/<h1\b/gi)].length;
   if (h1Count < 1) failures.push("the page needs a page-level h1");
 

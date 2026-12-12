@@ -21,7 +21,7 @@ test("theme helper, highlight, and lifecycle hooks run during a static build", a
     await writeFile(join(customDir, "layouts/home.html"), [
       '<!doctype html>',
       '<html lang="{{site.language}}"><head><title>{{page.title}}</title>{{{site.stylesheetTags}}}</head>',
-      '<body><a href="#main-content">Skip to content</a><main id="main-content"><h1>{{page.heading}}</h1>',
+      '<body><main id="main-content"><h1>{{page.heading}}</h1>',
       '<p>{{helper:escaped site.tagline}}</p><p>{{{helper:markup site.tagline}}}</p>{{{page.html}}}</main></body></html>'
     ].join("\n"));
     await writeFile(join(customDir, "theme.hooks.js"), [
@@ -51,11 +51,11 @@ test("theme helper, highlight, and lifecycle hooks run during a static build", a
     const html = await readFile(join(outputDir, "index.html"), "utf8");
     const accessibilityFile = (await readdir(join(outputDir, "assets"))).find((name) => name.startsWith("ep-accessibility.") && name.endsWith(".css"));
     const accessibilityCss = await readFile(join(outputDir, "assets", accessibilityFile), "utf8");
+    assert.doesNotMatch(html, /ep-skip-link|Skip to content/);
     assert.match(html, /&lt;span&gt;Ready&lt;\/span&gt;/);
     assert.match(html, /<em>Ready<\/em>/);
     assert.match(html, /<span class="highlight-js">const answer = 42;<\/span>/);
-    assert.match(accessibilityCss, /\.ep-skip-link\{[^}]*clip-path:inset\(50%\)/);
-    assert.match(accessibilityCss, /\.ep-skip-link:focus\{[^}]*clip-path:none/);
+    assert.doesNotMatch(accessibilityCss, /ep-skip-link/);
     assert.doesNotMatch(html, /<svg\b/i);
     assert.equal(await readFile(join(outputDir, "theme-hook.txt"), "utf8"), "after");
   } finally { await rm(root, { recursive: true, force: true }); }

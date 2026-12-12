@@ -613,6 +613,7 @@ test("Default theme builds a responsive, brandable site without a fixed theme sw
     assert.ok(res.postsCount >= 1);
     assert.ok(res.pagesCount >= 1);
     const homeHtml = await readFile(resolve(outDir, "index.html"), "utf8");
+    assert.doesNotMatch(homeHtml, /ep-skip-link|Skip to main content|跳转到正文/);
     assert.match(homeHtml, /\/assets\/tokens\.[a-f0-9]+\.css/);
     assert.match(homeHtml, /\/assets\/theme\.[a-f0-9]+\.css/);
     const themeCssName = homeHtml.match(/\/assets\/(theme\.[a-f0-9]+\.css)/)?.[1];
@@ -621,6 +622,7 @@ test("Default theme builds a responsive, brandable site without a fixed theme sw
     const accessibilityCssName = homeHtml.match(/href="\/assets\/(ep-accessibility\.[a-f0-9]+\.css)"/)?.[1];
     assert.ok(accessibilityCssName, "all pages receive the accessibility baseline");
     const accessibilityCss = await readFile(resolve(outDir, "assets", accessibilityCssName), "utf8");
+    assert.doesNotMatch(accessibilityCss, /ep-skip-link/);
     assert.match(accessibilityCss, /focus-visible/);
     assert.match(accessibilityCss, /forced-colors/);
     assert.doesNotMatch(accessibilityCss, /prefers-reduced-motion/);
