@@ -20,7 +20,7 @@
     window.addEventListener("load", removeFallback, { once: true });
     const delay = Math.max(1500, Math.min(15000, Number(config.fallbackAfterMs) || 4500));
     setTimeout(() => {
-      if (settled || document.readyState === "complete" || !document.body || document.querySelector("[data-ep-saving-fallback]")) return;
+      if (settled || !low || document.readyState === "complete" || !document.body || document.querySelector("[data-ep-saving-fallback]")) return;
       fallback = document.createElement("aside");
       fallback.className = "ep-data-saver-fallback";
       fallback.dataset.epSavingFallback = "";

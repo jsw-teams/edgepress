@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const EDITOR_DIR = join(dirname(fileURLToPath(import.meta.url)), "editor");
+const ICONS_DIR = join(dirname(fileURLToPath(import.meta.url)), "icons");
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 
 function rangesFor(face) {
@@ -27,10 +27,10 @@ function faceFontName(face) {
 export async function writeTablerIconAssets(requestedNames, outputDirectory) {
   const names = [...new Set([...requestedNames].map((name) => String(name).trim().toLowerCase()).filter(Boolean))].sort();
   if (!names.length) return { href: "", assets: [] };
-  const catalog = JSON.parse(await readFile(join(EDITOR_DIR, "tabler-icons.json"), "utf8"));
+  const catalog = JSON.parse(await readFile(join(ICONS_DIR, "tabler-icons.json"), "utf8"));
   const invalid = names.filter((name) => !Object.hasOwn(catalog, name));
   if (invalid.length) throw new Error(`Unknown Tabler icon${invalid.length === 1 ? "" : "s"}: ${invalid.join(", ")}`);
-  const cssSource = await readFile(join(EDITOR_DIR, "tabler-icons.css"), "utf8");
+  const cssSource = await readFile(join(ICONS_DIR, "tabler-icons.css"), "utf8");
   const faces = [...cssSource.matchAll(/@font-face\s*\{([^{}]+)\}/gi)].map((match) => match[1]);
   const requiredFaces = new Map();
   const iconRules = [];
@@ -49,7 +49,7 @@ export async function writeTablerIconAssets(requestedNames, outputDirectory) {
   const assets = [];
   const rewrittenFaces = [];
   for (const [font, face] of requiredFaces) {
-    const bytes = await readFile(join(EDITOR_DIR, "fonts", font));
+    const bytes = await readFile(join(ICONS_DIR, "fonts", font));
     const filename = `ep-tabler-font.${sha256(bytes)}.woff2`;
     await writeFile(join(outputDirectory, filename), bytes);
     assets.push(filename);

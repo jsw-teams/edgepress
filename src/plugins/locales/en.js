@@ -60,17 +60,5 @@ export default {
     "loadingFallbackTitle": "Still loading?",
     "loadingFallbackMessage": "This page is taking longer than expected.",
     "tryDataSaver": "Open text-first version"
-  },
-  "notion": {
-    "column": "Column",
-    "tableRow": "Table row",
-    "tableOfContents": "Table of contents",
-    "breadcrumb": "Breadcrumb",
-    "home": "Home",
-    "template": "Template",
-    "tabs": "Tabs",
-    "tab": "Tab",
-    "reference": "Page reference",
-    "meetingNotes": "Meeting notes"
   }
 };

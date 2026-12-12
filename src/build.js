@@ -7,40 +7,16 @@
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile, rm, stat } from "node:fs/promises";
 import { resolve, join, basename, extname, dirname, relative, sep } from "node:path";
-import { mapPool, parseFrontmatter, renderMarkdown, renderContentAst, createContentAst, ELEMENTS_MARKER, minifyCss, escapeHtml } from "./content.js";
-import { renderElementTree } from "./blocks.js";
+import { mapPool, parseFrontmatter, renderMarkdown, minifyCss, escapeHtml } from "./content.js";
 import { loadTheme } from "./theme-engine.js";
 import { assertAccessibleHtml, validateDesignTokens } from "./accessibility.js";
 import { createFaviconIco } from "./favicon.js";
 import { createBuiltInPlugins } from "./plugins/index.js";
-import { withPluginSettings } from "./plugins/settings.js";
-import { withSiteLayout } from "./site-layout.js";
-import { loadSiteExtensions } from "./extensions.js";
-import { renderNotionBlocks } from "./notion.js";
 import { writeTablerIconAssets } from "./tabler-icons.js";
 import { formatDocumentUrl } from "./permalinks.js";
 
 function sha256(str) {
   return createHash("sha256").update(str).digest("hex").slice(0, 12);
-}
-
-function hasUsableUrlDefaults(component) {
-  const parameters = component.parameters || {};
-  const safeUrl = /^(?:https?:\/\/|mailto:|tel:|\/|\.\/|\.\.\/|#)/i;
-  let usable = true;
-  const visit = (node) => {
-    if (!node || typeof node !== "object") return;
-    for (const key of ["href", "src"]) {
-      const raw = node.props?.[key];
-      if (typeof raw !== "string" || !raw.includes("{{")) continue;
-      const resolved = raw.replace(/\{\{\s*([A-Za-z0-9_-]+)\s*\}\}/g, (match, name) =>
-        Object.hasOwn(parameters, name) ? String(parameters[name]) : match);
-      if (/\{\{/.test(resolved) || !safeUrl.test(resolved.trim())) usable = false;
-    }
-    for (const child of node.children || []) visit(child);
-  };
-  for (const element of component.elements || []) visit(element);
-  return usable;
 }
 
 function normalizeSiteBaseUrl(value) {
@@ -70,9 +46,49 @@ function canonicalUrl(path, siteBaseUrl, explicitCanonical = "") {
   try { return new URL(path, `${siteBaseUrl}/`).href; } catch { return ""; }
 }
 
+function absoluteAssetUrl(value, siteBaseUrl) {
+  if (typeof value !== "string" || !value.trim()) return "";
+  try {
+    const url = new URL(value.trim(), siteBaseUrl ? `${siteBaseUrl}/` : undefined);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return "";
+    return url.href;
+  } catch { return ""; }
+}
+
+function pageSeo(page, site, canonical, siteBaseUrl) {
+  const title = String(page.title || site.title || "");
+  const description = String(page.description || page.summary || site.description || "");
+  const image = absoluteAssetUrl(page.image || page.cover || site.ogImage || "", siteBaseUrl);
+  const type = page.kind === "post" ? "article" : "website";
+  const tags = [
+    `<meta property="og:site_name" content="${escapeHtml(site.title || "")}">`,
+    `<meta property="og:type" content="${type}">`,
+    `<meta property="og:title" content="${escapeHtml(title)}">`,
+    description ? `<meta property="og:description" content="${escapeHtml(description)}">` : "",
+    canonical ? `<meta property="og:url" content="${escapeHtml(canonical)}">` : "",
+    image ? `<meta property="og:image" content="${escapeHtml(image)}">` : "",
+    `<meta name="twitter:card" content="${image ? "summary_large_image" : "summary"}">`
+  ].filter(Boolean).join("\n");
+  const schema = {
+    "@context": "https://schema.org",
+    "@type": page.kind === "post" ? "BlogPosting" : "WebPage",
+    name: title,
+    headline: title,
+    description,
+    inLanguage: page.lang || site.language || "en",
+    ...(canonical ? { url: canonical } : {}),
+    ...(image ? { image: [image] } : {}),
+    ...(page.kind === "post" && page.date ? { datePublished: String(page.date) } : {}),
+    ...(page.kind === "post" && (page.author || site.author) ? { author: { "@type": "Person", name: String(page.author || site.author) } } : {}),
+    ...(siteBaseUrl ? { isPartOf: { "@type": "WebSite", name: String(site.title || ""), url: siteBaseUrl } } : {})
+  };
+  const json = JSON.stringify(schema).replace(/[<>&\u2028\u2029]/g, (char) => ({ "<": "\\u003c", ">": "\\u003e", "&": "\\u0026", "\u2028": "\\u2028", "\u2029": "\\u2029" })[char]);
+  return { openGraphHtml: tags, jsonLdHtml: `<script type="application/ld+json">${json}</script>` };
+}
+
 async function renderEngineStamp() {
   const digest = createHash("sha256");
-  for (const source of ["./build.js", "./content.js", "./blocks.js", "./extensions.js", "./notion.js", "./permalinks.js", "./theme-engine.js", "./accessibility.js", "./tabler-icons.js"]) {
+  for (const source of ["./build.js", "./content.js", "./markdown-layouts.js", "./permalinks.js", "./theme-engine.js", "./accessibility.js", "./tabler-icons.js"]) {
     digest.update(await readFile(new URL(source, import.meta.url)));
   }
   return digest.digest("hex").slice(0, 16);
@@ -86,17 +102,6 @@ async function listMarkdownFiles(dir) {
       .map((e) => join(dir, e.name));
   } catch {
     return [];
-  }
-}
-
-async function listJsonFiles(dir) {
-  try {
-    return (await readdir(dir, { withFileTypes: true }))
-      .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
-      .map((entry) => join(dir, entry.name));
-  } catch (error) {
-    if (error.code === "ENOENT") return [];
-    throw error;
   }
 }
 
@@ -115,52 +120,6 @@ async function copyDirectory(source, destination) {
     if (entry.isDirectory()) await copyDirectory(from, to);
     else if (entry.isFile()) await writeFile(to, await readFile(from));
   }
-}
-
-async function listBundleFiles(root, base = root) {
-  const files = [];
-  for (const entry of (await readdir(root, { withFileTypes: true })).sort((left, right) => left.name.localeCompare(right.name))) {
-    const source = join(root, entry.name);
-    if (entry.isDirectory() && !entry.isSymbolicLink()) files.push(...await listBundleFiles(source, base));
-    else if (entry.isFile()) files.push({ source, path: source.slice(base.length + 1).replace(/\\/g, "/"), content: await readFile(source) });
-  }
-  return files;
-}
-
-async function stageExtensionBundles(descriptors, outputDir) {
-  const unique = new Map();
-  for (const descriptor of descriptors) {
-    if (!descriptor || typeof descriptor !== "object") continue;
-    const id = String(descriptor.id || "");
-    if (!/^[a-z][a-z0-9-]{0,40}$/.test(id) || typeof descriptor.directory !== "string") throw new Error("Custom element extension assets need a valid id and directory");
-    const previous = unique.get(id);
-    if (previous && resolve(previous.directory) !== resolve(descriptor.directory)) throw new Error(`Extension asset id "${id}" points to more than one directory`);
-    unique.set(id, descriptor);
-  }
-  const destinationRoot = join(outputDir, "assets", "extensions");
-  await rm(destinationRoot, { recursive: true, force: true });
-  const staged = new Map();
-  for (const descriptor of unique.values()) {
-    const sourceRoot = resolve(descriptor.directory);
-    const files = await listBundleFiles(sourceRoot);
-    const digest = createHash("sha256");
-    for (const file of files) digest.update(file.path).update("\0").update(file.content);
-    const folder = `${descriptor.id}.${digest.digest("hex").slice(0, 12)}`;
-    const targetRoot = join(destinationRoot, folder);
-    for (const file of files) {
-      const target = join(targetRoot, file.path);
-      await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, file.content);
-    }
-    const resolveFiles = (values) => (Array.isArray(values) ? values : []).map((value) => {
-      const path = String(value || "").replace(/\\/g, "/");
-      if (!path || path.startsWith("/") || path.split("/").some((part) => !part || part === "." || part === "..")) throw new Error(`Invalid extension asset path: ${value}`);
-      if (!files.some((file) => file.path === path)) throw new Error(`Extension asset was not found: ${descriptor.id}/${path}`);
-      return `/assets/extensions/${folder}/${path}`;
-    });
-    staged.set(descriptor.id, { stylesheets: resolveFiles(descriptor.stylesheets), modules: resolveFiles(descriptor.modules) });
-  }
-  return staged;
 }
 
 function estimateReadMinutes(text) {
@@ -386,9 +345,6 @@ async function fingerprintTrustedSiteAssets(config, cwd, outputDir) {
 
 export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const t0 = performance.now();
-  config = await withPluginSettings(config, cwd);
-  config = await withSiteLayout(config, cwd);
-  const extensionsStamp = await loadSiteExtensions(config, cwd);
   const engineStamp = await renderEngineStamp();
   const siteBaseUrl = normalizeSiteBaseUrl(config.site?.url);
   const contentDir = resolve(cwd, config.build?.contentDir || "content");
@@ -405,6 +361,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const consentEnabled = consentPlugin.enabled;
   const rssEnabled = rssPlugin.enabled;
   const sitemapEnabled = sitemapPlugin.enabled;
+  const llmsEnabled = config.plugins?.llms?.enabled !== false;
   const rssLinkEnabled = rssEnabled && rssPlugin.showLink;
   const sitemapLinkEnabled = sitemapEnabled && sitemapPlugin.showLink;
   const dataSaverSource = config.plugins?.dataSaver ?? config.privacy?.dataSaver ?? null;
@@ -441,8 +398,9 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const nextCache = {};
 
   // 2. 加载主题（含 extends 继承链、Token 覆盖与 Hooks）
-  const theme = await loadTheme(themesDir, config.theme?.name || "default", config.theme?.tokens);
+  const theme = await loadTheme(themesDir, config.theme?.name || "default", config.theme?.tokens, config.theme?.darkTokens);
   validateDesignTokens(theme.tokens, String(config.site?.title || config.site?.url || "site"));
+  if (Object.keys(theme.darkTokens || {}).length) validateDesignTokens({ ...theme.tokens, ...theme.darkTokens }, `${String(config.site?.title || config.site?.url || "site")} (dark)`);
   await theme.runHook("beforeBuild", { config, cwd, outputDir, contentDir, startedAt: t0 });
 
   // 3. 处理并写入主题静态资源（CSS 自动压缩）
@@ -486,25 +444,11 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   await writeFile(join(assetsOutDir, accessibilityName), accessibilityText, "utf8");
   stylesheets.push(`/assets/${accessibilityName}`);
   themeAssetNames.push(accessibilityName);
-  const designStylesheets = config.designSystem?.stylesheets ?? [];
-  if (!Array.isArray(designStylesheets) || designStylesheets.some((name) => name !== "bootstrap")) {
-    throw new Error('designSystem.stylesheets may contain only "bootstrap"');
-  }
-  if (designStylesheets.includes("bootstrap")) {
-    const raw = await readFile(new URL("./editor/bootstrap.min.css", import.meta.url));
-    const text = config.build?.minifyCss !== false ? minifyCss(raw.toString("utf8")) : raw.toString("utf8");
-    const outputName = `ep-bootstrap.${sha256(text)}.css`;
-    await writeFile(join(assetsOutDir, outputName), text, "utf8");
-    stylesheets.push(`/assets/${outputName}`);
-    themeAssetNames.push(outputName);
-    await writeFile(join(assetsOutDir, "ep-bootstrap.LICENSE"), await readFile(new URL("./editor/Bootstrap.LICENSE", import.meta.url)));
-    themeAssetNames.push("ep-bootstrap.LICENSE");
-  }
   await writeFile(themeAssetManifestFile, JSON.stringify(themeAssetNames), "utf8");
 
   // Keep the optional CSS foundation below the theme tokens and theme overrides.
   stylesheets.sort((a, b) => {
-    const rank = (s) => (s.includes("ep-bootstrap.") ? 0 : s.includes("tokens.css") ? 1 : s.includes("theme.css") ? 2 : s.includes("ep-accessibility.") ? 4 : 3);
+    const rank = (s) => (s.includes("tokens.css") ? 1 : s.includes("theme.css") ? 2 : s.includes("ep-accessibility.") ? 4 : 3);
     return rank(a) - rank(b);
   });
 
@@ -518,99 +462,23 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     ? overrides.get(resolve(file))
     : overrides[resolve(file)];
   const pageFiles = await listMarkdownFiles(join(contentDir, "pages"));
-  if (options.editorPreview === true) {
-    const known = new Set(pageFiles.map((file) => resolve(file)));
-    const candidates = overrides instanceof Map ? [...overrides.keys()] : Object.keys(overrides);
-    for (const candidate of candidates) {
-      const file = resolve(candidate);
-      if (file.startsWith(resolve(join(contentDir, "pages")) + sep) && file.endsWith(".md") && !known.has(file)) {
-        pageFiles.push(file);
-        known.add(file);
-      }
-    }
-  }
-  const components = Object.create(null);
-  const componentFiles = await listJsonFiles(join(contentDir, "components"));
-  for (const file of componentFiles) {
-    const value = JSON.parse(await readFile(file, "utf8"));
-    const name = basename(file, ".json");
-    if (!value || !Array.isArray(value.elements)) throw new Error(`Invalid reusable component: ${file}`);
-    components[name] = value;
-  }
-  const componentStamp = sha256(`${JSON.stringify(components)}\0${extensionsStamp}`);
-  for (const [name, component] of Object.entries(components)) {
-    if (!hasUsableUrlDefaults(component)) continue;
-    try {
-      renderElementTree({
-        elements: [{
-          id: `validate-${name}`,
-          type: "component",
-          props: { component: name, parameters: component.parameters || {} },
-          children: []
-        }]
-      }, { components });
-    }
-    catch (error) { throw new Error(`Invalid reusable component "${name}": ${error.message}`); }
-  }
   const parseDoc = async (file, kind) => {
     const override = getOverride(file);
     const raw = override?.raw ?? await readFile(file, "utf8");
     const { data, body } = parseFrontmatter(raw);
-    let blocks = null;
-    let blocksRaw = "";
-    if (data.blocks) {
-      const blockRef = String(data.blocks);
-      if (blockRef.includes("\\") || blockRef.startsWith("/") || blockRef.split("/").includes("..") || !blockRef.endsWith(".json")) {
-        throw new Error(`Invalid element layout path in ${file}: ${blockRef}`);
-      }
-      const blockFile = resolve(dirname(file), blockRef);
-      if (blockFile !== contentDir && !blockFile.startsWith(contentDir + sep)) {
-        throw new Error(`Element layout must remain inside the content directory: ${file}`);
-      }
-      if (override && Object.hasOwn(override, "blocks")) {
-        blocks = override.blocks;
-        blocksRaw = JSON.stringify(blocks);
-      } else {
-        blocksRaw = await readFile(blockFile, "utf8");
-        blocks = JSON.parse(blocksRaw);
-      }
-    }
-    const hash = sha256(`${engineStamp}\0${theme.stamp}\0${extensionsStamp}\0${raw}\0${blocksRaw}\0${componentStamp}${options.editorPreview === true ? "\0studio" : ""}`);
+    const hash = sha256(`${engineStamp}\0${theme.stamp}\0${raw}`);
     const slug = basename(file, ".md");
     let parsed = renderCache[hash];
     if (!parsed) {
-      const contentAst = createContentAst(body, blocks);
-      let markdownPart = 0;
-      const rendered = renderContentAst(
-        contentAst,
-        (source) => {
-          const editorPrefix = options.editorPreview === true ? `md-${markdownPart}-` : "";
-          markdownPart++;
-          return renderMarkdown(source, {
-            ...(editorPrefix ? { editorPrefix } : {}),
-            ...(theme.highlightCode ? { highlight: theme.highlightCode, highlightContext: { site: config.site, page: data, file } } : {})
-          });
-        },
-        (layout) => renderElementTree(layout, { breakpoints: config.design?.breakpoints, components }),
-        (notionBlocks, renderContext) => renderNotionBlocks(notionBlocks, {
-          ...renderContext,
-          language: String(data.lang || config.site.language || "en"),
-          pageTitle: String(data.title || basename(file, ".md")),
-          editorPreview: options.editorPreview === true,
-          ...(theme.highlightCode ? { highlight: theme.highlightCode, highlightContext: { site: config.site, page: data, file } } : {})
-        })
-      );
-      const plain = body.replaceAll(ELEMENTS_MARKER, " ").replace(/[#*`>\[\]()_-]/g, " ").replace(/\s+/g, " ").trim();
+      const rendered = renderMarkdown(body, {
+        themeBlocks: theme.markdownBlocks,
+        ...(theme.highlightCode ? { highlight: theme.highlightCode, highlightContext: { site: config.site, page: data, file } } : {})
+      });
+      const plain = body.replace(/[#*`>\[\]()_-]/g, " ").replace(/\s+/g, " ").trim();
       parsed = {
         data,
         body,
-        blocks,
-        contentAst,
         html: rendered.html,
-        usesInteractions: rendered.interactions,
-        usesAnimations: rendered.animations,
-        usesBindings: rendered.bindings,
-        extensions: rendered.extensions,
         toc: rendered.toc,
         readMinutes: estimateReadMinutes(plain),
         excerpt: data.summary || data.description || plain.slice(0, 140)
@@ -654,13 +522,6 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       readMinutes: parsed.readMinutes,
       html: parsed.html,
       body: parsed.body,
-      blocks: parsed.blocks,
-      contentAst: parsed.contentAst,
-      blocksFile: parsed.data.blocks || "",
-      usesInteractions: Boolean(parsed.usesInteractions),
-      usesAnimations: Boolean(parsed.usesAnimations),
-      usesBindings: Boolean(parsed.usesBindings),
-      extensions: parsed.extensions || [],
       toc: parsed.toc,
       tocEnabled: parsed.data.toc === true,
       draft: Boolean(parsed.data.draft),
@@ -673,7 +534,6 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
   const pages = (await mapPool(pageFiles, concurrency, (f) => parseDoc(f, "page"))).filter((p) => !p.draft);
-  const extensionAssets = await stageExtensionBundles([...posts, ...pages].flatMap((doc) => doc.extensions || []), outputDir);
   const translationGroups = new Map();
   for (const doc of [...posts, ...pages]) {
     if (!doc.translationKey) continue;
@@ -681,9 +541,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     group.push(doc);
     translationGroups.set(doc.translationKey, group);
   }
-  const usesInteractions = [...posts, ...pages].some((doc) => doc.usesInteractions);
-  const usesAnimations = [...posts, ...pages].some((doc) => doc.usesAnimations);
-  const usesBindings = [...posts, ...pages].some((doc) => doc.usesBindings);
+  const usesTabs = [...posts, ...pages].some((doc) => doc.html.includes("data-ep-tabs="));
   const hasCodeBlocks = [...posts, ...pages].some((doc) => doc.html.includes("data-copy-code"));
   const hasElementIcons = [...posts, ...pages].some((doc) => doc.html.includes("data-ep-icon="));
   const configuredIcons = Array.isArray(config.theme?.icons) ? config.theme.icons : [];
@@ -707,7 +565,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     runtimeAssets.push(file);
     return `/assets/${file}`;
   };
-  if (usesInteractions || usesAnimations || usesBindings || consentEnabled || siteSearchEnabled || dataSaverEnabled || hasTocPages || usesIcons) await mkdir(runtimeOut, { recursive: true });
+  if (usesTabs || consentEnabled || siteSearchEnabled || dataSaverEnabled || hasTocPages || usesIcons) await mkdir(runtimeOut, { recursive: true });
   const runtimeUrls = {};
   if (usesIcons) {
     const requestedIcons = new Set([
@@ -720,12 +578,10 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     runtimeUrls.icons = emitted.href;
     runtimeAssets.push(...emitted.assets);
     const license = "ep-tabler-icons.LICENSE";
-    await writeFile(join(runtimeOut, license), await readFile(new URL("./editor/TablerIcons.LICENSE", import.meta.url)));
+    await writeFile(join(runtimeOut, license), await readFile(new URL("./icons/TablerIcons.LICENSE", import.meta.url)));
     runtimeAssets.push(license);
   }
-  if (usesInteractions) runtimeUrls.interactions = await writeRuntime("interactions", new URL("./runtime/interactions.js", import.meta.url));
-  if (usesAnimations) runtimeUrls.animations = await writeRuntime("animations", new URL("./runtime/animations.js", import.meta.url));
-  if (usesBindings) runtimeUrls.bindings = await writeRuntime("bindings", new URL("./runtime/bindings.js", import.meta.url));
+  if (usesTabs) runtimeUrls.primitives = await writeRuntime("primitives", new URL("./runtime/primitives.js", import.meta.url));
   if (consentEnabled) {
     runtimeUrls.consent = await writeRuntime("consent", consentPlugin.runtimeScript);
     runtimeUrls.consentCss = await writeRuntime("consent", consentPlugin.runtimeStylesheet, "css");
@@ -744,7 +600,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     runtimeUrls.dataSaverCss = await writeRuntime("data-saver", dataSaverPlugin.runtimeStylesheet, "css");
   }
   const activeRuntimeAssets = new Set(runtimeAssets);
-  const builtInPluginAsset = /^(?:ep-icons\.[a-f0-9]{12}\.svg|ep-(?:tabler-icons\.[a-f0-9]{64}|search|consent|toc|data-saver|data-saver-bootstrap)\.[a-f0-9]{12,64}\.(?:js|css))$/;
+  const builtInPluginAsset = /^(?:ep-icons\.[a-f0-9]{12}\.svg|ep-(?:tabler-icons\.[a-f0-9]{64}|search|consent|toc|data-saver|data-saver-bootstrap|primitives)\.[a-f0-9]{12,64}\.(?:js|css))$/;
   try {
     for (const entry of await readdir(runtimeOut, { withFileTypes: true })) {
       if (entry.isFile() && builtInPluginAsset.test(entry.name) && !activeRuntimeAssets.has(entry.name)) {
@@ -843,6 +699,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       ? canonicalDocs.map((doc) => `<link rel="alternate" hreflang="${escapeHtml(doc.lang)}" href="${escapeHtml(doc.canonical)}">`).join("")
       : "";
     const canonical = pageData.canonical || canonicalUrl(relUrl, siteBaseUrl);
+    const seo = pageSeo(pageData, config.site || {}, canonical, siteBaseUrl);
     const routeStylesheets = routeAssetTags(siteAssets.stylesheets, "stylesheet", relUrl);
     const routeModules = routeAssetTags(siteAssets.clientModules, "module", relUrl);
     const localPosts = posts.filter((post) => post.lang === language);
@@ -892,7 +749,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         stylesheetTags: [stylesheetTags, routeStylesheets].filter(Boolean).join("\n"),
         scriptTags: [scriptTags, routeModules].filter(Boolean).join("\n")
       },
-      page: { ...pageData, canonical, hreflangHtml },
+      page: { ...pageData, ...seo, canonical, hreflangHtml },
       posts: localPosts,
       recentPosts: localPosts.slice(0, 6)
     });
@@ -912,12 +769,6 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const pluginHeadTags = [];
     const pluginRuntimeTags = [];
     if (runtimeUrls.icons) pluginHeadTags.push(`<link rel="stylesheet" href="${escapeHtml(runtimeUrls.icons)}">`);
-    for (const extension of pageData.extensions || []) {
-      const assets = extensionAssets.get(extension.id);
-      if (!assets) continue;
-      for (const href of assets.stylesheets) pluginHeadTags.push(`<link rel="stylesheet" href="${escapeHtml(href)}">`);
-      for (const src of assets.modules) pluginRuntimeTags.push(`<script type="module" src="${escapeHtml(src)}"></script>`);
-    }
     if (siteSearchEnabled) {
       const searchPageConfig = searchPlugin.pageConfig(language, defaultLanguage);
       const searchData = Buffer.from(JSON.stringify(searchPageConfig), "utf8").toString("base64");
@@ -947,9 +798,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     }
     if (pluginHeadTags.length) html = html.replace(/<\/head\s*>/i, `${pluginHeadTags.join("\n")}\n</head>`);
     const runtimeTags = [
-      pageData.usesInteractions ? `<script defer src="${runtimeUrls.interactions}"></script>` : "",
-      pageData.usesAnimations ? `<script defer src="${runtimeUrls.animations}"></script>` : "",
-      pageData.usesBindings ? `<script defer src="${runtimeUrls.bindings}"></script>` : "",
+      pageData.html?.includes("data-ep-tabs=") ? `<script defer src="${runtimeUrls.primitives}"></script>` : "",
       ...pluginRuntimeTags
     ].filter(Boolean).join("\n");
     if (runtimeTags) html = html.replace(/<\/body\s*>/i, `${runtimeTags}\n</body>`);
@@ -968,8 +817,6 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         description: homePage?.summary || config.site.description,
         url: "/",
         hasToc: Boolean(homePage?.toc?.length),
-        usesInteractions: Boolean(homePage?.usesInteractions),
-        usesAnimations: Boolean(homePage?.usesAnimations)
       }),
     ...localizedHomePages.map((page) => () => emitPage(page.url, "home", {
       ...page,
@@ -978,8 +825,6 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       description: page.summary || config.site.description,
       url: page.url,
       hasToc: Boolean(page.toc?.length),
-      usesInteractions: Boolean(page.usesInteractions),
-      usesAnimations: Boolean(page.usesAnimations)
     })),
     ...archivePages.map((archive) => () => {
       const ui = uiFor(archive.lang);
@@ -989,8 +834,6 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         heading: archive.heading || archive.title || ui.archive,
         url: archive.url,
         hasToc: Boolean(archive.toc?.length),
-        usesInteractions: Boolean(archive.usesInteractions),
-        usesAnimations: Boolean(archive.usesAnimations)
       });
     }),
     ...posts.map((post) => () =>
@@ -1142,6 +985,22 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     );
   } else {
     await rm(join(outputDir, "sitemap.xml"), { force: true });
+  }
+
+  if (llmsEnabled) {
+    const summarize = (doc) => `- [${String(doc.title || "Page").replace(/[\r\n\[\]]/g, " ").trim()}](${escapeHtml(absoluteSiteUrl(doc.url) || doc.url)})${doc.summary ? `: ${String(doc.summary).replace(/[\r\n]+/g, " ").trim()}` : ""}`;
+    const llmsPages = [...pages.filter((page) => !page.archive), ...posts];
+    const llms = [
+      `# ${String(config.site?.title || "Site").replace(/[\r\n]+/g, " ").trim()}`,
+      config.site?.description ? `\n> ${String(config.site.description).replace(/[\r\n]+/g, " ").trim()}` : "",
+      "\n## Pages",
+      ...llmsPages.filter((doc) => doc.kind === "page").map(summarize),
+      "\n## Articles",
+      ...llmsPages.filter((doc) => doc.kind === "post").map(summarize)
+    ].filter(Boolean).join("\n");
+    await writeFile(join(outputDir, "llms.txt"), `${llms}\n`, "utf8");
+  } else {
+    await rm(join(outputDir, "llms.txt"), { force: true });
   }
 
   // 8. 持久化增量缓存

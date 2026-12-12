@@ -1,4 +1,4 @@
-import { isMarkdownLayoutVariant, markdownLayoutNames, renderMarkdownLayout } from "./markdown-layouts.js";
+import { parseMarkdownDirective, renderMarkdownLayout, markdownLayoutNames } from "./markdown-layouts.js";
 
 /**
  * 受控并发执行池 & 轻量内容解析工具（零依赖）
@@ -38,13 +38,15 @@ export function parseFrontmatter(raw) {
   if (!text.startsWith("---\n")) {
     return { data: {}, body: text };
   }
-  const endIdx = text.indexOf("\n---\n", 4);
-  if (endIdx === -1) {
+  const closing = /\n---(?=\n|$)/.exec(text.slice(4));
+  if (!closing) {
     return { data: {}, body: text };
   }
 
+  const endIdx = closing.index + 4;
   const yamlBlock = text.slice(4, endIdx);
-  const body = text.slice(endIdx + 5);
+  const bodyStart = endIdx + 4 + (text[endIdx + 4] === "\n" ? 1 : 0);
+  const body = text.slice(bodyStart);
   const data = {};
   let currentListKey = null;
 
@@ -84,82 +86,6 @@ export function parseFrontmatter(raw) {
   return { data, body };
 }
 
-export const ELEMENTS_MARKER = "<!-- edgepress:elements -->";
-export const NOTION_MARKER = "<!-- edgepress:notion -->";
-
-/**
- * Build the shared document AST used by Markdown editing, block editing and
- * static rendering. Markdown remains source-preserving; the elements node
- * carries the validated visual layout from its JSON sidecar.
- */
-export function createContentAst(markdown, elements = null) {
-  const source = String(markdown || "").replace(/\r\n/g, "\n");
-  const parts = source.split(/(<!-- edgepress:elements -->|<!-- edgepress:notion -->)/g);
-  const children = [];
-  for (let index = 0; index < parts.length; index++) {
-    const part = parts[index];
-    if (part === ELEMENTS_MARKER) {
-      if (elements && Array.isArray(elements.elements) && elements.elements.length && !children.some((node) => node.type === "elements")) {
-        children.push({ type: "elements", layout: elements, children: elements.elements });
-      }
-    } else if (part === NOTION_MARKER) {
-      const notionBlocks = elements?.notion?.blocks;
-      if (!children.some((node) => node.type === "notion")) {
-        const blocks = Array.isArray(notionBlocks) ? notionBlocks : [];
-        children.push({ type: "notion", blocks, children: blocks });
-      }
-    } else if (part) children.push({ type: "markdown", source: part });
-  }
-  if (elements && Array.isArray(elements.elements) && elements.elements.length && !children.some((node) => node.type === "elements")) children.push({ type: "elements", layout: elements, children: elements.elements });
-  if (Array.isArray(elements?.notion?.blocks) && !children.some((node) => node.type === "notion")) children.push({ type: "notion", blocks: elements.notion.blocks, children: elements.notion.blocks });
-  return { version: 2, type: "document", children };
-}
-
-export function serializeContentAst(ast) {
-  const children = Array.isArray(ast?.children) ? ast.children : [];
-  const output = [];
-  let hasElements = false;
-  for (const node of children) {
-    if (node?.type === "markdown") output.push(String(node.source || ""));
-    else if (node?.type === "elements" && !hasElements) {
-      output.push(ELEMENTS_MARKER);
-      hasElements = true;
-    } else if (node?.type === "notion" && !output.includes(NOTION_MARKER)) output.push(NOTION_MARKER);
-  }
-  return output.join("");
-}
-
-export function renderContentAst(ast, renderMarkdownNode, renderElementsNode, renderNotionNode = () => "") {
-  const html = [];
-  const toc = [];
-  const features = { interactions: false, animations: false, bindings: false, elements: 0, extensions: new Map() };
-  const markdownNodes = new Map();
-  for (const node of Array.isArray(ast?.children) ? ast.children : []) {
-    if (node?.type !== "markdown") continue;
-    const rendered = renderMarkdownNode(String(node.source || ""));
-    markdownNodes.set(node, rendered);
-    toc.push(...(rendered.toc || []));
-  }
-  for (const node of Array.isArray(ast?.children) ? ast.children : []) {
-    if (node?.type === "markdown") {
-      const rendered = markdownNodes.get(node);
-      if (rendered.html) html.push(rendered.html);
-    } else if (node?.type === "elements") {
-      const rendered = renderElementsNode(node.layout);
-      if (rendered.html) html.push(rendered.html);
-      features.interactions ||= Boolean(rendered.usesInteractions);
-      features.animations ||= Boolean(rendered.usesAnimations);
-      features.bindings ||= Boolean(rendered.usesBindings);
-      features.elements += Number(rendered.elementCount) || 0;
-      for (const extension of rendered.extensions || []) features.extensions.set(extension.id, extension);
-    } else if (node?.type === "notion") {
-      const rendered = renderNotionNode(node.blocks, { toc });
-      if (rendered) html.push(rendered);
-    }
-  }
-  return { html: html.join("\n"), toc, ...features, extensions: [...features.extensions.values()] };
-}
-
 function stripQuotes(s) {
   if (s.startsWith('"') && s.endsWith('"')) {
     try {
@@ -197,6 +123,18 @@ function renderInline(text) {
     return `<img src="${escapeHtml(safeSrc)}" alt="${escapeHtml(decodeEscapedInline(alt))}" loading="lazy" decoding="async">`;
   });
 
+  out = out.replace(/:button\[([^\]]+)\]\(([^)\s]+)\)(?:\{variant=(primary|secondary)\})?:/g, (_, label, href, variant = "primary") => {
+    const decodedHref = decodeEscapedInline(href);
+    const safeHref = /^(?:https?:\/\/|\/|#|mailto:|tel:|\.\/|\.\.\/)/i.test(decodedHref) ? decodedHref : "#";
+    const external = /^https?:\/\//i.test(safeHref);
+    return `<a class="ep-button ep-button--${variant}" href="${escapeHtml(safeHref)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""}>${label}</a>`;
+  });
+
+  out = out.replace(/:icon\[([a-z0-9-]{1,48})\]:/gi, (_, name) => `<span class="ep-icon ti ti-${name.toLowerCase()}" data-ep-icon="${name.toLowerCase()}" aria-hidden="true"></span>`);
+  out = out.replace(/:badge\[([^\]]+)\](?:\{tone=(brand|neutral|success|warning|danger)\})?:/g, (_, label, tone = "neutral") => `<span class="ep-badge ep-badge--${tone}">${label}</span>`);
+  out = out.replace(/:kbd\[([^\]]+)\]:/g, (_, value) => `<kbd>${value}</kbd>`);
+  out = out.replace(/:num\[([^\]]+)\]:/g, (_, value) => `<code class="ep-number">${value}</code>`);
+
   // 3. 链接 [label](url)
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, href) => {
     const decodedHref = decodeEscapedInline(href);
@@ -225,10 +163,6 @@ export function renderMarkdown(markdown, options = {}) {
   const toc = [];
   const headingIds = options.headingIds instanceof Map ? options.headingIds : new Map();
   let i = 0;
-  const editorAttrs = (line) => options.editorPrefix
-    ? ` data-ep-id="${escapeHtml(`${options.editorPrefix}${line}`)}" data-ep-type="markdown"`
-    : "";
-
   while (i < lines.length) {
     const line = lines[i];
 
@@ -256,42 +190,58 @@ export function renderMarkdown(markdown, options = {}) {
       if (highlighted && typeof highlighted.then === "function") throw new Error("Markdown highlighter must be synchronous");
       const codeHtml = highlighted == null ? escapeHtml(source) : String(highlighted);
       html.push(
-        `<div class="ep-code-block"${editorAttrs(start)}><div class="ep-code-bar"><span class="ep-code-lang">${escapeHtml(lang || "text")}</span>${copyControl}</div><pre><code${langAttr}>${codeHtml}</code></pre></div>`
+        `<div class="ep-code-block"><div class="ep-code-bar"><span class="ep-code-lang">${escapeHtml(lang || "text")}</span>${copyControl}</div><pre><code${langAttr}>${codeHtml}</code></pre></div>`
       );
       continue;
     }
 
     // Layout directives keep their content as ordinary Markdown while giving
     // themes a stable, responsive wrapper for common page compositions.
-    const directive = /^:::\s*([a-z][a-z-]*)(?:\s+#([A-Za-z][A-Za-z0-9_-]{0,63}))?(?:\s+([a-z][a-z0-9-]*))?(?:\s+"([^"\r\n]{1,120})")?\s*$/.exec(line.trim());
+    const directive = parseMarkdownDirective(line.trim());
     if (directive) {
-      const name = directive[1].toLowerCase();
-      const variant = directive[3]?.toLowerCase() || "";
-      const label = directive[4] || "";
-      if (!markdownLayoutNames.has(name)) throw new Error(`Unknown Markdown layout "${name}" on line ${i + 1}`);
-      if (!isMarkdownLayoutVariant(name, variant)) throw new Error(`Unknown "${variant}" variant for Markdown layout "${name}" on line ${i + 1}`);
-      if (label && name !== "mount") throw new Error(`Markdown layout labels are only supported by "mount" on line ${i + 1}`);
+      const name = directive.name;
+      const themeBlocks = options.themeBlocks || {};
+      if (!markdownLayoutNames.has(name) && !Object.hasOwn(themeBlocks, name)) throw new Error(`Unknown Markdown layout "${name}" on line ${i + 1}`);
       const start = i;
       let end = i + 1;
       let inFence = false;
+      const nesting = [directive.fence.length];
       for (; end < lines.length; end++) {
         const candidate = lines[end].trim();
         if (candidate.startsWith("```")) { inFence = !inFence; continue; }
-        if (!inFence && /^:::\s*$/.test(candidate)) break;
-        if (!inFence && /^:::\s*[a-z][a-z-]*\s*$/.test(candidate)) {
-          throw new Error(`Nested Markdown layouts are not supported (line ${end + 1})`);
+        if (inFence) continue;
+        const closing = /^(:{3,})\s*$/.exec(candidate);
+        if (closing) {
+          const width = closing[1].length;
+          if (width !== nesting.at(-1)) throw new Error(`Mismatched Markdown layout closing fence on line ${end + 1}`);
+          nesting.pop();
+          if (!nesting.length) break;
+          continue;
+        }
+        const nested = parseMarkdownDirective(candidate);
+        if (nested) {
+          if (!markdownLayoutNames.has(nested.name) && !Object.hasOwn(themeBlocks, nested.name)) throw new Error(`Unknown Markdown layout "${nested.name}" on line ${end + 1}`);
+          nesting.push(nested.fence.length);
+          if (nesting.length > 3) throw new Error(`Markdown layout nesting exceeds 3 levels on line ${end + 1}`);
         }
       }
-      if (end >= lines.length) throw new Error(`Markdown layout "${name}" opened on line ${start + 1} has no closing :::`);
+      if (end >= lines.length) throw new Error(`Markdown layout "${name}" opened on line ${start + 1} has no matching closing fence`);
       const source = lines.slice(start + 1, end).join("\n");
-      const parts = splitLayoutSource(source);
+      const yaml = parseFrontmatter(source);
+      const attrs = { ...yaml.data, ...directive.attrs };
+      for (const [key, value] of Object.entries(attrs)) {
+        if (!/^[a-z][a-z0-9_-]{0,47}$/i.test(key) || /^on/i.test(key)) throw new Error(`Unsafe Markdown block property: ${key}`);
+        if (!(typeof value === "string" || typeof value === "number" || typeof value === "boolean" || Array.isArray(value) && value.every((item) => typeof item === "string"))) {
+          throw new Error(`Markdown block property "${key}" must be a scalar or a list of strings`);
+        }
+      }
+      const contentSource = source.startsWith("---\n") && yaml.body !== source ? yaml.body : source;
       const renderPart = (value, layoutMode = "") => {
-        const rendered = renderMarkdown(value, { ...options, editorPrefix: undefined, headingIds, layoutMode });
+        const rendered = renderMarkdown(value, { ...options, headingIds, layoutMode });
         toc.push(...rendered.toc);
         return rendered.html;
       };
-      const wrapper = `${directive[2] ? ` id="${escapeHtml(directive[2])}"` : ""}${editorAttrs(start)}`;
-      html.push(renderMarkdownLayout({ name, variant, label, wrapper, source, parts, renderPart }));
+      html.push(renderMarkdownLayout({ name, attrs, source: contentSource, renderPart, themeBlocks }));
       i = end + 1;
       continue;
     }
@@ -310,7 +260,7 @@ export function renderMarkdown(markdown, options = {}) {
       if (level >= 2 && level <= 3) {
         toc.push({ level, id, text: rawTitle.replace(/[*`]/g, "") });
       }
-      html.push(`<h${level} id="${id}"${editorAttrs(i)}>${renderInline(rawTitle)}</h${level}>`);
+      html.push(`<h${level} id="${id}">${renderInline(rawTitle)}</h${level}>`);
       i++;
       continue;
     }
@@ -327,9 +277,9 @@ export function renderMarkdown(markdown, options = {}) {
       if (callout) {
         const tone = callout[1].toLowerCase();
         const body = [callout[2], ...buf.slice(1)].filter(Boolean).join(" ");
-        html.push(`<aside class="ep-callout ep-callout--${tone}" role="note"${editorAttrs(start)}><p>${renderInline(body)}</p></aside>`);
+        html.push(`<aside class="ep-callout ep-callout--${tone}" role="note"><p>${renderInline(body)}</p></aside>`);
       } else {
-        html.push(`<blockquote${editorAttrs(start)}><p>${renderInline(buf.join(" "))}</p></blockquote>`);
+        html.push(`<blockquote><p>${renderInline(buf.join(" "))}</p></blockquote>`);
       }
       continue;
     }
@@ -355,7 +305,7 @@ export function renderMarkdown(markdown, options = {}) {
         .map((r) => `<tr>${r.map((c) => `<td>${renderInline(c)}</td>`).join("")}</tr>`)
         .join("")}</tbody>`;
       const tableLayoutClass = options.layoutMode === "metrics" ? " ep-layout-table--metrics" : "";
-      html.push(`<div class="ep-table-wrap"${editorAttrs(start)}><table class="ep-table${tableLayoutClass}">${thead}${tbody}</table></div>`);
+      html.push(`<div class="ep-table-wrap"><table class="ep-table${tableLayoutClass}">${thead}${tbody}</table></div>`);
       continue;
     }
 
@@ -374,14 +324,14 @@ export function renderMarkdown(markdown, options = {}) {
         i++;
       }
       const isTaskList = items.some((item) => item.includes("ep-task-item"));
-      const cardLayout = options.layoutMode === "cards" || options.layoutMode === "tiles";
+      const cardLayout = options.layoutMode === "cards" || options.layoutMode === "bento" || options.layoutMode === "tiles";
       const listClass = isTaskList ? "ep-task-list" : cardLayout
-        ? `ep-layout-list ep-layout-list--${options.layoutMode}`
+        ? options.layoutMode === "bento" ? "ep-layout-list ep-layout-list--cards ep-layout-list--bento" : `ep-layout-list ep-layout-list--${options.layoutMode}`
         : options.layoutMode === "links" ? "ep-layout-list ep-layout-list--links" : "";
       const cardItems = !isTaskList && cardLayout
         ? items.map((item) => item.replace(/^<li>/, '<li class="ep-layout-card">'))
         : items;
-      html.push(`<ul${listClass ? ` class="${listClass}"` : ""}${editorAttrs(start)}>${cardItems.join("")}</ul>`);
+      html.push(`<ul${listClass ? ` class="${listClass}"` : ""}>${cardItems.join("")}</ul>`);
       continue;
     }
 
@@ -396,7 +346,7 @@ export function renderMarkdown(markdown, options = {}) {
       const numberedLayout = options.layoutMode === "steps" || options.layoutMode === "timeline";
       const listClass = numberedLayout ? ` class="ep-layout-list ep-layout-list--${options.layoutMode}"` : "";
       const stepItems = numberedLayout ? items.map((item) => item.replace(/^<li>/, '<li class="ep-layout-step">')) : items;
-      html.push(`<ol${listClass}${editorAttrs(start)}>${stepItems.join("")}</ol>`);
+      html.push(`<ol${listClass}>${stepItems.join("")}</ol>`);
       continue;
     }
 
@@ -421,21 +371,10 @@ export function renderMarkdown(markdown, options = {}) {
       if (index < para.length - 1 && line.hardBreak) output += "<br>";
       return output;
     }, "");
-    html.push(`<p${editorAttrs(start)}>${paragraphHtml}</p>`);
+    html.push(`<p>${paragraphHtml}</p>`);
   }
 
   return { html: html.join("\n"), toc };
-}
-
-function splitLayoutSource(source) {
-  const lines = String(source || "").split("\n");
-  let inFence = false;
-  for (let index = 0; index < lines.length; index++) {
-    const line = lines[index].trim();
-    if (line.startsWith("```")) { inFence = !inFence; continue; }
-    if (!inFence && line === "---") return [lines.slice(0, index).join("\n"), lines.slice(index + 1).join("\n")];
-  }
-  return [String(source || "")];
 }
 
 export function minifyCss(css) {

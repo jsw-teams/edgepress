@@ -60,17 +60,5 @@ export default {
     "loadingFallbackTitle": "頁面仍在載入嗎？",
     "loadingFallbackMessage": "頁面載入時間超出預期。",
     "tryDataSaver": "開啟文字優先版本"
-  },
-  "notion": {
-    "column": "欄",
-    "tableRow": "表格列",
-    "tableOfContents": "目錄",
-    "breadcrumb": "階層導覽",
-    "home": "首頁",
-    "template": "範本",
-    "tabs": "分頁",
-    "tab": "標籤",
-    "reference": "頁面引用",
-    "meetingNotes": "會議記錄"
   }
 };

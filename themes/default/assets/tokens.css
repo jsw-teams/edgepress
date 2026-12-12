@@ -28,9 +28,12 @@
   --ep-color-canvas: #f7f6f2;
   --ep-color-surface: #fff;
   --ep-color-surface-muted: #efeee8;
+  --ep-color-surface-raised: #ffffff;
+  --ep-color-surface-highlight: #f0f3ed;
   --ep-color-text: #242a25;
   --ep-color-muted: #66716a;
   --ep-color-border: #dfe3dc;
+  --ep-color-border-strong: #b8c2b9;
   --ep-color-code-surface: #1e2622;
   --ep-color-code-header: #28312c;
   --ep-color-code-border: #465149;
@@ -40,6 +43,8 @@
   --ep-color-warning: #885b14;
   --ep-color-danger: #a33c35;
   --ep-color-focus: #2666c5;
+  --ep-shadow-card: 0 2px 5px rgb(28 38 30 / .04), 0 14px 34px rgb(28 38 30 / .07);
+  --ep-shadow-hover: 0 3px 8px rgb(28 38 30 / .07), 0 20px 42px rgb(28 38 30 / .12);
 
   /* Compatibility aliases for existing site token overrides. */
   --ep-accent: var(--ep-color-brand);
@@ -68,12 +73,17 @@
     --ep-color-canvas: #171b18;
     --ep-color-surface: #202622;
     --ep-color-surface-muted: #272e29;
+    --ep-color-surface-raised: #252d28;
+    --ep-color-surface-highlight: #2d3930;
     --ep-color-text: #edf1ec;
     --ep-color-muted: #adb8af;
     --ep-color-border: #3b443e;
+    --ep-color-border-strong: #59665d;
     --ep-color-brand: #a5c6ae;
     --ep-color-brand-hover: #c2dcc8;
     --ep-color-focus: #8dbaff;
     --ep-shadow-overlay: 0 18px 60px rgb(0 0 0 / .5);
+    --ep-shadow-card: 0 2px 5px rgb(0 0 0 / .16), 0 14px 34px rgb(0 0 0 / .2);
+    --ep-shadow-hover: 0 4px 10px rgb(0 0 0 / .22), 0 20px 42px rgb(0 0 0 / .3);
   }
 }

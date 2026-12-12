@@ -17,8 +17,6 @@ export const searchMessages = Object.freeze(Object.fromEntries(Object.entries(lo
 export const consentMessages = Object.freeze(Object.fromEntries(Object.entries(locales).map(([tag, pack]) => [tag, pack.consent])));
 export const tocMessages = Object.freeze(Object.fromEntries(Object.entries(locales).map(([tag, pack]) => [tag, pack.toc])));
 export const dataSaverMessages = Object.freeze(Object.fromEntries(Object.entries(locales).map(([tag, pack]) => [tag, pack.dataSaver])));
-export const notionMessages = Object.freeze(Object.fromEntries(Object.entries(locales).map(([tag, pack]) => [tag, pack.notion])));
-
 export function pluginMessages(source, language) {
   return source[localeFamily(language)] || source.en;
 }

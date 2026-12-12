@@ -3,6 +3,8 @@
 <link rel="icon" href="/favicon.ico" type="image/x-icon">
 <title>{{page.title}}</title>
 <meta name="description" content="{{page.description}}">
+{{{page.openGraphHtml}}}
+{{{page.jsonLdHtml}}}
 {{#if page.canonical}}<link rel="canonical" href="{{page.canonical}}">{{/if}}
 {{{page.hreflangHtml}}}
 {{#if site.hasRss}}<link rel="alternate" type="application/rss+xml" title="{{site.title}} RSS" href="{{site.rssHref}}">{{/if}}

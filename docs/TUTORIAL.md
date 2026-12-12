@@ -1,35 +1,61 @@
-# EdgePress quick start
+# Markdown-first tutorial
 
-## 1. Configure a site
+EdgePress builds a static site from Markdown, a small JavaScript configuration,
+and a theme. Markdown remains the authoring source, with no runtime framework required.
 
-Edit `site.config.js` with the real title, URL, language, navigation, theme tokens, and output paths. Keep per-site brand colors and logos in this file and the site's own assets.
-
-## 2. Write Markdown
-
-```sh
-edgepress new "A post"
-edgepress new page "About"
-```
-
-Posts go under `content/posts/`; pages go under `content/pages/`. Markdown supports headings, paragraphs, links, images, quotes, ordered and unordered lists, tables, and fenced code. Set `url` in frontmatter when a site needs a specific legacy route.
-
-## 3. Use Editor
+## Create a page
 
 ```sh
-edgepress server
+edgepress init "A small site"
+edgepress new page Home --slug index
 ```
 
-The loopback root opens the site preview. Enter /__edgepress/edit to load the editor, optionally adding ?file=pages%2Fabout.md for a specific page. The Canvas and Markdown views use the same full-size workspace. Edit blocks in the page flow or edit the source with line numbers. Save writes source files and refreshes the local preview; Preview switches to the generated page.
+Add frontmatter and Markdown to `content/pages/index.md`:
 
-## 4. Build and inspect
+```markdown
+---
+title: Home
+lang: en
+url: /
+homepage: true
+---
+
+# A clear introduction
+
+Describe what the site offers, then use page elements where they help readers.
+```
+
+## Compose page sections
+
+Use directives to arrange Markdown without embedding HTML or JavaScript:
+
+```markdown
+::: bento #projects cols=3 gap=lg surface=elevated
+:::: card #field-notes variant=featured
+@eyebrow
+:badge[Open source]{tone=success}:
+
+@body
+### Field notes
+Short context about this project.
+
+@actions
+:button[Read the notes](/notes/){variant=primary}:
+::::
+::: 
+```
+
+See [Markdown elements](ELEMENTS.md) for directives, inline elements, and safe
+interactive mounts. Theme tokens, layouts, and registered block styles are
+covered in [theme development](THEME_DEV.md).
+
+## Preview and publish
 
 ```sh
-edgepress build
-edgepress serve
+npm run build
+npm run dev
 ```
 
-Inspect `dist/` for page routes, fingerprinted assets, search indexes, and—after setting `site.url` to the public HTTP(S) origin—RSS and sitemap files. Test the final URLs and any site-specific camera, OCR, media, or client modules in an actual browser before deploying.
+The build writes static HTML, styles, scripts, feeds, `sitemap.xml`, and
+`llms.txt` to `dist/`. Deploy that directory to any static host.
 
-## 5. Deploy
-
-Publish the contents of `dist/` through the static hosting provider already configured for the site. Preserve provider redirects, security headers, cache rules, and custom client modules. Hashed assets can use long immutable caching; HTML should be revalidated regularly.

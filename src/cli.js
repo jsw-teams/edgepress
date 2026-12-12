@@ -11,7 +11,6 @@ import { parseArgs } from "node:util";
 import { watch as watchFs } from "node:fs";
 import { buildSite } from "./build.js";
 import { startStaticServer } from "./server.js";
-import { startEditorServer } from "./editor/server.js";
 import { parseFrontmatter } from "./content.js";
 
 const [, , rawCommand = "help", ...rawArgs] = process.argv;
@@ -22,8 +21,8 @@ const { values: options, positionals: args } = parseArgs({
     path: { type: "string" }, slug: { type: "string" }, replace: { type: "boolean" },
     force: { type: "boolean", short: "f" }, deploy: { type: "boolean", short: "d" },
     watch: { type: "boolean", short: "w" }, blank: { type: "boolean" },
-    port: { type: "string", short: "p" }, file: { type: "string" }, input: { type: "string" },
-    mode: { type: "string" }, commit: { type: "boolean" }, help: { type: "boolean", short: "h" },
+    port: { type: "string", short: "p" }, file: { type: "string" },
+    help: { type: "boolean", short: "h" },
     version: { type: "boolean", short: "v" }
   },
   allowPositionals: true,
@@ -77,67 +76,6 @@ async function cmdServe(rebuild) {
   };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
-}
-
-async function cmdStudio() {
-  const config = await loadConfig();
-  const srv = await startEditorServer(config, {
-    cwd: process.cwd(),
-    host: process.env.HOST || config.editor?.host || "127.0.0.1",
-    port: Number(options.port || process.env.PORT || config.editor?.port || 8788)
-  });
-  console.log(`EdgePress 本地预览已启动 -> http://${srv.host}:${srv.port}/`);
-  console.log(`编辑器入口 -> http://${srv.host}:${srv.port}/__edgepress/edit`);
-  console.log(`指定页面示例 -> http://${srv.host}:${srv.port}/__edgepress/edit?file=pages%2Fabout.md`);
-  const stop = async () => {
-    await srv.close();
-    process.exit(0);
-  };
-  process.on("SIGINT", stop);
-  process.on("SIGTERM", stop);
-}
-
-async function cmdAgent() {
-  const action = args[0] || "help";
-  if (!["capabilities", "context", "apply"].includes(action)) {
-    console.error("Usage: edgepress agent <capabilities|context|apply> [--file <pages/name.md>] [--input <operations.json>] [--mode validate|preview|commit]");
-    process.exitCode = 1; return;
-  }
-  const config = await loadConfig();
-  const srv = await startEditorServer(config, { cwd: process.cwd(), host: "127.0.0.1", port: 0 });
-  try {
-    const base = `http://127.0.0.1:${srv.port}`;
-    if (action === "capabilities") {
-      const response = await fetch(`${base}/__edgepress/api/agent/capabilities`);
-      console.log(JSON.stringify(await response.json(), null, 2));
-      return;
-    }
-    if (action === "context") {
-      const file = options.file || args[1];
-      if (!file) throw new Error("Provide --file pages/name.md or posts/name.md");
-      const response = await fetch(`${base}/__edgepress/api/agent/context?file=${encodeURIComponent(file)}`);
-      const value = await response.json();
-      if (!response.ok) throw new Error(value.error || `Context request failed (${response.status})`);
-      console.log(JSON.stringify(value, null, 2));
-      return;
-    }
-    let source;
-    if (options.input) {
-      const inputFile = resolve(process.cwd(), options.input);
-      const root = resolve(process.cwd()) + (process.platform === "win32" ? "\\" : "/");
-      if (!inputFile.startsWith(root)) throw new Error("The agent operation file must stay inside the project");
-      source = await readFile(inputFile, "utf8");
-    } else if (!process.stdin.isTTY) {
-      const chunks = []; for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk)); source = Buffer.concat(chunks).toString("utf8");
-    } else throw new Error("Provide --input operations.json or pipe an operation request to stdin");
-    const payload = JSON.parse(source);
-    if (options.mode) payload.mode = options.mode;
-    else if (options.commit) payload.mode = "commit";
-    const response = await fetch(`${base}/__edgepress/api/agent/operations`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-    const value = await response.json();
-    if (!response.ok) throw new Error(`${value.error || "Agent operation failed"}${value.revision ? ` (current revision ${value.revision})` : ""}`);
-    console.log(JSON.stringify(value, null, 2));
-  } finally { await srv.close(); }
 }
 
 async function cmdDeploy() {
@@ -405,33 +343,6 @@ async function cmdTheme() {
   }
 }
 
-async function cmdExtension() {
-  if (args[0] !== "create") {
-    console.error("用法: edgepress extension create <name>");
-    process.exitCode = 1;
-    return;
-  }
-  const name = args[1];
-  if (!name || !/^[a-z][a-z0-9-]{0,39}$/.test(name)) {
-    console.error("扩展名须以小写字母开头，只能包含小写字母、数字和短横线。");
-    process.exitCode = 1;
-    return;
-  }
-  const directory = resolve(process.cwd(), "extensions");
-  const file = join(directory, `${name}.js`);
-  try {
-    await stat(file);
-    console.error(`扩展文件已存在：${file}`);
-    process.exitCode = 1;
-    return;
-  } catch (error) { if (error.code !== "ENOENT") throw error; }
-  await mkdir(directory, { recursive: true });
-  const elementType = `x-${name}`;
-  await writeFile(file, `export function registerEdgePress({ registerElementType }) {\n  return registerElementType("${elementType}", ({ attributes, props, children, escapeHtml }) => {\n    const label = escapeHtml(props.text || "");\n    return \`<aside \${attributes}>\${label}\${children}</aside>\`;\n  });\n}\n`, "utf8");
-  console.log(`已创建项目扩展：${relative(process.cwd(), file)}`);
-  console.log(`将 "./${relative(process.cwd(), file).replace(/\\/g, "/")}" 加入 site.extensions，然后在 content/*.blocks.json 中使用 type: "${elementType}"。`);
-}
-
 async function cmdBench() {
   const config = await loadConfig();
   const cold = await buildSite({ ...config, build: { ...config.build, incremental: false } });
@@ -444,8 +355,7 @@ async function cmdBench() {
 }
 
 function printHelp() {
-  console.log(`EdgePress ${edgepressVersion} — Markdown static site builder\n\nProject commands:\n  edgepress init [site-title]          Create project folders and site.config.js\n  edgepress new [post|page] <title>    Create Markdown content\n  edgepress list                       List pages and posts\n  edgepress generate [--force] [--deploy]\n                                       Build static output; aliases: build\n  edgepress server [--port <port>]     Open local preview; edit at /__edgepress/edit\n  edgepress s                          Alias for the local preview server\n  edgepress serve [--port <port>]      Serve generated dist/ files\n  edgepress dev                        Build and serve generated dist/\n  edgepress deploy                     Run site.config.js deploy command; alias: d\n  edgepress clean                      Remove dist/ and .edgepress/\n  edgepress version                    Show package and Node versions\n\nContent options:\n  --path <path> --slug <slug> --replace\nTheme commands:\n  edgepress theme list\n  edgepress theme create <name> [--blank]\n\nUse edgepress <command> --help for command options.`);
-  console.log("\nMore commands:\n  edgepress agent <capabilities|context|apply>  Read or edit project content as an agent\n  edgepress extension create <name>             Scaffold trusted custom element code");
+  console.log(`EdgePress ${edgepressVersion} — Markdown static site builder\n\nProject commands:\n  edgepress init [site-title]          Create project folders and site.config.js\n  edgepress new [post|page] <title>    Create Markdown content\n  edgepress list                       List pages and posts\n  edgepress generate [--force] [--deploy]\n                                       Build static output; aliases: build\n  edgepress server [--port <port>]     Build and serve a local preview\n  edgepress s                          Alias for the local preview server\n  edgepress serve [--port <port>]      Serve generated dist/ files\n  edgepress dev                        Build and serve generated dist/\n  edgepress deploy                     Run site.config.js deploy command; alias: d\n  edgepress clean                      Remove dist/ and .edgepress/\n  edgepress version                    Show package and Node versions\n\nContent options:\n  --path <path> --slug <slug> --replace\nTheme commands:\n  edgepress theme list\n  edgepress theme create <name> [--blank]\n\nUse edgepress <command> --help for command options.`);
 }
 
 function printCommandHelp(command) {
@@ -459,13 +369,10 @@ function printCommandHelp(command) {
     server: "edgepress server [--port <port>]",
     dev: "edgepress dev [--port <port>]",
     s: "edgepress s",
-    studio: "edgepress studio",
     deploy: "edgepress deploy",
     d: "edgepress d",
     clean: "edgepress clean",
     theme: "edgepress theme <list|create> [name] [--blank]",
-    extension: "edgepress extension create <name>",
-    agent: "edgepress agent <capabilities|context|apply> [--file <path>] [--input <json>] [--mode validate|preview|commit]",
     doctor: "edgepress doctor",
     bench: "edgepress bench",
     version: "edgepress version"
@@ -475,7 +382,7 @@ function printCommandHelp(command) {
 
 /*
  * The command parser is intentionally shared so documented options behave
- * consistently across npm scripts, direct CLI use and agent-driven editing.
+ * consistently across npm scripts and direct CLI use.
  */
 if (options.help && cmd !== "help") printCommandHelp(cmd);
 else switch (cmd) {
@@ -489,9 +396,8 @@ else switch (cmd) {
     await cmdInit();
     break;
   case "s":
-  case "studio":
-  case "editor":
-    await cmdStudio();
+  case "server":
+    await cmdServe(true);
     break;
   case "build":
   case "generate":
@@ -507,9 +413,6 @@ else switch (cmd) {
   case "serve":
     await cmdServe(false);
     break;
-  case "server":
-    await cmdStudio();
-    break;
   case "list":
     await cmdList();
     break;
@@ -518,12 +421,6 @@ else switch (cmd) {
     break;
   case "theme":
     await cmdTheme();
-    break;
-  case "extension":
-    await cmdExtension();
-    break;
-  case "agent":
-    await cmdAgent();
     break;
   case "clean":
     await rm(resolve(process.cwd(), "dist"), { recursive: true, force: true });

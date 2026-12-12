@@ -44,7 +44,7 @@ Write page and post content in Markdown. `hero`, `cards`, `steps`, `split`, and 
 :::
 ```
 
-Themes control the presentation of these stable wrappers through CSS. Ordinary page composition does not need a `.blocks.json` sidecar. The sidecar renderer remains available for existing projects and specialized imports.
+Themes control the presentation of these stable wrappers through CSS. See [Markdown page elements](ELEMENTS.md) for attributes, nesting, slots, inline elements, mounts, and theme-specific block registration.
 
 ## Template syntax and hooks
 
@@ -93,6 +93,6 @@ The default theme is the only bundled theme. `edgepress theme create <name>` cre
 
 Theme hooks may render additional Tabler font glyphs. Declare the required names once in `theme.icons`, for example `icons: ["code", "book", "link"]`; the builder validates the names and emits only the matching font subset and CSS rules. A theme can render the glyph as a decorative `<span class="ti ti-code" data-ep-icon="code" aria-hidden="true"></span>` without adding SVG markup or loading a full icon package at runtime.
 
-Locale strings for the built-in plugins are maintained as separate files in `src/plugins/locales/`. New pages use their BCP 47 `lang` and the matching editor language pack; plugin message fallback uses the most specific supported language family before English. For site-specific navigation and translated page content, keep the language routes and translation keys in content frontmatter and site layout settings.
+Locale strings for the built-in plugins are maintained as separate files in `src/plugins/locales/`. New pages use their BCP 47 `lang`; plugin message fallback uses the most specific supported language family before English. For site-specific navigation and translated page content, keep language routes and translation keys in content frontmatter and site configuration.
 
 These customization points cover theme layout, templates, variables, helpers, highlighting, language content, permalinks, and trusted plugins. They are source-level extension points: they are not a sandbox for untrusted third-party code.

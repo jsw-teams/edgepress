@@ -5,7 +5,7 @@ export default {
   site: {
     title: "EdgePress",
     tagline: "Markdown 内容与可组合视觉元素的轻量静态站点构建器。",
-    description: "EdgePress 是一个以 Markdown 为主、支持可视化元素编辑的静态网站构建器。",
+    description: "EdgePress 是一个以 Markdown 为核心、轻量且可组合的静态网站构建器。",
     url: "https://example.org",
     language: "zh-CN",
     author: "EdgePress Team",

@@ -1,42 +1,99 @@
-# Element layouts
+# Markdown page elements
 
-Ordinary prose stays in Markdown. The visual editor stores composable elements in a JSON sidecar:
+EdgePress keeps page structure in `.md` files. Directives only add semantic wrappers around ordinary Markdown; content cannot emit raw HTML or run JavaScript. Closing fences must match their opening fence, and layouts may nest up to three levels.
 
-```yaml
----
-title: Example
-blocks: example.blocks.json
----
+## Attributes and nesting
+
+Use `#id` for a stable anchor and `key=value` for layout or semantic parameters. Values are escaped and emitted as `data-ep-*` attributes; a small set of common values also selects built-in CSS classes.
+
+```md
+:::: bento #projects cols=3 gap=lg surface=elevated
+::: card variant=featured
+@eyebrow
+:badge[Available]{tone=success}:
+
+@title
+## Product name
+
+@body
+A short description that explains the product.
+
+@actions
+:button[Open project](/projects/example/): [Source code](https://example.test/source)
+:::
+
+::: card
+## Another project
+
+Description and links stay in Markdown.
+:::
+::::
 ```
+
+Supported semantic parameters include `variant`, `align`, `surface`, `gap`, `cols`, `ratio`, `tone`, `icon`, `status`, `tags`, `href`, `level`, and `track`. A block may also start with a small YAML header for list-valued properties:
+
+```md
+::: card
+---
+status: maintained
+tags:
+  - open source
+  - TypeScript
+---
+## A maintained project
+:::
+```
+
+Named slots include `@eyebrow`, `@title`, `@body`, `@media`, `@meta`, `@actions`, `@summary`, and any other short lowercase slot name. A slot applies to the current block only; nested blocks keep their own slots.
+
+## Built-in blocks
+
+| Directive | Use |
+| --- | --- |
+| `hero`, `split`, `feature` | Lead sections and image/text layouts. Existing `---` column separators remain supported. |
+| `bento`, `card`, `band` | Asymmetric grids, featured cards, and full-width surface changes. |
+| `tabs` | Named Markdown slots become keyboard-operable tabs and panels. |
+| `accordion` | Each `###` heading becomes a native disclosure item. |
+| `details` | One disclosure; use `@summary` and `@body` slots. |
+| `gallery` | Responsive image or media groups with captions and links. |
+| `callout` | A note with an optional `tone=warning`, `success`, or `danger`. |
+| `steps`, `timeline` | Ordered lists with a visual sequence. |
+| `links`, `action` | Related destinations and focused next steps. |
+| `mount` | A typed client widget with a JSON-safe, read-only configuration. |
+
+Older shorthand such as `::: hero spotlight`, `::: cards featured`, and `::: faq flat` remains readable. New course self-checks should use `accordion`; `faq` is retained for existing pages.
+
+## Inline elements
+
+```md
+:icon[code]: :badge[Open source]{tone=brand}: `npm run build`
+:kbd[Ctrl+S]: :num[1,240]:
+:button[Read the guide](/guide/){variant=primary}: :button[Source](https://example.test/source){variant=secondary}:
+```
+
+Icons are checked against the bundled Tabler outline catalog. The static build emits only glyph subsets used by the rendered pages. Links accept HTTP(S), site paths, fragments, `mailto:`, and `tel:`; unsafe schemes become inert links.
+
+## Client mounts
+
+Mounts carry data only. They never load or evaluate code named by Markdown. A site registers the trusted client module in its site configuration and uses the mount's type to find the correct element.
+
+```md
+::: mount widget=upload label="Image upload" maxFileSize=15000000 maxFiles=10 endpoint="https://api.example.test/upload"
+:::
+```
+
+This compiles to `data-ep-mount="upload"` and an escaped JSON `data-ep-props` value. Property names, scalar/list values, labels, and URL schemes are validated during rendering. The client module should validate business inputs again before using them.
+
+## Theme blocks
+
+Themes can add a safe declarative block in `theme.json`; this does not require a kernel allowlist change or an executable content renderer:
 
 ```json
 {
-  "version": 1,
-  "design": { "breakpoints": { "mobile": 640, "tablet": 960 } },
-  "elements": [
-    {
-      "id": "intro",
-      "type": "container",
-      "props": { "style": { "display": "flex", "gap": "1rem" } },
-      "responsive": { "mobile": { "style": { "flex-direction": "column" } } },
-      "children": [
-        { "id": "title", "type": "heading", "props": { "level": 2, "text": "A title" }, "children": [] }
-      ]
-    }
-  ]
+  "markdownBlocks": {
+    "pullquote": { "tag": "blockquote", "className": "journal-pullquote" }
+  }
 }
 ```
 
-Markdown remains the source of truth for ordinary prose. Notion blocks and visual layout data share the page's block sidecar and the common document AST. They appear in document order on the canvas; nested visual elements each have their own row and controls, and there is no separate element-tree panel. `<!-- edgepress:elements -->` is an optional insertion point for visual layout data among Markdown sections. When the marker is absent, existing Markdown keeps its original order and visual elements render after it. Authors can mix prose and layouts without converting every paragraph into a JSON record.
-
-Supported built-in types include text, heading, link, button, image, Tabler icon, video, audio, container, section, list, item, divider, spacer, input, textarea, select, option, and custom element. IDs must be unique within the rendered layout. The renderer validates nesting, CSS names and values, CSS classes, accessible names, and URLs before emitting markup.
-
-Use an `icon` element with `props.name` set to a Tabler outline icon, such as `upload`, `photo`, `copy`, or `link`. It renders as a `span` with a local Tabler font glyph; decorative icons are hidden from assistive technology, while named icons use an image role. The build emits only the font subsets and icon rules required by the page content. Unknown icon names stop the build with an error. Inline SVG output is rejected. `props.className` accepts space-separated CSS class names for framework utilities and site-authored classes; unsafe tokens are rejected.
-
-`props.style` accepts CSS property names and values. `responsive` can override `style` by breakpoint; custom breakpoints are stored in `design.breakpoints`. State records can add styles for `hover`, `focus`, `pressed`, `disabled`, or arbitrary `data-ep-state` values.
-
-The editor does not provide a reusable component library or component instance controls. Existing component-backed site content remains renderable during migration to ordinary page elements.
-
-Elements may declare `bindings` to connect safe text, form, visibility, URL, or style properties to page data. The per-page `EdgePressData` API is loaded only when bindings exist. Trusted site modules may call `EdgePressData.get(path)`, `EdgePressData.set(path, value)`, or `EdgePressData.update({ path: value })`; setting data updates matching bindings and emits `ep:datachange`. Paths reject prototype-related names. Content files cannot execute JavaScript.
-
-The renderer accepts registered trusted custom element renderers through `registerElementType`. Content JSON cannot register or execute JavaScript. Do not put executable code into Markdown or element properties.
+The registered name becomes available as `::: pullquote`. Only a validated HTML tag and CSS class name are accepted. Presentation and any client behavior remain in theme CSS and trusted, route-scoped site modules.

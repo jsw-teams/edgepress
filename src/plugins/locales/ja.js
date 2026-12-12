@@ -60,17 +60,5 @@ export default {
     "loadingFallbackTitle": "まだ読み込み中ですか？",
     "loadingFallbackMessage": "ページの読み込みに時間がかかっています。",
     "tryDataSaver": "テキスト優先版を開く"
-  },
-  "notion": {
-    "column": "列",
-    "tableRow": "テーブル行",
-    "tableOfContents": "目次",
-    "breadcrumb": "パンくずリスト",
-    "home": "ホーム",
-    "template": "テンプレート",
-    "tabs": "タブ",
-    "tab": "タブ項目",
-    "reference": "ページへの参照",
-    "meetingNotes": "議事録"
   }
 };

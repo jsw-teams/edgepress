@@ -60,17 +60,5 @@ export default {
     "loadingFallbackTitle": "页面还在加载吗？",
     "loadingFallbackMessage": "页面加载时间超出预期。",
     "tryDataSaver": "打开文字优先版本"
-  },
-  "notion": {
-    "column": "列",
-    "tableRow": "表格行",
-    "tableOfContents": "目录",
-    "breadcrumb": "面包屑导航",
-    "home": "首页",
-    "template": "模板",
-    "tabs": "标签页",
-    "tab": "标签",
-    "reference": "页面引用",
-    "meetingNotes": "会议记录"
   }
 };

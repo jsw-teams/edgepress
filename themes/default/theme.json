@@ -20,5 +20,16 @@
     "--ep-color-code-muted": "#b8c4bb",
     "--ep-content-width": "1120px",
     "--ep-prose-width": "760px"
+  },
+  "darkTokens": {
+    "--ep-color-brand": "#a8d6b7",
+    "--ep-color-brand-hover": "#c0e4cb",
+    "--ep-color-accent": "#e8a47f",
+    "--ep-color-canvas": "#171b18",
+    "--ep-color-surface": "#222925",
+    "--ep-color-text": "#edf2ed",
+    "--ep-color-muted": "#b8c4bb",
+    "--ep-color-focus": "#b6e1c4",
+    "--ep-color-border": "#465149"
   }
 }

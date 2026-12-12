@@ -116,7 +116,7 @@ export function renderTemplate(template, context, slots = {}, helpers = {}) {
 /**
  * 加载主题链（支持 extends 子主题继承 + hooks + token 合并）
  */
-export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}) {
+export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, userDarkTokenOverrides = {}) {
   const chain = [];
   const visited = new Set();
   let currentName = themeName || "default";
@@ -150,8 +150,22 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}) 
 
   // 合并 CSS Tokens：父主题默认 < 子主题 tokens < site.config.js 用户覆盖
   const mergedTokens = {};
+  const mergedDarkTokens = {};
+  const markdownBlocks = {};
   for (let i = chain.length - 1; i >= 0; i--) {
     Object.assign(mergedTokens, chain[i].manifest.tokens || {});
+    Object.assign(mergedDarkTokens, chain[i].manifest.darkTokens || {});
+    Object.assign(markdownBlocks, chain[i].manifest.markdownBlocks || {});
+  }
+  Object.assign(mergedDarkTokens, userDarkTokenOverrides || {});
+  for (const [name, definition] of Object.entries(markdownBlocks)) {
+    if (!/^[a-z][a-z0-9-]{0,40}$/.test(name) || !definition || typeof definition !== "object" || Array.isArray(definition)) {
+      throw new Error(`Invalid Markdown block registration: ${name}`);
+    }
+    if (definition.tag !== undefined && !/^[a-z][a-z0-9-]{0,20}$/.test(definition.tag)) throw new Error(`Invalid Markdown block tag: ${name}`);
+    if (definition.className !== undefined && (typeof definition.className !== "string" || !/^[A-Za-z_][A-Za-z0-9_ -]{0,120}$/.test(definition.className))) {
+      throw new Error(`Invalid Markdown block className: ${name}`);
+    }
   }
   Object.assign(mergedTokens, userTokenOverrides || {});
 
@@ -216,7 +230,7 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}) 
   // 生成零代码 Token 覆盖样式片段
   const tokenEntries = Object.entries(mergedTokens);
   const tokenStyleTag = tokenEntries.length
-    ? `<style id="ep-theme-tokens">:root{${tokenEntries.map(([k, v]) => `${k}:${v}`).join(";")}}</style>`
+    ? `<style id="ep-theme-tokens">:root{${tokenEntries.map(([k, v]) => `${k}:${v}`).join(";")}}${Object.keys(mergedDarkTokens).length ? `@media(prefers-color-scheme:dark){:root{${Object.entries(mergedDarkTokens).map(([k, v]) => `${k}:${v}`).join(";")}}}` : ""}</style>`
     : "";
 
   // 聚合所有层级的 hooks（子主题优先）
@@ -242,6 +256,8 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}) 
     chain: chain.map((c) => c.name),
     manifest: chain[0].manifest,
     tokens: mergedTokens,
+    darkTokens: mergedDarkTokens,
+    markdownBlocks,
     stamp,
     helpers,
     highlightCode: highlighter,
