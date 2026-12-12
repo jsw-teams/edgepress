@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import baseConfig from "../site.config.js";
@@ -49,9 +49,13 @@ test("theme helper, highlight, and lifecycle hooks run during a static build", a
     };
     await buildSite(config, root);
     const html = await readFile(join(outputDir, "index.html"), "utf8");
+    const accessibilityFile = (await readdir(join(outputDir, "assets"))).find((name) => name.startsWith("ep-accessibility.") && name.endsWith(".css"));
+    const accessibilityCss = await readFile(join(outputDir, "assets", accessibilityFile), "utf8");
     assert.match(html, /&lt;span&gt;Ready&lt;\/span&gt;/);
     assert.match(html, /<em>Ready<\/em>/);
     assert.match(html, /<span class="highlight-js">const answer = 42;<\/span>/);
+    assert.match(accessibilityCss, /\.ep-skip-link\{[^}]*clip-path:inset\(50%\)/);
+    assert.match(accessibilityCss, /\.ep-skip-link:focus\{[^}]*clip-path:none/);
     assert.doesNotMatch(html, /<svg\b/i);
     assert.equal(await readFile(join(outputDir, "theme-hook.txt"), "utf8"), "after");
   } finally { await rm(root, { recursive: true, force: true }); }

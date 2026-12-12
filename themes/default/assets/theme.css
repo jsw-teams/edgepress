@@ -39,8 +39,6 @@ p { color: var(--ep-color-muted); }
 .ep-btn--ghost { border-color: transparent; background: transparent; color: var(--ep-color-muted); }
 .ep-btn--sm { min-height: 32px; padding: 5px 9px; font-size: var(--ep-text-xs); }
 .ep-main { flex: 1; padding-block: clamp(36px, 6vw, 82px); }
-.ep-skip-link { position: fixed; z-index: 1000; inset-block-start: 12px; inset-inline-start: 12px; transform: translateY(-160%); padding: 10px 14px; border: 2px solid var(--ep-color-focus); border-radius: 6px; color: var(--ep-color-canvas); background: var(--ep-color-text); font-weight: 700; }
-.ep-skip-link:focus { transform: translateY(0); }
 .ep-page-header { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--ep-space-8); margin-block-end: clamp(32px, 5vw, 60px); }
 .ep-page-header h1 { margin: 0; max-width: 20ch; }
 .ep-page-header p { max-width: 64ch; margin-block: var(--ep-space-4) 0; font-size: clamp(1rem, 1.6vw, 1.2rem); }

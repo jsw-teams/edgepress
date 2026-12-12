@@ -4,6 +4,39 @@
   box-shadow: none !important;
 }
 
+.ep-skip-link {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+.ep-skip-link:focus {
+  position: fixed !important;
+  z-index: 1000 !important;
+  inset-block-start: 12px !important;
+  inset-inline-start: 12px !important;
+  width: auto !important;
+  height: auto !important;
+  padding: 10px 14px !important;
+  margin: 0 !important;
+  overflow: visible !important;
+  clip: auto !important;
+  clip-path: none !important;
+  border: 2px solid var(--ep-color-focus, #315f4a) !important;
+  border-radius: 6px !important;
+  color: var(--ep-color-canvas, #fff) !important;
+  background: var(--ep-color-text, #17211b) !important;
+  font-weight: 700 !important;
+  transform: none !important;
+}
+
 .ep-a11y-heading {
   position: absolute !important;
   width: 1px !important;
