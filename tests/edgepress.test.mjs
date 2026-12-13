@@ -43,6 +43,7 @@ Readable Markdown.
 ::::`;
   const { html } = renderMarkdown(source, { themeBlocks: { pullquote: { tag: "blockquote", className: "journal-pullquote" } } });
   assert.match(html, /ep-block--bento/);
+  assert.match(html, /ep-block__slot ep-block__slot--body/);
   assert.match(html, /data-ep-cols="3"/);
   assert.match(html, /data-ep-ratio="7:5"/);
   assert.match(html, /ep-ratio-7-5/);
@@ -54,6 +55,12 @@ Readable Markdown.
   assert.match(renderMarkdown("::: card\n::: details label=More\nText\n::: /details\n:::").html, /<details/);
   assert.match(renderMarkdown("::: pullquote\nA quotation.\n:::", { themeBlocks: { pullquote: { tag: "blockquote", className: "journal-pullquote" } } }).html,
     /<blockquote class="ep-block ep-block--pullquote ep-layout--pullquote journal-pullquote"/);
+  const hero = renderMarkdown("::: hero\n@body\n# Main\n\nIntro\n@aside\n## Context\n\nAside\n:::").html;
+  assert.match(hero, /ep-layout__primary[^>]*>[\s\S]*<h1/);
+  assert.match(hero, /ep-layout__secondary[^>]*>[\s\S]*<h2/);
+  const feature = renderMarkdown("::: feature\n@body\n## Main\n@aside\n## Context\n:::").html;
+  assert.match(feature, /ep-layout__primary/);
+  assert.match(feature, /ep-layout__secondary/);
 });
 
 test("tabs, disclosures, and typed mounts compile to accessible safe markup", () => {

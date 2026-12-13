@@ -206,7 +206,12 @@ function parseChildFrontmatter(source) {
 function defaultFrame(name, attrs, slots) {
   const tag = ({ card: "article", callout: "aside", band: "section", hero: "section", bento: "section", gallery: "figure", action: "section", steps: "section", timeline: "section", links: "nav", details: "details", accordion: "section", tabs: "section" }[name] || "section");
   const role = name === "callout" ? ' role="note"' : name === "links" ? ` aria-label="${escapeHtml(attrs.label || attrs.title || "Links")}"` : "";
-  const slotHtml = Object.entries(slots).map(([slot, html]) => slot === "body" ? html : `<div class="ep-block__slot ep-block__slot--${cssToken(slot)}">${html}</div>`).join("");
+  const slotHtml = Object.entries(slots).map(([slot, html]) => {
+    const classes = ["ep-block__slot", `ep-block__slot--${cssToken(slot)}`];
+    if (["hero", "feature", "split"].includes(name) && slot === "body") classes.push("ep-layout__primary");
+    if (["hero", "feature", "split"].includes(name) && ["aside", "media"].includes(slot)) classes.push("ep-layout__secondary");
+    return `<div class="${classes.join(" ")}">${html}</div>`;
+  }).join("");
   const iconName = typeof attrs.icon === "string" && /^[a-z0-9-]{1,48}$/.test(attrs.icon) ? attrs.icon : "";
   const icon = iconName ? `<span class="ep-icon ti ti-${iconName}" data-ep-icon="${iconName}" aria-hidden="true"></span>` : "";
   const title = typeof attrs.title === "string" ? attrs.title : "";

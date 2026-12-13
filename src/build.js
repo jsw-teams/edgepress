@@ -522,7 +522,13 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
 
   // Keep the optional CSS foundation below the theme tokens and theme overrides.
   stylesheets.sort((a, b) => {
-    const rank = (s) => (s.includes("tokens.css") ? 1 : s.includes("theme.css") ? 2 : s.includes("ep-accessibility.") ? 4 : 3);
+    const rank = (s) => {
+      const basename = s.slice(s.lastIndexOf("/") + 1);
+      if (/^tokens(?:\.[a-f0-9]+)?\.css$/i.test(basename)) return 1;
+      if (/^theme(?:\.[a-f0-9]+)?\.css$/i.test(basename)) return 2;
+      if (/^ep-accessibility(?:\.[a-f0-9]+)?\.css$/i.test(basename)) return 4;
+      return 3;
+    };
     return rank(a) - rank(b);
   });
 

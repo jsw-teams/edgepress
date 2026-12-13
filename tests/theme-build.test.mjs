@@ -60,6 +60,12 @@ test("theme helper, highlight, and lifecycle hooks run during a static build", a
     };
     await buildSite(config, root);
     const html = await readFile(join(outputDir, "index.html"), "utf8");
+    const stylesheetHrefs = [...html.matchAll(/<link rel="stylesheet" href="([^"]+\.css)">/g)].map((match) => match[1]);
+    const tokenStylesheet = stylesheetHrefs.findIndex((href) => /\/tokens\.[a-f0-9]+\.css$/i.test(href));
+    const themeStylesheet = stylesheetHrefs.findIndex((href) => /\/theme\.[a-f0-9]+\.css$/i.test(href));
+    const accessibilityStylesheet = stylesheetHrefs.findIndex((href) => /\/ep-accessibility\.[a-f0-9]+\.css$/i.test(href));
+    assert.ok(tokenStylesheet >= 0 && tokenStylesheet < themeStylesheet, "fingerprinted theme tokens load before theme CSS");
+    assert.ok(themeStylesheet >= 0 && themeStylesheet < accessibilityStylesheet, "theme CSS loads before accessibility overrides");
     const accessibilityFile = (await readdir(join(outputDir, "assets"))).find((name) => name.startsWith("ep-accessibility.") && name.endsWith(".css"));
     const accessibilityCss = await readFile(join(outputDir, "assets", accessibilityFile), "utf8");
     assert.match(html, /<a class="ep-skip-link" href="#main-content">Skip to main content<\/a>/);
