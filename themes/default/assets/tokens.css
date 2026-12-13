@@ -68,7 +68,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme-mode]) {
     color-scheme: dark;
     --ep-color-canvas: #171b18;
     --ep-color-surface: #202622;
@@ -87,3 +87,19 @@
     --ep-shadow-hover: 0 4px 10px rgb(0 0 0 / .22), 0 20px 42px rgb(0 0 0 / .3);
   }
 }
+
+html[data-theme-mode="dark"] {
+  color-scheme: dark;
+  --ep-color-canvas: #171b18;
+  --ep-color-surface: #202622;
+  --ep-color-surface-muted: #272e29;
+  --ep-color-text: #edf1ec;
+  --ep-color-muted: #adb8af;
+  --ep-color-border: #3b443e;
+  --ep-color-brand: #a5c6ae;
+  --ep-color-brand-hover: #c2dcc8;
+  --ep-color-focus: #8dbaff;
+  --ep-shadow-overlay: 0 18px 60px rgb(0 0 0 / .5);
+}
+
+html[data-theme-mode="light"] { color-scheme: light; }

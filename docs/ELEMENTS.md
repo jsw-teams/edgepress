@@ -1,36 +1,32 @@
-# Markdown page elements
+# Markdown elements
 
-EdgePress keeps page structure in `.md` files. Directives only add semantic wrappers around ordinary Markdown; content cannot emit raw HTML or run JavaScript. Closing fences must match their opening fence, and layouts may nest up to three levels.
+Page and post bodies stay in Markdown. The renderer escapes raw HTML, does not evaluate JavaScript, and accepts only validated directive attributes and safe URL schemes. Theme templates and plugin code are trusted build-time code; see [THEME_DEV.md](THEME_DEV.md) and [PLUGINS.md](PLUGINS.md).
 
-## Attributes and nesting
+## Directives, attributes and nesting
 
-Use `#id` for a stable anchor and `key=value` for layout or semantic parameters. Values are escaped and emitted as `data-ep-*` attributes; a small set of common values also selects built-in CSS classes.
+Use `#id` for an anchor and `key=value` for semantic or visual parameters. Values accept quoted strings, numbers, booleans, and safe YAML values. Blocks may nest to eight levels and close with a plain matching fence or an optional named close (`::: /card`). `~~~` and backtick code fences are both supported; directive-looking text inside a code fence remains code.
 
 ```md
-:::: bento #projects cols=3 gap=lg surface=elevated
-::: card variant=featured
+::: bento #projects cols=3 gap=lg surface=elevated
+::: card variant=featured status="In progress" icon=code
 @eyebrow
-:badge[Available]{tone=success}:
-
-@title
-## Product name
+Independent work
 
 @body
-A short description that explains the product.
+## Project title
+What it does and who it helps.
 
 @actions
-:button[Open project](/projects/example/): [Source code](https://example.test/source)
+:button[Open project](/projects/example/){variant=primary}: [Source code](https://example.test/source)
 :::
-
 ::: card
-## Another project
-
-Description and links stay in Markdown.
+## A second project
+A shorter supporting entry.
 :::
-::::
+:::
 ```
 
-Supported semantic parameters include `variant`, `align`, `surface`, `gap`, `cols`, `ratio`, `tone`, `icon`, `status`, `tags`, `href`, `level`, and `track`. A block may also start with a small YAML header for list-valued properties:
+An optional YAML header immediately inside a block can hold arrays and nested objects:
 
 ```md
 ::: card
@@ -39,29 +35,43 @@ status: maintained
 tags:
   - open source
   - TypeScript
+links:
+  - label: Documentation
+    href: /docs/
 ---
-## A maintained project
+## Project details
+Content remains Markdown.
 :::
 ```
 
-Named slots include `@eyebrow`, `@title`, `@body`, `@media`, `@meta`, `@actions`, `@summary`, and any other short lowercase slot name. A slot applies to the current block only; nested blocks keep their own slots.
+Named slots use `@name` on their own line. Common names are `@eyebrow`, `@body`, `@media`, `@meta`, `@actions`, and `@summary`. A slot applies to the current block. Explicit child items are supported with `::: tab label="Overview"` inside `tabs`, and `::: item title="Question" open=true` inside `accordion` or `faq`.
 
 ## Built-in blocks
 
-| Directive | Use |
+| Block | Purpose |
 | --- | --- |
-| `hero`, `split`, `feature` | Lead sections and image/text layouts. Existing `---` column separators remain supported. |
-| `bento`, `card`, `band` | Asymmetric grids, featured cards, and full-width surface changes. |
-| `tabs` | Named Markdown slots become keyboard-operable tabs and panels. |
-| `accordion` | Each `###` heading becomes a native disclosure item. |
-| `details` | One disclosure; use `@summary` and `@body` slots. |
-| `gallery` | Responsive image or media groups with captions and links. |
-| `callout` | A note with an optional `tone=warning`, `success`, or `danger`. |
-| `steps`, `timeline` | Ordered lists with a visual sequence. |
+| `hero`, `card`, `bento`, `band` | Lead sections, structured cards, asymmetric grids and full-width surfaces. |
+| `tabs` | Keyboard-operable tabs with named `tab` children. |
+| `accordion`, `details`, `faq` | Native disclosure panels. `faq` remains compatible with existing pages. |
+| `gallery` | Media previews and captions. |
+| `callout` | A semantic note with an optional `tone`. |
+| `steps`, `timeline` | Ordered instruction and chronology. |
 | `links`, `action` | Related destinations and focused next steps. |
-| `mount` | A typed client widget with a JSON-safe, read-only configuration. |
+| `mount` | A typed, data-only client mount. |
 
-Older shorthand such as `::: hero spotlight`, `::: cards featured`, and `::: faq flat` remains readable. New course self-checks should use `accordion`; `faq` is retained for existing pages.
+Semantic attributes such as `title`, `icon`, `status`, `tags`, `href`, `label`, `open`, `level`, `track`, `align`, `surface`, `gap`, `cols`, and `ratio` are available to block templates. `content/data/*.json`, `*.yml`, and `*.yaml` files are loaded into `site.data`; language subdirectories merge into the matching language context. `from="data:projects"` resolves a named collection and makes its rows available to the block template as `items`.
+
+```html
+<!-- themes/my-theme/blocks/project-grid.html -->
+<section class="project-grid">
+  {{#each items}}
+  <article class="project-card">
+    <h2><a href="{{href}}">{{title}}</a></h2>
+    <p>{{summary}}</p>
+  </article>
+  {{/each}}
+</section>
+```
 
 ## Inline elements
 
@@ -71,29 +81,19 @@ Older shorthand such as `::: hero spotlight`, `::: cards featured`, and `::: faq
 :button[Read the guide](/guide/){variant=primary}: :button[Source](https://example.test/source){variant=secondary}:
 ```
 
-Icons are checked against the bundled Tabler outline catalog. The static build emits only glyph subsets used by the rendered pages. Links accept HTTP(S), site paths, fragments, `mailto:`, and `tel:`; unsafe schemes become inert links.
+Only names present in the bundled Tabler icon set are emitted. The build collects the used glyph subset. Links allow HTTP(S), site paths, fragments, `mailto:`, and `tel:`; unsafe protocols are made inert.
 
 ## Client mounts
 
-Mounts carry data only. They never load or evaluate code named by Markdown. A site registers the trusted client module in its site configuration and uses the mount's type to find the correct element.
+Mount declarations hold typed configuration, never code. Site plugins or static site modules provide behavior:
 
 ```md
-::: mount widget=upload label="Image upload" maxFileSize=15000000 maxFiles=10 endpoint="https://api.example.test/upload"
+::: mount widget=upload label="Image upload" maxFileSize=15000000 maxFiles=10 endpoint="/api/upload"
 :::
 ```
 
-This compiles to `data-ep-mount="upload"` and an escaped JSON `data-ep-props` value. Property names, scalar/list values, labels, and URL schemes are validated during rendering. The client module should validate business inputs again before using them.
+The output is an empty element with `data-ep-mount="upload"` and an escaped JSON `data-ep-props` attribute. Properties reject event-handler names, unsafe prototype keys, unsupported values, and executable URL schemes. Validate business constraints again in the trusted client module.
 
-## Theme blocks
+## Theme-owned blocks
 
-Themes can add a safe declarative block in `theme.json`; this does not require a kernel allowlist change or an executable content renderer:
-
-```json
-{
-  "markdownBlocks": {
-    "pullquote": { "tag": "blockquote", "className": "journal-pullquote" }
-  }
-}
-```
-
-The registered name becomes available as `::: pullquote`. Only a validated HTML tag and CSS class name are accepted. Presentation and any client behavior remain in theme CSS and trusted, route-scoped site modules.
+Put `blocks/<name>.html` in a theme to register a custom block without changing EdgePress. `theme.json` can also declare simple compatibility wrappers with a safe `tag` and `className`. Templates inherit and override by matching path; they can consume semantic attributes and rendered slots. A site plugin may instead register a block renderer with `api.addBlock(name, { render })`.

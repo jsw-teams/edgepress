@@ -1,98 +1,63 @@
 # Theme development
 
-The package includes one theme, `default`. New page structure belongs in Markdown files and uses the built-in layout directives when a responsive composition is needed. Site-specific presentation belongs in an inheritable theme. Custom themes are project code and are not bundled as additional EdgePress defaults.
+Themes own HTML structure and presentation. Markdown supplies content, semantic attributes and named regions. Theme files and theme plugins are trusted code executed during the static build.
 
-## Override design variables
-
-```js
-export default {
-  site: { title: "Example", url: "https://example.com", language: "en" },
-  theme: {
-    name: "default",
-    tokens: {
-      "--ep-color-brand": "#744a28",
-      "--ep-color-accent": "#bd7b3e",
-      "--ep-content-width": "1200px",
-      "--ep-prose-width": "740px"
-    }
-  }
-};
-```
-
-Variables live in `themes/default/assets/tokens.css`. They cover brand, surface, text, borders, focus, typography, spacing, content widths, radius, shadows, and motion timing. Keep shared visual values in tokens or the child theme's stylesheets.
-
-## Create a custom theme
+## Create and inherit a theme
 
 ```sh
-edgepress theme create my-brand
+edgepress theme create field-notes
 ```
 
-The command creates `themes/my-brand/`, extending `default`. Override a layout or partial by adding a file at the same relative path. CSS files in the theme's `assets/` directory are collected and fingerprinted by the builder.
+The scaffold extends `default`. Set its name in `site.config.js` and override only the files that should differ. Inheritance resolves a child theme's file first, then walks its `extends` chain for `layouts/`, `layouts/partials/`, `blocks/`, `assets/`, `locales/`, and `theme.hooks.js`. Assets are fingerprinted; child files with the same relative path replace the parent file.
 
-Set `theme.name` to `my-brand` in the site config. For a fully independent theme, create it with `--blank` and provide the layouts and assets it needs.
+```json
+{
+  "name": "field-notes",
+  "extends": "default",
+  "defaults": { "accent": "terracotta", "density": "open" },
+  "tokens": { "--ep-color-brand": "#744a28" },
+  "darkTokens": { "--ep-color-brand": "#e4b58d" }
+}
+```
 
-## Compose page layouts in Markdown
+Site values in `theme.config` override theme `defaults`; templates read them through `{{theme.accent}}`. Color tokens support system preference and a persistent page-level theme switch. Keep both light and dark foreground, surface, border and focus colors readable.
 
-Write page and post content in Markdown. `hero`, `cards`, `steps`, `split`, and `callout` directives add a responsive wrapper while keeping the content inside ordinary Markdown. `hero` and `split` use a line containing only `---` to divide two columns. A directive may include an explicit anchor ID, for example `::: cards #services`.
+## Page layouts and partials
+
+Frontmatter `layout: portfolio-home` selects `themes/<name>/layouts/portfolio-home.html`. The body remains Markdown. Top-level `@section hero` and `@section projects` markers split it into named HTML slots:
 
 ```md
-::: cards #services
-## Choose a service
+---
+title: Selected work
+layout: portfolio-home
+---
+@section hero
+## A clear introduction
+One concise paragraph.
 
-- [Read the guide](/guide/) — Follow the documented steps.
-- [Open the archive](/archive/) — Browse related articles.
+@section projects
+::: project-grid from=data:projects
 :::
 ```
 
-Themes control the presentation of these stable wrappers through CSS. See [Markdown page elements](ELEMENTS.md) for attributes, nesting, slots, inline elements, mounts, and theme-specific block registration.
+The layout can place rendered regions using `{{{slot:hero}}}` and `{{{slot:projects}}}`. Templates support escaped values (`{{page.title}}`), explicit trusted raw values (`{{{page.html}}}`), partials (`{{> header}}`), conditions, loops, and helpers. Use raw output only for renderer-produced HTML or trusted theme/plugin output. A `.html` template in `blocks/<name>.html` registers a Markdown block with that name; a child theme can override the same filename.
 
-## Template syntax and hooks
-
-The renderer supports escaped values (`{{page.title}}`), explicit raw HTML (`{{{page.html}}}`), partials (`{{> header}}`), slots (`{{slot:afterPost}}`), conditions, and array loops. Only trusted theme code should use raw HTML.
-
-`theme.hooks.js` may export `provideSlots(context)`, `transformHtml(html, context)`, `beforeBuild(context)`, `afterBuild(context)`, `helpers`, and `highlight(code, language, context)`. Hooks run as trusted theme code during static generation. `highlight` must be synchronous and should return escaped, span-based markup; EdgePress does not ship a large parser or add an animation runtime for code highlighting. The `context` includes the site configuration and current page where applicable.
-
-Helpers are functions keyed by a simple name. A helper receives its resolved arguments followed by `{ context, escapeHtml }`:
-
-```js
-export default {
-  helpers: {
-    shortDate(value, { context }) {
-      return new Intl.DateTimeFormat(context.site.language).format(new Date(value));
-    }
-  }
-};
+```html
+<article class="project-card">
+  <header>{{#if icon}}<span class="ti ti-{{icon}}" aria-hidden="true"></span>{{/if}}
+    <h2>{{title}}</h2>
+  </header>
+  <div class="project-card__body">{{{slot:body}}}</div>
+  {{#if href}}<a href="{{href}}">{{label}}</a>{{/if}}
+</article>
 ```
 
-Call a helper with `{{helper:shortDate page.date}}`; its result is HTML-escaped. Use `{{{helper:name ...}}}` only when a trusted helper deliberately returns markup. Helper arguments can be context paths, numbers, booleans, null, or quoted strings. Helpers must be synchronous.
+## Theme defaults, helpers and localization
 
-Theme templates receive the same primary build context used by the default theme: `site`, `page`, `posts`, `recentPosts`, and page-specific navigation, metadata, and rendered content. The default theme layouts are the working reference for fields available to each page kind. Values in `{{...}}` are escaped; raw template expressions are reserved for renderer output or trusted theme helpers.
+`theme.json` supports `defaults`, `tokens`, `darkTokens`, and `markdownBlocks`. Values from the site config merge over theme defaults. Put locale strings in `locales/en.json`, `locales/zh-sg.json`, and similar BCP 47 filenames. Templates can use `{{helper:t "navigation.home"}}`; the helper resolves the current page language and escapes its result.
 
-## Permalinks
+`theme.hooks.js` may export a default object with `helpers`, `provideSlots(context)`, `transformHtml(html, context)`, `beforeBuild(context)`, `afterBuild(context)`, and a synchronous `highlight(code, language, context)`. Theme `plugins/*.js` and `scripts/*.js` can also export `register(api, options)` and use the public site plugin API described in [PLUGINS.md](PLUGINS.md).
 
-Choose site-wide post and page path patterns in `site.config.js`:
+## Trust and accessibility
 
-```js
-export default {
-  permalinks: {
-    post: "/:year/:month/:day/:title/",
-    page: "/:lang/:title/"
-  }
-};
-```
-
-Supported tokens are `:year`, `:month`, `:i_month`, `:day`, `:i_day`, `:hour`, `:minute`, `:second`, `:timestamp`, `:title`, `:post_title`, `:name`, `:slug`, `:id`, `:category`, `:hash`, and `:lang`. `:title` is the Markdown file path relative to the post or page content directory, without `.md`; `:name` is its final filename segment; `:post_title` is the frontmatter title converted to a URL segment. `:hash` is the first 12 lowercase hexadecimal characters of SHA-1 over the relative file path followed by the exact frontmatter date string. Numeric month and day tokens remove leading zeroes; `:timestamp` uses an explicit date timezone or UTC when none is present. A scalar string or number in frontmatter can also be addressed by its field name, for example `:series`; `permalink_defaults` supplies fallback values for missing fields. Category arrays become nested path segments. Frontmatter `url` or `permalink` wins over the pattern. If a pattern is not configured, posts use `/posts/<filename>/` and pages use `/pages/<filename>/`. Unsafe paths and unknown tokens fail the build.
-
-## Markdown syntax highlighting
-
-Fenced blocks use the trusted theme's `highlight` hook when configured. The hook receives source text, the fence language, and `{site, page, file}` context. It must be synchronous. Without a hook, EdgePress HTML-escapes code and keeps the language class, so a theme stylesheet or site module can provide a lightweight presentation without a highlighter dependency.
-
-## Theme and site extensions
-
-The default theme is the only bundled theme. `edgepress theme create <name>` creates a child theme; `edgepress theme create <name> --blank` creates an independent theme scaffold. Existing extension renderers can declare local CSS/JavaScript assets; the builder fingerprints them and emits them only on pages that use the renderer. Do not return inline SVG from a renderer; prefer CSS, text, and the bundled Tabler font, and use content images only when they explain the material.
-
-Theme hooks may render additional Tabler font glyphs. Declare the required names once in `theme.icons`, for example `icons: ["code", "book", "link"]`; the builder validates the names and emits only the matching font subset and CSS rules. A theme can render the glyph as a decorative `<span class="ti ti-code" data-ep-icon="code" aria-hidden="true"></span>` without adding SVG markup or loading a full icon package at runtime.
-
-Locale strings for the built-in plugins are maintained as separate files in `src/plugins/locales/`. New pages use their BCP 47 `lang`; plugin message fallback uses the most specific supported language family before English. For site-specific navigation and translated page content, keep language routes and translation keys in content frontmatter and site configuration.
-
-These customization points cover theme layout, templates, variables, helpers, highlighting, language content, permalinks, and trusted plugins. They are source-level extension points: they are not a sandbox for untrusted third-party code.
+Templates, hooks, helpers, and plugin renderers are trusted build code. Markdown values passed through `{{...}}` are escaped. Use `{{{slot:name}}}` for already rendered Markdown only. Do not put executable scripts or raw structured HTML in content files. Give controls accessible names, preserve heading order, visible keyboard focus and adequate contrast, and test every custom layout through the static HTML accessibility gate.

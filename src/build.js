@@ -7,11 +7,12 @@
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile, rm, stat } from "node:fs/promises";
 import { resolve, join, basename, extname, dirname, relative, sep } from "node:path";
-import { mapPool, parseFrontmatter, renderMarkdown, minifyCss, escapeHtml } from "./content.js";
+import { mapPool, parseFrontmatter, parseYaml, renderMarkdown, splitMarkdownSections, minifyCss, escapeHtml } from "./content.js";
 import { loadTheme } from "./theme-engine.js";
 import { assertAccessibleHtml, validateDesignTokens } from "./accessibility.js";
 import { createFaviconIco } from "./favicon.js";
 import { createBuiltInPlugins } from "./plugins/index.js";
+import { loadSiteExtensions } from "./plugins/site.js";
 import { writeTablerIconAssets } from "./tabler-icons.js";
 import { formatDocumentUrl } from "./permalinks.js";
 
@@ -100,7 +101,7 @@ function pageSeo(page, site, canonical, siteBaseUrl) {
 
 async function renderEngineStamp() {
   const digest = createHash("sha256");
-  for (const source of ["./build.js", "./content.js", "./markdown-layouts.js", "./permalinks.js", "./theme-engine.js", "./accessibility.js", "./tabler-icons.js"]) {
+  for (const source of ["./build.js", "./content.js", "./markdown-layouts.js", "./permalinks.js", "./theme-engine.js", "./accessibility.js", "./tabler-icons.js", "./runtime/language-detect.js"]) {
     digest.update(await readFile(new URL(source, import.meta.url)));
   }
   return digest.digest("hex").slice(0, 16);
@@ -115,6 +116,43 @@ async function listMarkdownFiles(dir) {
   } catch {
     return [];
   }
+}
+
+async function listFilesRecursively(dir) {
+  let entries;
+  try { entries = await readdir(dir, { withFileTypes: true }); }
+  catch (error) { if (error.code === "ENOENT") return []; throw error; }
+  const files = [];
+  for (const entry of entries) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) files.push(...await listFilesRecursively(path));
+    else if (entry.isFile()) files.push(path);
+  }
+  return files;
+}
+
+async function loadSiteData(contentDir) {
+  const result = { default: {}, languages: {} };
+  const root = join(contentDir, "data");
+  for (const file of await listFilesRecursively(root)) {
+    const ext = extname(file).toLowerCase();
+    if (![".json", ".yml", ".yaml"].includes(ext)) continue;
+    const relativePath = relative(root, file).replace(/\\/g, "/");
+    const segments = relativePath.split("/");
+    let target = result.default;
+    if (segments.length > 1 && /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(segments[0])) {
+      const language = segments.shift().toLowerCase();
+      target = result.languages[language] ||= {};
+    }
+    const leaf = segments.pop().replace(/\.(?:json|ya?ml)$/i, "");
+    const keyPath = [...segments, leaf];
+    const source = await readFile(file, "utf8");
+    const value = ext === ".json" ? JSON.parse(source) : parseYaml(source);
+    let cursor = target;
+    for (const part of keyPath.slice(0, -1)) cursor = cursor[part] ||= {};
+    cursor[keyPath.at(-1)] = value;
+  }
+  return result;
 }
 
 async function copyDirectory(source, destination) {
@@ -162,10 +200,10 @@ function buildFooterLinkItems(links) {
 }
 
 const UI_STRINGS = {
-  en: { latest:"Recent writing", readMinutes:"min read", contents:"On this page", archive:"Archive", archiveCountPrefix:"Browse", archiveCountSuffix:"published posts", search:"Search", openSearch:"Open site search", searchLabel:"Search this site", searchPlaceholder:"Title, tag, or keyword", close:"Close", navigation:"Primary navigation", resources:"Site resources", rss:"RSS feed", sitemap:"Sitemap", privacy:"Privacy settings", error404Title:"Page not found", error404Message:"This address does not point to a published page.", error403Title:"Access denied", error403Message:"You do not have permission to view this page.", error5xxTitle:"Service unavailable", error5xxMessage:"The site could not complete this request. Please try again later.", errorHome:"Return home" },
-  "zh-CN": { latest:"近期文章", readMinutes:"分钟阅读", contents:"本页目录", archive:"文章归档", archiveCountPrefix:"共收录", archiveCountSuffix:"篇文章", search:"搜索", openSearch:"打开站内搜索", searchLabel:"搜索关键词", searchPlaceholder:"输入标题、标签或关键词", close:"关闭", navigation:"主导航", resources:"站点资源", rss:"RSS 订阅", sitemap:"站点地图", privacy:"隐私设置", error404Title:"页面不存在", error404Message:"这个地址没有对应的已发布页面。", error403Title:"无权访问", error403Message:"你没有权限查看此页面。", error5xxTitle:"服务暂不可用", error5xxMessage:"网站暂时无法完成此请求，请稍后重试。", errorHome:"返回首页" },
-  "zh-TW": { latest:"近期文章", readMinutes:"分鐘閱讀", contents:"本頁目錄", archive:"文章歸檔", archiveCountPrefix:"共收錄", archiveCountSuffix:"篇文章", search:"搜尋", openSearch:"開啟站內搜尋", searchLabel:"搜尋關鍵字", searchPlaceholder:"輸入標題、標籤或關鍵字", close:"關閉", navigation:"主導覽", resources:"網站資源", rss:"RSS 訂閱", sitemap:"網站地圖", privacy:"隱私設定", error404Title:"找不到頁面", error404Message:"這個網址沒有對應的已發布頁面。", error403Title:"無權存取", error403Message:"你沒有權限查看此頁面。", error5xxTitle:"服務暫時無法使用", error5xxMessage:"網站暫時無法完成此請求，請稍後再試。", errorHome:"返回首頁" },
-  ja: { latest:"最近の記事", readMinutes:"分で読めます", contents:"目次", archive:"記事一覧", archiveCountPrefix:"公開記事", archiveCountSuffix:"件", search:"検索", openSearch:"サイト内検索を開く", searchLabel:"サイト内を検索", searchPlaceholder:"タイトル、タグ、キーワード", close:"閉じる", navigation:"メインナビゲーション", resources:"サイト情報", rss:"RSS", sitemap:"サイトマップ", privacy:"プライバシー設定", error404Title:"ページが見つかりません", error404Message:"このアドレスに公開済みのページはありません。", error403Title:"アクセスできません", error403Message:"このページを表示する権限がありません。", error5xxTitle:"サービスを利用できません", error5xxMessage:"リクエストを完了できませんでした。しばらくしてからもう一度お試しください。", errorHome:"ホームに戻る" }
+  en: { latest:"Recent writing", readMinutes:"min read", contents:"On this page", archive:"Archive", archiveCountPrefix:"Browse", archiveCountSuffix:"published posts", search:"Search", openSearch:"Open site search", searchLabel:"Search this site", searchPlaceholder:"Title, tag, or keyword", close:"Close", navigation:"Primary navigation", resources:"Site resources", rss:"RSS feed", sitemap:"Sitemap", privacy:"Privacy settings", themeLabel:"Appearance", themeLight:"Switch to light theme", themeDark:"Switch to dark theme", error404Title:"Page not found", error404Message:"This address does not point to a published page.", error403Title:"Access denied", error403Message:"You do not have permission to view this page.", error5xxTitle:"Service unavailable", error5xxMessage:"The site could not complete this request. Please try again later.", errorHome:"Return home" },
+  "zh-CN": { latest:"近期文章", readMinutes:"分钟阅读", contents:"本页目录", archive:"文章归档", archiveCountPrefix:"共收录", archiveCountSuffix:"篇文章", search:"搜索", openSearch:"打开站内搜索", searchLabel:"搜索关键词", searchPlaceholder:"输入标题、标签或关键词", close:"关闭", navigation:"主导航", resources:"站点资源", rss:"RSS 订阅", sitemap:"站点地图", privacy:"隐私设置", themeLabel:"外观", themeLight:"切换为浅色主题", themeDark:"切换为深色主题", error404Title:"页面不存在", error404Message:"这个地址没有对应的已发布页面。", error403Title:"无权访问", error403Message:"你没有权限查看此页面。", error5xxTitle:"服务暂不可用", error5xxMessage:"网站暂时无法完成此请求，请稍后重试。", errorHome:"返回首页" },
+  "zh-TW": { latest:"近期文章", readMinutes:"分鐘閱讀", contents:"本頁目錄", archive:"文章歸檔", archiveCountPrefix:"共收錄", archiveCountSuffix:"篇文章", search:"搜尋", openSearch:"開啟站內搜尋", searchLabel:"搜尋關鍵字", searchPlaceholder:"輸入標題、標籤或關鍵字", close:"關閉", navigation:"主導覽", resources:"網站資源", rss:"RSS 訂閱", sitemap:"網站地圖", privacy:"隱私設定", themeLabel:"外觀", themeLight:"切換為淺色主題", themeDark:"切換為深色主題", error404Title:"找不到頁面", error404Message:"這個網址沒有對應的已發布頁面。", error403Title:"無權存取", error403Message:"你沒有權限查看此頁面。", error5xxTitle:"服務暫時無法使用", error5xxMessage:"網站暫時無法完成此請求，請稍後再試。", errorHome:"返回首頁" },
+  ja: { latest:"最近の記事", readMinutes:"分で読めます", contents:"目次", archive:"記事一覧", archiveCountPrefix:"公開記事", archiveCountSuffix:"件", search:"検索", openSearch:"サイト内検索を開く", searchLabel:"サイト内を検索", searchPlaceholder:"タイトル、タグ、キーワード", close:"閉じる", navigation:"メインナビゲーション", resources:"サイト情報", rss:"RSS", sitemap:"サイトマップ", privacy:"プライバシー設定", themeLabel:"外観", themeLight:"ライトテーマに切り替え", themeDark:"ダークテーマに切り替え", error404Title:"ページが見つかりません", error404Message:"このアドレスに公開済みのページはありません。", error403Title:"アクセスできません", error403Message:"このページを表示する権限がありません。", error5xxTitle:"サービスを利用できません", error5xxMessage:"リクエストを完了できませんでした。しばらくしてからもう一度お試しください。", errorHome:"ホームに戻る" }
 };
 
 function selectLocaleValue(value, locale, fallback = []) {
@@ -360,6 +398,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const engineStamp = await renderEngineStamp();
   const siteBaseUrl = normalizeSiteBaseUrl(config.site?.url);
   const contentDir = resolve(cwd, config.build?.contentDir || "content");
+  const siteDataFiles = await loadSiteData(contentDir);
   const themesDir = resolve(cwd, config.build?.themesDir || "themes");
   const outputDir = resolve(cwd, config.build?.outputDir || "dist");
   const cacheDir = resolve(cwd, config.build?.cacheDir || ".edgepress");
@@ -410,10 +449,12 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const nextCache = {};
 
   // 2. 加载主题（含 extends 继承链、Token 覆盖与 Hooks）
-  const theme = await loadTheme(themesDir, config.theme?.name || "default", config.theme?.tokens, config.theme?.darkTokens);
+  const theme = await loadTheme(themesDir, config.theme?.name || "default", config.theme?.tokens, config.theme?.darkTokens, config.theme?.config);
+  const extensions = await loadSiteExtensions(config, cwd, theme);
   validateDesignTokens(theme.tokens, String(config.site?.title || config.site?.url || "site"));
   if (Object.keys(theme.darkTokens || {}).length) validateDesignTokens({ ...theme.tokens, ...theme.darkTokens }, `${String(config.site?.title || config.site?.url || "site")} (dark)`);
   await theme.runHook("beforeBuild", { config, cwd, outputDir, contentDir, startedAt: t0 });
+  await extensions.run("beforeBuild", config, { cwd, outputDir, contentDir, theme });
 
   // 3. 处理并写入主题静态资源（CSS 自动压缩）
   const assetMap = await theme.collectThemeAssets();
@@ -424,11 +465,28 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   try {
     const previous = JSON.parse(await readFile(themeAssetManifestFile, "utf8"));
     for (const name of Array.isArray(previous) ? previous : []) {
-      if (typeof name === "string" && basename(name) === name) await rm(join(assetsOutDir, name), { force: true });
+      if (typeof name === "string" && !name.split(/[\\/]/).some((part) => !part || part === "." || part === "..")) {
+        const stale = resolve(assetsOutDir, name);
+        if (stale.startsWith(`${resolve(assetsOutDir)}${sep}`)) await rm(stale, { force: true });
+      }
     }
   } catch {}
 
   const siteAssets = await fingerprintTrustedSiteAssets(config, cwd, outputDir);
+  siteAssets.stylesheets ||= [];
+  siteAssets.clientModules ||= [];
+  for (const asset of extensions.assets) {
+    const source = resolve(cwd, asset.path);
+    if (!source.startsWith(`${resolve(cwd)}${sep}`)) throw new Error(`Site plugin asset must stay inside the project: ${asset.path}`);
+    const bytes = await readFile(source);
+    const extension = extname(source).toLowerCase();
+    if ((asset.type === "css" && extension !== ".css") || (asset.type === "js" && ![".js", ".mjs"].includes(extension))) throw new Error(`Site plugin asset type does not match its file: ${asset.path}`);
+    const outputName = `ep-site-${basename(source, extension)}.${sha256(bytes)}${extension}`;
+    await writeFile(join(assetsOutDir, outputName), bytes);
+    const url = `/assets/${outputName}`;
+    if (asset.type === "css") siteAssets.stylesheets.push({ href: url, routes: asset.routes });
+    else siteAssets.clientModules.push({ src: url, routes: asset.routes });
+  }
 
   const stylesheets = [];
   const scripts = [];
@@ -440,13 +498,17 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     let outputName;
     if (ext === ".css") {
       const text = config.build?.minifyCss !== false ? minifyCss(raw.toString("utf8")) : raw.toString("utf8");
-      outputName = `${basename(name, ext)}.${sha256(text)}${ext}`;
-      await writeFile(join(assetsOutDir, outputName), text, "utf8");
-      stylesheets.push(`/assets/${outputName}`);
+      outputName = join(dirname(name), `${basename(name, ext)}.${sha256(text)}${ext}`);
+      const outputPath = join(assetsOutDir, outputName);
+      await mkdir(dirname(outputPath), { recursive: true });
+      await writeFile(outputPath, text, "utf8");
+      stylesheets.push(`/assets/${outputName.split(sep).join("/")}`);
     } else {
-      outputName = `${basename(name, ext)}.${sha256(raw)}${ext}`;
-      await writeFile(join(assetsOutDir, outputName), raw);
-      if (ext === ".js") scripts.push(`/assets/${outputName}`);
+      outputName = join(dirname(name), `${basename(name, ext)}.${sha256(raw)}${ext}`);
+      const outputPath = join(assetsOutDir, outputName);
+      await mkdir(dirname(outputPath), { recursive: true });
+      await writeFile(outputPath, raw);
+      if (ext === ".js") scripts.push(`/assets/${outputName.split(sep).join("/")}`);
     }
     themeAssetNames.push(outputName);
   }
@@ -465,6 +527,12 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   });
 
   const stylesheetTags = stylesheets.map((href) => `<link rel="stylesheet" href="${href}">`).join("\n  ");
+  if (config.i18n?.autoDetect === true) {
+    const detectionScript = await readFile(new URL("./runtime/language-detect.js", import.meta.url));
+    const detectionName = `ep-language-detect.${sha256(detectionScript)}.js`;
+    await writeFile(join(assetsOutDir, detectionName), detectionScript);
+    scripts.push(`/assets/${detectionName}`);
+  }
   const scriptTags = scripts.map((src) => `<script defer src="${src}"></script>`).join("\n  ");
 
   // 4. 并发解析所有文章与独立页面（支持增量哈希命中）
@@ -474,27 +542,85 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     ? overrides.get(resolve(file))
     : overrides[resolve(file)];
   const pageFiles = await listMarkdownFiles(join(contentDir, "pages"));
+  const rawDocs = new Map();
+  const docIndex = [];
+  for (const [kind, files] of [["post", postFiles], ["page", pageFiles]]) {
+    for (const file of files) {
+      const raw = await readFile(file, "utf8");
+      const parsed = parseFrontmatter(raw);
+      rawDocs.set(resolve(file), { raw, ...parsed });
+      const slug = basename(file, ".md");
+      const language = String(parsed.data.lang || config.site.language || "en");
+      const sourceRoot = join(contentDir, kind === "post" ? "posts" : "pages");
+      const sourcePath = relative(sourceRoot, file).replace(/\\/g, "/").replace(/\.md$/i, "");
+      const date = parsed.data.date || "2026-01-01";
+      const url = formatDocumentUrl({ explicit: parsed.data.url || parsed.data.permalink, pattern: config.permalinks?.[kind], kind, slug, data: { ...parsed.data, date, sourcePath, permalinkDefaults: config.permalink_defaults || config.permalinks?.defaults, default_category: config.default_category }, language });
+      const plain = parsed.body.replace(/[#*`>\[\]()_-]/g, " ").replace(/\s+/g, " ").trim();
+      docIndex.push({ kind: `${kind}s`, slug, sourcePath, url, title: parsed.data.title || slug, summary: parsed.data.summary || parsed.data.description || plain.slice(0, 140), description: parsed.data.description || parsed.data.summary || "", lang: language, tags: Array.isArray(parsed.data.tags) ? parsed.data.tags : [], category: parsed.data.category || "", date, draft: Boolean(parsed.data.draft), ...parsed.data });
+    }
+  }
+  const dataDigest = sha256(JSON.stringify(siteDataFiles));
+  const resolveBlockItems = (name, attrs, source, language) => {
+    const from = String(attrs.from || "");
+    let items = [];
+    if (from.startsWith("data:")) {
+      const path = from.slice(5).split(".").filter((part) => /^[A-Za-z0-9_-]+$/.test(part));
+      let value = { ...siteDataFiles.default, ...(siteDataFiles.languages[String(language || config.site.language || "en").toLowerCase()] || {}) };
+      for (const part of path) value = value?.[part];
+      if (Array.isArray(value)) items = value;
+      else if (value && typeof value === "object") items = Object.entries(value).map(([key, item]) => ({ key, ...(item && typeof item === "object" && !Array.isArray(item) ? item : { value: item }) }));
+      if (attrs.faculty) items = items.filter((item) => String(item.faculty || "").toLowerCase() === String(attrs.faculty).toLowerCase());
+      if (attrs.track) items = items.filter((item) => String(item.track || "").toLowerCase() === String(attrs.track).toLowerCase());
+      if (attrs.roadmap) items = items.filter((item) => Array.isArray(item.roadmaps) && item.roadmaps.includes(attrs.roadmap));
+    } else if (["pages", "posts", "all"].includes(from) || /^(pages|posts):/.test(from)) {
+      const [collection, directory] = from.split(":", 2);
+      items = docIndex.filter((item) => collection === "all" || item.kind === (collection === "pages" ? "pages" : "posts"));
+      if (directory) items = items.filter((item) => String(item.sourcePath || item.url || "").includes(directory));
+      if (attrs.tag) items = items.filter((item) => item.tags.includes(attrs.tag));
+      if (attrs.lang || language) items = items.filter((item) => String(item.lang).toLowerCase() === String(attrs.lang || language).toLowerCase());
+      if (attrs.category) items = items.filter((item) => String(item.category).toLowerCase() === String(attrs.category).toLowerCase());
+      if (attrs.order === "asc") items = [...items].reverse();
+      if (items.length && attrs.limit) items = items.slice(0, Math.max(0, Math.min(500, Number(attrs.limit) || 0)));
+      items = items.filter((item) => !item.draft);
+    }
+    return items;
+  };
   const parseDoc = async (file, kind) => {
     const override = getOverride(file);
-    const raw = override?.raw ?? await readFile(file, "utf8");
+    const raw = override?.raw ?? rawDocs.get(resolve(file))?.raw ?? await readFile(file, "utf8");
     const { data, body } = parseFrontmatter(raw);
-    const hash = sha256(`${engineStamp}\0${theme.stamp}\0${raw}`);
+    const hash = sha256(`${engineStamp}\0${theme.stamp}\0${extensions.stamp}\0${dataDigest}\0${raw}`);
     const slug = basename(file, ".md");
     let parsed = renderCache[hash];
     if (!parsed) {
-      const rendered = renderMarkdown(body, {
+      const markdownSource = await extensions.run("beforeRender", body, { kind, file, data });
+      const sections = splitMarkdownSections(typeof markdownSource === "string" ? markdownSource : body);
+      const renderOptions = {
         themeBlocks: theme.markdownBlocks,
+        renderBlock: (name, context) => theme.renderMarkdownBlock(name, { ...context, language: data.lang || config.site.language || "en" }),
+        blockRenderers: extensions.blocks,
+        inlineRenderers: extensions.inline,
+        resolveBlockItems: (name, attrs) => resolveBlockItems(name, attrs, body, data.lang || config.site.language),
+        data: siteDataFiles,
         ...(theme.highlightCode ? { highlight: theme.highlightCode, highlightContext: { site: config.site, page: data, file } } : {})
-      });
+      };
+      const renderedParts = Object.fromEntries(Object.entries(sections).map(([slot, markdown]) => [slot, renderMarkdown(markdown, renderOptions)]));
+      const rendered = Object.hasOwn(sections, "body") ? renderedParts.body : { html: "", toc: [] };
+      const mergedToc = Object.values(renderedParts).flatMap((part) => part.toc);
       const plain = body.replace(/[#*`>\[\]()_-]/g, " ").replace(/\s+/g, " ").trim();
       parsed = {
         data,
         body,
         html: rendered.html,
-        toc: rendered.toc,
+        toc: mergedToc,
+        templateSlots: Object.fromEntries(Object.entries(renderedParts).filter(([slot]) => slot !== "body").map(([slot, part]) => [slot, part.html])),
         readMinutes: estimateReadMinutes(plain),
         excerpt: data.summary || data.description || plain.slice(0, 140)
       };
+      const renderedHtml = await extensions.run("afterRenderHtml", parsed.html, { kind, file, data, parsed });
+      if (typeof renderedHtml === "string") parsed.html = renderedHtml;
+      const parsedResult = await extensions.run("afterParse", parsed, { kind, file, data });
+      if (parsedResult && typeof parsedResult === "object") parsed = parsedResult;
     }
     nextCache[hash] = parsed;
     const tags = Array.isArray(parsed.data.tags) ? parsed.data.tags : [];
@@ -535,9 +661,11 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       html: parsed.html,
       body: parsed.body,
       toc: parsed.toc,
+      templateSlots: parsed.templateSlots || {},
       tocEnabled: parsed.data.toc === true,
       draft: Boolean(parsed.data.draft),
-      layout: parsed.data.layout || (kind === "post" ? "post" : "page")
+      layout: parsed.data.layout || (kind === "post" ? "post" : "page"),
+      layoutSpecified: Boolean(parsed.data.layout)
     };
   };
 
@@ -645,6 +773,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     themeChain: theme.chain.join(" -> "),
     postCount: posts.length,
     pageCount: regularPages.length,
+    data: { ...siteDataFiles.default, ...(siteDataFiles.languages[(config.i18n?.defaultLanguage || config.site.defaultLanguage || config.site.language || "en").toLowerCase()] || {}) },
+    dataByLanguage: siteDataFiles.languages,
     stylesheetTags,
     scriptTags
   };
@@ -751,6 +881,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         dataSaver: pageDataSaver,
         postCount: localPosts.length,
         pageCount: localPages.length,
+        data: { ...siteDataFiles.default, ...(siteDataFiles.languages[language.toLowerCase()] || {}) },
         navHtml: buildNavHtml(selectLocaleValue(config.navigation, language, []), relUrl),
         rssHref,
         hasRss,
@@ -762,6 +893,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         scriptTags: [scriptTags, routeModules].filter(Boolean).join("\n")
       },
       page: { ...pageData, ...seo, canonical, hreflangHtml },
+      templateSlots: pageData.templateSlots || {},
       posts: localPosts,
       recentPosts: localPosts.slice(0, 6)
     });
@@ -778,6 +910,14 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     }
     if (dataSaverEnabled) {
       html = deferPageMedia(html, dataSaverLabels.dataSaverManualLoad);
+    }
+    for (const injection of extensions.injections) {
+      if (Array.isArray(injection.options.routes) && !injection.options.routes.includes(relUrl)) continue;
+      if (typeof injection.options.when === "function" && !(await injection.options.when({ page: pageData, route: relUrl, site: siteBase }))) continue;
+      const fragment = await injection.fn({ page: pageData, route: relUrl, site: siteBase, data: siteDataFiles.default });
+      if (typeof fragment !== "string") continue;
+      const close = injection.slot === "head_end" ? /<\/head\s*>/i : /<\/body\s*>/i;
+      html = html.replace(close, `${fragment}\n${injection.slot === "head_end" ? "</head>" : "</body>"}`);
     }
     const pluginHeadTags = [];
     const pluginRuntimeTags = [];
@@ -821,9 +961,16 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   }
 
   // 6. 并发渲染全部 HTML 页面（首页 / 归档 / 每篇文章 / 每个独立页）
+  const generatedPages = await extensions.runGenerators({ config, cwd, site: siteBase, data: siteBase.data, dataByLanguage: siteDataFiles.languages, posts, pages, writeArtifact: async (path, content) => {
+    if (typeof path !== "string" || path.startsWith("/") || path.split(/[\\/]/).some((part) => !part || part === "." || part === "..") || typeof content !== "string" && !Buffer.isBuffer(content)) throw new Error(`Generator returned an unsafe artifact path: ${path}`);
+    const target = resolve(outputDir, path);
+    if (!target.startsWith(`${resolve(outputDir)}${sep}`)) throw new Error(`Generator artifact must stay inside the output directory: ${path}`);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, content);
+  } });
   const tasks = [
     () =>
-      emitPage("/", "home", {
+      emitPage("/", homePage?.layoutSpecified ? homePage.layout : "home", {
         ...(homePage || {}),
         title: homePage?.title || config.site.title,
         heading: homePage?.title || config.site.title,
@@ -831,7 +978,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         url: "/",
         hasToc: Boolean(homePage?.toc?.length),
       }),
-    ...localizedHomePages.map((page) => () => emitPage(page.url, "home", {
+    ...localizedHomePages.map((page) => () => emitPage(page.url, page.layoutSpecified ? page.layout : "home", {
       ...page,
       title: page.title || config.site.title,
       heading: page.title || config.site.title,
@@ -869,6 +1016,11 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         hasToc: page.toc.length > 0
       })
     )
+    ,
+    ...generatedPages.map((page) => () => {
+      if (!/^\/(?:[A-Za-z0-9._~-]+\/)*$/.test(page.url) || page.url.includes("..")) throw new Error(`Generator returned an unsafe URL: ${page.url}`);
+      return emitPage(page.url, page.layout, { lang: config.site.language || defaultLanguage, ...page, kind: page.kind || "page", title: page.title || "", heading: page.title || "", description: page.description || page.summary || "", summary: page.summary || page.description || "", html: page.html || "", toc: [], hasToc: false });
+    })
   ];
 
   await mapPool(tasks, concurrency, (fn) => fn());
@@ -989,7 +1141,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     ]);
   }
   if (sitemapEnabled && siteBaseUrl) {
-    const sitemapUrls = ["/", ...archivePages.map((archive) => archive.url), ...posts.map((post) => post.url), ...pages.filter((page) => !page.archive).map((page) => page.url)]
+    const sitemapUrls = ["/", ...archivePages.map((archive) => archive.url), ...posts.map((post) => post.url), ...pages.filter((page) => !page.archive).map((page) => page.url), ...generatedPages.map((page) => page.url)]
       .map((path) => `<url><loc>${escapeHtml(absoluteSiteUrl(path))}</loc></url>`)
       .join("");
     await writeFile(
@@ -1003,7 +1155,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
 
   if (llmsEnabled) {
     const summarize = (doc) => `- [${String(doc.title || "Page").replace(/[\r\n\[\]]/g, " ").trim()}](${escapeHtml(absoluteSiteUrl(doc.url) || doc.url)})${doc.summary ? `: ${String(doc.summary).replace(/[\r\n]+/g, " ").trim()}` : ""}`;
-    const llmsPages = [...pages.filter((page) => !page.archive), ...posts];
+    const llmsPages = [...pages.filter((page) => !page.archive), ...posts, ...generatedPages];
     const llms = [
       `# ${String(config.site?.title || "Site").replace(/[\r\n]+/g, " ").trim()}`,
       config.site?.description ? `\n> ${String(config.site.description).replace(/[\r\n]+/g, " ").trim()}` : "",
@@ -1021,6 +1173,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   await writeFile(cacheFile, JSON.stringify(nextCache), "utf8");
 
   await theme.runHook("afterBuild", { config, cwd, outputDir, posts, pages, startedAt: t0 });
+  await extensions.run("afterBuild", { config, cwd, outputDir, posts, pages, generatedPages }, { config, cwd, outputDir, theme });
 
   const durationMs = Number((performance.now() - t0).toFixed(2));
   return {

@@ -322,13 +322,16 @@ async function cmdTheme() {
     } catch (error) { if (error.code !== "ENOENT") throw error; }
     await mkdir(join(target, "assets"), { recursive: true });
     await mkdir(join(target, "layouts", "partials"), { recursive: true });
+    await mkdir(join(target, "blocks"), { recursive: true });
+    await mkdir(join(target, "locales"), { recursive: true });
     const manifest = blank
-      ? { name, version: "1.0.0", description: "Custom EdgePress theme" }
+      ? { name, version: "1.0.0", description: "Custom EdgePress theme", defaults: {} }
       : {
           name,
           version: "1.0.0",
           extends: "default",
           description: "Custom theme extending EdgePress default",
+          defaults: {},
           tokens: {
             "--ep-color-brand": "#0f766e",
             "--ep-color-brand-hover": "#115e59",

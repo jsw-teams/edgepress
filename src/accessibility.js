@@ -164,7 +164,10 @@ export function assertAccessibleHtml(html, route = "/") {
   if (/<svg\b/i.test(source)) failures.push("inline SVG elements are not supported; use the Tabler icon font or a raster image asset");
   for (const tag of ["a", "button"]) {
     for (const match of source.matchAll(new RegExp(`<${tag}\\b([^>]*)>([\\s\\S]*?)<\\/${tag}\\s*>`, "gi"))) {
-      if (!hasAccessibleName(match[1], match[2], source)) failures.push(`an unnamed <${tag}> control was found`);
+      if (!hasAccessibleName(match[1], match[2], source)) {
+        const excerpt = source.slice(Math.max(0, match.index - 96), Math.min(source.length, match.index + match[0].length + 96)).replace(/\s+/g, " ").slice(0, 280);
+        failures.push(`an unnamed <${tag}> control was found near: ${excerpt}`);
+      }
     }
   }
   for (const match of source.matchAll(/<([a-z][a-z0-9:-]*)\b([^>]*)\brole\s*=\s*(["'])img\3([^>]*)>([\s\S]*?)<\/\1\s*>/gi)) {

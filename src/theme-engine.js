@@ -10,10 +10,12 @@
  *    - 生命周期 Hooks (theme.hooks.js)：beforeBuild / transformHtml / provideSlots / afterBuild
  */
 import { readFile, stat, readdir } from "node:fs/promises";
-import { resolve, join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { resolve, join, dirname } from "node:path";
+import { pathToFileURL, fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { escapeHtml } from "./content.js";
+
+const builtInThemeRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../themes");
 
 async function exists(p) {
   try {
@@ -29,7 +31,7 @@ function getByPath(ctx, path) {
   const parts = String(path).trim().split(".");
   let cur = ctx;
   for (let i = 0; i < parts.length; i++) {
-    if (cur == null) return undefined;
+    if (cur == null || !Object.hasOwn(Object(cur), parts[i])) return undefined;
     cur = cur[parts[i]];
   }
   return cur;
@@ -42,24 +44,13 @@ export function renderTemplate(template, context, slots = {}, helpers = {}) {
   let out = String(template);
 
   // 1. 替换命名插槽 {{slot:name}}
+  out = out.replace(/\{\{\{\s*slot:([A-Za-z0-9_-]+)\s*\}\}\}/g, (_, name) => slots[name] ?? "");
   out = out.replace(/\{\{\s*slot:([A-Za-z0-9_-]+)\s*\}\}/g, (_, name) => {
     return slots[name] ?? "";
   });
 
-  // 2. 处理 {{#each list}}...{{/each}}
-  out = out.replace(/\{\{#each\s+([A-Za-z0-9_.-]+)\s*\}\}([\s\S]*?)\{\{\/each\}\}/g, (_, expr, body) => {
-    const list = getByPath(context, expr);
-    if (!Array.isArray(list) || !list.length) return "";
-    return list
-      .map((item, index) => {
-        const childCtx =
-          item && typeof item === "object"
-            ? { ...context, ...item, this: item, "@index": index }
-            : { ...context, this: item, "@index": index };
-        return renderTemplate(body, childCtx, slots, helpers);
-      })
-      .join("");
-  });
+  // 2. Parse each blocks with balanced boundaries so nested data arrays work.
+  out = expandEachBlocks(out, context, slots, helpers);
 
   // 3. 处理 {{#if expr}}...{{else}}...{{/if}}
   out = out.replace(
@@ -113,10 +104,43 @@ export function renderTemplate(template, context, slots = {}, helpers = {}) {
   return out;
 }
 
+function expandEachBlocks(source, context, slots, helpers) {
+  let remaining = String(source);
+  let output = "";
+  const open = /\{\{#each\s+([A-Za-z0-9_.-]+)\s*\}\}/g;
+  const token = /\{\{#each\s+[A-Za-z0-9_.-]+\s*\}\}|\{\{\/each\}\}/g;
+  while (true) {
+    open.lastIndex = 0;
+    const start = open.exec(remaining);
+    if (!start) return output + remaining;
+    token.lastIndex = start.index;
+    let depth = 0;
+    let close;
+    let match;
+    while ((match = token.exec(remaining))) {
+      if (match[0].startsWith("{{#each")) depth++;
+      else if (--depth === 0) { close = match; break; }
+    }
+    if (!close) throw new Error(`Unclosed theme template each block for ${start[1]}`);
+    output += remaining.slice(0, start.index);
+    const body = remaining.slice(start.index + start[0].length, close.index);
+    const list = getByPath(context, start[1]);
+    if (Array.isArray(list)) {
+      output += list.map((item, index) => {
+        const childCtx = item && typeof item === "object"
+          ? { ...context, ...item, this: item, "@index": index }
+          : { ...context, this: item, "@index": index };
+        return renderTemplate(body, childCtx, slots, helpers);
+      }).join("");
+    }
+    remaining = remaining.slice(close.index + close[0].length);
+  }
+}
+
 /**
  * 加载主题链（支持 extends 子主题继承 + hooks + token 合并）
  */
-export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, userDarkTokenOverrides = {}) {
+export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, userDarkTokenOverrides = {}, userThemeConfig = {}) {
   const chain = [];
   const visited = new Set();
   let currentName = themeName || "default";
@@ -126,15 +150,17 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
       throw new Error(`Circular theme inheritance detected: ${currentName}`);
     }
     visited.add(currentName);
-    const dir = resolve(themesRoot, currentName);
-    const manifestPath = join(dir, "theme.json");
-    if (!(await exists(manifestPath))) {
-      throw new Error(`Theme "${currentName}" missing theme.json at ${manifestPath}`);
+    let dir = resolve(themesRoot, currentName);
+    if (!(await exists(join(dir, "theme.json"))) && currentName === "default") dir = resolve(builtInThemeRoot, "default");
+    const resolvedManifestPath = join(dir, "theme.json");
+    if (!(await exists(resolvedManifestPath))) {
+      throw new Error(`Theme "${currentName}" missing theme.json at ${resolvedManifestPath}`);
     }
-    const manifestSource = await readFile(manifestPath, "utf8");
+    const manifestSource = await readFile(resolvedManifestPath, "utf8");
     const manifest = JSON.parse(manifestSource);
     let hooks = {};
     let hooksSource = "";
+    let themeRegister = null;
     const hooksPath = join(dir, "theme.hooks.js");
     if (await exists(hooksPath)) {
       hooksSource = await readFile(hooksPath, "utf8");
@@ -143,8 +169,26 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
       hookUrl.searchParams.set("edgepress-modified", `${hooksInfo.mtimeMs}-${hooksInfo.size}`);
       const mod = await import(hookUrl.href);
       hooks = mod.default || mod;
+      themeRegister = mod.register || hooks.register || null;
     }
-    chain.push({ name: currentName, dir, manifest, hooks, stamp: `${manifestSource}\0${hooksSource}` });
+    const pluginModules = [];
+    for (const pluginDirectory of ["plugins", "scripts"]) {
+      const moduleDir = join(dir, pluginDirectory);
+      if (!(await exists(moduleDir))) continue;
+      for (const entry of await readdir(moduleDir, { withFileTypes: true })) {
+        if (!entry.isFile() || !entry.name.endsWith(".js")) continue;
+        const pluginPath = join(moduleDir, entry.name);
+        const pluginSource = await readFile(pluginPath, "utf8");
+        const pluginStat = await stat(pluginPath);
+        const pluginUrl = pathToFileURL(pluginPath);
+        pluginUrl.searchParams.set("edgepress-modified", `${pluginStat.mtimeMs}-${pluginStat.size}`);
+        const pluginModule = await import(pluginUrl.href);
+        const register = pluginModule.register || pluginModule.default?.register;
+        if (typeof register !== "function") throw new Error(`Theme module ${currentName}/${pluginDirectory}/${entry.name} must export register(api, options)`);
+        pluginModules.push({ name: `${pluginDirectory}/${entry.name}`, register, source: pluginSource });
+      }
+    }
+    chain.push({ name: currentName, dir, manifest, hooks, themeRegister, pluginModules, stamp: `${manifestSource}\0${hooksSource}\0${pluginModules.map((plugin) => plugin.name + plugin.source).join("\0")}` });
     currentName = manifest.extends || null;
   }
 
@@ -152,11 +196,14 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
   const mergedTokens = {};
   const mergedDarkTokens = {};
   const markdownBlocks = {};
+  const themeDefaults = {};
   for (let i = chain.length - 1; i >= 0; i--) {
     Object.assign(mergedTokens, chain[i].manifest.tokens || {});
     Object.assign(mergedDarkTokens, chain[i].manifest.darkTokens || {});
     Object.assign(markdownBlocks, chain[i].manifest.markdownBlocks || {});
+    Object.assign(themeDefaults, chain[i].manifest.defaults || {});
   }
+  const themeConfig = { ...themeDefaults, ...(userThemeConfig || {}) };
   Object.assign(mergedDarkTokens, userDarkTokenOverrides || {});
   for (const [name, definition] of Object.entries(markdownBlocks)) {
     if (!/^[a-z][a-z0-9-]{0,40}$/.test(name) || !definition || typeof definition !== "object" || Array.isArray(definition)) {
@@ -166,11 +213,18 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
     if (definition.className !== undefined && (typeof definition.className !== "string" || !/^[A-Za-z_][A-Za-z0-9_ -]{0,120}$/.test(definition.className))) {
       throw new Error(`Invalid Markdown block className: ${name}`);
     }
+    if (definition.template !== undefined) {
+      if (definition.template !== `blocks/${name}.html`) throw new Error(`Theme block ${name} must use blocks/${name}.html`);
+      if (!(await resolveThemeFile(definition.template))) throw new Error(`Theme block template not found: ${definition.template}`);
+    }
   }
   Object.assign(mergedTokens, userTokenOverrides || {});
 
   const partialCache = new Map();
   const layoutCache = new Map();
+  const blockTemplates = new Map();
+  const localeCache = new Map();
+  const blockStamp = createHash("sha256");
 
   async function resolveThemeFile(relPath) {
     for (const layer of chain) {
@@ -178,6 +232,32 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
       if (await exists(full)) return full;
     }
     return null;
+  }
+
+  for (let i = chain.length - 1; i >= 0; i--) {
+    const blocksDir = join(chain[i].dir, "blocks");
+    if (!(await exists(blocksDir))) continue;
+    for (const entry of await readdir(blocksDir, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith(".html")) continue;
+      const name = entry.name.slice(0, -5);
+      if (!/^[a-z][a-z0-9-]{0,40}$/.test(name)) throw new Error(`Invalid theme block filename: ${entry.name}`);
+      const template = await readFile(join(blocksDir, entry.name), "utf8");
+      blockTemplates.set(name, template);
+      blockStamp.update(name).update("\0").update(template);
+      markdownBlocks[name] ||= { template: `blocks/${entry.name}` };
+    }
+  }
+
+  async function loadLocale(language) {
+    const key = String(language || "en").toLowerCase();
+    if (localeCache.has(key)) return localeCache.get(key);
+    const merged = {};
+    for (let i = chain.length - 1; i >= 0; i--) {
+      const file = join(chain[i].dir, "locales", `${key}.json`);
+      if (await exists(file)) Object.assign(merged, JSON.parse(await readFile(file, "utf8")));
+    }
+    localeCache.set(key, merged);
+    return merged;
   }
 
   async function expandPartials(source, depth = 0) {
@@ -201,9 +281,7 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
 
   async function getLayout(layoutName = "base") {
     if (layoutCache.has(layoutName)) return layoutCache.get(layoutName);
-    const file =
-      (await resolveThemeFile(join("layouts", `${layoutName}.html`))) ||
-      (await resolveThemeFile(join("layouts", "base.html")));
+    const file = await resolveThemeFile(join("layouts", `${layoutName}.html`));
     if (!file) throw new Error(`Theme layout not found: ${layoutName}`);
     const raw = await readFile(file, "utf8");
     const expanded = await expandPartials(raw);
@@ -214,23 +292,27 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
   // 收集主题链中的全部静态资源（子主题同名文件覆盖父主题）
   async function collectThemeAssets() {
     const assetMap = new Map();
+    const visit = async (directory, prefix, layerDir) => {
+      for (const entry of await readdir(directory, { withFileTypes: true })) {
+        const relativeName = prefix ? `${prefix}/${entry.name}` : entry.name;
+        const fullPath = join(directory, entry.name);
+        if (entry.isDirectory()) await visit(fullPath, relativeName, layerDir);
+        else if (entry.isFile()) assetMap.set(relativeName, join(layerDir, "assets", ...relativeName.split("/")));
+      }
+    };
     for (let i = chain.length - 1; i >= 0; i--) {
       const assetsDir = join(chain[i].dir, "assets");
       if (!(await exists(assetsDir))) continue;
-      const entries = await readdir(assetsDir, { withFileTypes: true });
-      for (const entry of entries) {
-        if (entry.isFile()) {
-          assetMap.set(entry.name, join(assetsDir, entry.name));
-        }
-      }
+      await visit(assetsDir, "", chain[i].dir);
     }
     return assetMap;
   }
 
   // 生成零代码 Token 覆盖样式片段
   const tokenEntries = Object.entries(mergedTokens);
+  const darkTokenDeclarations = Object.entries(mergedDarkTokens).map(([k, v]) => `${k}:${v}`).join(";");
   const tokenStyleTag = tokenEntries.length
-    ? `<style id="ep-theme-tokens">:root{${tokenEntries.map(([k, v]) => `${k}:${v}`).join(";")}}${Object.keys(mergedDarkTokens).length ? `@media(prefers-color-scheme:dark){:root{${Object.entries(mergedDarkTokens).map(([k, v]) => `${k}:${v}`).join(";")}}}` : ""}</style>`
+    ? `<style id="ep-theme-tokens">:root{${tokenEntries.map(([k, v]) => `${k}:${v}`).join(";")}}${darkTokenDeclarations ? `html[data-theme-mode="dark"]{${darkTokenDeclarations}}@media(prefers-color-scheme:dark){:root:not([data-theme-mode]){${darkTokenDeclarations}}}` : ""}</style>`
     : "";
 
   // 聚合所有层级的 hooks（子主题优先）
@@ -240,6 +322,12 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
     const declared = activeHooks[i].helpers;
     if (declared && typeof declared === "object") Object.assign(helpers, declared);
   }
+  helpers.t = (key, options = {}) => {
+    const locale = String(options.context?.page?.lang || options.context?.site?.language || "en").toLowerCase();
+    const value = options.context?.themeLocale?.[String(key)] ?? String(key);
+    return String(value);
+  };
+  helpers.json = (value) => JSON.stringify(value ?? null);
 
   async function runHook(name, context) {
     for (let i = activeHooks.length - 1; i >= 0; i--) {
@@ -249,31 +337,48 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
   }
 
   const highlighter = activeHooks.find((hooks) => typeof hooks.highlight === "function")?.highlight;
-  const stamp = createHash("sha256").update(chain.map((layer) => layer.stamp).join("\0")).digest("hex");
+  const stamp = createHash("sha256").update(chain.map((layer) => layer.stamp).join("\0")).update(blockStamp.digest("hex")).update(JSON.stringify(themeConfig)).digest("hex");
 
   return {
     name: chain[0].name,
     chain: chain.map((c) => c.name),
     manifest: chain[0].manifest,
+    config: themeConfig,
     tokens: mergedTokens,
     darkTokens: mergedDarkTokens,
     markdownBlocks,
     stamp,
     helpers,
+    async registerPlugins(api) {
+      for (let i = chain.length - 1; i >= 0; i--) {
+        if (typeof chain[i].themeRegister === "function") await chain[i].themeRegister(api, themeConfig);
+        for (const plugin of chain[i].pluginModules) await plugin.register(api, themeConfig);
+      }
+    },
     highlightCode: highlighter,
     runHook,
     tokenStyleTag,
     getLayout,
+    async hasLayout(name) { return Boolean(await resolveThemeFile(join("layouts", `${name}.html`))); },
     collectThemeAssets,
+    hasBlock(name) { return blockTemplates.has(name); },
+    async locale(language) { return loadLocale(language); },
+    renderMarkdownBlock(name, context) {
+      const template = blockTemplates.get(name);
+      if (template === undefined) return null;
+      return renderTemplate(template, { ...context.attrs, ...context, theme: themeConfig }, context.slots || {}, helpers);
+    },
     async render(layoutName, context) {
       const tpl = await getLayout(layoutName);
+      const themeLocale = await loadLocale(context.page?.lang || context.site?.language || "en");
       const slots = {};
+      Object.assign(slots, context.templateSlots || {});
       for (let i = activeHooks.length - 1; i >= 0; i--) {
         if (typeof activeHooks[i].provideSlots === "function") {
           Object.assign(slots, (await activeHooks[i].provideSlots(context)) || {});
         }
       }
-      let html = renderTemplate(tpl, { ...context, themeTokensStyle: tokenStyleTag }, slots, helpers);
+      let html = renderTemplate(tpl, { ...context, theme: themeConfig, themeLocale, themeTokensStyle: tokenStyleTag }, slots, helpers);
       for (let i = activeHooks.length - 1; i >= 0; i--) {
         if (typeof activeHooks[i].transformHtml === "function") {
           html = await activeHooks[i].transformHtml(html, context);

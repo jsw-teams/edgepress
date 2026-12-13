@@ -1,4 +1,4 @@
-import { parseMarkdownDirective, renderMarkdownLayout, markdownLayoutNames } from "./markdown-layouts.js";
+import { parseMarkdownDirective, parseMarkdownDirectiveClose, findMarkdownDirectiveEnd, renderMarkdownLayout, markdownLayoutNames } from "./markdown-layouts.js";
 
 /**
  * 受控并发执行池 & 轻量内容解析工具（零依赖）
@@ -33,6 +33,10 @@ export function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
+function safeObjectKey(key) {
+  return !["__proto__", "prototype", "constructor"].includes(String(key).toLowerCase());
+}
+
 export function parseFrontmatter(raw) {
   const text = String(raw || "").replace(/\r\n/g, "\n");
   if (!text.startsWith("---\n")) {
@@ -47,55 +51,141 @@ export function parseFrontmatter(raw) {
   const yamlBlock = text.slice(4, endIdx);
   const bodyStart = endIdx + 4 + (text[endIdx + 4] === "\n" ? 1 : 0);
   const body = text.slice(bodyStart);
-  const data = {};
-  let currentListKey = null;
-
-  for (const line of yamlBlock.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-
-    if (trimmed.startsWith("- ") && currentListKey) {
-      data[currentListKey].push(stripQuotes(trimmed.slice(2).trim()));
-      continue;
-    }
-
-    const colon = trimmed.indexOf(":");
-    if (colon === -1) continue;
-    const key = trimmed.slice(0, colon).trim();
-    const rawVal = trimmed.slice(colon + 1).trim();
-
-    if (rawVal === "") {
-      data[key] = [];
-      currentListKey = key;
-    } else if (rawVal.startsWith("[") && rawVal.endsWith("]")) {
-      currentListKey = null;
-      data[key] = rawVal
-        .slice(1, -1)
-        .split(",")
-        .map((s) => stripQuotes(s.trim()))
-        .filter(Boolean);
-    } else if (rawVal === "true" || rawVal === "false") {
-      currentListKey = null;
-      data[key] = rawVal === "true";
-    } else {
-      currentListKey = null;
-      data[key] = stripQuotes(rawVal);
-    }
-  }
-
-  return { data, body };
+  return { data: parseYaml(yamlBlock), body };
 }
 
-function stripQuotes(s) {
-  if (s.startsWith('"') && s.endsWith('"')) {
-    try {
-      return JSON.parse(s);
-    } catch {
-      return s.slice(1, -1);
+function stripYamlComment(line) {
+  let quote = "";
+  for (let index = 0; index < line.length; index++) {
+    const char = line[index];
+    if (quote === '"' && char === "\\") { index++; continue; }
+    if (quote === "'" && char === "'" && line[index + 1] === "'") { index++; continue; }
+    if (quote && char === quote) { quote = ""; continue; }
+    if (!quote && (char === '"' || char === "'")) { quote = char; continue; }
+    if (!quote && char === "#" && (index === 0 || /\s/.test(line[index - 1]))) return line.slice(0, index).trimEnd();
+  }
+  return line.trimEnd();
+}
+
+function splitYamlFlow(source) {
+  const values = [];
+  let start = 0;
+  let quote = "";
+  let depth = 0;
+  for (let index = 0; index < source.length; index++) {
+    const char = source[index];
+    if (quote === '"' && char === "\\") { index++; continue; }
+    if (quote === "'" && char === "'" && source[index + 1] === "'") { index++; continue; }
+    if (quote && char === quote) { quote = ""; continue; }
+    if (!quote && (char === '"' || char === "'")) { quote = char; continue; }
+    if (!quote && (char === "[" || char === "{")) depth++;
+    if (!quote && (char === "]" || char === "}")) depth--;
+    if (!quote && depth === 0 && char === ",") { values.push(source.slice(start, index).trim()); start = index + 1; }
+  }
+  if (source.slice(start).trim()) values.push(source.slice(start).trim());
+  return values;
+}
+
+function parseYamlScalar(source, lineNumber) {
+  const value = String(source).trim();
+  if (!value) return "";
+  if (/^[&*!]|^(?:<<\s*:|\|$|>$)/.test(value)) throw new Error(`Unsupported YAML feature on line ${lineNumber}`);
+  if (value.startsWith('"') && value.endsWith('"')) {
+    try { return JSON.parse(value); } catch { throw new Error(`Invalid quoted YAML string on line ${lineNumber}`); }
+  }
+  if (value.startsWith("'") && value.endsWith("'")) return value.slice(1, -1).replace(/''/g, "'");
+  if (value.startsWith("[") && value.endsWith("]")) return splitYamlFlow(value.slice(1, -1)).map((item) => parseYamlScalar(item, lineNumber));
+  if (value.startsWith("{") && value.endsWith("}")) {
+    try { return JSON.parse(value); } catch {
+      const object = {};
+      for (const entry of splitYamlFlow(value.slice(1, -1))) {
+        const pair = /^([^:]+):\s*(.*)$/.exec(entry);
+        if (!pair) throw new Error(`Invalid YAML flow object on line ${lineNumber}`);
+        const key = String(parseYamlScalar(pair[1], lineNumber));
+        if (!safeObjectKey(key)) throw new Error(`Unsafe YAML key on line ${lineNumber}`);
+        object[key] = parseYamlScalar(pair[2], lineNumber);
+      }
+      return object;
     }
   }
-  if (s.startsWith("'") && s.endsWith("'")) return s.slice(1, -1).replace(/''/g, "'");
-  return s;
+  if (/^(?:true|false)$/i.test(value)) return value.toLowerCase() === "true";
+  if (/^(?:null|~)$/i.test(value)) return null;
+  if (/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)) return Number(value);
+  return value;
+}
+
+/** Parse the safe YAML subset used by frontmatter, block properties and content/data. */
+export function parseYaml(source) {
+  const rows = String(source || "").replace(/\r\n?/g, "\n").split("\n").map((raw, index) => {
+    if (/\t/.test(raw.match(/^\s*/)?.[0] || "")) throw new Error(`Tabs are not allowed for YAML indentation on line ${index + 1}`);
+    const clean = stripYamlComment(raw);
+    return { indent: clean.match(/^ */)[0].length, text: clean.trim(), line: index + 1 };
+  }).filter((row) => row.text);
+  if (!rows.length) return {};
+  const pairFrom = (text, line) => {
+    const match = /^([A-Za-z_][A-Za-z0-9_.-]*)\s*:\s*(.*)$/.exec(text);
+    if (!match) throw new Error(`Invalid YAML mapping on line ${line}`);
+    if (!safeObjectKey(match[1])) throw new Error(`Unsafe YAML key on line ${line}`);
+    return [match[1], match[2]];
+  };
+  const parseNode = (start, indent) => {
+    const sequence = /^-(?:\s|$)/.test(rows[start]?.text || "");
+    const value = sequence ? [] : {};
+    let index = start;
+    const assign = (target, key, rawValue, row, nextIndex) => {
+      let parsed;
+      if (rawValue) parsed = parseYamlScalar(rawValue, row.line);
+      else if (nextIndex < rows.length && rows[nextIndex].indent > row.indent) {
+        [parsed, nextIndex] = parseNode(nextIndex, rows[nextIndex].indent);
+      } else parsed = null;
+      if (Object.hasOwn(target, key)) throw new Error(`Duplicate YAML key "${key}" on line ${row.line}`);
+      target[key] = parsed;
+      return nextIndex;
+    };
+    while (index < rows.length && rows[index].indent === indent) {
+      const row = rows[index];
+      if (sequence) {
+        if (!/^-(?:\s|$)/.test(row.text)) break;
+        const itemText = row.text.replace(/^-\s*/, "");
+        index++;
+        if (!itemText) {
+          if (index >= rows.length || rows[index].indent <= indent) { value.push(null); continue; }
+          const [item, nextIndex] = parseNode(index, rows[index].indent);
+          value.push(item); index = nextIndex; continue;
+        }
+        if (/^[A-Za-z_][A-Za-z0-9_.-]*\s*:/.test(itemText)) {
+          const item = {};
+          const [key, rawValue] = pairFrom(itemText, row.line);
+          index = assign(item, key, rawValue, row, index);
+          if (index < rows.length && rows[index].indent > indent) {
+            const [continuation, nextIndex] = parseNode(index, rows[index].indent);
+            if (!continuation || typeof continuation !== "object" || Array.isArray(continuation)) throw new Error(`Invalid YAML sequence item on line ${row.line}`);
+            for (const [extraKey, extraValue] of Object.entries(continuation)) {
+              if (Object.hasOwn(item, extraKey)) throw new Error(`Duplicate YAML key "${extraKey}" on line ${row.line}`);
+              item[extraKey] = extraValue;
+            }
+            index = nextIndex;
+          }
+          value.push(item);
+        } else {
+          value.push(parseYamlScalar(itemText, row.line));
+          if (index < rows.length && rows[index].indent > indent) throw new Error(`Invalid YAML continuation on line ${rows[index].line}`);
+        }
+      } else {
+        if (/^-\s/.test(row.text)) break;
+        const [key, rawValue] = pairFrom(row.text, row.line);
+        index++;
+        index = assign(value, key, rawValue, row, index);
+      }
+    }
+    return [value, index];
+  };
+  if (rows[0].indent !== 0) throw new Error(`YAML root must start at column one (line ${rows[0].line})`);
+  const [data, end] = parseNode(0, 0);
+  if (end !== rows.length || !data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error(`YAML root must be a mapping near line ${rows[end]?.line || rows.at(-1).line}`);
+  }
+  return data;
 }
 
 function slugifyHeading(text) {
@@ -108,7 +198,7 @@ function slugifyHeading(text) {
     .slice(0, 64) || "section";
 }
 
-function renderInline(text) {
+function renderInline(text, options = {}) {
   // 1. 提取行内代码防二次解析
   const codes = [];
   let out = escapeHtml(text).replace(/`([^`]+)`/g, (_, code) => {
@@ -134,6 +224,19 @@ function renderInline(text) {
   out = out.replace(/:badge\[([^\]]+)\](?:\{tone=(brand|neutral|success|warning|danger)\})?:/g, (_, label, tone = "neutral") => `<span class="ep-badge ep-badge--${tone}">${label}</span>`);
   out = out.replace(/:kbd\[([^\]]+)\]:/g, (_, value) => `<kbd>${value}</kbd>`);
   out = out.replace(/:num\[([^\]]+)\]:/g, (_, value) => `<code class="ep-number">${value}</code>`);
+
+  for (const [name, definition] of Object.entries(options.inlineRenderers || {})) {
+    if (!/^[a-z][a-z0-9-]{0,40}$/.test(name)) throw new Error(`Invalid inline extension name: ${name}`);
+    const pattern = definition instanceof RegExp ? definition : definition?.pattern;
+    const render = typeof definition === "function" ? definition : definition?.render;
+    if (!(pattern instanceof RegExp) || typeof render !== "function") throw new Error(`Inline extension "${name}" needs a RegExp pattern and render function`);
+    out = out.replace(pattern, (...args) => {
+      const result = render(...args.slice(1, -2), args[0], { escapeHtml });
+      if (result && typeof result.then === "function") throw new Error(`Inline extension must be synchronous: ${name}`);
+      if (typeof result !== "string") throw new Error(`Inline extension must return a string: ${name}`);
+      return result;
+    });
+  }
 
   // 3. 链接 [label](url)
   out = out.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, href) => {
@@ -172,17 +275,21 @@ export function renderMarkdown(markdown, options = {}) {
       continue;
     }
 
-    // 代码块 ```lang
-    if (line.trim().startsWith("```")) {
+    // Fenced code blocks accept both CommonMark fence markers.
+    const fenceOpen = /^\s{0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fenceOpen) {
       const start = i;
-      const lang = line.trim().slice(3).trim();
+      const marker = fenceOpen[1][0];
+      const width = fenceOpen[1].length;
+      const lang = fenceOpen[2].trim();
       const buf = [];
       i++;
-      while (i < lines.length && !lines[i].trim().startsWith("```")) {
+      while (i < lines.length && !new RegExp(`^\\s{0,3}${marker === "`" ? "`" : "~"}{${width},}\\s*$`).test(lines[i])) {
         buf.push(lines[i]);
         i++;
       }
-      i++; // skip closing ```
+      if (i >= lines.length) throw new Error(`Unclosed Markdown code fence on line ${start + 1}`);
+      i++;
       const langAttr = lang ? ` class="language-${escapeHtml(lang)}" data-lang="${escapeHtml(lang)}"` : "";
       const copyControl = options.copyCode === false ? "" : `<button type="button" class="ep-code-copy" data-copy-code aria-label="Copy code"><span class="ep-icon ti ti-copy" data-ep-icon="copy" aria-hidden="true"></span></button>`;
       const source = buf.join("\n");
@@ -197,43 +304,37 @@ export function renderMarkdown(markdown, options = {}) {
 
     // Layout directives keep their content as ordinary Markdown while giving
     // themes a stable, responsive wrapper for common page compositions.
-    const directive = parseMarkdownDirective(line.trim());
+      const directive = parseMarkdownDirective(line.trim());
+      const directiveClose = parseMarkdownDirectiveClose(line.trim());
+      if (directiveClose) throw new Error(`Unexpected Markdown block close on line ${i + 1}`);
     if (directive) {
       const name = directive.name;
       const themeBlocks = options.themeBlocks || {};
-      if (!markdownLayoutNames.has(name) && !Object.hasOwn(themeBlocks, name)) throw new Error(`Unknown Markdown layout "${name}" on line ${i + 1}`);
+      if (!markdownLayoutNames.has(name) && !Object.hasOwn(themeBlocks, name) && !Object.hasOwn(options.blockRenderers || {}, name)) throw new Error(`Unknown Markdown layout "${name}" on line ${i + 1}`);
       const start = i;
-      let end = i + 1;
-      let inFence = false;
-      const nesting = [directive.fence.length];
-      for (; end < lines.length; end++) {
-        const candidate = lines[end].trim();
-        if (candidate.startsWith("```")) { inFence = !inFence; continue; }
-        if (inFence) continue;
-        const closing = /^(:{3,})\s*$/.exec(candidate);
-        if (closing) {
-          const width = closing[1].length;
-          if (width !== nesting.at(-1)) throw new Error(`Mismatched Markdown layout closing fence on line ${end + 1}`);
-          nesting.pop();
-          if (!nesting.length) break;
-          continue;
-        }
-        const nested = parseMarkdownDirective(candidate);
-        if (nested) {
-          if (!markdownLayoutNames.has(nested.name) && !Object.hasOwn(themeBlocks, nested.name)) throw new Error(`Unknown Markdown layout "${nested.name}" on line ${end + 1}`);
-          nesting.push(nested.fence.length);
-          if (nesting.length > 3) throw new Error(`Markdown layout nesting exceeds 3 levels on line ${end + 1}`);
-        }
-      }
+      const end = findMarkdownDirectiveEnd(lines, i, directive);
       if (end >= lines.length) throw new Error(`Markdown layout "${name}" opened on line ${start + 1} has no matching closing fence`);
+      if (end < 0) throw new Error(`Markdown layout "${name}" opened on line ${start + 1} has no matching closing fence`);
       const source = lines.slice(start + 1, end).join("\n");
       const yaml = parseFrontmatter(source);
       const attrs = { ...yaml.data, ...directive.attrs };
       for (const [key, value] of Object.entries(attrs)) {
-        if (!/^[a-z][a-z0-9_-]{0,47}$/i.test(key) || /^on/i.test(key)) throw new Error(`Unsafe Markdown block property: ${key}`);
-        if (!(typeof value === "string" || typeof value === "number" || typeof value === "boolean" || Array.isArray(value) && value.every((item) => typeof item === "string"))) {
-          throw new Error(`Markdown block property "${key}" must be a scalar or a list of strings`);
-        }
+        if (!/^[a-z][a-z0-9_-]{0,47}$/i.test(key) || /^on/i.test(key) || !safeObjectKey(key)) throw new Error(`Unsafe Markdown block property: ${key}`);
+        const validate = (item, depth = 0) => {
+          if (depth > 6) throw new Error(`Markdown block property "${key}" exceeds six levels`);
+          if (item === null || ["string", "number", "boolean"].includes(typeof item)) return;
+          if (Array.isArray(item)) { for (const child of item) validate(child, depth + 1); return; }
+          if (item && typeof item === "object") {
+            for (const [childKey, child] of Object.entries(item)) {
+              if (!/^[a-z][a-z0-9_-]{0,47}$/i.test(childKey) || /^on/i.test(childKey) || !safeObjectKey(childKey)) throw new Error(`Unsafe Markdown block property: ${childKey}`);
+              if (/^(?:href|src|url|endpoint|apiBase)$/i.test(childKey) && child != null && !/^(?:https?:\/\/|\/|\.\/|\.\.\/|#|mailto:|tel:)/i.test(String(child))) throw new Error(`Unsafe URL in Markdown block property: ${childKey}`);
+              validate(child, depth + 1);
+            }
+            return;
+          }
+          throw new Error(`Markdown block property "${key}" has an unsupported value`);
+        };
+        validate(value);
       }
       const contentSource = source.startsWith("---\n") && yaml.body !== source ? yaml.body : source;
       const renderPart = (value, layoutMode = "") => {
@@ -241,7 +342,8 @@ export function renderMarkdown(markdown, options = {}) {
         toc.push(...rendered.toc);
         return rendered.html;
       };
-      html.push(renderMarkdownLayout({ name, attrs, source: contentSource, renderPart, themeBlocks }));
+      const items = typeof options.resolveBlockItems === "function" ? options.resolveBlockItems(name, attrs, contentSource) : [];
+      html.push(renderMarkdownLayout({ name, attrs, source: contentSource, renderPart, themeBlocks, items, blockRenderers: options.blockRenderers, renderBlock: options.renderBlock }));
       i = end + 1;
       continue;
     }
@@ -260,7 +362,7 @@ export function renderMarkdown(markdown, options = {}) {
       if (level >= 2 && level <= 3) {
         toc.push({ level, id, text: rawTitle.replace(/[*`]/g, "") });
       }
-      html.push(`<h${level} id="${id}">${renderInline(rawTitle)}</h${level}>`);
+      html.push(`<h${level} id="${id}">${renderInline(rawTitle, options)}</h${level}>`);
       i++;
       continue;
     }
@@ -277,9 +379,9 @@ export function renderMarkdown(markdown, options = {}) {
       if (callout) {
         const tone = callout[1].toLowerCase();
         const body = [callout[2], ...buf.slice(1)].filter(Boolean).join(" ");
-        html.push(`<aside class="ep-callout ep-callout--${tone}" role="note"><p>${renderInline(body)}</p></aside>`);
+        html.push(`<aside class="ep-callout ep-callout--${tone}" role="note"><p>${renderInline(body, options)}</p></aside>`);
       } else {
-        html.push(`<blockquote><p>${renderInline(buf.join(" "))}</p></blockquote>`);
+        html.push(`<blockquote><p>${renderInline(buf.join(" "), options)}</p></blockquote>`);
       }
       continue;
     }
@@ -300,9 +402,9 @@ export function renderMarkdown(markdown, options = {}) {
         rows.push(parseRow(lines[i]));
         i++;
       }
-      const thead = `<thead><tr>${headers.map((h) => `<th scope="col">${renderInline(h)}</th>`).join("")}</tr></thead>`;
+      const thead = `<thead><tr>${headers.map((h) => `<th scope="col">${renderInline(h, options)}</th>`).join("")}</tr></thead>`;
       const tbody = `<tbody>${rows
-        .map((r) => `<tr>${r.map((c) => `<td>${renderInline(c)}</td>`).join("")}</tr>`)
+        .map((r) => `<tr>${r.map((c) => `<td>${renderInline(c, options)}</td>`).join("")}</tr>`)
         .join("")}</tbody>`;
       const tableLayoutClass = options.layoutMode === "metrics" ? " ep-layout-table--metrics" : "";
       html.push(`<div class="ep-table-wrap"><table class="ep-table${tableLayoutClass}">${thead}${tbody}</table></div>`);
@@ -317,9 +419,9 @@ export function renderMarkdown(markdown, options = {}) {
         const content = lines[i].replace(/^\s*[-*]\s+/, "");
         const task = /^\[([ xX])\]\s+(.*)$/.exec(content);
         if (task) {
-          items.push(`<li class="ep-task-item${task[1].toLowerCase() === "x" ? " is-complete" : ""}"><span class="ep-task-box" aria-hidden="true">${task[1].toLowerCase() === "x" ? "✓" : ""}</span><span>${renderInline(task[2])}</span></li>`);
+          items.push(`<li class="ep-task-item${task[1].toLowerCase() === "x" ? " is-complete" : ""}"><span class="ep-task-box" aria-hidden="true">${task[1].toLowerCase() === "x" ? "✓" : ""}</span><span>${renderInline(task[2], options)}</span></li>`);
         } else {
-          items.push(`<li>${renderInline(content)}</li>`);
+          items.push(`<li>${renderInline(content, options)}</li>`);
         }
         i++;
       }
@@ -340,7 +442,7 @@ export function renderMarkdown(markdown, options = {}) {
       const start = i;
       const items = [];
       while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
-        items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+\.\s+/, ""))}</li>`);
+        items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+\.\s+/, ""), options)}</li>`);
         i++;
       }
       const numberedLayout = options.layoutMode === "steps" || options.layoutMode === "timeline";
@@ -356,7 +458,10 @@ export function renderMarkdown(markdown, options = {}) {
     while (
       i < lines.length &&
       lines[i].trim() &&
-      !lines[i].trim().startsWith("```") &&
+      !/^\s{0,3}(?:`{3,}|~{3,})/.test(lines[i]) &&
+      !parseMarkdownDirective(lines[i].trim()) &&
+      !parseMarkdownDirectiveClose(lines[i].trim()) &&
+      !/^:{3,}\s*$/.test(lines[i].trim()) &&
       !/^(#{1,4})\s+/.test(lines[i]) &&
       !lines[i].trim().startsWith("> ") &&
       !/^\s*[-*]\s+/.test(lines[i]) &&
@@ -367,7 +472,7 @@ export function renderMarkdown(markdown, options = {}) {
     }
     const paragraphHtml = para.reduce((output, line, index) => {
       if (index) output += para[index - 1].hardBreak ? "" : " ";
-      output += renderInline(line.text);
+      output += renderInline(line.text, options);
       if (index < para.length - 1 && line.hardBreak) output += "<br>";
       return output;
     }, "");
@@ -375,6 +480,40 @@ export function renderMarkdown(markdown, options = {}) {
   }
 
   return { html: html.join("\n"), toc };
+}
+
+/** Split a Markdown page into layout slots declared by top-level @section markers. */
+export function splitMarkdownSections(markdown) {
+  const lines = String(markdown || "").replace(/\r\n?/g, "\n").split("\n");
+  const sections = {};
+  let active = "body";
+  let start = 0;
+  const stack = [];
+  let fence = "";
+  let fenceWidth = 0;
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index];
+    const code = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
+    if (code) {
+      if (!fence) { fence = code[1][0]; fenceWidth = code[1].length; }
+      else if (code[1][0] === fence && code[1].length >= fenceWidth) { fence = ""; fenceWidth = 0; }
+      continue;
+    }
+    if (fence) continue;
+    const marker = !stack.length && /^@section\s+([a-z][a-z0-9_-]{0,39})\s*$/.exec(line.trim());
+    if (marker) {
+      sections[active] = lines.slice(start, index).join("\n");
+      active = marker[1];
+      start = index + 1;
+      continue;
+    }
+    const close = parseMarkdownDirectiveClose(line.trim());
+    if (close || /^:{3,}\s*$/.test(line.trim())) { if (stack.length) stack.pop(); continue; }
+    const open = parseMarkdownDirective(line.trim());
+    if (open) stack.push(open.name);
+  }
+  sections[active] = lines.slice(start).join("\n");
+  return Object.keys(sections).length === 1 && !Object.hasOwn(sections, "body") ? { body: "" } : sections;
 }
 
 export function minifyCss(css) {

@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { runInNewContext } from "node:vm";
 import baseConfig from "../site.config.js";
-import { parseFrontmatter, renderMarkdown } from "../src/content.js";
+import { parseFrontmatter, parseYaml, renderMarkdown, splitMarkdownSections } from "../src/content.js";
 import { buildSite } from "../src/build.js";
 
 test("frontmatter and inline Markdown remain readable and escape unsafe content", () => {
@@ -13,6 +13,11 @@ test("frontmatter and inline Markdown remain readable and escape unsafe content"
   assert.equal(parsed.data.title, "A title");
   assert.deepEqual(parsed.data.tags, ["one", "two"]);
   assert.match(parsed.body, /# Hello/);
+
+  const structured = parseFrontmatter('---\r\nitems:\r\n  - title: "First"\r\n    tags: [one, two]\r\n  - title: Second\r\n---\r\nText');
+  assert.deepEqual(structured.data.items, [{ title: "First", tags: ["one", "two"] }, { title: "Second" }]);
+  assert.deepEqual(parseYaml("projects:\n  - name: Notes"), { projects: [{ name: "Notes" }] });
+  assert.deepEqual(splitMarkdownSections("intro\n@section hero\n# Welcome"), { body: "intro", hero: "# Welcome" });
 
   const { html } = renderMarkdown(`A <script>alert(1)</script> paragraph with :badge[Ready]{tone=success}: and :button[Open](javascript:alert(1)):`);
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
@@ -44,8 +49,9 @@ Readable Markdown.
   assert.match(html, /ep-block__slot--eyebrow/);
   assert.match(html, /data-ep-icon=/);
   assert.match(html, /ep-button--primary/);
-  assert.throws(() => renderMarkdown(":::: bento\n::: card\n:::: card\n::::: card\n:::::\n::::\n:::\n::::"), /nesting exceeds 3 levels/);
-  assert.throws(() => renderMarkdown("::: card\nContent\n::::"), /Mismatched Markdown layout closing fence/);
+  const tooDeep = `${Array.from({ length: 9 }, () => "::: card").join("\n")}\n${Array.from({ length: 9 }, () => ":::").join("\n")}`;
+  assert.throws(() => renderMarkdown(tooDeep), /nesting exceeds 8 levels/);
+  assert.match(renderMarkdown("::: card\n::: details label=More\nText\n::: /details\n:::").html, /<details/);
   assert.match(renderMarkdown("::: pullquote\nA quotation.\n:::", { themeBlocks: { pullquote: { tag: "blockquote", className: "journal-pullquote" } } }).html,
     /<blockquote class="ep-block ep-block--pullquote ep-layout--pullquote journal-pullquote"/);
 });
@@ -62,10 +68,12 @@ test("tabs, disclosures, and typed mounts compile to accessible safe markup", ()
 :::
 
 ::: accordion
-### 第一题
+::: item title="第一题"
 答案
-### 第二题
+:::
+::: item title="第二题"
 答案
+:::
 :::
 
 ::: details label="更多资料"
@@ -80,9 +88,16 @@ test("tabs, disclosures, and typed mounts compile to accessible safe markup", ()
   assert.match(html, /<details class="ep-block-item">/);
   assert.match(html, /<summary[^>]*>第一题<\/summary>/);
   assert.match(html, /data-ep-mount="course-progress"/);
-  assert.match(html, /data-ep-props="\{&quot;label&quot;:&quot;课程进度&quot;,&quot;track&quot;:&quot;language&quot;,&quot;maxUnits&quot;:&quot;12&quot;\}"/);
+  assert.match(html, /data-ep-props="\{&quot;label&quot;:&quot;课程进度&quot;,&quot;track&quot;:&quot;language&quot;,&quot;maxUnits&quot;:12\}"/);
   assert.throws(() => renderMarkdown("::: mount label=Missing\n:::"), /requires widget/);
   assert.throws(() => renderMarkdown("::: mount widget=upload onload=run\n:::"), /Executable Markdown directive property/);
+});
+
+test("tilde code fences are preserved and unsafe block object properties are rejected", () => {
+  const { html } = renderMarkdown("~~~js\nconst html = '<script>';\n~~~");
+  assert.match(html, /language-js/);
+  assert.match(html, /&lt;script&gt;/);
+  assert.throws(() => renderMarkdown("::: card\n---\nitems:\n  - onclick: run\n---\nText\n:::"), /Unsafe Markdown block property/);
 });
 
 test("the slow-load notice waits for an explicit weak-network or data-saving signal", async () => {

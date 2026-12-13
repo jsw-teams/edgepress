@@ -1,117 +1,43 @@
-# Built-in plugins and privacy limits
+# Site plugin SDK
 
-EdgePress registers built-in site capabilities through `src/plugins/index.js`. A plugin can add its own fingerprinted runtime assets and page configuration after the theme renders. Plugin controls are generated at runtime; they are not Markdown nodes, reusable elements, or part of the page AST. Search indexes, RSS, and the sitemap are static files. No page-rendering Worker or ESA Pages Function is created by these plugins; only the static site needs to be deployed. Dynamic business APIs can be hosted separately.
-
-Site capabilities are configured in `site.config.js`; trusted vendor services belong in site configuration, not in article content.
-
-## Search
-
-Search is enabled by default and keeps the existing `site.search.enabled` setting for compatibility. New sites can configure it with:
+Site plugins are trusted build-time ESM modules. They extend static generation without adding a runtime framework or dependency to EdgePress. Put local modules in `plugins/*.js`, or list package and local module names in `site.config.js`:
 
 ```js
-plugins: {
-  search: {
-    enabled: true,
-    maxResults: 8
-  }
+export default {
+  plugins: ["./plugins/catalog.js", { name: "./plugins/seo.js", options: { limit: 40 } }]
+};
+```
+
+Every module exports `register(api, options)`:
+
+```js
+export function register(api, options) {
+  api.addGenerator("catalog", async ({ site, pages, writeArtifact }) => {
+    const projects = site.data.projects || [];
+    await writeArtifact("projects.json", JSON.stringify(projects));
+    return projects.map((project) => ({
+      url: `/projects/${project.slug}/`,
+      layout: "page",
+      title: project.name,
+      description: project.summary,
+      html: "<p>Read the project data in the catalog.</p>"
+    }));
+  });
 }
 ```
 
-The builder creates search indexes only when Search is enabled. Its script and stylesheet are fingerprinted, emitted only when enabled, and injected after the theme has rendered. The default theme gets a search button from the plugin runtime. A custom theme can place a button with `data-ep-search-open`; the plugin still creates its dialog and results UI outside the content AST. The dialog supports Ctrl/Cmd+K, Escape, focus return and containment, arrow-key result selection, loading, retryable errors, empty indexes, and no-result states.
+The API exposes these registration methods:
 
-## RSS and Sitemap
+| Method | Contract |
+| --- | --- |
+| `addGenerator(name, fn)` | Return an array of virtual pages (`url`, `layout`, and page fields). The context includes `site.data`, `data`, `dataByLanguage`, `posts`, `pages`, and `writeArtifact(path, content)`. Artifact paths must stay inside `dist/`. |
+| `addBlock(name, { render })` | Register a Markdown block renderer. It receives parsed attributes, rendered named slots, child panels and `escapeHtml`. Return trusted HTML from plugin code. |
+| `addInline(name, { pattern, render })` | Register a regular-expression inline rule. Escape content before returning markup. |
+| `addFilter(hook, fn)` | Transform a value at `beforeBuild`, `beforeRender`, `afterParse`, `afterRenderHtml`, or `afterBuild`. Compatibility aliases include `before_post_render`, `after_post_render`, and `after_render:html`. |
+| `addHelper(name, fn)` | Add a synchronous template helper. Helpers receive resolved arguments and a final `{ context, escapeHtml }` object. |
+| `inject(slot, fn, options)` | Add a trusted fragment at `head_end` or `body_end`. Optional `routes` or `when({ page, route, site })` restricts injection. |
+| `addAsset({ path, type, routes })` | Fingerprint a project-local CSS or JavaScript file. Optional route lists scope the emitted tag. |
 
-RSS and Sitemap are independent, site-level plugins. Both are enabled by default. They can also be configured in `site.config.js`:
+Local `plugins/*.js` modules are loaded automatically after configured modules. Relative paths resolve from the site root; package names resolve from that site's package context. Theme modules register through the same API. Plugin code is trusted application code, not a sandbox. Markdown remains unable to emit raw HTML or executable JavaScript.
 
-```js
-plugins: {
-  rss: { enabled: false },
-  sitemap: { enabled: false }
-}
-```
-
-RSS generates `rss.xml` and language-specific feeds; Sitemap generates `sitemap.xml`. Disabling one removes its generated files and the default theme's matching footer link; RSS also controls the RSS alternate link in each page head. Both require a valid public `site.url` origin before emitting absolute URLs. With no public URL, the build omits the feeds and sitemap and the theme hides both links. These outputs are static files and do not create server routes or page elements.
-
-## Privacy choices
-
-The existing `privacy.consent` setting remains supported. New configurations can register the optional plugin through `plugins.consent`:
-
-```js
-plugins: {
-  consent: {
-    enabled: true,
-    version: 1,
-    expiryDays: 180,
-    services: [
-      {
-        id: "site-metrics",
-        title: "Site metrics",
-        provider: "Example Metrics",
-        category: "analytics",
-        purpose: "Measure visits to improve the site.",
-        src: "https://metrics.example.net/client.js"
-      }
-    ],
-    disclosures: [
-      {
-        id: "video-embed",
-        title: "Video player",
-        provider: "Example Video",
-        category: "preferences",
-        purpose: "Play an embedded video after you allow this service."
-      }
-    ]
-  }
-}
-```
-
-The `services` array registers scripts that may be loaded after consent. Each entry needs a stable `id`, a category, and a secure `https` `src`; `provider` and `purpose` describe the vendor and use. The `disclosures` array is metadata only and never loads code. Use it for services that need to be identified before visitors choose, including embeds that are activated by another site module.
-
-The panel separates required first-party privacy-choice storage from optional purposes. A purpose is shown only when at least one service has been configured for it, and each listed service shows its name, provider, and purpose. If no optional services are configured, the plugin is omitted from the built site, including its banner, footer control, and runtime. The banner gives Accept all and Reject all actions equal visual weight; the settings panel lets visitors choose by purpose. The persistent Privacy settings control reopens the panel so choices can be withdrawn or changed. Changing the `version` or any configured service disclosure invalidates a prior local choice and prompts again when the banner is enabled.
-
-The browser stores one local preference record per site and policy version. It includes the optional category choices, an explicit `saved` or `unanswered` decision, timestamps, expiry, schema version, and whether the browser exposed GPC. This is a per-browser preference snapshot, not a server-side consent receipt or an immutable audit log. If browser storage is unavailable, optional services remain off after the page reloads.
-
-When `navigator.globalPrivacyControl` is true, the plugin blocks its configured Sale or sharing and Targeted advertising scripts before they load. It keeps the visitor's explicit purpose choices in the local record, while `getConsent()` and consent-change events expose the effective choices with GPC-blocked purposes set to false. The disabled controls show the saved preference and explain that the signal currently overrides it. Existing `marketing` services are treated as Targeted advertising. A static site cannot see request headers or enforce choices across server-side, account, or separately embedded code. Site owners must ensure optional services are configured through the plugin and implement any required server-side signal handling, privacy notices, and other consumer rights.
-
-With JavaScript disabled, the page remains readable, optional plugin services do not load, and a localized notice explains that optional services remain off. The choices interface itself requires JavaScript.
-
-## Scope and official references
-
-These controls are implementation features, not legal certification or a guarantee of compliance. Applicability depends on the site's data, purposes, audience, vendors, and jurisdiction. Owners still need appropriate privacy notices, purposes and legal bases, vendor and retention practices, request handling, and any rules outside this plugin. Removing a script element cannot undo processing it already performed.
-
-This summary was checked on 2026-11-29 against official sources:
-
-- The EU GDPR Article 7 requires demonstrable consent and says withdrawal must be as easy as giving consent: [EUR-Lex, Regulation (EU) 2016/679](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng/).
-- California's Attorney General identifies a user-enabled Global Privacy Control as an acceptable method to opt out of sale or sharing: [California DOJ, Global Privacy Control](https://oag.ca.gov/privacy/ccpa/gpc).
-- Japan's Personal Information Protection Commission describes the restrictions on third-party provision and the treatment of cookie identifiers as personal-related information; the specific result depends on the facts: [PPC, General Guidelines](https://www.ppc.go.jp/personalinfo/legal/guidelines_tsusoku/) and [PPC, APPI Q&A](https://www.ppc.go.jp/personalinfo/faq/APPI_QA/).
-
-The plugin provides a general-purpose preference interface and a browser-side GPC response. It does not decide whether a particular site must obtain opt-in consent, whether data is sold or shared, or whether a given processing purpose is lawful under these regimes.
-
-## Table of contents
-
-TOC is an optional site plugin configured outside page elements:
-
-```js
-plugins: {
-  toc: { enabled: true }
-}
-```
-
-Authors can enable it per article with `toc: true` in Markdown frontmatter. The builder emits the small runtime and stylesheet only if at least one published article both opts in and contains supported headings. The runtime creates a navigable outline from article `h2` and `h3` headings, follows the reading viewport with `IntersectionObserver`, and allows keyboard link activation. Pages and articles that do not opt in do not load TOC assets.
-
-## Data saver
-
-Data saver is an optional site plugin configured under `plugins.dataSaver` (the older `privacy.dataSaver` path is still accepted):
-
-```js
-plugins: {
-  dataSaver: {
-    enabled: true,
-    mode: "auto" // auto, low, or normal
-  }
-}
-```
-
-When enabled, the static build stores image, source, video, audio, and iframe URLs in inert `data-ep-media-*` attributes and removes them from request-triggering attributes. A no-JavaScript page keeps readable text and shows safe, direct links to those media files. Auto mode checks the browser's `saveData` preference and `slow-2g`/`2g` connection hint when available. Explicit choices are remembered per site in local storage.
-
-Full mode has no persistent data-saver control. If the document's `load` event is still pending after about 4.5 seconds, a temporary text-first option lets the reader reload in low mode. Low mode uses an intentional placeholder for every deferred image, provides an individual load and retry control, and adds a footer link back to the full version. Its CSS removes decorative backgrounds, shadows, filters, transitions, and animations. The runtime and stylesheet are emitted only when the site plugin is enabled. Normal mode restores URLs that the build deferred; it cannot stop a trusted client module from creating its own requests. Custom CSS backgrounds and resources already fetched before a low-data preference is applied are outside the plugin's control. Test request counts on each site's actual theme and media before relying on a given reduction.
+The six built-in capabilities remain configured under `plugins`: `search`, `rss`, `sitemap`, `consent`, `toc`, and `dataSaver`. These provide EdgePress's static indexes, feeds, metadata and optional first-party browser behavior; they do not add a server-side runtime.

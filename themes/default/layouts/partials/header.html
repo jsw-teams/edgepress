@@ -6,6 +6,6 @@
       <span>{{#if site.headerLabel}}{{site.headerLabel}}{{else}}{{site.title}}{{/if}}</span>
     </a>
     <nav class="ep-nav" aria-label="{{site.ui.navigation}}">{{{site.navHtml}}}</nav>
-    <div class="ep-header-actions">{{{site.languageSelectorHtml}}}</div>
+    <div class="ep-header-actions">{{{site.languageSelectorHtml}}}<button class="ep-theme-toggle" type="button" data-theme-toggle data-label-light="{{site.ui.themeLight}}" data-label-dark="{{site.ui.themeDark}}" aria-label="{{site.ui.themeLabel}}">{{site.ui.themeLabel}}</button></div>
   </div>
 </header>
