@@ -1,0 +1,535 @@
+import Markdoc from "@markdoc/markdoc";
+import { escapeHtml, htmlTag, rawHtml, renderHtmlTree } from "./html.js";
+
+const blockNames = ["section", "collection", "entry", "tabs", "accordion", "details", "mount"];
+const blockTags = new Set(blockNames);
+const safeUrlPattern = /^(?:https?:\/\/|\/(?!\/)|\.\/|\.\.\/|#|mailto:|tel:)/i;
+const safeIdPattern = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
+const safeClassPattern = /^[A-Za-z_][A-Za-z0-9_ -]{0,120}$/;
+const enumAttributes = {
+  align: ["start", "center", "end", "stretch"],
+  as: ["article", "aside", "div", "figure", "nav", "section"],
+  gap: ["small", "medium", "large"],
+  layout: ["stack", "row", "split", "grid", "masonry", "list"],
+  role: ["article", "group", "note", "region"],
+  surface: ["plain", "soft", "muted", "raised"],
+  statusTone: ["brand", "neutral", "success", "warning", "danger"],
+  tone: ["brand", "neutral", "success", "note", "tip", "important", "warning", "caution", "danger"],
+  order: ["asc", "desc"],
+  variant: ["featured", "line", "spotlight"]
+};
+const voidElements = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
+const rawTextTags = new Set(["script", "style"]);
+
+function isSafeUrl(value, image = false) {
+  if (typeof value !== "string" || /[\\\u0000-\u001f\u007f]/.test(value)) return false;
+  const candidate = value.trim();
+  if (!safeUrlPattern.test(candidate)) return false;
+  if (image && /^(?:mailto:|tel:)/i.test(candidate)) return false;
+  return !/^\s*javascript\s*:/i.test(candidate);
+}
+
+function safeCssToken(value) {
+  return String(value || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-|-$/g, "").slice(0, 48);
+}
+
+function safeAttributeValue(value, key) {
+  if (typeof value === "string") {
+    if (value.length > 2048 || /[\u0000-\u001f]/.test(value)) throw new Error(`Unsafe Markdown attribute: ${key}`);
+    if (/^(?:href|src|url|endpoint|apibase|poster)$/i.test(key) && !isSafeUrl(value, key === "src")) {
+      throw new Error(`Unsafe URL in Markdown attribute: ${key}`);
+    }
+    if (key === "id" && !safeIdPattern.test(value)) throw new Error("Invalid Markdown id");
+    if (key === "class" && !safeClassPattern.test(value)) throw new Error("Invalid Markdown class");
+    return;
+  }
+  if (value == null || ["number", "boolean"].includes(typeof value)) return;
+  if (Array.isArray(value)) { for (const item of value) safeAttributeValue(item, key); return; }
+  if (typeof value === "object") {
+    for (const [childKey, item] of Object.entries(value)) {
+      if (["__proto__", "prototype", "constructor"].includes(childKey.toLowerCase()) || /^on/i.test(childKey)) throw new Error(`Unsafe Markdown attribute: ${childKey}`);
+      safeAttributeValue(item, childKey);
+    }
+    return;
+  }
+  throw new Error(`Unsupported Markdown attribute value: ${key}`);
+}
+
+function typedAttribute(definition, name) {
+  const value = typeof definition === "string" ? { type: definition } : { ...(definition || {}) };
+  const typeName = typeof value.type === "string" ? value.type.toLowerCase() : value.type;
+  const types = { string: String, number: Number, boolean: Boolean, array: Array, object: Object, enum: String, url: String };
+  if (typeName && !types[typeName] && ![String, Number, Boolean, Array, Object].includes(typeName)) {
+    throw new Error(`Unsupported type for Markdown attribute "${name}": ${String(typeName)}`);
+  }
+  const output = { ...value, type: types[typeName] || typeName || String };
+  if (Array.isArray(value.values)) {
+    if (!value.values.length || value.values.some((item) => typeof item !== "string")) throw new Error(`Markdown attribute "${name}" values must be a non-empty list of strings`);
+    output.type = String;
+    output.matches = value.values;
+  }
+  delete output.values;
+  if (name === "class") output.validate = (v) => safeClassPattern.test(String(v)) ? [] : [{ id: "class-invalid", level: "error", message: "Use letters, numbers, spaces, underscores, or hyphens in class." }];
+  if (name === "id") output.validate = (v) => safeIdPattern.test(String(v)) ? [] : [{ id: "id-invalid", level: "error", message: "Use a simple HTML id." }];
+  if (name === "ratio") output.validate = (v) => /^\d{1,2}:\d{1,2}$/.test(String(v)) ? [] : [{ id: "ratio-invalid", level: "error", message: "Use a ratio such as 16:9." }];
+  if (integerRanges[name]) {
+    const [minimum, maximum] = integerRanges[name];
+    output.validate = (number) => Number.isInteger(number) && number >= minimum && number <= maximum
+      ? []
+      : [{ id: `${name}-range`, level: "error", message: `${name} must be a whole number from ${minimum} to ${maximum}.` }];
+  }
+  if (/^(?:href|src|url|endpoint|apibase|poster)$/i.test(name)) {
+    output.validate = (v) => isSafeUrl(String(v), name === "src")
+      ? []
+      : [{ id: "url-invalid", level: "error", message: `Unsafe URL in Markdown attribute: ${name}` }];
+  }
+  return output;
+}
+
+const numberAttributes = new Set(["cols", "limit", "maxFileSize", "maxBatchSize", "maxFiles", "maxUnits", "rows"]);
+const integerRanges = {
+  cols: [1, 12],
+  limit: [0, 500],
+  rows: [1, 1000],
+  maxFileSize: [1, 1073741824],
+  maxBatchSize: [1, 1073741824],
+  maxFiles: [1, 1000],
+  maxUnits: [1, 100000]
+};
+const booleanAttributes = new Set(["open", "ordered", "spotlight"]);
+const urlAttributes = new Set(["apiBase", "endpoint", "href", "poster", "src", "url"]);
+
+function attributesFor(names) {
+  return Object.fromEntries(names.map((name) => [
+    name,
+    enumAttributes[name]
+      ? typedAttribute({ type: "enum", values: enumAttributes[name] }, name)
+      : typedAttribute({ type: numberAttributes.has(name) ? "number" : booleanAttributes.has(name) ? "boolean" : urlAttributes.has(name) ? "url" : "string" }, name)
+  ]));
+}
+
+const sectionAttributes = attributesFor([
+  "id", "class", "title", "label", "description", "eyebrow", "href", "icon", "status", "statusTone", "layout", "variant", "tone", "align", "gap", "surface", "role", "as"
+]);
+const collectionAttributes = attributesFor([
+  "id", "class", "title", "label", "description", "layout", "variant", "align", "gap", "surface", "role", "cols", "ordered", "as",
+  "from", "order", "tag", "lang", "category", "limit"
+]);
+const entryAttributes = attributesFor([
+  "id", "class", "title", "label", "description", "eyebrow", "href", "icon", "status", "statusTone", "variant", "surface", "ratio", "spotlight"
+]);
+const panelAttributes = attributesFor(["id", "class", "title", "label"]);
+const interactionAttributes = attributesFor(["id", "class", "title", "label", "variant"]);
+const detailsAttributes = attributesFor(["id", "class", "title", "label", "summary", "open", "variant"]);
+const mountAttributes = attributesFor([
+  "id", "class", "widget", "label", "from", "endpoint", "apiBase", "accept", "monitorIds", "groupHosts", "groupWeb", "track",
+  "cols", "rows", "limit", "maxFileSize", "maxBatchSize", "maxFiles", "maxUnits", "lang", "category", "tag"
+]);
+mountAttributes.url = typedAttribute({ type: "url" }, "url");
+mountAttributes.poster = typedAttribute({ type: "url" }, "poster");
+mountAttributes.src = typedAttribute({ type: "url" }, "src");
+const sourceAttribute = typedAttribute({
+  type: "string",
+  matches: /^(?:data:[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*|(?:pages|posts|all)(?::[A-Za-z0-9_./-]+)?)$/
+}, "from");
+collectionAttributes.from = sourceAttribute;
+mountAttributes.from = sourceAttribute;
+
+function flattenText(node) {
+  if (Array.isArray(node)) return node.map(flattenText).join("");
+  if (!node || typeof node !== "object") return "";
+  if (typeof node.attributes?.content === "string") return node.attributes.content;
+  return (node.children || []).map(flattenText).join("");
+}
+
+function slugifyHeading(text) {
+  return String(text).toLowerCase().trim().replace(/<[^>]+>/g, "").replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s+/g, "-").slice(0, 64) || "section";
+}
+
+function attributesHtml(attrs = {}, blockName = "") {
+  const classes = ["ep-block", ...(blockName ? [`ep-block--${safeCssToken(blockName)}`] : [])];
+  const layout = attrs.layout || (["section", "collection", "tabs", "accordion", "details"].includes(blockName) ? "stack" : "");
+  if (layout) classes.push(`ep-layout--${safeCssToken(layout)}`);
+  const data = [];
+  for (const [key, value] of Object.entries(attrs)) {
+    safeAttributeValue(value, key);
+    if (key === "id") { data.push(`id="${escapeHtml(value)}"`); continue; }
+    if (key === "role") { data.push(`role="${escapeHtml(value)}"`); continue; }
+    if (key === "as") continue;
+    if (key === "class") { if (value) classes.push(...String(value).split(/\s+/)); continue; }
+    const serialized = value && typeof value === "object" ? JSON.stringify(value) : String(value ?? "");
+    const token = safeCssToken(serialized);
+    if (key === "variant") classes.push(`ep-variant--${token}`);
+    if (["surface", "align", "gap", "tone"].includes(key)) classes.push(`ep-${key}--${token}`);
+    if (key === "cols" && Number.isInteger(value) && value >= 1 && value <= 12) classes.push(`ep-cols-${value}`);
+    if (key === "ratio" && /^\d{1,2}:\d{1,2}$/.test(serialized)) classes.push(`ep-ratio-${serialized.replace(":", "-")}`);
+    if (/^[a-z][a-z0-9_-]{0,47}$/i.test(key) && !/^on/i.test(key)) data.push(`data-ep-${safeCssToken(key)}="${escapeHtml(serialized)}"`);
+  }
+  return `class="${classes.join(" ")}"${data.length ? ` ${data.join(" ")}` : ""}`;
+}
+
+function defaultFrame(name, attrs, slots) {
+  const requestedTag = attrs.as;
+  const tag = name === "entry" ? "article" : name === "collection" && attrs.ordered === true ? "ol" : requestedTag || (name === "collection" ? "div" : "section");
+  const role = name === "collection" && (tag === "nav" || attrs.role === "region") && (attrs.label || attrs.title)
+    ? ` aria-label="${escapeHtml(attrs.label || attrs.title)}"`
+    : "";
+  const slotHtml = Object.entries(slots).map(([slot, html]) => {
+    const classes = ["ep-block__slot", `ep-block__slot--${safeCssToken(slot)}`];
+    if (attrs.layout === "split" && slot === "body") classes.push("ep-layout__primary");
+    if (attrs.layout === "split" && ["aside", "media"].includes(slot)) classes.push("ep-layout__secondary");
+    return `<div class="${classes.join(" ")}">${html}</div>`;
+  }).join("");
+  const iconName = typeof attrs.icon === "string" && /^[a-z0-9-]{1,48}$/.test(attrs.icon) ? attrs.icon : "";
+  const icon = iconName ? `<span class="ep-icon ti ti-${iconName}" data-ep-icon="${iconName}" aria-hidden="true"></span>` : "";
+  const title = typeof attrs.title === "string" ? attrs.title : "";
+  const href = typeof attrs.href === "string" && isSafeUrl(attrs.href) ? attrs.href : "";
+  const headingLevel = name === "section" ? "2" : "3";
+  const titleHtml = title ? `<h${headingLevel}>${href ? `<a href="${escapeHtml(href)}">${escapeHtml(title)}</a>` : escapeHtml(title)}</h${headingLevel}>` : "";
+  const eyebrow = typeof attrs.eyebrow === "string" ? `<p class="ep-block__eyebrow">${escapeHtml(attrs.eyebrow)}</p>` : "";
+  const tone = /^(?:brand|neutral|success|warning|danger)$/.test(attrs.statusTone) ? attrs.statusTone : "neutral";
+  const status = typeof attrs.status === "string" ? `<span class="ep-badge ep-badge--${tone}">${escapeHtml(attrs.status)}</span>` : "";
+  const header = icon || eyebrow || titleHtml || status ? `<header class="ep-block__header">${icon}${eyebrow}${titleHtml}${status}</header>` : "";
+  return `<${tag} ${attributesHtml(attrs, name)}${role}>${header}${slotHtml}</${tag}>`;
+}
+
+function renderDataEntry(item, index, ordered = false) {
+  const record = item && typeof item === "object" && !Array.isArray(item) ? item : { value: item };
+  const value = (key, fallback = "") => {
+    const candidate = record[key];
+    return candidate == null ? fallback : String(candidate);
+  };
+  const title = value("title", value("name", value("label", value("value", `Item ${index + 1}`))));
+  const hrefValue = value("href", value("url"));
+  const href = hrefValue && isSafeUrl(hrefValue) ? hrefValue : "";
+  const description = value("description", value("summary"));
+  const eyebrow = value("eyebrow");
+  const iconName = value("icon");
+  const icon = /^[a-z0-9-]{1,48}$/i.test(iconName)
+    ? `<span class="ep-icon ti ti-${escapeHtml(iconName)}" data-ep-icon="${escapeHtml(iconName)}" aria-hidden="true"></span>`
+    : "";
+  const status = value("status");
+  const statusTone = /^(?:brand|neutral|success|warning|danger)$/.test(value("statusTone")) ? value("statusTone") : "neutral";
+  const requestedVariant = value("variant", record.featured === true ? "featured" : "");
+  const variant = enumAttributes.variant.includes(requestedVariant) ? safeCssToken(requestedVariant) : "";
+  const identifier = value("id", value("slug", value("key")));
+  const tag = ordered ? "li" : "article";
+  const classes = ["ep-block", "ep-block--entry"];
+  if (variant) classes.push(`ep-variant--${variant}`);
+  const dataId = identifier ? ` data-ep-id="${escapeHtml(identifier)}"` : "";
+  const eyebrowHtml = eyebrow ? `<p class="ep-block__eyebrow">${escapeHtml(eyebrow)}</p>` : "";
+  const external = /^https?:\/\//i.test(href);
+  const titleHtml = title ? `<h3>${href ? `<a href="${escapeHtml(href)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""}>${escapeHtml(title)}</a>` : escapeHtml(title)}</h3>` : "";
+  const statusHtml = status ? `<span class="ep-badge ep-badge--${statusTone}">${escapeHtml(status)}</span>` : "";
+  const tags = Array.isArray(record.tags)
+    ? record.tags.filter((tag) => ["string", "number"].includes(typeof tag)).map((tag) => `<span class="ep-badge ep-badge--neutral">${escapeHtml(tag)}</span>`).join(" ")
+    : "";
+  const tagsHtml = tags ? `<p class="ep-block__tags">${tags}</p>` : "";
+  const actions = Array.isArray(record.actions) ? record.actions : [];
+  const actionsHtml = actions.map((action) => {
+    if (!action || typeof action !== "object" || Array.isArray(action)) return "";
+    const label = String(action.label ?? "");
+    const actionHref = String(action.href ?? action.url ?? "");
+    if (!label || !isSafeUrl(actionHref)) return "";
+    const actionVariant = action.variant === "primary" ? "primary" : "secondary";
+    const external = /^https?:\/\//i.test(actionHref);
+    return `<a class="ep-button ep-button--${actionVariant}" href="${escapeHtml(actionHref)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""}>${escapeHtml(label)}</a>`;
+  }).join("");
+  const actionHtml = actionsHtml ? `<div class="ep-block__slot ep-block__slot--actions">${actionsHtml}</div>` : "";
+  const header = icon || eyebrowHtml || titleHtml || statusHtml ? `<header class="ep-block__header">${icon}${eyebrowHtml}${titleHtml}${statusHtml}</header>` : "";
+  return `<${tag} class="${classes.join(" ")}"${dataId}>${header}${description ? `<p>${escapeHtml(description)}</p>` : ""}${tagsHtml}${actionHtml}</${tag}>`;
+}
+
+function blockContext(node, config, attrs, options, name) {
+  const slots = {};
+  const panels = [];
+  let pendingBody = [];
+  const flushBody = () => {
+    if (!pendingBody.length) return;
+    slots.body = (slots.body || "") + renderHtmlTree(pendingBody);
+    pendingBody = [];
+  };
+  for (const child of node.children || []) {
+    if (child.type === "tag" && child.tag === "slot") {
+      flushBody();
+      const slotName = child.attributes.name;
+      slots[slotName] = (slots[slotName] || "") + renderHtmlTree(child.transformChildren(config));
+      continue;
+    }
+    if (child.type === "tag" && ((name === "tabs" && child.tag === "panel") || (name === "accordion" && child.tag === "entry"))) {
+      const childAttrs = child.transformAttributes(config);
+      const content = renderHtmlTree(child.transformChildren(config));
+      panels.push({ ...childAttrs, attrs: childAttrs, label: childAttrs.label, title: childAttrs.title, open: childAttrs.open === true, html: content, content });
+      continue;
+    }
+    if (child.type === "tag" && child.tag === "panel") throw new Error('Markdoc "panel" blocks must be nested in "tabs".');
+    if (child.type === "tag" && child.tag === "entry" && name !== "collection") throw new Error('Markdoc "entry" blocks must be nested in "collection" or "accordion".');
+    if (child.type === "tag" && child.tag === "entry" && name === "collection") options.entryTagStack.push(attrs.ordered === true ? "li" : "article");
+    let transformed;
+    try { transformed = child.transform(config); }
+    finally { if (child.type === "tag" && child.tag === "entry" && name === "collection") options.entryTagStack.pop(); }
+    pendingBody.push(...(Array.isArray(transformed) ? transformed : [transformed]));
+  }
+  flushBody();
+  if (!Object.hasOwn(slots, "body")) slots.body = "";
+  const items = typeof options.resolveBlockItems === "function" ? options.resolveBlockItems(name, attrs, options.source || "") : [];
+  if (name === "collection" && attrs.from && (node.children || []).some((child) => child.type === "tag" && child.tag === "entry")) {
+    throw new Error('A Markdoc "collection" with "from" cannot also contain manual "entry" blocks.');
+  }
+  return { name, attrs, slots, body: slots.body || "", children: panels, panels, items, escapeHtml, html: htmlTag };
+}
+
+function renderBuiltinBlock(name, context, options) {
+  const { attrs, slots, panels = [], items = [] } = context;
+  if (name === "collection" && attrs.from) {
+    slots.items = (slots.items || "") + items.map((item, index) => renderDataEntry(item, index, attrs.ordered === true)).join("");
+  }
+  if (name === "mount") {
+    const widget = String(attrs.widget || "");
+    if (!/^[a-z][a-z0-9-]{0,47}$/.test(widget)) throw new Error('Markdoc "mount" requires a valid widget name.');
+    if (context.body.trim()) throw new Error('Markdoc "mount" accepts properties only; put content in a theme block.');
+    const props = Object.fromEntries(Object.entries(attrs).filter(([key]) => !["id", "widget", "from", "label"].includes(key)));
+    if (attrs.from) props.items = items;
+    const id = attrs.id ? ` id="${escapeHtml(attrs.id)}"` : "";
+    return `<div class="ep-block ep-block--mount"${id} data-ep-mount="${escapeHtml(widget)}" data-ep-props="${escapeHtml(JSON.stringify(props))}" role="region" aria-label="${escapeHtml(attrs.label || "Interactive content")}"></div>`;
+  }
+  if (name === "tabs") {
+    if (!panels.length) throw new Error('Markdoc "tabs" needs one or more nested {% panel label="..." %} blocks.');
+    const key = safeCssToken(attrs.id || `ep-tabs-${++options.componentIndex}`);
+    const buttons = panels.map((panel, index) => `<button type="button" role="tab" id="${key}-tab-${index + 1}" aria-controls="${key}-panel-${index + 1}" aria-selected="${index === 0}" tabindex="${index === 0 ? "0" : "-1"}">${escapeHtml(panel.label || panel.title || `Section ${index + 1}`)}</button>`).join("");
+    const bodies = panels.map((panel, index) => `<section role="tabpanel" id="${key}-panel-${index + 1}" aria-labelledby="${key}-tab-${index + 1}"${index ? " hidden" : ""}>${panel.content}</section>`).join("");
+    return `<div ${attributesHtml(attrs, name)} data-ep-tabs="${key}"><div role="tablist" aria-label="${escapeHtml(attrs.label || attrs.title || "Sections")}">${buttons}</div>${bodies}</div>`;
+  }
+  if (name === "accordion") {
+    const children = panels.map((panel) => `<details class="ep-block__entry"${panel.open ? " open" : ""}><summary>${escapeHtml(panel.title || panel.label || "Details")}</summary><div class="ep-block__content">${panel.content}</div></details>`).join("");
+    return `<section ${attributesHtml(attrs, name)}>${children || Object.values(slots).join("")}</section>`;
+  }
+  if (name === "details") {
+    const open = attrs.open === true ? " open" : "";
+    return `<details ${attributesHtml(attrs, name)}${open}><summary>${escapeHtml(attrs.summary || attrs.label || attrs.title || "Details")}</summary><div class="ep-block__content">${Object.values(slots).join("")}</div></details>`;
+  }
+  return defaultFrame(name, attrs, slots);
+}
+
+function renderComponent(node, config, options, name, definition = {}) {
+  const attrs = node.transformAttributes(config);
+  for (const [key, value] of Object.entries(attrs)) safeAttributeValue(value, key);
+  const context = blockContext(node, config, attrs, options, name);
+  if (options.blockRenderers && Object.hasOwn(options.blockRenderers, name)) {
+    const registered = options.blockRenderers[name];
+    const render = typeof registered === "function" ? registered : registered?.render;
+    if (typeof render !== "function") throw new Error(`Markdoc component "${name}" needs a render function.`);
+    const html = render(context);
+    if (html && typeof html.then === "function") throw new Error(`Markdoc component renderers must be synchronous: ${name}`);
+    if (typeof html !== "string") throw new Error(`Markdoc component renderer must return HTML text: ${name}`);
+    return rawHtml(html);
+  }
+  if (typeof options.renderBlock === "function") {
+    const html = options.renderBlock(name, context);
+    if (typeof html === "string") return rawHtml(html);
+  }
+  if (blockTags.has(name)) {
+    if (name === "entry" && options.entryTagStack.length) {
+      const html = defaultFrame(name, attrs, context.slots).replace(/^<article\b/, `<${options.entryTagStack.at(-1)}`).replace(/<\/article>$/, `</${options.entryTagStack.at(-1)}>`);
+      return rawHtml(html);
+    }
+    return rawHtml(renderBuiltinBlock(name, context, options));
+  }
+  const tag = /^[a-z][a-z0-9-]{0,20}$/.test(definition.tag || "section") ? definition.tag || "section" : "section";
+  const className = typeof definition.className === "string" && safeClassPattern.test(definition.className) ? ` ${definition.className}` : "";
+  let attributes = attributesHtml(attrs, name);
+  attributes = attributes.replace(/^class="([^"]*)"/, (_, current) => `class="${current}${className}"`);
+  return rawHtml(`<${tag} ${attributes}>${Object.values(context.slots).map((html) => html).join("")}</${tag}>`);
+}
+
+function customTagSchema(name, definition, options) {
+  const attributes = {};
+  for (const [key, value] of Object.entries(definition.attributes || {})) attributes[key] = typedAttribute(value, key);
+  return {
+    attributes,
+    selfClosing: definition.selfClosing === true,
+    transform(node, config) { return renderComponent(node, config, options, name, definition); }
+  };
+}
+
+function editDistance(left, right) {
+  const row = Array.from({ length: right.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= left.length; i++) {
+    let diagonal = row[0];
+    row[0] = i;
+    for (let j = 1; j <= right.length; j++) {
+      const previous = row[j];
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, diagonal + (left[i - 1] === right[j - 1] ? 0 : 1));
+      diagonal = previous;
+    }
+  }
+  return row[right.length];
+}
+
+function singularTagForm(name) {
+  if (name.endsWith("ies")) return `${name.slice(0, -3)}y`;
+  return name.replace(/(?:es|s)$/, "");
+}
+
+function assertDistinctTagNames(names) {
+  const unique = [...new Set(names)].sort();
+  for (let leftIndex = 0; leftIndex < unique.length; leftIndex++) {
+    for (let rightIndex = leftIndex + 1; rightIndex < unique.length; rightIndex++) {
+      const left = unique[leftIndex];
+      const right = unique[rightIndex];
+      const pluralPair = singularTagForm(left) === right || singularTagForm(right) === left;
+      if (pluralPair || editDistance(left, right) <= 1) {
+        throw new Error(`Markdown component names "${left}" and "${right}" are too similar. Choose names that are easy to distinguish.`);
+      }
+    }
+  }
+}
+
+function buildConfig(options, toc, headingIds) {
+  options.componentIndex ||= 0;
+  options.entryTagStack ||= [];
+  const nodes = {
+    ...Markdoc.nodes,
+    document: { ...Markdoc.nodes.document, transform(node, config) { return node.transformChildren(config); } },
+    heading: {
+      ...Markdoc.nodes.heading,
+      transform(node, config) {
+        const level = Number(node.attributes.level) || 1;
+        const title = flattenText(node.children).trim();
+        const base = slugifyHeading(title);
+        const count = headingIds.get(base) || 0;
+        headingIds.set(base, count + 1);
+        const id = count ? `${base}-${count + 1}` : base;
+        if (level === 2 || level === 3) toc.push({ level, id, text: title });
+        return new Markdoc.Tag(`h${level}`, { id }, node.transformChildren(config));
+      }
+    },
+    fence: {
+      ...Markdoc.nodes.fence,
+      transform(node) {
+        const content = String(node.attributes.content || "");
+        const rawLanguage = String(node.attributes.language || "text").trim();
+        const language = /^[A-Za-z0-9_+.-]{1,32}$/.test(rawLanguage) ? rawLanguage : "text";
+        const highlighted = typeof options.highlight === "function"
+          ? options.highlight(content, language, options.highlightContext || {})
+          : null;
+        if (highlighted && typeof highlighted.then === "function") throw new Error("Markdown highlighters must be synchronous.");
+        const code = highlighted == null ? content : rawHtml(highlighted);
+        const copy = options.copyCode === false ? [] : [new Markdoc.Tag("button", { type: "button", class: "ep-code-copy", "data-copy-code": "", "aria-label": "Copy code" }, [new Markdoc.Tag("span", { class: "ep-icon ti ti-copy", "data-ep-icon": "copy", "aria-hidden": "true" })])];
+        return new Markdoc.Tag("div", { class: "ep-code-block" }, [
+          new Markdoc.Tag("div", { class: "ep-code-bar" }, [new Markdoc.Tag("span", { class: "ep-code-lang" }, [language]), ...copy]),
+          new Markdoc.Tag("pre", {}, [new Markdoc.Tag("code", { class: `language-${language}`, "data-lang": language }, [code])])
+        ]);
+      }
+    },
+    link: {
+      ...Markdoc.nodes.link,
+      transform(node, config) {
+        const attrs = node.transformAttributes(config);
+        const href = isSafeUrl(String(attrs.href || "")) ? String(attrs.href) : "#";
+        const external = /^https?:\/\//i.test(href);
+        return new Markdoc.Tag("a", { ...attrs, href, ...(external ? { target: "_blank", rel: "noopener noreferrer" } : {}) }, node.transformChildren(config));
+      }
+    },
+    image: {
+      ...Markdoc.nodes.image,
+      transform(node, config) {
+        const attrs = node.transformAttributes(config);
+        const src = isSafeUrl(String(attrs.src || ""), true) ? String(attrs.src) : "#";
+        return new Markdoc.Tag("img", { ...attrs, src, loading: "lazy", decoding: "async" });
+      }
+    },
+    th: {
+      ...Markdoc.nodes.th,
+      transform(node, config) {
+        return new Markdoc.Tag("th", { ...node.transformAttributes(config), scope: "col" }, node.transformChildren(config));
+      }
+    }
+  };
+  const tags = {};
+  const blockDefinitions = { ...(options.themeBlocks || {}), ...(options.blockRenderers || {}) };
+  tags.section = customTagSchema("section", { attributes: sectionAttributes }, options);
+  tags.collection = customTagSchema("collection", { attributes: collectionAttributes }, options);
+  tags.entry = customTagSchema("entry", { attributes: entryAttributes }, options);
+  tags.tabs = customTagSchema("tabs", { attributes: interactionAttributes }, options);
+  tags.accordion = customTagSchema("accordion", { attributes: interactionAttributes }, options);
+  tags.details = customTagSchema("details", { attributes: detailsAttributes }, options);
+  tags.mount = customTagSchema("mount", {
+    selfClosing: true,
+    attributes: { ...mountAttributes, widget: typedAttribute({ type: "string", required: true, matches: /^[a-z][a-z0-9-]{0,47}$/ }, "widget") }
+  }, options);
+  tags.panel = { attributes: panelAttributes, transform(node, config) { return new Markdoc.Tag("div", {}, node.transformChildren(config)); } };
+  tags.slot = {
+    attributes: { name: typedAttribute({ type: "string", required: true }, "name") },
+    transform(node, config) { return rawHtml(renderHtmlTree(node.transformChildren(config))); }
+  };
+  tags.button = {
+    selfClosing: true,
+    attributes: { label: typedAttribute({ type: "string", required: true }, "label"), href: typedAttribute({ type: "url", required: true }, "href"), variant: typedAttribute({ type: "enum", values: ["primary", "secondary"] }, "variant") },
+    transform(node, config) {
+      const attrs = node.transformAttributes(config);
+      const href = isSafeUrl(String(attrs.href || "")) ? attrs.href : "#";
+      const external = /^https?:\/\//i.test(href);
+      return new Markdoc.Tag("a", { class: `ep-button ep-button--${attrs.variant || "primary"}`, href, ...(external ? { target: "_blank", rel: "noopener noreferrer" } : {}) }, [attrs.label || ""]);
+    }
+  };
+  tags.badge = {
+    selfClosing: true,
+    attributes: { label: typedAttribute({ type: "string", required: true }, "label"), tone: typedAttribute({ type: "enum", values: ["brand", "neutral", "success", "warning", "danger"], default: "neutral" }, "tone") },
+    transform(node, config) { const attrs = node.transformAttributes(config); return new Markdoc.Tag("span", { class: `ep-badge ep-badge--${attrs.tone || "neutral"}` }, [attrs.label || ""]); }
+  };
+  tags.icon = {
+    selfClosing: true,
+    attributes: { name: typedAttribute({ type: "string", required: true, matches: /^[a-z0-9-]{1,48}$/i }, "name") },
+    transform(node, config) { const { name } = node.transformAttributes(config); return new Markdoc.Tag("span", { class: `ep-icon ti ti-${name}`, "data-ep-icon": name, "aria-hidden": "true" }); }
+  };
+  tags.kbd = {
+    selfClosing: true,
+    attributes: { label: typedAttribute({ type: "string", required: true }, "label") },
+    transform(node, config) { return new Markdoc.Tag("kbd", {}, [node.transformAttributes(config).label || ""]); }
+  };
+  tags.num = {
+    selfClosing: true,
+    attributes: { value: typedAttribute({ type: "string", required: true }, "value") },
+    transform(node, config) { return new Markdoc.Tag("code", { class: "ep-number" }, [node.transformAttributes(config).value || ""]); }
+  };
+  for (const [name, definition] of Object.entries(blockDefinitions)) {
+    if (!/^[a-z][a-z0-9-]{0,40}$/.test(name)) throw new Error(`Invalid Markdoc component name: ${name}`);
+    tags[name] = customTagSchema(name, definition, options);
+  }
+  assertDistinctTagNames(Object.keys(tags));
+  return { nodes, tags };
+}
+
+export function renderMarkdown(markdown, options = {}) {
+  const source = String(markdown || "").replace(/\r\n?/g, "\n");
+  const ast = Markdoc.parse(source, { location: true });
+  const toc = [];
+  const headingIds = options.headingIds instanceof Map ? options.headingIds : new Map();
+  const config = buildConfig(options, toc, headingIds);
+  const findings = Markdoc.validate(ast, config);
+  const failures = findings.filter(({ error }) => ["error", "critical"].includes(error.level));
+  if (failures.length) {
+    const first = failures[0];
+    const line = first.location?.start?.line || first.location?.line || first.lines?.[0];
+    const prefix = options.file ? `${options.file}:` : "Markdown";
+    throw new Error(`${prefix}${line ? ` line ${line}` : ""}: ${first.error.message}`);
+  }
+
+  const slots = {};
+  const body = [];
+  for (const node of ast.children || []) {
+    if (node.type === "tag" && node.tag === "slot") {
+      const { name } = node.transformAttributes(config);
+      if (!/^[a-z][a-z0-9_-]{0,39}$/.test(name)) throw new Error(`Invalid template slot name: ${name}`);
+      if (Object.hasOwn(slots, name)) throw new Error(`Template slot "${name}" is declared more than once.`);
+      slots[name] = renderHtmlTree(node.transformChildren(config));
+    } else {
+      if (node.type === "tag" && ["entry", "panel"].includes(node.tag)) throw new Error(`Markdown "${node.tag}" blocks must be nested in collection, accordion, or tabs blocks.`);
+      body.push(node.transform(config));
+    }
+  }
+  return { html: renderHtmlTree(body), toc, slots };
+}
+
+export { blockNames };

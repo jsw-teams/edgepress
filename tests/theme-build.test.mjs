@@ -92,12 +92,15 @@ test("theme block templates, site data, section slots, defaults, and per-page la
     await cp(resolve(process.cwd(), "themes/default"), join(themesDir, "default"), { recursive: true });
     await mkdir(join(customDir, "blocks"), { recursive: true });
     await mkdir(join(customDir, "layouts"), { recursive: true });
-    await writeFile(join(customDir, "theme.json"), JSON.stringify({ name: "custom", version: "1.0.0", extends: "default", defaults: { accent: "copper" } }));
+    await writeFile(join(customDir, "theme.json"), JSON.stringify({ name: "custom", version: "1.0.0", extends: "default", defaults: { accent: "copper" }, markdownBlocks: {
+      "project-list": { template: "blocks/project-list.html", selfClosing: true, attributes: { from: { type: "string", required: true }, title: { type: "string", required: true } } },
+      "page-list": { template: "blocks/page-list.html", selfClosing: true, attributes: { from: { type: "string", required: true } } }
+    } }));
     await writeFile(join(customDir, "blocks", "project-list.html"), '<section class="projects"><h2>{{title}}</h2><p>{{theme.accent}}</p><ul>{{#each items}}<li><a href="{{href}}">{{name}}</a></li>{{/each}}</ul></section>');
     await writeFile(join(customDir, "blocks", "page-list.html"), '<ul class="page-list">{{#each items}}<li>{{title}} ({{kind}})</li>{{/each}}</ul>');
     await writeFile(join(customDir, "layouts", "showcase.html"), '<!doctype html><html lang="{{site.language}}"><head><title>{{page.title}}</title>{{{page.openGraphHtml}}}{{{page.jsonLdHtml}}}</head><body><a href="#main-content">Skip</a><main id="main-content"><h1>{{page.heading}}</h1>{{{slot:hero}}}</main></body></html>');
     await writeFile(join(contentDir, "data", "projects.json"), JSON.stringify([{ name: "Field Notes", href: "/notes/" }]));
-    await writeFile(join(contentDir, "pages", "showcase.md"), ["---", "title: Showcase", "url: /showcase/", "layout: showcase", "lang: en", "---", "", "@section hero", "::: project-list from=data:projects title=Projects", ":::", "", "::: page-list from=pages", ":::"] .join("\n"));
+    await writeFile(join(contentDir, "pages", "showcase.md"), ["---", "title: Showcase", "url: /showcase/", "layout: showcase", "lang: en", "---", "", "{% slot name=\"hero\" %}", "# Projects", "{% /slot %}", "", "{% project-list from=\"data:projects\" title=\"Projects\" /%}", "{% page-list from=\"pages\" /%}"].join("\n"));
     await writeFile(join(contentDir, "pages", "archive.md"), ["---", "title: Archive view", "url: /archives/", "archive: true", "lang: en", "---", "", "Archive source content."] .join("\n"));
     await buildSite({ ...baseConfig, site: { ...baseConfig.site, language: "en" }, theme: { name: "custom", config: { accent: "terracotta" } }, build: { ...baseConfig.build, contentDir, themesDir, outputDir, cacheDir: join(root, ".edgepress"), staticDir: undefined, assetsDir: undefined, incremental: false } }, root);
     const html = await readFile(join(outputDir, "showcase", "index.html"), "utf8");
@@ -110,7 +113,7 @@ test("theme block templates, site data, section slots, defaults, and per-page la
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test("site plugins register Markdown, helpers, filters, generators, route assets, and injections", async () => {
+test("site plugins register Markdoc tags, helpers, filters, generators, route assets, and injections", async () => {
   const root = await mkdtemp(join(tmpdir(), "edgepress-site-plugin-"));
   const contentDir = join(root, "content");
   const themesDir = join(root, "themes");
@@ -121,8 +124,8 @@ test("site plugins register Markdown, helpers, filters, generators, route assets
     await cp(resolve(process.cwd(), "themes/default"), join(themesDir, "default"), { recursive: true });
     await writeFile(join(root, "plugins", "demo.js"), [
       'export function register(api) {',
-      '  api.addBlock("notice", { render: ({ title, body }) => "<aside class=\\"plugin-notice\\"><h2>" + title + "</h2>" + body + "</aside>" });',
-      '  api.addInline("strong", { pattern: /:strong\\[([^\\]]+)\\]:/g, render: (label, _all, { escapeHtml }) => "<strong>" + escapeHtml(label) + "</strong>" });',
+      '  api.addBlock("notice", { attributes: { title: { type: "string", required: true } }, render: ({ attrs, body, escapeHtml, html }) => html("aside", { class: "plugin-notice" }, "<h2>" + escapeHtml(attrs.title) + "</h2>" + body) });',
+      '  api.addBlock("strong-label", { selfClosing: true, attributes: { label: { type: "string", required: true } }, render: ({ attrs, escapeHtml, html }) => html("strong", {}, escapeHtml(attrs.label)) });',
       '  api.addHelper("projectLabel", (value) => "Project: " + value);',
       '  api.addFilter("afterRenderHtml", (html) => html.replace("Filter target", "Filter applied"));',
       '  api.addGenerator("generated", async ({ writeArtifact, site }) => { await writeArtifact("catalog.json", JSON.stringify(site.data.projects)); return [{ url: "/generated/", layout: "page", title: "Generated", html: "<p>Generated by plugin.</p>" }]; });',
@@ -131,7 +134,7 @@ test("site plugins register Markdown, helpers, filters, generators, route assets
       '}'
     ].join("\n"));
     await writeFile(join(root, "plugins", "demo.css"), ".plugin-demo{color:inherit}");
-    await writeFile(join(contentDir, "pages", "home.md"), ["---", "title: Home", "homepage: true", "url: /", "---", "", "# Home", "Filter target", ":strong[Safe]:", "::: notice title=Notice", "Body", ":::"] .join("\n"));
+    await writeFile(join(contentDir, "pages", "home.md"), ["---", "title: Home", "homepage: true", "url: /", "---", "", "# Home", "Filter target", "{% strong-label label=\"Safe\" /%}", "{% notice title=\"Notice\" %}", "Body", "{% /notice %}"].join("\n"));
     await mkdir(join(contentDir, "data"), { recursive: true });
     await writeFile(join(contentDir, "data", "projects.json"), JSON.stringify([{ slug: "alpha" }]));
     const config = { ...baseConfig, plugins: ["./plugins/demo.js"], theme: { name: "default" }, build: { ...baseConfig.build, contentDir, themesDir, outputDir, cacheDir: join(root, ".edgepress"), staticDir: undefined, assetsDir: undefined, incremental: false } };

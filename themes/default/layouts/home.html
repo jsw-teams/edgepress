@@ -7,6 +7,9 @@
   {{> header}}
   <main class="ep-main" id="main-content">
     <div class="ep-container">
+      {{slot:afterHeader}}
+      <div class="ep-home-layout">
+        <section class="ep-home-introduction" aria-label="{{site.title}}">
       {{#if page.html}}
       <article class="ep-home-content ep-prose">
         {{{page.html}}}
@@ -16,24 +19,28 @@
         <div><h1>{{site.title}}</h1><p>{{site.tagline}}</p></div>
       </header>
       {{/if}}
-      {{slot:afterHero}}
+        </section>
       {{#if recentPosts}}
-      <section aria-labelledby="latest-heading">
-        <h2 class="ep-section-heading" id="latest-heading">{{site.ui.latest}}</h2>
+      <section class="ep-home-feed" aria-labelledby="latest-heading">
+        <header class="ep-section-heading">
+          <p class="ep-section-kicker">{{site.title}}</p>
+          <h2 id="latest-heading">{{site.ui.latest}}</h2>
+        </header>
         <div class="ep-post-list">
           {{#each recentPosts}}
-          <article class="ep-card">
-            <div class="ep-card-head">
-              <h3 class="ep-card-title"><a href="{{url}}">{{title}}</a></h3>
-              <div class="ep-card-meta"><time datetime="{{date}}">{{dateLabel}}</time><span>{{readMinutes}} {{site.ui.readMinutes}}</span></div>
+          <article class="ep-post">
+            <div class="ep-post-head">
+              <h3 class="ep-post-title"><a href="{{url}}">{{title}}</a></h3>
+              <div class="ep-post-meta"><time datetime="{{date}}">{{dateLabel}}</time><span>{{readMinutes}} {{site.ui.readMinutes}}</span></div>
             </div>
-            <p class="ep-card-summary">{{summary}}</p>
-            <div class="ep-card-meta"><span class="ep-badge ep-badge--info">{{category}}</span>{{{tagsHtml}}}</div>
+            <p class="ep-post-summary">{{summary}}</p>
+            <div class="ep-post-meta"><span class="ep-badge ep-badge--info">{{category}}</span>{{{tagsHtml}}}</div>
           </article>
           {{/each}}
         </div>
       </section>
       {{/if}}
+      </div>
     </div>
   </main>
   {{> footer}}

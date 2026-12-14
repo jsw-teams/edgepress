@@ -1,61 +1,40 @@
-# Markdown-first tutorial
+# Edit a site directly
 
-EdgePress builds a static site from Markdown, a small JavaScript configuration,
-and a theme. Markdown remains the authoring source, with no runtime framework required.
+EdgePress projects are edited as files. Start with [the manual project guide](START_HERE.md), create the site configuration and content folders in your editor, and keep each page in standard Markdown.
 
-## Create a page
+## Write a page
 
-```sh
-edgepress init "A small site"
-edgepress new page Home --slug index
-```
+Create `content/pages/about.md`:
 
-Add frontmatter and Markdown to `content/pages/index.md`:
-
-```markdown
+```md
 ---
-title: Home
-lang: en
-url: /
-homepage: true
+title: About
+url: /about/
 ---
 
-# A clear introduction
+# About this project
 
-Describe what the site offers, then use page elements where they help readers.
+Write the explanation in ordinary Markdown. Use a component when it gives a useful visual or semantic grouping:
+
+{% section layout="stack" surface="soft" tone="note" role="note" %}
+Keep notes short and close to the paragraph they explain.
+{% /section %}
 ```
 
-## Compose page sections
+See [Content and components](CONTENT.md) for the built-in tags, slots, and attribute types.
 
-Use directives to arrange Markdown without embedding HTML or JavaScript:
+## Edit a theme
 
-```markdown
-::: bento #projects cols=3 gap=lg surface=elevated
-:::: card #field-notes variant=featured
-@eyebrow
-:badge[Open source]{tone=success}:
+Create a folder under `themes/`, add a `theme.json`, and set `theme.name` in `site.config.js`. Extend the official `default` theme so its layouts, accessible controls, and responsive styles remain available. Change tokens in `theme.json`; add only the layouts, styles, or component templates your site needs.
 
-@body
-### Field notes
-Short context about this project.
+The [theme guide](THEME_DEV.md) explains inheritance and component templates. For a small dynamic component, edit a JavaScript module under `plugins/`; the [plugin guide](PLUGINS.md) shows its registration API.
 
-@actions
-:button[Read the notes](/notes/){variant=primary}:
-::::
-::: 
-```
+## Generate the output
 
-See [Markdown elements](ELEMENTS.md) for directives, inline elements, and safe
-interactive mounts. Theme tokens, layouts, and registered block styles are
-covered in [theme development](THEME_DEV.md).
-
-## Preview and publish
+From the site directory, run:
 
 ```sh
-npm run build
-npm run dev
+edgepress g
 ```
 
-The build writes static HTML, styles, scripts, feeds, `sitemap.xml`, and
-`llms.txt` to `dist/`. Deploy that directory to any static host.
-
+The generated files go to `dist/`. Use the static host's preview or deployment workflow to view and publish them. EdgePress CLI has one command: `g`.

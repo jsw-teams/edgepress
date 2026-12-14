@@ -1,63 +1,93 @@
 # Theme development
 
-Themes own HTML structure and presentation. Markdown supplies content, semantic attributes and named regions. Theme files and theme plugins are trusted code executed during the static build.
+Themes own page HTML and presentation. Extend the official `default` theme, then edit only the files that need to look or behave differently.
 
-## Create and inherit a theme
+## Add a theme by editing files
 
-```sh
-edgepress theme create field-notes
-```
-
-The scaffold extends `default`. Set its name in `site.config.js` and override only the files that should differ. Inheritance resolves a child theme's file first, then walks its `extends` chain for `layouts/`, `layouts/partials/`, `blocks/`, `assets/`, `locales/`, and `theme.hooks.js`. Assets are fingerprinted; child files with the same relative path replace the parent file.
+Create a folder such as `themes/field-notes/` with a manifest:
 
 ```json
 {
   "name": "field-notes",
+  "version": "1.0.0",
   "extends": "default",
-  "defaults": { "accent": "terracotta", "density": "open" },
-  "tokens": { "--ep-color-brand": "#744a28" },
-  "darkTokens": { "--ep-color-brand": "#e4b58d" }
+  "description": "A site-specific visual layer",
+  "tokens": {
+    "--ep-color-brand": "#744a28",
+    "--ep-color-accent": "#b45b3e"
+  },
+  "darkTokens": {
+    "--ep-color-brand": "#e4b58d"
+  }
 }
 ```
 
-Site values in `theme.config` override theme `defaults`; templates read them through `{{theme.accent}}`. Color tokens support system preference and a persistent page-level theme switch. Keep both light and dark foreground, surface, border and focus colors readable.
+Set `theme: { name: "field-notes" }` in `site.config.js`. The theme inherits missing layouts, partials, blocks, assets, locales, and hooks from `default`. Edit tokens first; override a layout or add CSS only when the site needs a different design.
 
-## Page layouts and partials
+## Add a reusable content tag
 
-Frontmatter `layout: portfolio-home` selects `themes/<name>/layouts/portfolio-home.html`. The body remains Markdown. Top-level `@section hero` and `@section projects` markers split it into named HTML slots:
+Add a Markdoc schema in `theme.json` and an HTML template in `blocks/`:
+
+```json
+{
+  "markdownBlocks": {
+    "notice": {
+      "template": "blocks/notice.html",
+      "attributes": {
+        "title": { "type": "string", "required": true },
+        "tone": { "type": "enum", "values": ["note", "warning"], "default": "note" }
+      }
+    }
+  }
+}
+```
+
+`themes/field-notes/blocks/notice.html`:
+
+```html
+<aside class="site-notice site-notice--{{tone}}" aria-label="{{title}}">
+  <h2>{{title}}</h2>
+  <div>{{{slot:body}}}</div>
+</aside>
+```
+
+Write it in Markdown as a Markdoc block:
+
+```md
+{% notice title="Before you begin" tone="warning" %}
+This content is parsed as Markdown and placed in the template's `body` slot.
+{% /notice %}
+```
+
+Attribute types are `string`, `number`, `boolean`, `array`, `object`, and `enum`. Use `values` for allowed enum strings, and keep the schema limited to the values the component actually needs. Markdoc validates tags and attributes when `edgepress g` generates the site.
+
+## Layouts and page slots
+
+The default theme uses `beforeHeader`, `afterHeader`, `sidebar`, `afterContent`, and `beforeFooter` as global hook slots. A theme hook can fill these through `provideSlots(context)`. Use page-authored `slot` blocks for page-specific content regions.
+
+Frontmatter `layout: portfolio-home` selects `themes/field-notes/layouts/portfolio-home.html`. A page can send ordinary Markdown to named layout slots:
 
 ```md
 ---
 title: Selected work
 layout: portfolio-home
 ---
-@section hero
+
+{% slot name="intro" %}
 ## A clear introduction
+
 One concise paragraph.
+{% /slot %}
 
-@section projects
-::: project-grid from=data:projects
-:::
+{% slot name="projects" %}
+{% button label="Browse all projects" href="/projects/" variant="secondary" /%}
+{% /slot %}
 ```
 
-The layout can place rendered regions using `{{{slot:hero}}}` and `{{{slot:projects}}}`. Templates support escaped values (`{{page.title}}`), explicit trusted raw values (`{{{page.html}}}`), partials (`{{> header}}`), conditions, loops, and helpers. Use raw output only for renderer-produced HTML or trusted theme/plugin output. A `.html` template in `blocks/<name>.html` registers a Markdown block with that name; a child theme can override the same filename.
+The layout can place those regions with `{{{slot:intro}}}` and `{{{slot:projects}}}`. Theme templates support escaped values, partials, conditions, loops, and helpers. Use raw slots only for Markdown rendered by EdgePress or trusted theme/plugin output.
 
-```html
-<article class="project-card">
-  <header>{{#if icon}}<span class="ti ti-{{icon}}" aria-hidden="true"></span>{{/if}}
-    <h2>{{title}}</h2>
-  </header>
-  <div class="project-card__body">{{{slot:body}}}</div>
-  {{#if href}}<a href="{{href}}">{{label}}</a>{{/if}}
-</article>
-```
+## Hooks and accessibility
 
-## Theme defaults, helpers and localization
+`theme.hooks.js` may export `helpers`, `provideSlots(context)`, `transformHtml(html, context)`, `beforeBuild(context)`, `afterBuild(context)`, and a synchronous `highlight(code, language, context)` function. Theme `plugins/*.js` and `scripts/*.js` can register through the same plugin API described in [Plugins](PLUGINS.md).
 
-`theme.json` supports `defaults`, `tokens`, `darkTokens`, and `markdownBlocks`. Values from the site config merge over theme defaults. Put locale strings in `locales/en.json`, `locales/zh-sg.json`, and similar BCP 47 filenames. Templates can use `{{helper:t "navigation.home"}}`; the helper resolves the current page language and escapes its result.
-
-`theme.hooks.js` may export a default object with `helpers`, `provideSlots(context)`, `transformHtml(html, context)`, `beforeBuild(context)`, `afterBuild(context)`, and a synchronous `highlight(code, language, context)`. Theme `plugins/*.js` and `scripts/*.js` can also export `register(api, options)` and use the public site plugin API described in [PLUGINS.md](PLUGINS.md).
-
-## Trust and accessibility
-
-Templates, hooks, helpers, and plugin renderers are trusted build code. Markdown values passed through `{{...}}` are escaped. Use `{{{slot:name}}}` for already rendered Markdown only. Do not put executable scripts or raw structured HTML in content files. Give controls accessible names, preserve heading order, visible keyboard focus and adequate contrast, and test every custom layout through the static HTML accessibility gate.
+Templates and hooks are trusted build code. Keep executable JavaScript in theme assets or plugins, not Markdown. Preserve heading order, keyboard focus, accessible names, and readable light and dark color contrast.

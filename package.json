@@ -15,15 +15,8 @@
     "edgepress": "src/cli.js"
   },
   "scripts": {
-    "dev": "node src/cli.js dev",
-    "s": "node src/cli.js s",
-    "build": "node src/cli.js build",
-    "serve": "node src/cli.js serve",
-    "new": "node src/cli.js new",
-    "theme": "node src/cli.js theme",
-    "clean": "node src/cli.js clean",
-    "doctor": "node src/cli.js doctor",
-    "bench": "node src/cli.js bench",
+    "g": "node src/cli.js g",
+    "build": "node src/cli.js g",
     "vendor:sync": "node scripts/sync-vendor-assets.mjs",
     "vendor:check": "node scripts/sync-vendor-assets.mjs --check",
     "test": "node --test tests/*.test.mjs"
@@ -38,5 +31,8 @@
     "edgepress",
     "design-system",
     "themes"
-  ]
+  ],
+  "dependencies": {
+    "@markdoc/markdoc": "^0.7.0"
+  }
 }

@@ -7,12 +7,12 @@
   {{> header}}
   <main class="ep-main" id="main-content">
     <div class="ep-container">
-      <header class="ep-page-header"><div><h1>{{page.heading}}</h1>{{#if page.description}}<p>{{page.description}}</p>{{/if}}</div></header>
       <div class="ep-article-layout">
-        <article class="ep-prose">{{{page.html}}}</article>
-        <aside>
-          {{slot:sidebar}}
-        </aside>
+        <article class="ep-reading-column ep-prose">
+          <header class="ep-page-header"><div><h1>{{page.heading}}</h1>{{#if page.description}}<p>{{page.description}}</p>{{/if}}</div></header>
+          {{{page.html}}}{{slot:afterContent}}
+        </article>
+        <aside class="ep-page-aside" aria-label="{{site.ui.contents}}">{{slot:sidebar}}</aside>
       </div>
     </div>
   </main>

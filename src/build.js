@@ -2,12 +2,12 @@
  * EdgePress v2 增量构建引擎（零依赖，构建耗时 < 80ms）
  * - 自动扫描 content/posts/*.md 与 content/pages/*.md
  * - SHA-256 增量哈希缓存：未修改文章跳过 Markdown 解析
- * - 输出：静态 HTML、指纹化/压缩 CSS & JS、search-index.json、rss.xml、sitemap.xml
+ * - 输出：静态 HTML、指纹化/压缩 CSS & JS、搜索/RSS、robots.txt 与 sitemap.xml
  */
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile, rm, stat } from "node:fs/promises";
 import { resolve, join, basename, extname, dirname, relative, sep } from "node:path";
-import { mapPool, parseFrontmatter, parseYaml, renderMarkdown, splitMarkdownSections, minifyCss, escapeHtml } from "./content.js";
+import { mapPool, parseFrontmatter, parseYaml, renderMarkdown, minifyCss, escapeHtml } from "./content.js";
 import { loadTheme } from "./theme-engine.js";
 import { assertAccessibleHtml, validateDesignTokens } from "./accessibility.js";
 import { createFaviconIco } from "./favicon.js";
@@ -101,7 +101,7 @@ function pageSeo(page, site, canonical, siteBaseUrl) {
 
 async function renderEngineStamp() {
   const digest = createHash("sha256");
-  for (const source of ["./build.js", "./content.js", "./markdown-layouts.js", "./permalinks.js", "./theme-engine.js", "./accessibility.js", "./tabler-icons.js", "./runtime/language-detect.js"]) {
+  for (const source of ["./build.js", "./content.js", "./html.js", "./markdoc.js", "./permalinks.js", "./theme-engine.js", "./accessibility.js", "./tabler-icons.js", "./runtime/language-detect.js"]) {
     digest.update(await readFile(new URL(source, import.meta.url)));
   }
   return digest.digest("hex").slice(0, 16);
@@ -230,6 +230,18 @@ function formatDate(value, locale) {
     if (Number.isNaN(date.getTime())) return String(value || "");
     return new Intl.DateTimeFormat(locale || "en", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }).format(date);
   } catch { return String(value || ""); }
+}
+
+function normalizeSitemapDate(value) {
+  if (typeof value !== "string" && typeof value !== "number") return "";
+  const source = String(value).trim();
+  if (!source) return "";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(source)) {
+    const date = new Date(`${source}T00:00:00.000Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === source ? source : "";
+  }
+  const date = new Date(source);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString();
 }
 
 function pageDirection(language, configured) {
@@ -406,11 +418,13 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const searchPlugin = plugins.search;
   const consentPlugin = plugins.consent;
   const rssPlugin = plugins.rss;
+  const robotsPlugin = plugins.robots;
   const sitemapPlugin = plugins.sitemap;
   const tocPlugin = plugins.toc;
   const dataSaverPlugin = plugins.dataSaver;
   const consentEnabled = consentPlugin.enabled;
   const rssEnabled = rssPlugin.enabled;
+  const robotsEnabled = robotsPlugin.enabled;
   const sitemapEnabled = sitemapPlugin.enabled;
   const llmsEnabled = config.plugins?.llms?.enabled !== false;
   const rssLinkEnabled = rssEnabled && rssPlugin.showLink;
@@ -570,14 +584,16 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const from = String(attrs.from || "");
     let items = [];
     if (from.startsWith("data:")) {
-      const path = from.slice(5).split(".").filter((part) => /^[A-Za-z0-9_-]+$/.test(part));
+      const path = from.slice(5).split(".");
       let value = { ...siteDataFiles.default, ...(siteDataFiles.languages[String(language || config.site.language || "en").toLowerCase()] || {}) };
-      for (const part of path) value = value?.[part];
+      for (const part of path) {
+        if (!value || typeof value !== "object" || !Object.hasOwn(value, part)) throw new Error(`Unknown EdgePress data collection: ${from}`);
+        value = value[part];
+      }
+      if (value == null) throw new Error(`Unknown EdgePress data collection: ${from}`);
       if (Array.isArray(value)) items = value;
       else if (value && typeof value === "object") items = Object.entries(value).map(([key, item]) => ({ key, ...(item && typeof item === "object" && !Array.isArray(item) ? item : { value: item }) }));
-      if (attrs.faculty) items = items.filter((item) => String(item.faculty || "").toLowerCase() === String(attrs.faculty).toLowerCase());
       if (attrs.track) items = items.filter((item) => String(item.track || "").toLowerCase() === String(attrs.track).toLowerCase());
-      if (attrs.roadmap) items = items.filter((item) => Array.isArray(item.roadmaps) && item.roadmaps.includes(attrs.roadmap));
     } else if (["pages", "posts", "all"].includes(from) || /^(pages|posts):/.test(from)) {
       const [collection, directory] = from.split(":", 2);
       items = docIndex.filter((item) => collection === "all" || item.kind === (collection === "pages" ? "pages" : "posts"));
@@ -585,10 +601,17 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       if (attrs.tag) items = items.filter((item) => item.tags.includes(attrs.tag));
       if (attrs.lang || language) items = items.filter((item) => String(item.lang).toLowerCase() === String(attrs.lang || language).toLowerCase());
       if (attrs.category) items = items.filter((item) => String(item.category).toLowerCase() === String(attrs.category).toLowerCase());
-      if (attrs.order === "asc") items = [...items].reverse();
-      if (items.length && attrs.limit) items = items.slice(0, Math.max(0, Math.min(500, Number(attrs.limit) || 0)));
       items = items.filter((item) => !item.draft);
     }
+    if (attrs.order) {
+      const locale = String(language || config.site.language || "en");
+      const direction = attrs.order === "desc" ? -1 : 1;
+      items = [...items].sort((left, right) => {
+        const key = (item) => String(item?.date ?? item?.title ?? item?.name ?? item?.key ?? "");
+        return key(left).localeCompare(key(right), locale, { numeric: true, sensitivity: "base" }) * direction;
+      });
+    }
+    if (attrs.limit != null) items = items.slice(0, Math.max(0, Math.min(500, Math.floor(Number(attrs.limit) || 0))));
     return items;
   };
   const parseDoc = async (file, kind) => {
@@ -600,26 +623,25 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     let parsed = renderCache[hash];
     if (!parsed) {
       const markdownSource = await extensions.run("beforeRender", body, { kind, file, data });
-      const sections = splitMarkdownSections(typeof markdownSource === "string" ? markdownSource : body);
+      const source = typeof markdownSource === "string" ? markdownSource : body;
       const renderOptions = {
         themeBlocks: theme.markdownBlocks,
         renderBlock: (name, context) => theme.renderMarkdownBlock(name, { ...context, language: data.lang || config.site.language || "en" }),
         blockRenderers: extensions.blocks,
-        inlineRenderers: extensions.inline,
-        resolveBlockItems: (name, attrs) => resolveBlockItems(name, attrs, body, data.lang || config.site.language),
+        resolveBlockItems: (name, attrs) => resolveBlockItems(name, attrs, source, data.lang || config.site.language),
+        source,
+        file,
         data: siteDataFiles,
         ...(theme.highlightCode ? { highlight: theme.highlightCode, highlightContext: { site: config.site, page: data, file } } : {})
       };
-      const renderedParts = Object.fromEntries(Object.entries(sections).map(([slot, markdown]) => [slot, renderMarkdown(markdown, renderOptions)]));
-      const rendered = Object.hasOwn(sections, "body") ? renderedParts.body : { html: "", toc: [] };
-      const mergedToc = Object.values(renderedParts).flatMap((part) => part.toc);
-      const plain = body.replace(/[#*`>\[\]()_-]/g, " ").replace(/\s+/g, " ").trim();
+      const rendered = renderMarkdown(source, renderOptions);
+      const plain = source.replace(/{%\s*\/?[a-z][^%]*%}/gi, " ").replace(/[#*`>\[\]()_-]/g, " ").replace(/\s+/g, " ").trim();
       parsed = {
         data,
         body,
         html: rendered.html,
-        toc: mergedToc,
-        templateSlots: Object.fromEntries(Object.entries(renderedParts).filter(([slot]) => slot !== "body").map(([slot, part]) => [slot, part.html])),
+        toc: rendered.toc,
+        templateSlots: rendered.slots,
         readMinutes: estimateReadMinutes(plain),
         excerpt: data.summary || data.description || plain.slice(0, 140)
       };
@@ -661,6 +683,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       lang: language,
       canonical,
       translationKey: String(parsed.data.translationKey || parsed.data.translation || ""),
+      lastmod: parsed.data.lastmod || parsed.data.lastModified || parsed.data.dateModified || parsed.data.modified || parsed.data.updated || (parsed.data.date ? String(parsed.data.date) : ""),
       homepage: Boolean(parsed.data.homepage),
       archive: Boolean(parsed.data.archive) || /\/archives\/?$/.test(url.split(/[?#]/, 1)[0]),
       readMinutes: parsed.readMinutes,
@@ -872,6 +895,9 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const pageDataSaver = dataSaverEnabled
       ? { ...siteBase.dataSaver, data: Buffer.from(JSON.stringify(dataSaverLabels), "utf8").toString("base64"), labels: dataSaverLabels }
       : siteBase.dataSaver;
+    const pageHtml = pageData.homepage
+      ? pageData.html
+      : String(pageData.html || "").replace(/<\/?h1\b/gi, (tag) => tag.replace(/h1/i, "h2"));
     let html = await theme.render(layoutName, {
       site: {
         ...siteBase,
@@ -898,7 +924,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         stylesheetTags: [stylesheetTags, routeStylesheets].filter(Boolean).join("\n"),
         scriptTags: [scriptTags, routeModules].filter(Boolean).join("\n")
       },
-      page: { ...pageData, ...seo, canonical, hreflangHtml },
+      page: { ...pageData, html: pageHtml, ...seo, canonical, hreflangHtml },
       templateSlots: pageData.templateSlots || {},
       posts: localPosts,
       recentPosts: localPosts.slice(0, 6)
@@ -907,12 +933,11 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     if (pageData.homepage) {
       if (![...html.matchAll(/<h1\b/gi)].length) {
         const heading = escapeHtml(pageData.heading || config.site?.title || "Home");
-        html = html.replace(/<main\b[^>]*>/i, (main) => `${main}<h1 class="ep-a11y-heading">${heading}</h1>`);
+        const homeArticle = html.match(/<article\b(?=[^>]*\bclass="[^"]*\bep-home-content\b[^"]*")[^>]*>/i)?.[0];
+        html = homeArticle
+          ? html.replace(homeArticle, `${homeArticle}<h1 class="ep-home-title">${heading}</h1>`)
+          : html.replace(/<main\b[^>]*>/i, (main) => `${main}<h1 class="ep-home-title">${heading}</h1>`);
       }
-    } else {
-      html = html.replace(/(<article\b[^>]*class="[^"]*\bep-prose\b[^"]*"[^>]*>)([\s\S]*?)(<\/article\s*>)/i, (_, start, content, end) =>
-        start + content.replace(/<\/?h1\b/gi, (tag) => tag.replace(/h1/i, (name) => name.toLowerCase() === "h1" ? "h2" : "h2")) + end
-      );
     }
     if (dataSaverEnabled) {
       html = deferPageMedia(html, dataSaverLabels.dataSaverManualLoad);
@@ -1147,9 +1172,32 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     ]);
   }
   if (sitemapEnabled && siteBaseUrl) {
-    const sitemapUrls = ["/", ...archivePages.map((archive) => archive.url), ...posts.map((post) => post.url), ...pages.filter((page) => !page.archive).map((page) => page.url), ...generatedPages.map((page) => page.url)]
-      .map((path) => `<url><loc>${escapeHtml(absoluteSiteUrl(path))}</loc></url>`)
-      .join("");
+    const sitemapDocuments = [
+      ...(homePages.length ? homePages : [{ url: "/", canonical: canonicalUrl("/", siteBaseUrl) }]),
+      ...archivePages,
+      ...posts,
+      ...pages.filter((page) => !page.archive && !page.homepage),
+      ...generatedPages
+    ];
+    const sitemapEntries = new Map();
+    for (const doc of sitemapDocuments) {
+      const path = typeof doc?.url === "string" ? doc.url : "";
+      if (!path) continue;
+      const location = normalizeExplicitCanonical(doc.canonical) || absoluteSiteUrl(path);
+      if (!location) continue;
+      let parsedLocation;
+      try { parsedLocation = new URL(location); } catch { continue; }
+      if (parsedLocation.origin !== siteBaseUrl) continue;
+      const loc = parsedLocation.href;
+      const lastmod = normalizeSitemapDate(doc.lastmod);
+      const previous = sitemapEntries.get(loc);
+      if (!previous || (lastmod && (!previous.lastmod || lastmod > previous.lastmod))) {
+        sitemapEntries.set(loc, { lastmod });
+      }
+    }
+    const sitemapUrls = [...sitemapEntries].map(([loc, entry]) =>
+      `<url><loc>${escapeHtml(loc)}</loc>${entry.lastmod ? `<lastmod>${escapeHtml(entry.lastmod)}</lastmod>` : ""}</url>`
+    ).join("");
     await writeFile(
       join(outputDir, "sitemap.xml"),
       `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${sitemapUrls}</urlset>`,
@@ -1157,6 +1205,11 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     );
   } else {
     await rm(join(outputDir, "sitemap.xml"), { force: true });
+  }
+  if (robotsEnabled) {
+    await writeFile(join(outputDir, "robots.txt"), robotsPlugin.render(siteBaseUrl, sitemapEnabled && Boolean(siteBaseUrl)), "utf8");
+  } else {
+    await rm(join(outputDir, "robots.txt"), { force: true });
   }
 
   if (llmsEnabled) {

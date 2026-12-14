@@ -21,10 +21,7 @@ export default {
   ],
 
   // 仅随包提供 default。站点可覆盖设计变量或自行编写自定义主题。
-  theme: {
-    name: "default",
-    tokens: { "--ep-color-brand": "#315f4a", "--ep-color-accent": "#aa6138" }
-  },
+  theme: { name: "default" },
 
   // 构建与高并发性能参数
   build: {

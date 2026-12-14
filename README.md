@@ -1,55 +1,33 @@
 # EdgePress
 
-EdgePress is a zero-runtime-dependency static site builder with Markdown as its page source. It builds static HTML and assets, with optional search, RSS, sitemap, `llms.txt`, multilingual routes, media previews, and data-saving behavior.
+EdgePress generates static websites from standard Markdown, frontmatter, and [Markdoc](https://markdoc.dev/) components. The official `default` theme ships with EdgePress and demonstrates its theme, layout, and component system. Generated pages have no framework runtime.
 
-Use Node.js 18.18 or later.
+## Start with files
 
-```sh
-npm install
-edgepress server
-```
-
-`edgepress server` builds and serves a local preview. Write pages and posts in `content/pages/*.md` and `content/posts/*.md`.
+Read [the short guide](docs/START_HERE.md), then edit `site.config.js`, `content/pages/`, `content/posts/`, and `themes/` directly. Generate the site from its project directory:
 
 ```sh
-edgepress build
-edgepress serve
-edgepress dev
-edgepress new page "About"
+edgepress g
 ```
 
-## Markdown composition
+`edgepress g --force` rebuilds every page. The only EdgePress CLI command is `g`; content, themes, components, and plugins are changed in their source files.
 
-Markdown headings, paragraphs, lists, tables, images, and links work inside semantic blocks. Attributes, nesting, named slots, tabs, disclosures, cards, galleries, callouts, and typed mounts are documented in [Markdown page elements](docs/ELEMENTS.md).
+## Write content
+
+Ordinary writing stays standard Markdown. Add Markdoc tags only where a reusable component helps:
 
 ```md
-:::: bento #work cols=3 gap=lg surface=elevated
-::: card variant=featured
-@eyebrow
-:badge[Maintained]{tone=success}:
+{% section layout="stack" surface="soft" tone="warning" role="note" %}
+Keep the important detail close to the instructions.
+{% /section %}
 
-@title
-## A useful project
-
-@body
-Explain what it does and who it helps.
-
-@actions
-:button[Open project](/projects/example/):
-:::
-::::
+{% button label="Read the guide" href="/guide/" variant="primary" /%}
 ```
 
-Markdown cannot emit raw structural HTML or executable JavaScript. A `mount` directive provides validated JSON data to a trusted, route-scoped client module. Themes may register additional safe block names in `theme.json`.
+Component attributes are named and schema-checked. Their values can be strings, numbers, booleans, or a declared list of allowed values. See [content and components](docs/CONTENT.md).
 
-## Themes and accessibility
+## Extend the site
 
-Themes extend `themes/default` through `theme.json`, CSS assets, layouts, and optional build-time hooks. Site tokens and CSS can tailor typography, surfaces, color, and spacing. Tabler icons are validated and emitted as local subsets. The default theme includes light and dark palettes, visible keyboard focus, and reduced-motion handling.
+Themes provide layouts, styles, and reusable Markdoc tags. Start by reading [theme development](docs/THEME_DEV.md) and edit the files directly. For dynamic components, add a small ESM module under `plugins/`; the [plugin guide](docs/PLUGINS.md) shows the minimal JavaScript API.
 
-Builds validate page landmarks, headings, image alternatives, links, controls, and design-token contrast. They preserve canonical URLs, OpenGraph and JSON-LD metadata, `hreflang` links, localized home routes, `sitemap.xml`, and `llms.txt` when configured.
-
-## Plugins and site assets
-
-Configure search, RSS, sitemap, table of contents, consent, and data-saving behavior under `plugins`. Data-saving notices appear only when the browser reports a slow connection or a user preference. Site stylesheets and client modules belong in `site.config.js` and can be limited to selected routes.
-
-See [theme development](docs/THEME_DEV.md), [internationalization](docs/I18N.md), and [deployment](docs/DEPLOYMENT.md). Run `npm test` for the EdgePress test suite.
+Use [deployment](docs/DEPLOYMENT.md) to connect `edgepress g` to the static host's build step. The rest of the documentation is indexed in [docs/](docs/START_HERE.md).

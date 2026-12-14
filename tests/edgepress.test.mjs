@@ -5,10 +5,10 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { runInNewContext } from "node:vm";
 import baseConfig from "../site.config.js";
-import { parseFrontmatter, parseYaml, renderMarkdown, splitMarkdownSections } from "../src/content.js";
+import { parseFrontmatter, parseYaml, renderMarkdown } from "../src/content.js";
 import { buildSite } from "../src/build.js";
 
-test("frontmatter and inline Markdown remain readable and escape unsafe content", () => {
+test("frontmatter, standard Markdown, and Markdoc components render safely", () => {
   const parsed = parseFrontmatter('---\ntitle: "A title"\ntags:\n  - one\n  - two\n---\n\n# Hello');
   assert.equal(parsed.data.title, "A title");
   assert.deepEqual(parsed.data.tags, ["one", "two"]);
@@ -17,32 +17,25 @@ test("frontmatter and inline Markdown remain readable and escape unsafe content"
   const structured = parseFrontmatter('---\r\nitems:\r\n  - title: "First"\r\n    tags: [one, two]\r\n  - title: Second\r\n---\r\nText');
   assert.deepEqual(structured.data.items, [{ title: "First", tags: ["one", "two"] }, { title: "Second" }]);
   assert.deepEqual(parseYaml("projects:\n  - name: Notes"), { projects: [{ name: "Notes" }] });
-  assert.deepEqual(splitMarkdownSections("intro\n@section hero\n# Welcome"), { body: "intro", hero: "# Welcome" });
 
-  const { html } = renderMarkdown(`A <script>alert(1)</script> paragraph with :badge[Ready]{tone=success}: and :button[Open](javascript:alert(1)):`);
-  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
-  assert.match(html, /class="ep-badge ep-badge--success"/);
-  assert.doesNotMatch(html, /href="javascript:/i);
-  assert.throws(() => renderMarkdown("::: card onclick=run\nContent\n:::"), /Executable Markdown directive property/);
-  assert.throws(() => renderMarkdown("::: card href=javascript:alert(1)\nContent\n:::"), /Unsafe URL|Executable URL/);
+  const rendered = renderMarkdown('{% slot name="hero" %}\n# Welcome\n{% /slot %}\n\nA <script>alert(1)</script> paragraph.\n\n{% badge label="Ready" tone="success" /%}');
+  assert.match(rendered.html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.match(rendered.html, /class="ep-badge ep-badge--success"/);
+  assert.match(rendered.slots.hero, /<h1 id="welcome">Welcome<\/h1>/);
+  assert.throws(() => renderMarkdown('{% entry onclick="run" %}\nContent\n{% /entry %}'), /entry|attribute/i);
+  assert.throws(() => renderMarkdown('{% button label="Open" href="javascript:alert(1)" /%}'), /Unsafe URL|href/i);
 });
 
-test("nested directives retain named slots, generic attributes, and theme blocks", () => {
-  const source = `:::: bento #projects cols=3 gap=lg surface=elevated
-::: card variant=featured ratio=7:5
-@eyebrow
-:icon[code]: :badge[开源]{tone=brand}:
-
-@body
-### Field notes
-Readable Markdown.
-
-@actions
-:button[View notes](/notes/){variant=primary}:
-:::
-::::`;
-  const { html } = renderMarkdown(source, { themeBlocks: { pullquote: { tag: "blockquote", className: "journal-pullquote" } } });
-  assert.match(html, /ep-block--bento/);
+test("nested Markdoc components render named slots and theme blocks", () => {
+  const source = '{% collection id="projects" layout="grid" cols=3 gap="large" surface="raised" %}\n' +
+    '{% slot name="items" %}\n' +
+    '{% entry id="field-notes" variant="featured" ratio="7:5" %}\n' +
+    '{% slot name="eyebrow" %}\n{% icon name="code" /%} {% badge label="Open source" tone="brand" /%}\n{% /slot %}\n' +
+    '{% slot name="body" %}\n### Field notes\nReadable Markdown.\n{% /slot %}\n' +
+    '{% slot name="actions" %}\n{% button label="View notes" href="/notes/" variant="primary" /%}\n{% /slot %}\n' +
+    '{% /entry %}\n{% /slot %}\n{% /collection %}';
+  const { html } = renderMarkdown(source);
+  assert.match(html, /ep-block--collection ep-layout--grid/);
   assert.match(html, /ep-block__slot ep-block__slot--body/);
   assert.match(html, /data-ep-cols="3"/);
   assert.match(html, /data-ep-ratio="7:5"/);
@@ -50,61 +43,40 @@ Readable Markdown.
   assert.match(html, /ep-block__slot--eyebrow/);
   assert.match(html, /data-ep-icon=/);
   assert.match(html, /ep-button--primary/);
-  const tooDeep = `${Array.from({ length: 9 }, () => "::: card").join("\n")}\n${Array.from({ length: 9 }, () => ":::").join("\n")}`;
-  assert.throws(() => renderMarkdown(tooDeep), /nesting exceeds 8 levels/);
-  assert.match(renderMarkdown("::: card\n::: details label=More\nText\n::: /details\n:::").html, /<details/);
-  assert.match(renderMarkdown("::: pullquote\nA quotation.\n:::", { themeBlocks: { pullquote: { tag: "blockquote", className: "journal-pullquote" } } }).html,
-    /<blockquote class="ep-block ep-block--pullquote ep-layout--pullquote journal-pullquote"/);
-  const hero = renderMarkdown("::: hero\n@body\n# Main\n\nIntro\n@aside\n## Context\n\nAside\n:::").html;
-  assert.match(hero, /ep-layout__primary[^>]*>[\s\S]*<h1/);
-  assert.match(hero, /ep-layout__secondary[^>]*>[\s\S]*<h2/);
-  const feature = renderMarkdown("::: feature\n@body\n## Main\n@aside\n## Context\n:::").html;
-  assert.match(feature, /ep-layout__primary/);
-  assert.match(feature, /ep-layout__secondary/);
+  assert.match(renderMarkdown('{% collection layout="stack" %}\n{% entry %}\n{% details label="More" %}\nText\n{% /details %}\n{% /entry %}\n{% /collection %}').html, /<details/);
+
+  const custom = renderMarkdown('{% pullquote %}\nA quotation.\n{% /pullquote %}', { themeBlocks: { pullquote: { tag: "blockquote", className: "journal-pullquote" } } });
+  assert.match(custom.html, /<blockquote class="ep-block ep-block--pullquote ep-layout--pullquote journal-pullquote"/);
+  const split = renderMarkdown('{% section layout="split" %}\n{% slot name="body" %}\n# Main\n\nIntro\n{% /slot %}\n{% slot name="aside" %}\n## Context\n\nAside\n{% /slot %}\n{% /section %}').html;
+  assert.match(split, /ep-layout__primary[^>]*>[\s\S]*<h1/);
+  assert.match(split, /ep-layout__secondary[^>]*>[\s\S]*<h2/);
+  assert.throws(() => renderMarkdown('{% hero %}\nText\n{% /hero %}'), /tag|unknown/i);
+  assert.throws(() => renderMarkdown('{% notice tone="danger" /%}', { themeBlocks: { notice: { attributes: { tone: { type: "enum", values: ["note", "warning"] } } } }), /notice|tone|value/i);
 });
 
 test("tabs, disclosures, and typed mounts compile to accessible safe markup", () => {
-  const { html } = renderMarkdown(`::: tabs #course-sections label="课程内容"
-@overview
-## 概览
-内容
-
-@practice
-## 练习
-内容
-:::
-
-::: accordion
-::: item title="第一题"
-答案
-:::
-::: item title="第二题"
-答案
-:::
-:::
-
-::: details label="更多资料"
-@body
-延伸阅读
-:::
-
-::: mount widget=course-progress label="课程进度" track=language maxUnits=12
-:::`);
-  assert.match(html, /role="tablist" aria-label="课程内容"/);
+  const source = '{% tabs id="course-sections" label="Course content" %}\n' +
+    '{% panel label="Overview" %}\n## Overview\nContent\n{% /panel %}\n' +
+    '{% panel label="Practice" %}\n## Practice\nContent\n{% /panel %}\n{% /tabs %}\n' +
+    '{% accordion %}\n{% entry title="First" %}\nAnswer\n{% /entry %}\n' +
+    '{% entry title="Second" %}\nAnswer\n{% /entry %}\n{% /accordion %}\n' +
+    '{% details label="More" %}\nFurther reading\n{% /details %}\n' +
+    '{% mount widget="course-progress" label="Course progress" track="language" maxUnits=12 /%}';
+  const { html } = renderMarkdown(source);
+  assert.match(html, /role="tablist" aria-label="Course content"/);
   assert.match(html, /role="tabpanel"/);
-  assert.match(html, /<details class="ep-block-item">/);
-  assert.match(html, /<summary[^>]*>第一题<\/summary>/);
+  assert.match(html, /<details class="ep-block__entry">/);
+  assert.match(html, /<summary[^>]*>First<\/summary>/);
   assert.match(html, /data-ep-mount="course-progress"/);
-  assert.match(html, /data-ep-props="\{&quot;label&quot;:&quot;课程进度&quot;,&quot;track&quot;:&quot;language&quot;,&quot;maxUnits&quot;:12\}"/);
-  assert.throws(() => renderMarkdown("::: mount label=Missing\n:::"), /requires widget/);
-  assert.throws(() => renderMarkdown("::: mount widget=upload onload=run\n:::"), /Executable Markdown directive property/);
+  assert.match(html, /data-ep-props="\{&quot;track&quot;:&quot;language&quot;,&quot;maxUnits&quot;:12\}"/);
+  assert.throws(() => renderMarkdown('{% mount label="Missing" /%}'), /requires a valid widget name/);
+  assert.throws(() => renderMarkdown('{% mount widget="upload" onload="run" /%}'), /onload|attribute/i);
 });
 
-test("tilde code fences are preserved and unsafe block object properties are rejected", () => {
+test("tilde code fences are preserved and code is escaped", () => {
   const { html } = renderMarkdown("~~~js\nconst html = '<script>';\n~~~");
   assert.match(html, /language-js/);
   assert.match(html, /&lt;script&gt;/);
-  assert.throws(() => renderMarkdown("::: card\n---\nitems:\n  - onclick: run\n---\nText\n:::"), /Unsafe Markdown block property/);
 });
 
 test("the slow-load notice waits for an explicit weak-network or data-saving signal", async () => {
@@ -152,7 +124,7 @@ test("static build keeps SEO, language alternates, media previews, and no editor
     await cp(resolve("themes/default"), join(themesDir, "default"), { recursive: true });
     await writeFile(join(contentDir, "pages", "home-en.md"), [
       "---", "title: Field notes", "lang: en", "url: /", "homepage: true", "translationKey: home", "description: A site made of Markdown.", "---", "",
-      "# Field notes", "", "![A clear mountain path](/trail.webp)", "", "::: mount widget=map label=Map endpoint=https://maps.example.test" ,":::"
+      "# Field notes", "", "![A clear mountain path](/trail.webp)", "", "{% mount widget=\"map\" label=\"Map\" endpoint=\"https://maps.example.test\" /%}"
     ].join("\n"));
     await writeFile(join(contentDir, "pages", "home-zh.md"), [
       "---", "title: 田野筆記", "lang: zh-TW", "url: /zh-tw/", "homepage: true", "translationKey: home", "description: 以 Markdown 編寫的網站。", "---", "",

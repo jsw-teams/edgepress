@@ -75,7 +75,7 @@ export function createConsentPlugin(config = {}) {
   const services = requested ? (Array.isArray(settings.services) ? settings.services : []).map((item, index) => normalizeService(item, index, fallbackLanguage)) : [];
   const disclosures = requested ? (Array.isArray(settings.disclosures) ? settings.disclosures : []).map((item, index) => normalizeDisclosure(item, index, fallbackLanguage)) : [];
   const configuredOptional = [...services, ...disclosures].some((entry) => OPTIONAL_CATEGORIES.has(entry.category));
-  const enabled = requested && configuredOptional;
+  const enabled = requested;
   const policyHash = enabled
     ? createHash("sha256").update(JSON.stringify({ services, disclosures })).digest("hex").slice(0, 16)
     : "";
@@ -93,7 +93,7 @@ export function createConsentPlugin(config = {}) {
         version,
         policyHash,
         expiryDays,
-        showBanner: settings.showBanner !== false,
+        showBanner: settings.showBanner !== false && configuredOptional,
         intro: localized(settings.message, language, fallbackLanguage) || messages.intro,
         banner: localized(settings.banner, language, fallbackLanguage) || messages.banner,
         services: services.map((item) => localizeEntry(item, language, fallbackLanguage)),

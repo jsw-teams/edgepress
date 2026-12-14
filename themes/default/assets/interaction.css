@@ -3,9 +3,9 @@
 .ep-block__header h1, .ep-block__header h2, .ep-block__header h3 { margin: 0; }
 .ep-block__meta { display: flex; flex-wrap: wrap; gap: .4rem; }
 .ep-number, .ep-prose time, .ep-error-code { font-variant-numeric: tabular-nums; }
-.ep-block--card:focus-within { border-color: var(--ep-color-brand); }
-.ep-block--details > summary, .ep-block-item > summary { min-block-size: 44px; }
-.ep-block--gallery img, .ep-block--gallery video { display: block; border-radius: var(--ep-radius-md); }
+.ep-block--entry:focus-within { border-color: var(--ep-color-brand); }
+.ep-block--details > summary { min-block-size: 44px; }
+.ep-layout--grid .ep-block__slot img, .ep-layout--grid .ep-block__slot video { display: block; border-radius: var(--ep-radius-md); }
 .ep-block--surface-highlight { background: var(--ep-color-surface-highlight); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

@@ -1,0 +1,68 @@
+# Start here
+
+EdgePress projects are ordinary folders. Create the files you need in your editor, read the relevant guide, and change the source directly. There is no project or component scaffolding command.
+
+## Minimal project
+
+Create this structure beside the installed `edgepress` package:
+
+```text
+site.config.js
+content/
+  pages/
+    index.md
+```
+
+`site.config.js` selects the official default theme and the output folder:
+
+```js
+export default {
+  site: {
+    title: "A small site",
+    url: "https://example.com",
+    language: "en"
+  },
+  theme: { name: "default" },
+  build: {
+    contentDir: "content",
+    staticDir: "static",
+    outputDir: "dist"
+  }
+};
+```
+
+Write `content/pages/index.md`:
+
+```md
+---
+title: Home
+url: /
+homepage: true
+---
+
+# A clear introduction
+
+Write the page in standard Markdown. Add a Markdoc component only when it improves the page:
+
+{% section layout="stack" surface="soft" tone="note" role="note" %}
+This note uses the official EdgePress theme.
+{% /section %}
+```
+
+Run the generator from this project folder:
+
+```sh
+edgepress g
+```
+
+It writes the static site to `dist/`. `edgepress g --force` regenerates every page. Preview and deployment are handled by your editor, static host, or project scripts; EdgePress itself exposes only the generator command.
+
+## Where to make changes
+
+- Page and article text: `content/pages/*.md` and `content/posts/*.md`.
+- Site settings: `site.config.js`.
+- Site owned files: `static/`.
+- Theme changes: `themes/<theme-name>/`.
+- Reusable Markdoc components: a theme block template or `plugins/*.js`.
+
+Read [Content and components](CONTENT.md) for Markdoc syntax, [Theme development](THEME_DEV.md) for layouts and styles, [Plugins](PLUGINS.md) for short JavaScript extensions, and [Deployment](DEPLOYMENT.md) to connect generation to a host.

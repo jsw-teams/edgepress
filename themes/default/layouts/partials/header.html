@@ -1,9 +1,9 @@
 {{slot:beforeHeader}}
 <header class="ep-header">
   <div class="ep-container ep-header-inner">
-    <a class="ep-brand" href="/">
+    <a class="ep-brand" href="/" aria-label="{{site.title}}">
       <span class="ep-brand-mark" aria-hidden="true">{{#if site.logo}}<img src="{{site.logo}}" alt="" data-ep-essential>{{else}}{{site.brandMark}}{{/if}}</span>
-      <span>{{#if site.headerLabel}}{{site.headerLabel}}{{else}}{{site.title}}{{/if}}</span>
+      <span class="ep-brand-name">{{#if site.headerLabel}}{{site.headerLabel}}{{else}}{{site.title}}{{/if}}</span>
     </a>
     <nav class="ep-nav" aria-label="{{site.ui.navigation}}">{{{site.navHtml}}}</nav>
     <div class="ep-header-actions">{{{site.languageSelectorHtml}}}<button class="ep-theme-toggle" type="button" data-theme-toggle data-label-light="{{site.ui.themeLight}}" data-label-dark="{{site.ui.themeDark}}" aria-label="{{site.ui.themeLabel}}">{{site.ui.themeLabel}}</button></div>

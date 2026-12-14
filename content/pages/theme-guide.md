@@ -20,10 +20,10 @@ theme: {
 }
 ```
 
-## Level 2：子主题局部继承 (`extends`)
+## Level 2：直接创建主题文件
 
-运行 `npm run theme -- create my-theme`，会自动生成继承自 `default` 的子主题目录。你只需要新建想修改的局部模板（例如 `layouts/partials/header.html`），其余所有布局和样式自动继承父主题。
+在 `themes/my-theme/` 下直接编写 `theme.json`、`layouts/` 和 `assets/` 文件，然后在 `site.config.js` 设置 `theme.name`。主题可以选择从 `default` 继承缺少的模板与资源；默认主题本身保持独立，可直接修改，不需要先运行生成命令。
 
 ## Level 3：命名插槽与 Hooks
 
-通过 `theme.hooks.js` 中的 `provideSlots(context)` 和 `transformHtml(html, context)`，你可以向 `beforeHeader`、`afterHero`、`sidebar`、`afterPost`、`beforeFooter` 任意插槽注入自定义组件，或进行任意 HTML 后处理。
+通过 `theme.hooks.js` 中的 `provideSlots(context)` 和 `transformHtml(html, context)`，你可以向 `beforeHeader`、`afterHeader`、`sidebar`、`afterContent`、`beforeFooter` 插槽提供自定义内容，或按需处理 HTML。

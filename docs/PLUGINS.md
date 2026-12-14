@@ -1,43 +1,58 @@
-# Site plugin SDK
+# Site plugins
 
-Site plugins are trusted build-time ESM modules. They extend static generation without adding a runtime framework or dependency to EdgePress. Put local modules in `plugins/*.js`, or list package and local module names in `site.config.js`:
+Plugins are trusted build-time ESM modules. Put local modules in `plugins/*.js` and edit them directly; EdgePress loads them during generation. They can add data-driven pages, Markdoc tags, filters, assets, helpers, or trusted page injections.
 
-```js
-export default {
-  plugins: ["./plugins/catalog.js", { name: "./plugins/seo.js", options: { limit: 40 } }]
-};
-```
+## Make a simple component
 
-Every module exports `register(api, options)`:
+Create `plugins/notice.js`:
 
 ```js
-export function register(api, options) {
-  api.addGenerator("catalog", async ({ site, pages, writeArtifact }) => {
-    const projects = site.data.projects || [];
-    await writeArtifact("projects.json", JSON.stringify(projects));
-    return projects.map((project) => ({
-      url: `/projects/${project.slug}/`,
-      layout: "page",
-      title: project.name,
-      description: project.summary,
-      html: "<p>Read the project data in the catalog.</p>"
-    }));
+export function register(api) {
+  api.addBlock("notice", {
+    attributes: {
+      title: { type: "string", required: true },
+      tone: { type: "enum", values: ["note", "warning"], default: "note" }
+    },
+    render({ attrs, body, escapeHtml, html }) {
+      const title = `<strong>${escapeHtml(attrs.title)}</strong>`;
+      return html("aside", {
+        class: `site-notice site-notice--${attrs.tone}`,
+        role: attrs.tone === "warning" ? "alert" : "note"
+      }, `${title}${body}`);
+    }
   });
 }
 ```
 
-The API exposes these registration methods:
+Use it from Markdown:
 
-| Method | Contract |
+```md
+{% notice title="Check this first" tone="warning" %}
+The body remains ordinary Markdown.
+{% /notice %}
+```
+
+The render function receives typed `attrs`, already rendered Markdown `body` and named `slots`, an `escapeHtml` helper for text, and `html(tag, attrs, children)` for a small HTML wrapper. Component code is trusted project code. Do not place unescaped user or content text into an HTML attribute.
+
+Set `selfClosing: true` for a tag that has no Markdown body. Its Markdown form ends with `/%`. The same attribute types as theme components are available: `string`, `number`, `boolean`, `array`, `object`, and `enum` with explicit `values`.
+
+## Other registration methods
+
+| Method | Use |
 | --- | --- |
-| `addGenerator(name, fn)` | Return an array of virtual pages (`url`, `layout`, and page fields). The context includes `site.data`, `data`, `dataByLanguage`, `posts`, `pages`, and `writeArtifact(path, content)`. Artifact paths must stay inside `dist/`. |
-| `addBlock(name, { render })` | Register a Markdown block renderer. It receives parsed attributes, rendered named slots, child panels and `escapeHtml`. Return trusted HTML from plugin code. |
-| `addInline(name, { pattern, render })` | Register a regular-expression inline rule. Escape content before returning markup. |
-| `addFilter(hook, fn)` | Transform a value at `beforeBuild`, `beforeRender`, `afterParse`, `afterRenderHtml`, or `afterBuild`. Compatibility aliases include `before_post_render`, `after_post_render`, and `after_render:html`. |
-| `addHelper(name, fn)` | Add a synchronous template helper. Helpers receive resolved arguments and a final `{ context, escapeHtml }` object. |
-| `inject(slot, fn, options)` | Add a trusted fragment at `head_end` or `body_end`. Optional `routes` or `when({ page, route, site })` restricts injection. |
-| `addAsset({ path, type, routes })` | Fingerprint a project-local CSS or JavaScript file. Optional route lists scope the emitted tag. |
+| `addGenerator(name, fn)` | Return virtual pages with `url`, `layout`, and page fields. The context includes site data, pages, posts, and `writeArtifact(path, content)`. |
+| `addBlock(name, definition)` | Add a typed Markdoc tag with `attributes`, optional `selfClosing`, and a synchronous `render(context)` function. |
+| `addFilter(hook, fn)` | Change a value at `beforeBuild`, `beforeRender`, `afterParse`, `afterRenderHtml`, or `afterBuild`. |
+| `addHelper(name, fn)` | Add a synchronous HTML-template helper. The final argument contains `{ context, escapeHtml }`. |
+| `inject(slot, fn, options)` | Add trusted HTML at `head_end` or `body_end`, optionally restricted to routes. |
+| `addAsset({ path, type, routes })` | Fingerprint a project-local CSS or JavaScript file and optionally limit it to routes. |
 
-Local `plugins/*.js` modules are loaded automatically after configured modules. Relative paths resolve from the site root; package names resolve from that site's package context. Theme modules register through the same API. Plugin code is trusted application code, not a sandbox. Markdown remains unable to emit raw HTML or executable JavaScript.
+Configured plugin modules use `plugins: ["./plugins/catalog.js"]` in `site.config.js`. Local `plugins/*.js` files load automatically. Relative paths resolve from the site root; package names resolve from that site's package context. Plugins are not sandboxed.
 
-The six built-in capabilities remain configured under `plugins`: `search`, `rss`, `sitemap`, `consent`, `toc`, and `dataSaver`. These provide EdgePress's static indexes, feeds, metadata and optional first-party browser behavior; they do not add a server-side runtime.
+## Built-in generated files and privacy settings
+
+EdgePress generates `robots.txt` by default with `User-agent: *` and `Allow: /`. It adds the absolute sitemap URL when `site.url` is configured and sitemap generation is enabled. Set `plugins.robots.enabled` to `false` to omit it, or configure `plugins.robots.userAgent`, `allow`, and `disallow` with a user-agent name and absolute URL paths.
+
+The XML sitemap is enabled by default when `site.url` is valid. It lists canonical pages and includes `<lastmod>` only when the document has an explicit `lastmod`, `lastModified`, `dateModified`, `modified`, or `updated` date (or a publication `date`). Build time is never used as a page update date. `plugins.sitemap.showLink` controls whether the theme adds a footer link; it does not disable the file.
+
+Set `plugins.consent.enabled` or `privacy.consent.enabled` to `true` to generate the privacy settings manager, including when no optional services are configured. The first-visit banner appears only when optional services or disclosures exist; `showBanner: false` keeps the settings launcher without that banner. Each optional script service must be explicitly configured with its HTTPS URL, purpose, provider, and consent category before it can load.

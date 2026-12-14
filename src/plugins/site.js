@@ -9,11 +9,15 @@ const supportedHooks = new Set(["beforeBuild", "afterParse", "beforeRender", "af
 const hookAliases = { before_post_render: "beforeRender", after_post_render: "afterParse", "after_render:html": "afterRenderHtml" };
 
 export async function loadSiteExtensions(config, cwd, theme) {
-  const state = { generators: new Map(), blocks: {}, inline: {}, filters: new Map(), injections: [], assets: [], stamp: createHash("sha256") };
+  const state = { generators: new Map(), blocks: {}, filters: new Map(), injections: [], assets: [], stamp: createHash("sha256") };
   const api = Object.freeze({
     addGenerator(name, fn) { if (!/^[a-z][a-z0-9-]{0,47}$/.test(name) || typeof fn !== "function") throw new Error(`Invalid site generator: ${name}`); state.generators.set(name, fn); },
-    addBlock(name, definition) { if (!/^[a-z][a-z0-9-]{0,40}$/.test(name) || (!definition || typeof definition.render !== "function")) throw new Error(`Invalid site Markdown block: ${name}`); state.blocks[name] = definition; },
-    addInline(name, definition) { if (!/^[a-z][a-z0-9-]{0,40}$/.test(name) || !definition || !(definition.pattern instanceof RegExp) || typeof definition.render !== "function") throw new Error(`Invalid site Markdown inline rule: ${name}`); state.inline[name] = definition; },
+    addBlock(name, definition) {
+      if (!/^[a-z][a-z0-9-]{0,40}$/.test(name) || !definition || typeof definition.render !== "function") throw new Error(`Invalid site Markdoc component: ${name}`);
+      if (definition.attributes !== undefined && (!definition.attributes || typeof definition.attributes !== "object" || Array.isArray(definition.attributes))) throw new Error(`Markdoc component "${name}" attributes must be an object`);
+      if (definition.selfClosing !== undefined && typeof definition.selfClosing !== "boolean") throw new Error(`Markdoc component "${name}" selfClosing must be true or false`);
+      state.blocks[name] = definition;
+    },
     addFilter(hook, fn) { const name = hookAliases[hook] || hook; if (!supportedHooks.has(name) || typeof fn !== "function") throw new Error(`Invalid site plugin filter: ${hook}`); const list = state.filters.get(name) || []; list.push(fn); state.filters.set(name, list); },
     addHelper(name, fn) { if (!validName.test(name) || typeof fn !== "function") throw new Error(`Invalid site template helper: ${name}`); theme.helpers[name] = fn; },
     inject(slot, fn, options = {}) { if (!["head_end", "body_end"].includes(slot) || typeof fn !== "function") throw new Error(`Invalid site injection slot: ${slot}`); state.injections.push({ slot, fn, options }); },
