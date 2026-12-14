@@ -10,7 +10,7 @@
       <div class="ep-article-layout">
         <article class="ep-reading-column ep-prose">
           <header class="ep-page-header">
-            <div><p class="ep-page-kicker">{{page.category}}</p><h1>{{page.heading}}</h1><div class="ep-post-meta"><time datetime="{{page.date}}">{{page.dateLabel}}</time><span>{{page.readMinutes}} {{site.ui.readMinutes}}</span>{{{page.tagsHtml}}}</div></div>
+            <div><p class="ep-page-kicker">{{page.categoryLabel}}</p><h1>{{page.heading}}</h1><div class="ep-post-meta"><time datetime="{{page.date}}">{{page.dateLabel}}</time><span>{{page.readMinutes}} {{site.ui.readMinutes}}</span>{{{page.tagsHtml}}}</div></div>
           </header>
           {{{page.html}}}{{slot:afterContent}}
         </article>

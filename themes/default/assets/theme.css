@@ -54,6 +54,8 @@ hr { height: 1px; margin-block: 2.25em; border: 0; background: var(--ep-color-bo
 .ep-home-content > h1 { margin-block: 0 .6em; font-size: clamp(2.7rem, 7vw, 6rem); }
 .ep-home-content > p:first-of-type { color: var(--ep-color-muted); font-size: clamp(1.1rem, 1.8vw, 1.35rem); line-height: 1.65; }
 .ep-home-feed { max-width: 82ch; }
+.ep-home-feed-groups { display: grid; gap: clamp(2.2rem, 5vw, 3.6rem); }
+.ep-home-feed-group-title { margin: 0 0 .65rem; font-size: clamp(1.05rem, 1.8vw, 1.3rem); }
 .ep-section-heading { display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; margin: 0 0 1.2rem; }
 .ep-section-heading h2 { margin: 0; font-size: clamp(1.45rem, 2.7vw, 2.05rem); }
 .ep-post-list { display: grid; border-top: 1px solid var(--ep-color-border); }

@@ -54,6 +54,10 @@ For content maintained as data, point `from` at a JSON collection. Each record c
 
 An action is an object with `label`, `href`, and optional `variant` (`primary` or `secondary`). `from` accepts `data:path`, `pages`, `posts`, `all`, or one of those document sources followed by a directory filter. `order` accepts `asc` or `desc`; `limit` is a whole number from 0 to 500. This keeps data-driven lists in the same `collection` vocabulary as hand-authored entries.
 
+## Grouping homepage articles
+
+The homepage normally shows the six newest posts together. Set homeFeed to { groupBy: "category", perGroup: 3 } in site.config.js to group them by project category. EdgePress uses matching slug or id values from content/data/projects.json (or its language-specific file) as group headings and category labels. Use homeFeed.labels for categories that are not projects; each label can be a string or a map keyed by language tag.
+
 ## Built-in tags
 
 - Structure: `section`, `collection`, `entry`, and `slot`.

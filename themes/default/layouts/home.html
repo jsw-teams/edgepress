@@ -20,6 +20,26 @@
       </header>
       {{/if}}
         </section>
+      {{#if recentPostGroups}}
+      <section class="ep-home-feed" aria-labelledby="latest-heading">
+        <header class="ep-section-heading">
+          <p class="ep-section-kicker">{{site.title}}</p>
+          <h2 id="latest-heading">{{site.ui.latest}}</h2>
+        </header>
+        <div class="ep-home-feed-groups">
+          {{#each recentPostGroups}}
+          <section class="ep-home-feed-group" aria-labelledby="{{groupId}}">
+            <h3 class="ep-home-feed-group-title" id="{{groupId}}">{{title}}</h3>
+            <div class="ep-post-list">
+              {{#each posts}}
+              {{> home-post-grouped}}
+              {{/each}}
+            </div>
+          </section>
+          {{/each}}
+        </div>
+      </section>
+      {{else}}
       {{#if recentPosts}}
       <section class="ep-home-feed" aria-labelledby="latest-heading">
         <header class="ep-section-heading">
@@ -28,17 +48,11 @@
         </header>
         <div class="ep-post-list">
           {{#each recentPosts}}
-          <article class="ep-post">
-            <div class="ep-post-head">
-              <h3 class="ep-post-title"><a href="{{url}}">{{title}}</a></h3>
-              <div class="ep-post-meta"><time datetime="{{date}}">{{dateLabel}}</time><span>{{readMinutes}} {{site.ui.readMinutes}}</span></div>
-            </div>
-            <p class="ep-post-summary">{{summary}}</p>
-            <div class="ep-post-meta"><span class="ep-badge ep-badge--info">{{category}}</span>{{{tagsHtml}}}</div>
-          </article>
+          {{> home-post}}
           {{/each}}
         </div>
       </section>
+      {{/if}}
       {{/if}}
       </div>
     </div>

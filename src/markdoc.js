@@ -142,6 +142,45 @@ function flattenText(node) {
   return (node.children || []).map(flattenText).join("");
 }
 
+function removeTrailingHeadingId(node, suffix) {
+  const children = node?.children || [];
+  for (let index = children.length - 1; index >= 0; index--) {
+    const child = children[index];
+    if (child?.type === "text" && typeof child.attributes?.content === "string") {
+      const content = child.attributes.content;
+      const trimmed = content.trimEnd();
+      if (trimmed.endsWith(suffix)) {
+        child.attributes.content = trimmed.slice(0, -suffix.length).trimEnd();
+        return true;
+      }
+    }
+    if (removeTrailingHeadingId(child, suffix)) return true;
+  }
+  return false;
+}
+
+function anchorTargets(html) {
+  return new Set([...String(html || "").matchAll(/<a\b[^>]*\bhref="([^"]*)"[^>]*>/gi)].map((match) => match[1]));
+}
+
+function removeDuplicateEntryActions(context, primaryHref = "") {
+  const actions = context.slots.actions || "";
+  if (!actions) return context;
+  const seen = anchorTargets(context.slots.body || "");
+  if (isSafeUrl(String(primaryHref || ""))) seen.add(String(primaryHref));
+  const filtered = actions
+    .replace(/<a\b[^>]*\bhref="([^"]*)"[^>]*>[\s\S]*?<\/a>/gi, (anchor, href) => {
+      if (seen.has(href)) return "";
+      seen.add(href);
+      return anchor;
+    })
+    .replace(/<p\b[^>]*>\s*<\/p>/gi, "")
+    .trim();
+  if (filtered) context.slots.actions = filtered;
+  else delete context.slots.actions;
+  return context;
+}
+
 function slugifyHeading(text) {
   return String(text).toLowerCase().trim().replace(/<[^>]+>/g, "").replace(/[^\p{L}\p{N}\s-]/gu, "").replace(/\s+/g, "-").slice(0, 64) || "section";
 }
@@ -226,11 +265,14 @@ function renderDataEntry(item, index, ordered = false) {
     : "";
   const tagsHtml = tags ? `<p class="ep-block__tags">${tags}</p>` : "";
   const actions = Array.isArray(record.actions) ? record.actions : [];
+  const seenActionTargets = new Set(href ? [href] : []);
   const actionsHtml = actions.map((action) => {
     if (!action || typeof action !== "object" || Array.isArray(action)) return "";
     const label = String(action.label ?? "");
     const actionHref = String(action.href ?? action.url ?? "");
     if (!label || !isSafeUrl(actionHref)) return "";
+    if (seenActionTargets.has(actionHref)) return "";
+    seenActionTargets.add(actionHref);
     const actionVariant = action.variant === "primary" ? "primary" : "secondary";
     const external = /^https?:\/\//i.test(actionHref);
     return `<a class="ep-button ep-button--${actionVariant}" href="${escapeHtml(actionHref)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""}>${escapeHtml(label)}</a>`;
@@ -315,6 +357,7 @@ function renderComponent(node, config, options, name, definition = {}) {
   const attrs = node.transformAttributes(config);
   for (const [key, value] of Object.entries(attrs)) safeAttributeValue(value, key);
   const context = blockContext(node, config, attrs, options, name);
+  if (name === "entry") removeDuplicateEntryActions(context, attrs.href);
   if (options.blockRenderers && Object.hasOwn(options.blockRenderers, name)) {
     const registered = options.blockRenderers[name];
     const render = typeof registered === "function" ? registered : registered?.render;
@@ -395,8 +438,11 @@ function buildConfig(options, toc, headingIds) {
       ...Markdoc.nodes.heading,
       transform(node, config) {
         const level = Number(node.attributes.level) || 1;
-        const title = flattenText(node.children).trim();
-        const base = slugifyHeading(title);
+        const rawTitle = flattenText(node.children).trim();
+        const explicitId = rawTitle.match(/\s+\{#([A-Za-z][A-Za-z0-9_.:-]*)\}$/);
+        const title = explicitId ? rawTitle.slice(0, explicitId.index).trim() : rawTitle;
+        if (explicitId) removeTrailingHeadingId(node, explicitId[0]);
+        const base = explicitId?.[1] || slugifyHeading(title);
         const count = headingIds.get(base) || 0;
         headingIds.set(base, count + 1);
         const id = count ? `${base}-${count + 1}` : base;

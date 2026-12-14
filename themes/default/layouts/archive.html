@@ -12,7 +12,7 @@
       <section class="ep-post-list" aria-label="{{site.ui.archive}}">
         {{#each posts}}
         <article class="ep-post">
-          <div class="ep-post-head"><h2 class="ep-post-title"><a href="{{url}}">{{title}}</a></h2><div class="ep-post-meta"><time datetime="{{date}}">{{dateLabel}}</time><span>{{readMinutes}} {{site.ui.readMinutes}}</span><span class="ep-badge ep-badge--info">{{category}}</span></div></div>
+          <div class="ep-post-head"><h2 class="ep-post-title"><a href="{{url}}">{{title}}</a></h2><div class="ep-post-meta"><time datetime="{{date}}">{{dateLabel}}</time><span>{{readMinutes}} {{site.ui.readMinutes}}</span><span class="ep-badge ep-badge--info">{{categoryLabel}}</span></div></div>
           <p class="ep-post-summary">{{summary}}</p>
         </article>
         {{/each}}

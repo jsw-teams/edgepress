@@ -43,6 +43,39 @@ function ensureSkipLink(html, language) {
   return html.replace(/<body\b[^>]*>/i, (body) => `${body}\n${link}`);
 }
 
+function normalizeVisibleText(value) {
+  return String(value ?? "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase();
+}
+
+function stripRedundantPageIntro(html, page = {}) {
+  let output = String(html || "");
+  const title = normalizeVisibleText(page.heading || page.title);
+  const firstHeading = /<h([1-6])\b([^>]*)>([\s\S]*?)<\/h\1>/i.exec(output);
+  if (title && firstHeading && normalizeVisibleText(firstHeading[3]) === title) {
+    const id = firstHeading[2].match(/\bid\s*=\s*(["'])(.*?)\1/i)?.[2];
+    const anchor = id ? `<span id="${escapeHtml(id)}" class="ep-anchor-target" aria-hidden="true"></span>` : "";
+    output = output.slice(0, firstHeading.index) + anchor + output.slice(firstHeading.index + firstHeading[0].length);
+  }
+
+  const description = normalizeVisibleText(page.description || page.summary);
+  if (description) {
+    const paragraphs = [...output.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)];
+    const duplicate = paragraphs.find((match) => normalizeVisibleText(match[1]) === description);
+    if (duplicate) output = output.slice(0, duplicate.index) + output.slice(duplicate.index + duplicate[0].length);
+  }
+  return output;
+}
+
 function normalizeExplicitCanonical(value) {
   if (typeof value !== "string" || !value.trim()) return "";
   try {
@@ -212,6 +245,41 @@ function selectLocaleValue(value, locale, fallback = []) {
   if (typeof value !== "object") return value;
   const tag = String(locale || "en");
   return value[tag] || value[tag.toLowerCase()] || value[tag.split("-")[0]] || value.default || fallback;
+}
+
+function projectTitleMap(projects) {
+  return new Map((Array.isArray(projects) ? projects : [])
+    .filter((project) => project && typeof (project.slug || project.id) === "string" && typeof project.title === "string")
+    .map((project) => [project.slug || project.id, project.title]));
+}
+
+function categoryLabelFor(category, projectTitles) {
+  const key = String(Array.isArray(category) ? category[0] || "" : category || "").trim();
+  return projectTitles.get(key) || key;
+}
+
+function buildRecentPostGroups(posts, options, language, projects = []) {
+  if (options?.groupBy !== "category") return [];
+  const requestedLimit = Number(options.perGroup);
+  const perGroup = Number.isSafeInteger(requestedLimit) && requestedLimit > 0 ? Math.min(requestedLimit, 20) : 3;
+  const grouped = new Map();
+  for (const post of posts) {
+    const category = Array.isArray(post.categories) ? post.categories[0] : post.category;
+    const key = String(category || "").trim();
+    if (!key) continue;
+    if (!grouped.has(key)) grouped.set(key, []);
+    const entries = grouped.get(key);
+    if (entries.length < perGroup) entries.push(post);
+  }
+
+  const projectTitles = projectTitleMap(projects);
+  return [...grouped.entries()].map(([key, entries], index) => {
+    const words = key.replace(/[-_]+/g, " ");
+    const fallback = projectTitles.get(key) || words.replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+    const title = selectLocaleValue(options.labels?.[key], language, fallback);
+    const id = key.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "group-" + sha256(key);
+    return { groupId: "home-feed-" + id, title: String(title || fallback), posts: entries };
+  });
 }
 
 function uiFor(locale) {
@@ -691,7 +759,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       body: parsed.body,
       toc: parsed.toc,
       templateSlots: parsed.templateSlots || {},
-      tocEnabled: parsed.data.toc === true,
+      tocEnabled: parsed.data.toc !== false,
       draft: Boolean(parsed.data.draft),
       layout: parsed.data.layout || (kind === "post" ? "post" : "page"),
       layoutSpecified: Boolean(parsed.data.layout)
@@ -873,8 +941,15 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const seo = pageSeo(pageData, config.site || {}, canonical, siteBaseUrl);
     const routeStylesheets = routeAssetTags(siteAssets.stylesheets, "stylesheet", relUrl);
     const routeModules = routeAssetTags(siteAssets.clientModules, "module", relUrl);
-    const localPosts = posts.filter((post) => post.lang === language);
+    const localizedSiteData = { ...siteDataFiles.default, ...(siteDataFiles.languages[language.toLowerCase()] || {}) };
+    const projectTitles = projectTitleMap(localizedSiteData.projects);
+    const localPosts = posts
+      .filter((post) => post.lang === language)
+      .map((post) => ({ ...post, categoryLabel: categoryLabelFor(post.category, projectTitles) }));
     const localPages = regularPages.filter((page) => page.lang === language);
+    const recentPostGroups = pageData.homepage
+      ? buildRecentPostGroups(localPosts, config.homeFeed, language, localizedSiteData.projects)
+      : [];
     const languageHasRss = language === defaultLanguage || (/^[A-Za-z0-9-]{1,64}$/.test(language) && outputLanguages.includes(language));
     const hasRss = Boolean(rssLinkEnabled && siteBaseUrl && languageHasRss);
     const hasSitemap = Boolean(sitemapLinkEnabled && siteBaseUrl);
@@ -895,9 +970,10 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const pageDataSaver = dataSaverEnabled
       ? { ...siteBase.dataSaver, data: Buffer.from(JSON.stringify(dataSaverLabels), "utf8").toString("base64"), labels: dataSaverLabels }
       : siteBase.dataSaver;
+    const sourcePageHtml = pageData.homepage ? String(pageData.html || "") : stripRedundantPageIntro(pageData.html, pageData);
     const pageHtml = pageData.homepage
-      ? pageData.html
-      : String(pageData.html || "").replace(/<\/?h1\b/gi, (tag) => tag.replace(/h1/i, "h2"));
+      ? sourcePageHtml
+      : sourcePageHtml.replace(/<\/?h1\b/gi, (tag) => tag.replace(/h1/i, "h2"));
     let html = await theme.render(layoutName, {
       site: {
         ...siteBase,
@@ -913,7 +989,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         dataSaver: pageDataSaver,
         postCount: localPosts.length,
         pageCount: localPages.length,
-        data: { ...siteDataFiles.default, ...(siteDataFiles.languages[language.toLowerCase()] || {}) },
+        data: localizedSiteData,
         navHtml: buildNavHtml(selectLocaleValue(config.navigation, language, []), relUrl),
         rssHref,
         hasRss,
@@ -924,10 +1000,18 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         stylesheetTags: [stylesheetTags, routeStylesheets].filter(Boolean).join("\n"),
         scriptTags: [scriptTags, routeModules].filter(Boolean).join("\n")
       },
-      page: { ...pageData, html: pageHtml, ...seo, canonical, hreflangHtml },
+      page: {
+        ...pageData,
+        categoryLabel: categoryLabelFor(pageData.category, projectTitles),
+        html: pageHtml,
+        ...seo,
+        canonical,
+        hreflangHtml
+      },
       templateSlots: pageData.templateSlots || {},
       posts: localPosts,
-      recentPosts: localPosts.slice(0, 6)
+      recentPosts: recentPostGroups.length ? [] : localPosts.slice(0, 6),
+      recentPostGroups
     });
     html = ensureSkipLink(html, language);
     if (pageData.homepage) {
