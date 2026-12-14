@@ -253,9 +253,9 @@ function projectTitleMap(projects) {
     .map((project) => [project.slug || project.id, project.title]));
 }
 
-function categoryLabelFor(category, projectTitles) {
+function categoryLabelFor(category, projectTitles, labels, language) {
   const key = String(Array.isArray(category) ? category[0] || "" : category || "").trim();
-  return projectTitles.get(key) || key;
+  return selectLocaleValue(labels?.[key], language, projectTitles.get(key) || key);
 }
 
 function buildRecentPostGroups(posts, options, language, projects = []) {
@@ -945,7 +945,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const projectTitles = projectTitleMap(localizedSiteData.projects);
     const localPosts = posts
       .filter((post) => post.lang === language)
-      .map((post) => ({ ...post, categoryLabel: categoryLabelFor(post.category, projectTitles) }));
+      .map((post) => ({ ...post, categoryLabel: categoryLabelFor(post.category, projectTitles, config.homeFeed?.labels, language) }));
     const localPages = regularPages.filter((page) => page.lang === language);
     const recentPostGroups = pageData.homepage
       ? buildRecentPostGroups(localPosts, config.homeFeed, language, localizedSiteData.projects)
@@ -1002,7 +1002,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       },
       page: {
         ...pageData,
-        categoryLabel: categoryLabelFor(pageData.category, projectTitles),
+        categoryLabel: categoryLabelFor(pageData.category, projectTitles, config.homeFeed?.labels, language),
         html: pageHtml,
         ...seo,
         canonical,

@@ -56,7 +56,7 @@ An action is an object with `label`, `href`, and optional `variant` (`primary` o
 
 ## Grouping homepage articles
 
-The homepage normally shows the six newest posts together. Set homeFeed to { groupBy: "category", perGroup: 3 } in site.config.js to group them by project category. EdgePress uses matching slug or id values from content/data/projects.json (or its language-specific file) as group headings and category labels. Use homeFeed.labels for categories that are not projects; each label can be a string or a map keyed by language tag.
+The homepage normally shows the six newest posts together. Set homeFeed to { groupBy: "category", perGroup: 3 } in site.config.js to group them by project category. EdgePress uses matching slug or id values from content/data/projects.json (or its language-specific file) as group headings and category labels. Use homeFeed.labels for categories that are not projects; each label can be a string or a map keyed by language tag. These labels also localize category badges when the homepage uses its chronological post list instead of grouped sections.
 
 ## Built-in tags
 
