@@ -1,33 +1,96 @@
 # EdgePress
 
-EdgePress generates static websites from standard Markdown, frontmatter, and [Markdoc](https://markdoc.dev/) components. The official `default` theme ships with EdgePress and demonstrates its theme, layout, and component system. Generated pages have no framework runtime.
+A Markdown-first static site generator for building complete websites from files you can read and edit.
 
-## Start with files
+Write ordinary content in standard Markdown. Add typed Markdoc components for reusable page structure. EdgePress generates portable HTML, CSS, and JavaScript for static hosting.
 
-Read [the short guide](docs/START_HERE.md), then edit `site.config.js`, `content/pages/`, `content/posts/`, and `themes/` directly. Generate the site from its project directory:
+## Get started
 
-```sh
-edgepress g
-```
+Use Node.js 18.18 or later. In a new site folder, install EdgePress:
 
-`edgepress g --force` rebuilds every page. The only EdgePress CLI command is `g`; content, themes, components, and plugins are changed in their source files.
+~~~sh
+npm install --save-dev edgepress
+~~~
 
-## Write content
+Create the site files directly:
 
-Ordinary writing stays standard Markdown. Add Markdoc tags only where a reusable component helps:
+~~~text
+site.config.js
+content/
+  pages/
+    home.md
+  posts/
+static/
+themes/
+plugins/
+~~~
 
-```md
-{% section layout="stack" surface="soft" tone="warning" role="note" %}
-Keep the important detail close to the instructions.
+A minimal site configuration:
+
+~~~js
+export default {
+  site: {
+    title: "A small site",
+    url: "https://example.com",
+    language: "en"
+  },
+  theme: { name: "default" }
+};
+~~~
+
+Write the homepage in content/pages/home.md:
+
+~~~md
+---
+title: Home
+url: /
+homepage: true
+---
+
+# A clear introduction
+
+Describe the site in ordinary Markdown.
+~~~
+
+Generate the static site:
+
+~~~sh
+npx edgepress g
+~~~
+
+The output is written to dist/. Run npx edgepress g --force to rebuild every page. EdgePress has one CLI command, g; create and edit site files in your editor.
+
+## Write with Markdown
+
+Use standard Markdown for paragraphs, headings, links, lists, images, and code. Add a component when a region needs reusable structure or styling:
+
+~~~md
+{% section layout="stack" surface="soft" %}
+## A reusable region
+
+Keep the copy in Markdown and let the theme handle its presentation.
 {% /section %}
+~~~
 
-{% button label="Read the guide" href="/guide/" variant="primary" /%}
-```
+Component attributes have explicit types and allowed values, so generation catches mistakes close to the source. See [content and components](docs/CONTENT.md).
 
-Component attributes are named and schema-checked. Their values can be strings, numbers, booleans, or a declared list of allowed values. See [content and components](docs/CONTENT.md).
+## Shape the site
 
-## Extend the site
+The official default theme is ready to use and shows how EdgePress layouts and components fit together. You can start with it, create a separate theme, or reuse selected default files.
 
-Themes provide layouts, styles, and reusable Markdoc tags. Start by reading [theme development](docs/THEME_DEV.md) and edit the files directly. For dynamic components, add a small ESM module under `plugins/`; the [plugin guide](docs/PLUGINS.md) shows the minimal JavaScript API.
+Most sites need no custom JavaScript. For a small interactive component, add a short ESM module under plugins/ and edit it directly. See [theme development](docs/THEME_DEV.md) and [plugins](docs/PLUGINS.md).
 
-Use [deployment](docs/DEPLOYMENT.md) to connect `edgepress g` to the static host's build step. The rest of the documentation is indexed in [docs/](docs/START_HERE.md).
+## Publish
+
+Upload dist/ to any static host. EdgePress supports generated robots.txt and sitemap.xml, RSS feeds, multilingual pages, and configurable search, table of contents, consent, and data-saving features.
+
+## Documentation
+
+- [Start here](docs/START_HERE.md) — project files and first build
+- [Content and components](docs/CONTENT.md) — Markdown, Markdoc, and component attributes
+- [Theme development](docs/THEME_DEV.md) — layouts, CSS, templates, and hooks
+- [Plugins](docs/PLUGINS.md) — small JavaScript extensions and built-in features
+- [Deployment](docs/DEPLOYMENT.md) — connect generation to a static host
+- [Internationalization](docs/I18N.md) — translated pages and language routes
+
+Source code: [jsw-teams/edgepress](https://github.com/jsw-teams/edgepress).
