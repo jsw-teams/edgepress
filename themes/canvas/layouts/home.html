@@ -30,7 +30,7 @@
           {{#each recentPostGroups}}
           <section class="ep-home-feed-group" aria-labelledby="{{groupId}}">
             <h3 class="ep-home-feed-group-title" id="{{groupId}}">{{title}}</h3>
-            <div class="ep-post-list">
+            <div class="ep-post-list" role="list">
               {{#each posts}}
               {{> home-post-grouped}}
               {{/each}}
@@ -46,7 +46,7 @@
           <p class="ep-section-kicker">{{site.title}}</p>
           <h2 id="latest-heading">{{site.homeFeedHeading}}</h2>
         </header>
-        <div class="ep-post-list">
+        <div class="ep-post-list" role="list">
           {{#each recentPosts}}
           {{> home-post}}
           {{/each}}

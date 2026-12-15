@@ -1,7 +1,7 @@
 {
   "name": "canvas",
   "displayName": "EdgePress Canvas",
-  "version": "2026.12.19",
+  "version": "2026.12.20",
   "description": "EdgePress's flexible official theme for editorial sites, project directories, and documentation.",
   "slots": ["beforeHeader", "afterHeader", "sidebar", "afterContent", "beforeFooter"],
   "tokens": {
