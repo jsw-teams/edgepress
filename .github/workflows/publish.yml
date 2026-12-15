@@ -10,6 +10,7 @@ on:
       - themes/**
       - content/**
       - docs/**
+      - tests/**
       - scripts/**
       - site.config.js
       - LICENSE
