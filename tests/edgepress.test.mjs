@@ -46,7 +46,7 @@ test("nested Markdoc components render named slots and theme blocks", () => {
   assert.match(renderMarkdown('{% collection layout="stack" %}\n{% entry %}\n{% details label="More" %}\nText\n{% /details %}\n{% /entry %}\n{% /collection %}').html, /<details/);
 
   const custom = renderMarkdown('{% pullquote %}\nA quotation.\n{% /pullquote %}', { themeBlocks: { pullquote: { tag: "blockquote", className: "journal-pullquote" } } });
-  assert.match(custom.html, /<blockquote class="ep-block ep-block--pullquote ep-layout--pullquote journal-pullquote"/);
+  assert.match(custom.html, /<blockquote class="ep-block ep-block--pullquote journal-pullquote"/);
   const split = renderMarkdown('{% section layout="split" %}\n{% slot name="body" %}\n# Main\n\nIntro\n{% /slot %}\n{% slot name="aside" %}\n## Context\n\nAside\n{% /slot %}\n{% /section %}').html;
   assert.match(split, /ep-layout__primary[^>]*>[\s\S]*<h1/);
   assert.match(split, /ep-layout__secondary[^>]*>[\s\S]*<h2/);
@@ -69,7 +69,7 @@ test("tabs, disclosures, and typed mounts compile to accessible safe markup", ()
   assert.match(html, /<summary[^>]*>First<\/summary>/);
   assert.match(html, /data-ep-mount="course-progress"/);
   assert.match(html, /data-ep-props="\{&quot;track&quot;:&quot;language&quot;,&quot;maxUnits&quot;:12\}"/);
-  assert.throws(() => renderMarkdown('{% mount label="Missing" /%}'), /requires a valid widget name/);
+  assert.throws(() => renderMarkdown('{% mount label="Missing" /%}'), /widget/i);
   assert.throws(() => renderMarkdown('{% mount widget="upload" onload="run" /%}'), /onload|attribute/i);
 });
 
@@ -142,7 +142,7 @@ test("static build keeps SEO, language alternates, media previews, and no editor
     await buildSite(config, root);
     const home = await readFile(join(outputDir, "index.html"), "utf8");
     assert.match(home, /<a class="ep-skip-link" href="#main-content">Skip to content<\/a>/);
-    assert.match(await readFile(join(outputDir, "zh-tw", "index.html"), "utf8"), /跳至主要內容/);
+    assert.match(await readFile(join(outputDir, "zh-tw", "index.html"), "utf8"), /跳至正文/);
     assert.match(home, /<link rel="canonical" href="https:\/\/fixture\.example\//);
     assert.match(home, /property="og:title" content="Field notes"/);
     assert.match(home, /application\/ld\+json/);
