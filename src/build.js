@@ -964,6 +964,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const rssHref = language === defaultLanguage ? "/rss.xml" : "/rss/" + language + ".xml";
     const dataSaverLabels = { ...dataSaverPlugin.pageConfig(language, config.site.url || config.site.title), ...(selectLocaleValue(dataSaverSource?.labels, language, {}) || {}) };
     const footerLinks = buildFooterLinkItems(selectLocaleValue(config.site.footerLinks, language, []));
+    const ui = uiFor(language);
+    const homeFeedHeading = selectLocaleValue(config.homeFeed?.heading, language, ui.latest) || ui.latest;
     const footerText = selectLocaleValue(config.site.footer, language, "");
     const footerHtml = selectLocaleValue(config.site.footerHtml, language, "");
     const resourceLinks = [
@@ -992,7 +994,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         footerContentHtml,
         hasFooter: Boolean(footerContentHtml || resourceLinks.length),
         direction: pageDirection(language, config.i18n?.directions?.[language] || config.site.direction),
-        ui: uiFor(language),
+        ui,
+        homeFeedHeading,
         languageSelectorHtml: buildLanguageSelectorHtml(language, languageDocs),
         dataSaver: pageDataSaver,
         postCount: localPosts.length,

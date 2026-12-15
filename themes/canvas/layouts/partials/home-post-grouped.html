@@ -1,8 +1,11 @@
-<article class="ep-post">
-  <div class="ep-post-head">
-    <h4 class="ep-post-title"><a href="{{url}}">{{title}}</a></h4>
-    <div class="ep-post-meta"><time datetime="{{date}}">{{dateLabel}}</time><span>{{readMinutes}} {{site.ui.readMinutes}}</span></div>
+<article class="ep-post" role="listitem">
+  <div class="ep-post-timeline"><time datetime="{{date}}">{{dateLabel}}</time></div>
+  <div class="ep-post-content">
+    <div class="ep-post-head">
+      <h4 class="ep-post-title"><a href="{{url}}">{{title}}</a></h4>
+      <span class="ep-post-reading-time">{{readMinutes}} {{site.ui.readMinutes}}</span>
+    </div>
+    <p class="ep-post-summary">{{summary}}</p>
+    <div class="ep-post-meta">{{{tagsHtml}}}</div>
   </div>
-  <p class="ep-post-summary">{{summary}}</p>
-  <div class="ep-post-meta"><span class="ep-badge ep-badge--info">{{categoryLabel}}</span>{{{tagsHtml}}}</div>
 </article>
