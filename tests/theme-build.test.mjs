@@ -73,7 +73,7 @@ test("theme helper, highlight, and lifecycle hooks run during a static build", a
     assert.match(html, /ep-theme-mode/);
     assert.match(html, /&lt;span&gt;Ready&lt;\/span&gt;/);
     assert.match(html, /<em>Ready<\/em>/);
-    assert.match(html, /<span class="highlight-js">const answer = 42;<\/span>/);
+    assert.match(html, /<span class="highlight-js">const answer = 42;\s*<\/span>/);
     assert.match(accessibilityCss, /\.ep-skip-link:focus-visible/);
     assert.match(html, /class="ep-theme-icon"/);
     assert.equal(await readFile(join(outputDir, "theme-hook.txt"), "utf8"), "after");
@@ -98,7 +98,7 @@ test("theme block templates, site data, section slots, defaults, and per-page la
     } }));
     await writeFile(join(customDir, "blocks", "project-list.html"), '<section class="projects"><h2>{{title}}</h2><p>{{theme.accent}}</p><ul>{{#each items}}<li><a href="{{href}}">{{name}}</a></li>{{/each}}</ul></section>');
     await writeFile(join(customDir, "blocks", "page-list.html"), '<ul class="page-list">{{#each items}}<li>{{title}} ({{kind}})</li>{{/each}}</ul>');
-    await writeFile(join(customDir, "layouts", "showcase.html"), '<!doctype html><html lang="{{site.language}}"><head><title>{{page.title}}</title>{{{page.openGraphHtml}}}{{{page.jsonLdHtml}}}</head><body><a href="#main-content">Skip</a><main id="main-content"><h1>{{page.heading}}</h1>{{{slot:hero}}}</main></body></html>');
+    await writeFile(join(customDir, "layouts", "showcase.html"), '<!doctype html><html lang="{{site.language}}"><head><title>{{page.title}}</title>{{{page.openGraphHtml}}}{{{page.jsonLdHtml}}}</head><body><a href="#main-content">Skip</a><main id="main-content"><h1>{{page.heading}}</h1>{{{slot:hero}}}{{{page.html}}}</main></body></html>');
     await writeFile(join(contentDir, "data", "projects.json"), JSON.stringify([{ name: "Field Notes", href: "/notes/" }]));
     await writeFile(join(contentDir, "pages", "showcase.md"), ["---", "title: Showcase", "url: /showcase/", "layout: showcase", "lang: en", "---", "", "{% slot name=\"hero\" %}", "# Projects", "{% /slot %}", "", "{% project-list from=\"data:projects\" title=\"Projects\" /%}", "{% page-list from=\"pages\" /%}"].join("\n"));
     await writeFile(join(contentDir, "pages", "archive.md"), ["---", "title: Archive view", "url: /archives/", "archive: true", "lang: en", "---", "", "Archive source content."] .join("\n"));

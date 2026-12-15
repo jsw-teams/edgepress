@@ -51,7 +51,7 @@ test("nested Markdoc components render named slots and theme blocks", () => {
   assert.match(split, /ep-layout__primary[^>]*>[\s\S]*<h1/);
   assert.match(split, /ep-layout__secondary[^>]*>[\s\S]*<h2/);
   assert.throws(() => renderMarkdown('{% hero %}\nText\n{% /hero %}'), /tag|unknown/i);
-  assert.throws(() => renderMarkdown('{% notice tone="danger" /%}', { themeBlocks: { notice: { attributes: { tone: { type: "enum", values: ["note", "warning"] } } } }), /notice|tone|value/i);
+  assert.throws(() => renderMarkdown('{% notice tone="danger" /%}', { themeBlocks: { notice: { attributes: { tone: { type: "enum", values: ["note", "warning"] } } } } }), /notice|tone|value/i);
 });
 
 test("tabs, disclosures, and typed mounts compile to accessible safe markup", () => {
