@@ -52,15 +52,9 @@ export function renderTemplate(template, context, slots = {}, helpers = {}) {
   // 2. Parse each blocks with balanced boundaries so nested data arrays work.
   out = expandEachBlocks(out, context, slots, helpers);
 
-  // 3. 处理 {{#if expr}}...{{else}}...{{/if}}
-  out = out.replace(
-    /\{\{#if\s+([A-Za-z0-9_.-]+)\s*\}\}([\s\S]*?)(?:\{\{else\}\}([\s\S]*?))?\{\{\/if\}\}/g,
-    (_, expr, truthy, falsy = "") => {
-      const val = getByPath(context, expr);
-      const isTruthy = Array.isArray(val) ? val.length > 0 : Boolean(val);
-      return renderTemplate(isTruthy ? truthy : falsy, context, slots, helpers);
-    }
-  );
+  // 3. Resolve conditional blocks by balanced boundaries so nested `if`
+  // blocks keep their own `else` and closing markers.
+  out = expandIfBlocks(out, context, slots, helpers);
 
   const invokeHelper = (name, source) => {
     const helper = helpers[name];
@@ -102,6 +96,52 @@ export function renderTemplate(template, context, slots = {}, helpers = {}) {
   });
 
   return out;
+}
+
+function expandIfBlocks(source, context, slots, helpers) {
+  let remaining = String(source);
+  let output = "";
+  const token = /\{\{#if\s+([A-Za-z0-9_.-]+)\s*\}\}|\{\{else\}\}|\{\{\/if\}\}/g;
+
+  while (true) {
+    token.lastIndex = 0;
+    const opening = token.exec(remaining);
+    if (!opening || !opening[1]) return output + remaining;
+
+    output += remaining.slice(0, opening.index);
+    const bodyStart = token.lastIndex;
+    let depth = 1;
+    let elseStart = -1;
+    let elseEnd = -1;
+    let closeStart = -1;
+    let closeEnd = -1;
+    let match;
+
+    while ((match = token.exec(remaining))) {
+      if (match[1]) {
+        depth++;
+      } else if (match[0] === "{{else}}" && depth === 1 && elseStart < 0) {
+        elseStart = match.index;
+        elseEnd = token.lastIndex;
+      } else if (match[0] === "{{/if}}") {
+        depth--;
+        if (depth === 0) {
+          closeStart = match.index;
+          closeEnd = token.lastIndex;
+          break;
+        }
+      }
+    }
+
+    if (closeStart < 0) return output + remaining.slice(opening.index);
+
+    const truthy = remaining.slice(bodyStart, elseStart < 0 ? closeStart : elseStart);
+    const falsy = elseStart < 0 ? "" : remaining.slice(elseEnd, closeStart);
+    const value = getByPath(context, opening[1]);
+    const isTruthy = Array.isArray(value) ? value.length > 0 : Boolean(value);
+    output += renderTemplate(isTruthy ? truthy : falsy, context, slots, helpers);
+    remaining = remaining.slice(closeEnd);
+  }
 }
 
 function expandEachBlocks(source, context, slots, helpers) {
