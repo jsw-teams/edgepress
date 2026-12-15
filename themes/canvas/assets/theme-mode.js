@@ -9,10 +9,11 @@
   const systemMode = () => window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   const currentMode = () => document.documentElement.dataset.themeMode || systemMode();
   const update = () => {
-    const next = currentMode() === "dark" ? "light" : "dark";
-    control.textContent = labels[next];
+    const current = currentMode();
+    const next = current === "dark" ? "light" : "dark";
+    control.dataset.currentMode = current;
     control.setAttribute("aria-label", labels[next]);
-    control.setAttribute("aria-pressed", String(currentMode() === "dark"));
+    control.setAttribute("aria-pressed", String(current === "dark"));
   };
 
   update();

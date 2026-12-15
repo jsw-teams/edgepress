@@ -25,7 +25,7 @@ See [Content and components](CONTENT.md) for the built-in tags, slots, and attri
 
 ## Edit a theme
 
-Create a folder under `themes/`, add a `theme.json`, and set `theme.name` in `site.config.js`. Extend the official `default` theme so its layouts, accessible controls, and responsive styles remain available. Change tokens in `theme.json`; add only the layouts, styles, or component templates your site needs.
+Create a folder under `themes/`, add a `theme.json`, and set `theme.name` in `site.config.js`. Extend the official `canvas` theme so its layouts, accessible controls, and responsive styles remain available. Change tokens in `theme.json`; add only the layouts, styles, or component templates your site needs.
 
 The [theme guide](THEME_DEV.md) explains inheritance and component templates. For a small dynamic component, edit a JavaScript module under `plugins/`; the [plugin guide](PLUGINS.md) shows its registration API.
 

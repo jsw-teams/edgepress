@@ -121,7 +121,7 @@ test("static build keeps SEO, language alternates, media previews, and no editor
   const cacheDir = join(root, ".edgepress");
   try {
     await mkdir(join(contentDir, "pages"), { recursive: true });
-    await cp(resolve("themes/default"), join(themesDir, "default"), { recursive: true });
+    await cp(resolve("themes/canvas"), join(themesDir, "canvas"), { recursive: true });
     await writeFile(join(contentDir, "pages", "home-en.md"), [
       "---", "title: Field notes", "lang: en", "url: /", "homepage: true", "translationKey: home", "description: A site made of Markdown.", "---", "",
       "# Field notes", "", "![A clear mountain path](/trail.webp)", "", "{% mount widget=\"map\" label=\"Map\" endpoint=\"https://maps.example.test\" /%}"
@@ -133,7 +133,7 @@ test("static build keeps SEO, language alternates, media previews, and no editor
     const config = {
       ...baseConfig,
       site: { ...baseConfig.site, title: "Fixture", url: "https://fixture.example", language: "en", description: "A test site" },
-      theme: { name: "default" },
+      theme: { name: "canvas" },
       i18n: { defaultLanguage: "en", autoDetect: true },
       plugins: { search: { enabled: false }, rss: { enabled: false }, sitemap: { enabled: true }, toc: { enabled: false } },
       privacy: { consent: { enabled: false }, dataSaver: { enabled: true, mode: "auto" } },
@@ -141,7 +141,7 @@ test("static build keeps SEO, language alternates, media previews, and no editor
     };
     await buildSite(config, root);
     const home = await readFile(join(outputDir, "index.html"), "utf8");
-    assert.match(home, /<a class="ep-skip-link" href="#main-content">Skip to main content<\/a>/);
+    assert.match(home, /<a class="ep-skip-link" href="#main-content">Skip to content<\/a>/);
     assert.match(await readFile(join(outputDir, "zh-tw", "index.html"), "utf8"), /跳至主要內容/);
     assert.match(home, /<link rel="canonical" href="https:\/\/fixture\.example\//);
     assert.match(home, /property="og:title" content="Field notes"/);

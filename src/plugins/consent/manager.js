@@ -172,7 +172,7 @@
   document.body.append(root);
 
   const footerNav = document.querySelector(".ep-footer nav");
-  const footer = footerNav || document.querySelector(".ep-footer");
+  const footer = footerNav || document.querySelector(".ep-footer-inner") || document.querySelector(".ep-footer");
   const existingPrivacyButtons = footer ? [...footer.querySelectorAll("[data-privacy-settings], [data-consent-open]")] : [];
   const privacyButton = existingPrivacyButtons.shift() || make("button", "ep-consent-manage", ui.manage);
   for (const duplicate of existingPrivacyButtons) duplicate.remove();
@@ -182,7 +182,7 @@
   privacyButton.dataset.consentOpen = "";
   if (privacyButton.localName === "button") privacyButton.type = "button";
   if (!privacyButton.isConnected) {
-    if (footerNav) footerNav.append(privacyButton);
+    if (footer) footer.append(privacyButton);
     else {
     privacyButton.classList.add("ep-consent-launcher");
     document.body.append(privacyButton);

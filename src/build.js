@@ -233,10 +233,10 @@ function buildFooterLinkItems(links) {
 }
 
 const UI_STRINGS = {
-  en: { latest:"Recent writing", readMinutes:"min read", contents:"On this page", archive:"Archive", archiveCountPrefix:"Browse", archiveCountSuffix:"published posts", search:"Search", openSearch:"Open site search", searchLabel:"Search this site", searchPlaceholder:"Title, tag, or keyword", close:"Close", navigation:"Primary navigation", resources:"Site resources", rss:"RSS feed", sitemap:"Sitemap", privacy:"Privacy settings", themeLabel:"Appearance", themeLight:"Switch to light theme", themeDark:"Switch to dark theme", error404Title:"Page not found", error404Message:"This address does not point to a published page.", error403Title:"Access denied", error403Message:"You do not have permission to view this page.", error5xxTitle:"Service unavailable", error5xxMessage:"The site could not complete this request. Please try again later.", errorHome:"Return home" },
-  "zh-CN": { latest:"近期文章", readMinutes:"分钟阅读", contents:"本页目录", archive:"文章归档", archiveCountPrefix:"共收录", archiveCountSuffix:"篇文章", search:"搜索", openSearch:"打开站内搜索", searchLabel:"搜索关键词", searchPlaceholder:"输入标题、标签或关键词", close:"关闭", navigation:"主导航", resources:"站点资源", rss:"RSS 订阅", sitemap:"站点地图", privacy:"隐私设置", themeLabel:"外观", themeLight:"切换为浅色主题", themeDark:"切换为深色主题", error404Title:"页面不存在", error404Message:"这个地址没有对应的已发布页面。", error403Title:"无权访问", error403Message:"你没有权限查看此页面。", error5xxTitle:"服务暂不可用", error5xxMessage:"网站暂时无法完成此请求，请稍后重试。", errorHome:"返回首页" },
-  "zh-TW": { latest:"近期文章", readMinutes:"分鐘閱讀", contents:"本頁目錄", archive:"文章歸檔", archiveCountPrefix:"共收錄", archiveCountSuffix:"篇文章", search:"搜尋", openSearch:"開啟站內搜尋", searchLabel:"搜尋關鍵字", searchPlaceholder:"輸入標題、標籤或關鍵字", close:"關閉", navigation:"主導覽", resources:"網站資源", rss:"RSS 訂閱", sitemap:"網站地圖", privacy:"隱私設定", themeLabel:"外觀", themeLight:"切換為淺色主題", themeDark:"切換為深色主題", error404Title:"找不到頁面", error404Message:"這個網址沒有對應的已發布頁面。", error403Title:"無權存取", error403Message:"你沒有權限查看此頁面。", error5xxTitle:"服務暫時無法使用", error5xxMessage:"網站暫時無法完成此請求，請稍後再試。", errorHome:"返回首頁" },
-  ja: { latest:"最近の記事", readMinutes:"分で読めます", contents:"目次", archive:"記事一覧", archiveCountPrefix:"公開記事", archiveCountSuffix:"件", search:"検索", openSearch:"サイト内検索を開く", searchLabel:"サイト内を検索", searchPlaceholder:"タイトル、タグ、キーワード", close:"閉じる", navigation:"メインナビゲーション", resources:"サイト情報", rss:"RSS", sitemap:"サイトマップ", privacy:"プライバシー設定", themeLabel:"外観", themeLight:"ライトテーマに切り替え", themeDark:"ダークテーマに切り替え", error404Title:"ページが見つかりません", error404Message:"このアドレスに公開済みのページはありません。", error403Title:"アクセスできません", error403Message:"このページを表示する権限がありません。", error5xxTitle:"サービスを利用できません", error5xxMessage:"リクエストを完了できませんでした。しばらくしてからもう一度お試しください。", errorHome:"ホームに戻る" }
+  en: { latest:"Latest updates", readMinutes:"min read", contents:"On this page", archive:"Archive", archiveCountPrefix:"Browse", archiveCountSuffix:"published posts", search:"Search", openSearch:"Open site search", searchLabel:"Search this site", searchPlaceholder:"Title, tag, or keyword", close:"Close", navigation:"Primary navigation", skipToContent:"Skip to content", menu:"Menu", menuOpen:"Open navigation", menuClose:"Close navigation", resources:"Site resources", rss:"RSS feed", sitemap:"Sitemap", privacy:"Privacy settings", themeLabel:"Appearance", themeLight:"Switch to light theme", themeDark:"Switch to dark theme", error404Title:"Page not found", error404Message:"This address does not point to a published page.", error403Title:"Access denied", error403Message:"You do not have permission to view this page.", error5xxTitle:"Service unavailable", error5xxMessage:"The site could not complete this request. Please try again later.", errorHome:"Return home" },
+  "zh-CN": { latest:"近期动态", readMinutes:"分钟阅读", contents:"本页目录", archive:"文章归档", archiveCountPrefix:"共收录", archiveCountSuffix:"篇文章", search:"搜索", openSearch:"打开站内搜索", searchLabel:"搜索关键词", searchPlaceholder:"输入标题、标签或关键词", close:"关闭", navigation:"主导航", skipToContent:"跳转到正文", menu:"菜单", menuOpen:"展开导航", menuClose:"收起导航", resources:"站点资源", rss:"RSS 订阅", sitemap:"站点地图", privacy:"隐私设置", themeLabel:"外观", themeLight:"切换为浅色主题", themeDark:"切换为深色主题", error404Title:"页面不存在", error404Message:"这个地址没有对应的已发布页面。", error403Title:"无权访问", error403Message:"你没有权限查看此页面。", error5xxTitle:"服务暂不可用", error5xxMessage:"网站暂时无法完成此请求，请稍后重试。", errorHome:"返回首页" },
+  "zh-TW": { latest:"近期動態", readMinutes:"分鐘閱讀", contents:"本頁目錄", archive:"文章歸檔", archiveCountPrefix:"共收錄", archiveCountSuffix:"篇文章", search:"搜尋", openSearch:"開啟站內搜尋", searchLabel:"搜尋關鍵字", searchPlaceholder:"輸入標題、標籤或關鍵字", close:"關閉", navigation:"主導覽", skipToContent:"跳至正文", menu:"選單", menuOpen:"展開導覽", menuClose:"收合導覽", resources:"網站資源", rss:"RSS 訂閱", sitemap:"網站地圖", privacy:"隱私設定", themeLabel:"外觀", themeLight:"切換為淺色主題", themeDark:"切換為深色主題", error404Title:"找不到頁面", error404Message:"這個網址沒有對應的已發布頁面。", error403Title:"無權存取", error403Message:"你沒有權限查看此頁面。", error5xxTitle:"服務暫時無法使用", error5xxMessage:"網站暫時無法完成此請求，請稍後再試。", errorHome:"返回首頁" },
+  ja: { latest:"最近の更新", readMinutes:"分で読めます", contents:"目次", archive:"記事一覧", archiveCountPrefix:"公開記事", archiveCountSuffix:"件", search:"検索", openSearch:"サイト内検索を開く", searchLabel:"サイト内を検索", searchPlaceholder:"タイトル、タグ、キーワード", close:"閉じる", navigation:"メインナビゲーション", skipToContent:"本文へ移動", menu:"メニュー", menuOpen:"ナビゲーションを開く", menuClose:"ナビゲーションを閉じる", resources:"サイト情報", rss:"RSS", sitemap:"サイトマップ", privacy:"プライバシー設定", themeLabel:"外観", themeLight:"ライトテーマに切り替え", themeDark:"ダークテーマに切り替え", error404Title:"ページが見つかりません", error404Message:"このアドレスに公開済みのページはありません。", error403Title:"アクセスできません", error403Message:"このページを表示する権限がありません。", error5xxTitle:"サービスを利用できません", error5xxMessage:"リクエストを完了できませんでした。しばらくしてからもう一度お試しください。", errorHome:"ホームに戻る" }
 };
 
 function selectLocaleValue(value, locale, fallback = []) {
@@ -531,7 +531,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const nextCache = {};
 
   // 2. 加载主题（含 extends 继承链、Token 覆盖与 Hooks）
-  const theme = await loadTheme(themesDir, config.theme?.name || "default", config.theme?.tokens, config.theme?.darkTokens, config.theme?.config);
+  const theme = await loadTheme(themesDir, config.theme?.name || "canvas", config.theme?.tokens, config.theme?.darkTokens, config.theme?.config);
   const extensions = await loadSiteExtensions(config, cwd, theme);
   validateDesignTokens(theme.tokens, String(config.site?.title || config.site?.url || "site"));
   if (Object.keys(theme.darkTokens || {}).length) validateDesignTokens({ ...theme.tokens, ...theme.darkTokens }, `${String(config.site?.title || config.site?.url || "site")} (dark)`);
@@ -720,6 +720,14 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     }
     nextCache[hash] = parsed;
     const tags = Array.isArray(parsed.data.tags) ? parsed.data.tags : [];
+    const categoryKey = String(parsed.data.category || "").trim().toLocaleLowerCase();
+    const seenTagKeys = new Set(categoryKey ? [categoryKey] : []);
+    const displayTags = tags.filter((tag) => {
+      const key = String(tag).trim().toLocaleLowerCase();
+      if (!key || seenTagKeys.has(key)) return false;
+      seenTagKeys.add(key);
+      return true;
+    });
     const language = String(parsed.data.lang || config.site.language || "en");
     const date = parsed.data.date || "2026-01-01";
     const sourceRoot = join(contentDir, kind === "post" ? "posts" : "pages");
@@ -746,7 +754,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       category: parsed.data.category || "技术",
       status: parsed.data.status || "已发布",
       tags,
-      tagsHtml: tags.map((t) => `<span class="ep-badge ep-badge--neutral">${escapeHtml(t)}</span>`).join(""),
+      tagsHtml: displayTags.map((t) => `<span class="ep-badge ep-badge--neutral">${escapeHtml(t)}</span>`).join(""),
       summary: parsed.excerpt,
       lang: language,
       canonical,

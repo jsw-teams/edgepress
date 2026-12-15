@@ -20,8 +20,8 @@ export default {
     { label: "关于", url: "/pages/about/" }
   ],
 
-  // 仅随包提供 default。站点可覆盖设计变量或自行编写自定义主题。
-  theme: { name: "default" },
+  // EdgePress Canvas 是官方主题。站点可覆盖设计变量或自行编写自定义主题。
+  theme: { name: "canvas" },
 
   // 构建与高并发性能参数
   build: {

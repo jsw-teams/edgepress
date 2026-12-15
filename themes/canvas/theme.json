@@ -1,0 +1,36 @@
+{
+  "name": "canvas",
+  "displayName": "EdgePress Canvas",
+  "version": "2026.12.18",
+  "description": "EdgePress's flexible official theme for editorial sites, project directories, and documentation.",
+  "slots": ["beforeHeader", "afterHeader", "sidebar", "afterContent", "beforeFooter"],
+  "tokens": {
+    "--ep-color-brand": "#314a83",
+    "--ep-color-brand-hover": "#243b6e",
+    "--ep-color-accent": "#b65a3e",
+    "--ep-color-canvas": "#f4f3ee",
+    "--ep-color-surface": "#fffefa",
+    "--ep-color-text": "#17232e",
+    "--ep-color-muted": "#5a6872",
+    "--ep-color-focus": "#3156c6",
+    "--ep-color-border": "#d9ddd8",
+    "--ep-color-code-surface": "#111a26",
+    "--ep-color-code-header": "#1a2736",
+    "--ep-color-code-border": "#334357",
+    "--ep-color-code-text": "#e8f0fa",
+    "--ep-color-code-muted": "#aab9cb",
+    "--ep-content-width": "1320px",
+    "--ep-prose-width": "72ch"
+  },
+  "darkTokens": {
+    "--ep-color-brand": "#b6c5ef",
+    "--ep-color-brand-hover": "#d3dcf7",
+    "--ep-color-accent": "#e19a7d",
+    "--ep-color-canvas": "#12171c",
+    "--ep-color-surface": "#1b2329",
+    "--ep-color-text": "#eff0ea",
+    "--ep-color-muted": "#b7c0bd",
+    "--ep-color-focus": "#bdcbf4",
+    "--ep-color-border": "#3c4849"
+  }
+}

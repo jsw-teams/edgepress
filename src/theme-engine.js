@@ -3,7 +3,7 @@
  *
  * 支持三层自由度：
  * 1. Token 级零代码换肤：site.config.js -> theme.tokens 自动生成 :root CSS 变量覆盖
- * 2. 子主题继承 ("extends": "default")：只覆盖你想改的 partial/layout/asset，其余自动回退父主题
+ * 2. 子主题继承 ("extends": "canvas")：只覆盖你想改的 partial/layout/asset，其余自动回退父主题
  * 3. 完全自定义能力：
  *    - 模板语法：{{var}} (转义), {{{raw}}} (原样 HTML), {{> partial}}, {{slot:name}},
  *      {{#if expr}}...{{else}}...{{/if}}, {{#each list}}...{{/each}}
@@ -183,7 +183,7 @@ function expandEachBlocks(source, context, slots, helpers) {
 export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, userDarkTokenOverrides = {}, userThemeConfig = {}) {
   const chain = [];
   const visited = new Set();
-  let currentName = themeName || "default";
+  let currentName = themeName || "canvas";
 
   while (currentName) {
     if (visited.has(currentName)) {
@@ -191,7 +191,7 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
     }
     visited.add(currentName);
     let dir = resolve(themesRoot, currentName);
-    if (!(await exists(join(dir, "theme.json"))) && currentName === "default") dir = resolve(builtInThemeRoot, "default");
+    if (!(await exists(join(dir, "theme.json"))) && currentName === "canvas") dir = resolve(builtInThemeRoot, "canvas");
     const resolvedManifestPath = join(dir, "theme.json");
     if (!(await exists(resolvedManifestPath))) {
       throw new Error(`Theme "${currentName}" missing theme.json at ${resolvedManifestPath}`);

@@ -34,7 +34,7 @@ export default {
     url: "https://example.com",
     language: "en"
   },
-  theme: { name: "default" }
+  theme: { name: "canvas" }
 };
 ~~~
 
@@ -76,7 +76,7 @@ Component attributes have explicit types and allowed values, so generation catch
 
 ## Shape the site
 
-The official default theme is ready to use and shows how EdgePress layouts and components fit together. You can start with it, create a separate theme, or reuse selected default files.
+EdgePress Canvas is the official theme and is ready to use. It shows how EdgePress layouts, responsive navigation, reading tools, and components fit together. You can use it as-is, customize its design tokens, or extend it with a separate theme.
 
 Most sites need no custom JavaScript. For a small interactive component, add a short ESM module under plugins/ and edit it directly. See [theme development](docs/THEME_DEV.md) and [plugins](docs/PLUGINS.md).
 

@@ -13,7 +13,7 @@ content/
     index.md
 ```
 
-`site.config.js` selects the official default theme and the output folder:
+`site.config.js` selects the official EdgePress Canvas theme and the output folder:
 
 ```js
 export default {
@@ -22,7 +22,7 @@ export default {
     url: "https://example.com",
     language: "en"
   },
-  theme: { name: "default" },
+  theme: { name: "canvas" },
   build: {
     contentDir: "content",
     staticDir: "static",

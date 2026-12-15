@@ -1,29 +1,46 @@
 ---
-title: "主题二次开发指南"
+title: "EdgePress Canvas 主题定制指南"
 date: "2026-11-28"
 category: "文档"
 tags: [主题开发, ThemeSDK]
-summary: "三层自由度：10 秒 Token 换肤、子主题局部继承、完整自定义布局与生命周期 Hooks。"
+summary: "先调整 Canvas 设计令牌，再按需覆盖布局、区块和构建钩子。"
 ---
 
-## Level 1：零代码 Token 换肤（10 秒完成）
+## 先从站点配置调整样式
 
-直接打开根目录 `site.config.js`，修改 `theme.tokens` 即可覆盖全局主色、圆角或内容宽度：
+在根目录的 `site.config.js` 中使用官方主题 `canvas`，并覆盖需要调整的设计令牌：
 
 ```js
 theme: {
-  name: "default",
+  name: "canvas",
   tokens: {
-    "--ep-accent": "#0f766e",
-    "--ep-radius-inner": "8px"
+    "--ep-color-brand": "#315f46",
+    "--ep-color-accent": "#a45535",
+    "--ep-content-width": "1280px"
   }
 }
 ```
 
-## Level 2：直接创建主题文件
+Canvas 已提供完整的页面布局、响应式菜单、深浅色模式和目录。先通过令牌调整颜色、字体和内容宽度，不需要复制整个主题。
 
-在 `themes/my-theme/` 下直接编写 `theme.json`、`layouts/` 和 `assets/` 文件，然后在 `site.config.js` 设置 `theme.name`。主题可以选择从 `default` 继承缺少的模板与资源；默认主题本身保持独立，可直接修改，不需要先运行生成命令。
+## 按需添加子主题
 
-## Level 3：命名插槽与 Hooks
+在 `themes/my-theme/theme.json` 中直接编写主题清单，并设置 `"extends": "canvas"`。只覆盖有意定制的文件；缺少的布局、局部模板、区块、资源和语言文件都会继承 Canvas。随后在 `site.config.js` 中设置 `theme.name` 为 `my-theme`。
 
-通过 `theme.hooks.js` 中的 `provideSlots(context)` 和 `transformHtml(html, context)`，你可以向 `beforeHeader`、`afterHeader`、`sidebar`、`afterContent`、`beforeFooter` 插槽提供自定义内容，或按需处理 HTML。
+使用子主题布局、局部模板和 CSS 时，直接编辑 `themes/my-theme/` 内的文件，再运行 `edgepress g` 查看生成结果。
+
+## 添加可复用的 Markdoc 区块
+
+在 `theme.json` 中声明区块名称与属性类型，再在 `blocks/` 下添加对应模板。文章内容继续使用标准 Markdown，只有需要重复呈现的部分才写 Markdoc 标签。
+
+```md
+&#123;% notice title="发布前检查" tone="warning" %}
+检查页面标题、描述和链接。
+&#123;% /notice %&#125;
+```
+
+区块属性可以使用字符串、数字、布尔值、数组、对象或枚举。枚举必须声明允许值。完整示例见 [主题开发文档](../../docs/THEME_DEV.md)。
+
+## 添加构建钩子
+
+在 `theme.hooks.js` 中导出 `provideSlots(context)`、`transformHtml(html, context)` 等受支持钩子。模板和钩子在构建时运行；仅返回经过转义且可信的 HTML。

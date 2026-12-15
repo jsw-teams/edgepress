@@ -1,0 +1,120 @@
+:root {
+  color-scheme: light dark;
+  --ep-font-body: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --ep-font-heading: "Iowan Old Style", "Palatino Linotype", "Noto Serif", Georgia, serif;
+  --ep-font-reading: ui-serif, Georgia, "Noto Serif CJK SC", "Songti SC", serif;
+  --ep-font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --ep-line-body: 1.68;
+  --ep-content-width: 1320px;
+  --ep-prose-width: 72ch;
+  --ep-text-xs: .78rem;
+  --ep-text-sm: .9rem;
+  --ep-text-base: 1rem;
+  --ep-text-lg: 1.25rem;
+  --ep-text-xl: clamp(2.2rem, 5vw, 4.25rem);
+  --ep-space-1: .25rem;
+  --ep-space-2: .5rem;
+  --ep-space-3: .75rem;
+  --ep-space-4: 1rem;
+  --ep-space-5: 1.25rem;
+  --ep-space-6: 1.5rem;
+  --ep-space-7: 1.75rem;
+  --ep-space-8: 2rem;
+  --ep-space-9: 2.25rem;
+  --ep-space-10: 2.5rem;
+  --ep-space-11: 2.75rem;
+  --ep-space-12: 3rem;
+  --ep-radius-sm: .35rem;
+  --ep-radius-md: .65rem;
+  --ep-radius-lg: 1rem;
+  --ep-radius-pill: 999px;
+  --ep-duration-fast: 120ms;
+  --ep-duration-normal: 180ms;
+  --ep-ease-standard: cubic-bezier(.2, .7, .2, 1);
+
+  --ep-color-brand: #314a83;
+  --ep-color-brand-hover: #243b6e;
+  --ep-color-accent: #b65a3e;
+  --ep-color-on-brand: #fff;
+  --ep-color-canvas: #f4f3ee;
+  --ep-color-surface: #fffefa;
+  --ep-color-surface-muted: #ecebe4;
+  --ep-color-surface-raised: #fffefa;
+  --ep-color-surface-highlight: #f7f5ed;
+  --ep-color-text: #17232e;
+  --ep-color-muted: #5a6872;
+  --ep-color-border: #d9ddd8;
+  --ep-color-border-strong: #aeb9b5;
+  --ep-color-code-surface: #111a26;
+  --ep-color-code-header: #1a2736;
+  --ep-color-code-border: #334357;
+  --ep-color-code-text: #e8f0fa;
+  --ep-color-code-muted: #aab9cb;
+  --ep-color-success: #236c4b;
+  --ep-color-warning: #835414;
+  --ep-color-danger: #aa352c;
+  --ep-color-focus: #3156c6;
+  --ep-shadow-overlay: 0 24px 72px rgb(23 35 46 / .2);
+  --ep-shadow-raised: 0 1px 2px rgb(23 35 46 / .035), 0 10px 30px rgb(23 35 46 / .075);
+  --ep-shadow-hover: 0 4px 12px rgb(23 35 46 / .08), 0 22px 42px rgb(23 35 46 / .13);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme-mode]) {
+    color-scheme: dark;
+    --ep-color-brand: #b6c5ef;
+    --ep-color-brand-hover: #d3dcf7;
+    --ep-color-accent: #e19a7d;
+    --ep-color-on-brand: #1a263a;
+    --ep-color-canvas: #12171c;
+    --ep-color-surface: #1b2329;
+    --ep-color-surface-muted: #252d32;
+    --ep-color-surface-raised: #20292f;
+    --ep-color-surface-highlight: #29343a;
+    --ep-color-text: #eff0ea;
+    --ep-color-muted: #b7c0bd;
+    --ep-color-border: #3c4849;
+    --ep-color-border-strong: #5b6968;
+    --ep-color-code-surface: #080e15;
+    --ep-color-code-header: #121b27;
+    --ep-color-code-border: #29384a;
+    --ep-color-code-text: #e8f0fa;
+    --ep-color-code-muted: #aab9cb;
+    --ep-color-success: #8ad5aa;
+    --ep-color-warning: #edc176;
+    --ep-color-danger: #ffaaa1;
+    --ep-color-focus: #bdcbf4;
+    --ep-shadow-overlay: 0 24px 72px rgb(0 0 0 / .58);
+    --ep-shadow-raised: 0 1px 2px rgb(0 0 0 / .27), 0 10px 30px rgb(0 0 0 / .24);
+    --ep-shadow-hover: 0 4px 12px rgb(0 0 0 / .34), 0 22px 42px rgb(0 0 0 / .4);
+  }
+}
+
+html[data-theme-mode="dark"] {
+  color-scheme: dark;
+  --ep-color-brand: #b6c5ef;
+  --ep-color-brand-hover: #d3dcf7;
+  --ep-color-accent: #e19a7d;
+  --ep-color-on-brand: #1a263a;
+  --ep-color-canvas: #12171c;
+  --ep-color-surface: #1b2329;
+  --ep-color-surface-muted: #252d32;
+  --ep-color-surface-raised: #20292f;
+  --ep-color-surface-highlight: #29343a;
+  --ep-color-text: #eff0ea;
+  --ep-color-muted: #b7c0bd;
+  --ep-color-border: #3c4849;
+  --ep-color-border-strong: #5b6968;
+  --ep-color-code-surface: #080e15;
+  --ep-color-code-header: #121b27;
+  --ep-color-code-border: #29384a;
+  --ep-color-code-text: #e8f0fa;
+  --ep-color-code-muted: #aab9cb;
+  --ep-color-success: #8ad5aa;
+  --ep-color-warning: #edc176;
+  --ep-color-danger: #ffaaa1;
+  --ep-color-focus: #bdcbf4;
+  --ep-shadow-overlay: 0 24px 72px rgb(0 0 0 / .58);
+  --ep-shadow-raised: 0 1px 2px rgb(0 0 0 / .27), 0 10px 30px rgb(0 0 0 / .24);
+  --ep-shadow-hover: 0 4px 12px rgb(0 0 0 / .34), 0 22px 42px rgb(0 0 0 / .4);
+}
+html[data-theme-mode="light"] { color-scheme: light; }

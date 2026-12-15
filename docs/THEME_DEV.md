@@ -1,6 +1,6 @@
 # Theme development
 
-Themes own page HTML and presentation. Extend the official `default` theme, then edit only the files that need to look or behave differently.
+Themes own page HTML and presentation. Extend the official `canvas` theme, then edit only the files that need to look or behave differently.
 
 ## Add a theme by editing files
 
@@ -10,7 +10,7 @@ Create a folder such as `themes/field-notes/` with a manifest:
 {
   "name": "field-notes",
   "version": "1.0.0",
-  "extends": "default",
+  "extends": "canvas",
   "description": "A site-specific visual layer",
   "tokens": {
     "--ep-color-brand": "#744a28",
@@ -22,7 +22,7 @@ Create a folder such as `themes/field-notes/` with a manifest:
 }
 ```
 
-Set `theme: { name: "field-notes" }` in `site.config.js`. The theme inherits missing layouts, partials, blocks, assets, locales, and hooks from `default`. Edit tokens first; override a layout or add CSS only when the site needs a different design.
+Set `theme: { name: "field-notes" }` in `site.config.js`. The theme inherits missing layouts, partials, blocks, assets, locales, and hooks from `canvas`. Edit tokens first; override a layout or add CSS only when the site needs a different design.
 
 ## Add a reusable content tag
 
@@ -63,7 +63,7 @@ Attribute types are `string`, `number`, `boolean`, `array`, `object`, and `enum`
 
 ## Layouts and page slots
 
-The default theme uses `beforeHeader`, `afterHeader`, `sidebar`, `afterContent`, and `beforeFooter` as global hook slots. A theme hook can fill these through `provideSlots(context)`. Use page-authored `slot` blocks for page-specific content regions.
+EdgePress Canvas uses `beforeHeader`, `afterHeader`, `sidebar`, `afterContent`, and `beforeFooter` as global hook slots. A theme hook can fill these through `provideSlots(context)`. Use page-authored `slot` blocks for page-specific content regions.
 
 Frontmatter `layout: portfolio-home` selects `themes/field-notes/layouts/portfolio-home.html`. A page can send ordinary Markdown to named layout slots:
 

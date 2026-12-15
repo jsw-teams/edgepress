@@ -26,9 +26,9 @@ test("theme helper, highlight, and lifecycle hooks run during a static build", a
   const cacheDir = join(root, ".edgepress");
   try {
     await mkdir(join(contentDir, "pages"), { recursive: true });
-    await cp(resolve(process.cwd(), "themes/default"), join(themesDir, "default"), { recursive: true });
+    await cp(resolve(process.cwd(), "themes/canvas"), join(themesDir, "canvas"), { recursive: true });
     await mkdir(join(customDir, "layouts"), { recursive: true });
-    await writeFile(join(customDir, "theme.json"), JSON.stringify({ name: "custom", version: "1", extends: "default" }));
+    await writeFile(join(customDir, "theme.json"), JSON.stringify({ name: "custom", version: "1", extends: "canvas" }));
     await writeFile(join(customDir, "layouts/home.html"), [
       '<!doctype html>',
       '<html lang="{{site.language}}"><head>{{> head}}</head>',
@@ -68,14 +68,14 @@ test("theme helper, highlight, and lifecycle hooks run during a static build", a
     assert.ok(themeStylesheet >= 0 && themeStylesheet < accessibilityStylesheet, "theme CSS loads before accessibility overrides");
     const accessibilityFile = (await readdir(join(outputDir, "assets"))).find((name) => name.startsWith("ep-accessibility.") && name.endsWith(".css"));
     const accessibilityCss = await readFile(join(outputDir, "assets", accessibilityFile), "utf8");
-    assert.match(html, /<a class="ep-skip-link" href="#main-content">Skip to main content<\/a>/);
+    assert.match(html, /<a class="ep-skip-link" href="#main-content">Skip to content<\/a>/);
     assert.match(html, /data-theme-toggle/);
     assert.match(html, /ep-theme-mode/);
     assert.match(html, /&lt;span&gt;Ready&lt;\/span&gt;/);
     assert.match(html, /<em>Ready<\/em>/);
     assert.match(html, /<span class="highlight-js">const answer = 42;<\/span>/);
     assert.match(accessibilityCss, /\.ep-skip-link:focus-visible/);
-    assert.doesNotMatch(html, /<svg\b/i);
+    assert.match(html, /class="ep-theme-icon"/);
     assert.equal(await readFile(join(outputDir, "theme-hook.txt"), "utf8"), "after");
   } finally { await rm(root, { recursive: true, force: true }); }
 });
@@ -89,10 +89,10 @@ test("theme block templates, site data, section slots, defaults, and per-page la
   try {
     await mkdir(join(contentDir, "pages"), { recursive: true });
     await mkdir(join(contentDir, "data"), { recursive: true });
-    await cp(resolve(process.cwd(), "themes/default"), join(themesDir, "default"), { recursive: true });
+    await cp(resolve(process.cwd(), "themes/canvas"), join(themesDir, "canvas"), { recursive: true });
     await mkdir(join(customDir, "blocks"), { recursive: true });
     await mkdir(join(customDir, "layouts"), { recursive: true });
-    await writeFile(join(customDir, "theme.json"), JSON.stringify({ name: "custom", version: "1.0.0", extends: "default", defaults: { accent: "copper" }, markdownBlocks: {
+    await writeFile(join(customDir, "theme.json"), JSON.stringify({ name: "custom", version: "1.0.0", extends: "canvas", defaults: { accent: "copper" }, markdownBlocks: {
       "project-list": { template: "blocks/project-list.html", selfClosing: true, attributes: { from: { type: "string", required: true }, title: { type: "string", required: true } } },
       "page-list": { template: "blocks/page-list.html", selfClosing: true, attributes: { from: { type: "string", required: true } } }
     } }));
@@ -121,7 +121,7 @@ test("site plugins register Markdoc tags, helpers, filters, generators, route as
   try {
     await mkdir(join(contentDir, "pages"), { recursive: true });
     await mkdir(join(root, "plugins"), { recursive: true });
-    await cp(resolve(process.cwd(), "themes/default"), join(themesDir, "default"), { recursive: true });
+    await cp(resolve(process.cwd(), "themes/canvas"), join(themesDir, "canvas"), { recursive: true });
     await writeFile(join(root, "plugins", "demo.js"), [
       'export function register(api) {',
       '  api.addBlock("notice", { attributes: { title: { type: "string", required: true } }, render: ({ attrs, body, escapeHtml, html }) => html("aside", { class: "plugin-notice" }, "<h2>" + escapeHtml(attrs.title) + "</h2>" + body) });',
@@ -137,7 +137,7 @@ test("site plugins register Markdoc tags, helpers, filters, generators, route as
     await writeFile(join(contentDir, "pages", "home.md"), ["---", "title: Home", "homepage: true", "url: /", "---", "", "# Home", "Filter target", "{% strong-label label=\"Safe\" /%}", "{% notice title=\"Notice\" %}", "Body", "{% /notice %}"].join("\n"));
     await mkdir(join(contentDir, "data"), { recursive: true });
     await writeFile(join(contentDir, "data", "projects.json"), JSON.stringify([{ slug: "alpha" }]));
-    const config = { ...baseConfig, plugins: ["./plugins/demo.js"], theme: { name: "default" }, build: { ...baseConfig.build, contentDir, themesDir, outputDir, cacheDir: join(root, ".edgepress"), staticDir: undefined, assetsDir: undefined, incremental: false } };
+    const config = { ...baseConfig, plugins: ["./plugins/demo.js"], theme: { name: "canvas" }, build: { ...baseConfig.build, contentDir, themesDir, outputDir, cacheDir: join(root, ".edgepress"), staticDir: undefined, assetsDir: undefined, incremental: false } };
     await buildSite(config, root);
     const home = await readFile(join(outputDir, "index.html"), "utf8");
     const generated = await readFile(join(outputDir, "generated", "index.html"), "utf8");

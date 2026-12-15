@@ -1,0 +1,22 @@
+{{slot:beforeHeader}}
+<a class="ep-skip-link" href="#main-content">{{site.ui.skipToContent}}</a>
+<header class="ep-header" data-menu-open="false">
+  <div class="ep-container ep-header-inner">
+    <a class="ep-brand" href="/" aria-label="{{site.title}}">
+      <span class="ep-brand-mark" aria-hidden="true">{{#if site.logo}}<img src="{{site.logo}}" alt="" data-ep-essential>{{else}}{{site.brandMark}}{{/if}}</span>
+      <span class="ep-brand-name">{{#if site.headerLabel}}{{site.headerLabel}}{{else}}{{site.title}}{{/if}}</span>
+    </a>
+    <button class="ep-nav-toggle" type="button" data-nav-toggle data-label-open="{{site.ui.menuOpen}}" data-label-close="{{site.ui.menuClose}}" aria-controls="ep-header-menu" aria-expanded="false" aria-label="{{site.ui.menuOpen}}" hidden>
+      <span class="ep-nav-toggle__icon" aria-hidden="true"><span></span><span></span><span></span></span>
+    </button>
+    <div class="ep-header-menu" id="ep-header-menu">
+      <nav class="ep-nav" id="ep-primary-navigation" aria-label="{{site.ui.navigation}}">{{{site.navHtml}}}</nav>
+      <div class="ep-header-actions" id="ep-header-actions">
+        {{{site.languageSelectorHtml}}}
+        <button class="ep-theme-toggle" type="button" data-theme-toggle data-label-light="{{site.ui.themeLight}}" data-label-dark="{{site.ui.themeDark}}" aria-label="{{site.ui.themeLabel}}" aria-pressed="false">
+          <span class="ep-theme-icon" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+  </div>
+</header>
