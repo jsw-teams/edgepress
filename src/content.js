@@ -179,7 +179,9 @@ export function minifyCss(css) {
   return String(css || "")
     .replace(/\/\*(?!\!)[\s\S]*?\*\//g, "")
     .replace(/\s+/g, " ")
-    .replace(/\s*([{}:;,>~+])\s*/g, "$1")
+    .replace(/\s*([{};,>~+])\s*/g, "$1")
+    // A space before :is(), :where(), :focus, etc. can be a descendant combinator.
+    .replace(/:\s+/g, ":")
     .replace(/;}/g, "}")
     .trim();
 }

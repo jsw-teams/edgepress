@@ -72,3 +72,15 @@ test("only Canvas's implicit recent feed yields to an unfiltered native authored
   await buildSite({ ...config, homeFeed: { enabled: false } }, root);
   assert.equal(((await html()).match(/href="\/first-post\/"/g) || []).length, 2, "intentional authored links stay unchanged");
 });
+
+test("plain body text is available for metadata but does not reappear in the Canvas page header", async (t) => {
+  const { root, write, html, config } = await fixture(t);
+  await write("pages", "plain", "---\ntitle: Plain guide\nurl: /plain/\n---\n\nInstructions belong in the body.\n");
+  await write("pages", "authored", "---\ntitle: Authored guide\nurl: /authored/\ndescription: A deliberate deck.\n---\n\nA deliberate deck.\n\nDetails belong in the body.\n");
+  await buildSite(config, root);
+  const plain = await html("plain");
+  assert.match(plain, /<meta name="description" content="Instructions belong in the body\."/);
+  assert.match(plain, /<header class="ep-page-header"><div><h1>Plain guide<\/h1><\/div><\/header>\s*<p>Instructions belong in the body\.<\/p>/);
+  const authored = await html("authored");
+  assert.match(authored, /<header class="ep-page-header"><div><h1>Authored guide<\/h1><p>A deliberate deck\.<\/p><\/div><\/header>\s*<p>Details belong in the body\.<\/p>/);
+});

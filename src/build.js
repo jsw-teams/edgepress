@@ -68,7 +68,7 @@ function stripRedundantPageIntro(html, page = {}) {
     output = output.slice(0, firstHeading.index) + anchor + output.slice(firstHeading.index + firstHeading[0].length);
   }
 
-  const description = normalizeVisibleText(page.description || page.summary);
+  const description = normalizeVisibleText(Object.hasOwn(page, "authoredDescription") ? page.authoredDescription : page.description || page.summary);
   if (description) {
     const paragraphs = [...output.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)];
     const duplicate = paragraphs.find((match) => normalizeVisibleText(match[1]) === description);
@@ -782,6 +782,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       tags,
       tagsHtml: displayTags.map((t) => `<span class="ep-badge ep-badge--neutral">${escapeHtml(t)}</span>`).join(""),
       summary: parsed.excerpt,
+      authoredDescription: [parsed.data.summary, parsed.data.description].find((value) => typeof value === "string" && value.trim()) || "",
       lang: language,
       canonical,
       translationKey: String(parsed.data.translationKey || parsed.data.translation || ""),
@@ -817,7 +818,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const hasCodeBlocks = [...posts, ...pages].some((doc) => doc.html.includes("data-copy-code"));
   const hasElementIcons = [...posts, ...pages].some((doc) => doc.html.includes("data-ep-icon="));
   const configuredIcons = Array.isArray(config.theme?.icons) ? config.theme.icons : [];
-  const usesIcons = hasCodeBlocks || hasElementIcons || siteSearchEnabled || configuredIcons.length > 0;
+  const languageIconEnabled = config.i18n?.languageSelector === true && new Set([config.i18n?.defaultLanguage || config.site.defaultLanguage || config.site.language || "en", ...posts.map(({ lang }) => lang), ...pages.map(({ lang }) => lang)]).size > 1;
+  const usesIcons = hasCodeBlocks || hasElementIcons || siteSearchEnabled || languageIconEnabled || configuredIcons.length > 0;
   const hasTocPages = [...posts, ...pages].some((page) => tocPlugin.isEnabledForPage(page));
   const runtimeOut = assetsOutDir;
   const runtimeManifestFile = join(cacheDir, "runtime-assets.json");
@@ -845,6 +847,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       ...configuredIcons
     ]);
     if (hasCodeBlocks) requestedIcons.add("copy");
+    if (languageIconEnabled) requestedIcons.add("world");
     if (siteSearchEnabled) { requestedIcons.add("search"); requestedIcons.add("x"); }
     const emitted = await writeTablerIconAssets(requestedIcons, runtimeOut);
     runtimeUrls.icons = emitted.href;
@@ -947,10 +950,15 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     return home?.url || `/${language.toLowerCase()}/`;
   }
 
+  function languageSelectorLabel(language) {
+    const label = { en: "Language", "zh-CN": "语言", "zh-TW": "語言", ja: "言語" }[localeFamily(language)] || "Language";
+    return selectLocaleValue(config.i18n?.languageSelectorLabel, language, label) || label;
+  }
+
   function buildLanguageSelectorHtml(language, docs) {
     if (config.i18n?.languageSelector !== true || archiveLanguages.length < 2) return "";
     const labels = config.i18n?.languageNames || {};
-    const selectorLabel = selectLocaleValue(config.i18n?.languageSelectorLabel, language, "Language");
+    const selectorLabel = languageSelectorLabel(language);
     const links = archiveLanguages.map((targetLanguage) => {
       const doc = docs.find((entry) => entry.lang === targetLanguage);
       const href = doc?.url || localizedHomeUrl(targetLanguage);
@@ -1025,6 +1033,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         direction: pageDirection(language, config.i18n?.directions?.[language] || config.site.direction),
         ui: { ...ui, appearance: APPEARANCE_STRINGS[localeFamily(language)] },
         homeFeedHeading,
+        languageSelectorLabel: languageSelectorLabel(language),
         languageSelectorHtml: buildLanguageSelectorHtml(language, languageDocs),
         dataSaver: pageDataSaver,
         postCount: localPosts.length,
@@ -1181,7 +1190,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     ,
     ...generatedPages.map((page) => () => {
       if (!/^\/(?:[A-Za-z0-9._~-]+\/)*$/.test(page.url) || page.url.includes("..")) throw new Error(`Generator returned an unsafe URL: ${page.url}`);
-      return emitPage(page.url, page.layout, { lang: config.site.language || defaultLanguage, ...page, kind: page.kind || "page", title: page.title || "", heading: page.title || "", description: page.description || page.summary || "", summary: page.summary || page.description || "", html: page.html || "", toc: [], hasToc: false });
+      return emitPage(page.url, page.layout, { lang: config.site.language || defaultLanguage, ...page, kind: page.kind || "page", title: page.title || "", heading: page.title || "", description: page.description || page.summary || "", authoredDescription: page.authoredDescription ?? (page.description || page.summary || ""), summary: page.summary || page.description || "", html: page.html || "", toc: [], hasToc: false });
     })
   ];
 
@@ -1249,6 +1258,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         title,
         heading: title,
         description: message,
+        authoredDescription: message,
         html: pageHtml,
         canonical: "",
         hreflangHtml: ""

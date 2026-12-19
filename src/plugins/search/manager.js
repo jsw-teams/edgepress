@@ -30,11 +30,12 @@
   key.setAttribute("aria-hidden", "true");
   trigger.append(icon("search"), make("span", "ep-search-trigger-label", ui.open), key);
   const target = document.querySelector(".ep-header-actions");
-  if (target) target.append(trigger);
+  if (target?.hasAttribute("data-ep-header-tools")) target.prepend(trigger);
+  else if (target) target.append(trigger);
   else { trigger.classList.add("ep-search-trigger-floating"); document.body.append(trigger); }
   const menuToggle = target?.closest(".ep-header-inner")?.querySelector(":scope > .ep-nav-toggle");
   let mobileTrigger = null;
-  if (menuToggle) {
+  if (menuToggle && !target.hasAttribute("data-ep-header-tools")) {
     mobileTrigger = trigger.cloneNode(true);
     mobileTrigger.classList.add("ep-search-trigger-mobile");
     trigger.classList.add("ep-search-trigger-desktop");
@@ -192,6 +193,7 @@
     if (dialog.open) { input.focus(); return; }
     if (document.querySelector("dialog:modal")) return;
     opener = source || document.activeElement;
+    document.dispatchEvent(new Event("ep:search-open"));
     dialog.showModal();
     document.documentElement.classList.add("ep-search-open");
     input.focus();
