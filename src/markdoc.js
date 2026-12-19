@@ -415,6 +415,9 @@ function renderComponent(node, config, options, name, definition = {}) {
       const html = defaultFrame(name, attrs, context.slots).replace(/^<article\b/, `<${options.entryTagStack.at(-1)}`).replace(/<\/article>$/, `</${options.entryTagStack.at(-1)}>`);
       return rawHtml(html);
     }
+    if (name === "collection" && attrs.from === "posts" && !attrs.lang && !attrs.tag && !attrs.category && attrs.limit == null) {
+      options.noteCompletePostIndex?.(node);
+    }
     return rawHtml(renderBuiltinBlock(name, context, options));
   }
   const tag = /^[a-z][a-z0-9-]{0,20}$/.test(definition.tag || "section") ? definition.tag || "section" : "section";
@@ -590,8 +593,12 @@ export function renderMarkdown(markdown, options = {}) {
   const source = String(markdown || "").replace(/\r\n?/g, "\n");
   const ast = Markdoc.parse(source, { location: true });
   const toc = [];
+  const topLevel = new Set(ast.children);
+  let hasCompletePostIndex = false;
   const headingIds = options.headingIds instanceof Map ? options.headingIds : new Map();
-  const config = buildConfig(options, toc, headingIds);
+  const config = buildConfig({ ...options, noteCompletePostIndex(node) {
+    if (topLevel.has(node)) hasCompletePostIndex = true;
+  } }, toc, headingIds);
   const findings = Markdoc.validate(ast, config);
   const failures = findings.filter(({ error }) => ["error", "critical"].includes(error.level));
   if (failures.length) {
@@ -614,7 +621,7 @@ export function renderMarkdown(markdown, options = {}) {
       body.push(node.transform(config));
     }
   }
-  return { html: renderHtmlTree(body), toc, slots };
+  return { html: renderHtmlTree(body), toc, slots, hasCompletePostIndex };
 }
 
 export { blockNames };

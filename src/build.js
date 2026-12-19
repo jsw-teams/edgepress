@@ -666,6 +666,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     }
   }
   const dataDigest = sha256(JSON.stringify(siteDataFiles));
+  const docIndexDigest = sha256(JSON.stringify(docIndex));
   const resolveBlockItems = (name, attrs, source, language) => {
     const from = String(attrs.from || "");
     let items = [];
@@ -707,14 +708,18 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const hash = sha256(`${engineStamp}\0${theme.stamp}\0${extensions.stamp}\0${dataDigest}\0${raw}`);
     const slug = basename(file, ".md");
     let parsed = renderCache[hash];
-    if (!parsed) {
+    if (!parsed || (parsed.docIndexDigest && parsed.docIndexDigest !== docIndexDigest)) {
+      let usesDocumentIndex = false;
       const markdownSource = await extensions.run("beforeRender", body, { kind, file, data });
       const source = typeof markdownSource === "string" ? markdownSource : body;
       const renderOptions = {
         themeBlocks: theme.markdownBlocks,
         renderBlock: (name, context) => theme.renderMarkdownBlock(name, { ...context, language: data.lang || config.site.language || "en" }),
         blockRenderers: extensions.blocks,
-        resolveBlockItems: (name, attrs) => resolveBlockItems(name, attrs, source, data.lang || config.site.language),
+        resolveBlockItems: (name, attrs) => {
+          if (/^(?:all$|(?:pages|posts)(?::|$))/.test(String(attrs.from || ""))) usesDocumentIndex = true;
+          return resolveBlockItems(name, attrs, source, data.lang || config.site.language);
+        },
         source,
         file,
         language: data.lang || config.site.language || "en",
@@ -729,6 +734,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         html: rendered.html,
         toc: rendered.toc,
         templateSlots: rendered.slots,
+        hasCompletePostIndex: rendered.hasCompletePostIndex,
+        ...(usesDocumentIndex ? { docIndexDigest } : {}),
         readMinutes: estimateReadMinutes(plain),
         excerpt: data.summary || data.description || plain.slice(0, 140)
       };
@@ -786,6 +793,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       body: parsed.body,
       toc: parsed.toc,
       templateSlots: parsed.templateSlots || {},
+      hasCompletePostIndex: parsed.hasCompletePostIndex === true,
       tocEnabled: kind === "post" ? parsed.data.toc !== false : parsed.data.toc === true,
       draft: Boolean(parsed.data.draft),
       layout: parsed.data.layout || (kind === "post" ? "post" : "page"),
@@ -1044,6 +1052,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       templateSlots: pageData.templateSlots || {},
       posts: localPosts,
       recentPosts: !homeFeedEnabled || recentPostGroups.length ? [] : localPosts.slice(0, 6),
+      showCanvasRecentFeed: homeFeedEnabled && !(config.homeFeed == null && pageData.hasCompletePostIndex),
       recentPostGroups
     });
     html = ensureSkipLink(html, language);
