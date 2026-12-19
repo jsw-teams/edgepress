@@ -1,0 +1,61 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import baseConfig from "../site.config.js";
+import { buildSite } from "../src/build.js";
+
+test("Canvas emits a native appearance chooser and generates the TOC before JS runs", async () => {
+  const root = await mkdtemp(join(tmpdir(), "edgepress-reading-controls-"));
+  const contentDir = join(root, "content");
+  const outputDir = join(root, "dist");
+  const doc = ({ name, lang = "en", toc = "" }) => [
+    "---", "title: Reading " + name, "url: /" + name + "/", "lang: " + lang, toc, "---", "",
+    "## First & second {#overview}", "", "Body", "", "### Details {#details}", "", "More."
+  ].filter((line, i) => i !== 4 || toc).join("\n");
+  try {
+    await mkdir(join(contentDir, "pages"), { recursive: true });
+    await mkdir(join(contentDir, "posts"), { recursive: true });
+    for (const [type, page] of [
+      ["posts", { name: "article" }],
+      ["posts", { name: "no-toc", toc: "toc: false" }],
+      ["pages", { name: "manual", lang: "zh-CN", toc: "toc: true" }],
+      ["pages", { name: "standard-page" }]
+    ]) await writeFile(join(contentDir, type, page.name + ".md"), doc(page), "utf8");
+    await buildSite({
+      ...baseConfig,
+      site: { ...baseConfig.site, language: "en" },
+      plugins: { search: { enabled: false }, toc: { enabled: true } },
+      i18n: { defaultLanguage: "en" },
+      privacy: { consent: { enabled: false } },
+      build: {
+        ...baseConfig.build,
+        contentDir, outputDir, staticDir: null, assetsDir: null,
+        cacheDir: join(root, ".edgepress"), incremental: false
+      }
+    }, root);
+
+    const article = await readFile(join(outputDir, "article", "index.html"), "utf8");
+    assert.match(article, /<details class="ep-toc" data-ep-toc open><summary[^>]*>On this page<\/summary>/);
+    assert.match(article, /<a href="#overview">First &amp; second<\/a>/);
+    assert.match(article, /<li class="level-3"><a href="#details">Details<\/a>/);
+    assert.ok(article.indexOf("data-ep-toc") < article.indexOf("ep-reading-column"));
+    assert.match(article, /<script defer src="\/assets\/ep-toc\.[a-f0-9]+\.js"><\/script>/);
+    assert.match(article, /<script src="\/assets\/theme-init\.[a-f0-9]+\.js"><\/script>\s+<link rel="stylesheet"/);
+    assert.doesNotMatch(article, /<script\b(?![^>]*(?:src=|type="application\/ld\+json"))[^>]*>/);
+    for (const mode of ["system", "light", "dark"]) {
+      assert.ok(article.includes('name="ep-appearance" type="radio" value="' + mode + '"'));
+    }
+
+    const manual = await readFile(join(outputDir, "manual", "index.html"), "utf8");
+    assert.match(manual, /data-ep-toc open/);
+    assert.match(manual, /跟随系统/);
+    for (const route of ["no-toc", "standard-page"]) {
+      const html = await readFile(join(outputDir, route, "index.html"), "utf8");
+      assert.doesNotMatch(html, /data-ep-toc|\/ep-toc\./);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

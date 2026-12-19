@@ -1,96 +1,61 @@
 (() => {
-  const meta = document.querySelector('meta[name="ep-toc-config"]');
+  const toc = document.querySelector("[data-ep-toc]");
   const article = document.querySelector("article.ep-prose");
-  if (!meta || !article) return;
+  if (!toc || !article) return;
+  const links = [...toc.querySelectorAll('a[href^="#"]')].map((link) => {
+    let id = "";
+    try { id = decodeURIComponent(link.hash.slice(1)); } catch {}
+    const heading = id && document.getElementById(id);
+    return heading && article.contains(heading) ? { heading, link } : null;
+  }).filter(Boolean);
+  if (!links.length) return;
 
-  let config;
-  try {
-    const bytes = Uint8Array.from(atob(meta.content), (char) => char.charCodeAt(0));
-    config = JSON.parse(new TextDecoder().decode(bytes));
-  } catch { return; }
-
-  const headings = [...article.querySelectorAll("h2[id], h3[id]")];
-  if (!headings.length) return;
-
-  const toc = document.createElement("details");
-  toc.className = "ep-toc";
-  const summary = document.createElement("summary");
-  summary.className = "ep-toc-title";
-  summary.textContent = config.title;
-  const nav = document.createElement("nav");
-  nav.setAttribute("aria-label", config.title);
-  const list = document.createElement("ul");
   const mobile = window.matchMedia("(max-width: 780px)");
-  toc.open = !mobile.matches;
-
-  const links = headings.map((heading) => {
-    const item = document.createElement("li");
-    item.className = `level-${heading.tagName.slice(1)}`;
-    const link = document.createElement("a");
-    link.href = `#${encodeURIComponent(heading.id)}`;
-    link.textContent = heading.textContent.trim();
-    if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
-    link.addEventListener("click", () => {
-      heading.focus({ preventScroll: true });
-      if (mobile.matches) toc.open = false;
-      setActive(heading.id);
-    });
-    item.append(link);
-    list.append(item);
-    return { heading, link };
-  });
-
-  nav.append(list);
-  toc.append(summary, nav);
-  const sidebar = document.querySelector(".ep-article-layout > aside");
-  if (sidebar) sidebar.append(toc);
-  else {
-    const layout = article.closest(".ep-article-layout");
-    if (layout) {
-      const column = document.createElement("aside");
-      column.append(toc);
-      layout.append(column);
-    } else article.parentElement?.insertBefore(toc, article);
-  }
-
-  function setActive(id) {
-    for (const { heading, link } of links) {
-      const active = heading.id === id;
-      link.classList.toggle("is-active", active);
-      if (active) link.setAttribute("aria-current", "location");
-      else link.removeAttribute("aria-current");
-    }
-  }
-
-  function updateActive() {
-    const line = window.innerHeight * .24;
-    const passed = headings.filter((heading) => heading.getBoundingClientRect().top <= line);
-    if (passed.length) {
-      setActive(passed.at(-1).id);
-      return;
-    }
-    const nearest = headings.reduce((best, heading) => Math.abs(heading.getBoundingClientRect().top - line) < Math.abs(best.getBoundingClientRect().top - line) ? heading : best, headings[0]);
-    setActive(nearest.id);
-  }
-
-  let updateScheduled = false;
-  function scheduleActiveUpdate() {
-    if (updateScheduled) return;
-    updateScheduled = true;
-    requestAnimationFrame(() => {
-      updateScheduled = false;
-      updateActive();
-    });
-  }
-
   const syncBreakpoint = () => { toc.open = !mobile.matches; };
   if (mobile.addEventListener) mobile.addEventListener("change", syncBreakpoint);
   else mobile.addListener(syncBreakpoint);
-  if ("IntersectionObserver" in window) {
-    const observer = new IntersectionObserver(updateActive, { rootMargin: "-18% 0px -70% 0px", threshold: 0 });
-    for (const heading of headings) observer.observe(heading);
+  syncBreakpoint();
+  let active = null;
+  function select(item) {
+    if (item === active) return;
+    active?.link.removeAttribute("aria-current");
+    active?.link.classList.remove("is-active");
+    item?.link.setAttribute("aria-current", "location");
+    item?.link.classList.add("is-active");
+    active = item;
   }
-  window.addEventListener("scroll", scheduleActiveUpdate, { passive: true });
-  window.addEventListener("resize", scheduleActiveUpdate, { passive: true });
-  updateActive();
+  const header = document.querySelector(".ep-header");
+  let requested = false;
+  function update() {
+    requested = false;
+    const line = Math.max(header?.getBoundingClientRect().bottom || 0, 0) + 40;
+    let first = 0, end = links.length;
+    while (first < end) {
+      const pivot = (first + end) >>> 1;
+      if (links[pivot].heading.getBoundingClientRect().top <= line) first = pivot + 1;
+      else end = pivot;
+    }
+    const documentEnd = window.scrollY > 0 && Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight;
+    select(documentEnd ? links.at(-1) : links[Math.max(0, first - 1)]);
+  }
+  function schedule() {
+    if (requested) return;
+    requested = true;
+    requestAnimationFrame(update);
+  }
+
+  for (const entry of links) {
+    if (!entry.heading.hasAttribute("tabindex")) entry.heading.tabIndex = -1;
+    entry.link.addEventListener("click", (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+      select(entry);
+      if (mobile.matches) toc.open = false;
+      entry.heading.focus({ preventScroll: true });
+    });
+  }
+  window.addEventListener("scroll", schedule, { passive: true });
+  window.addEventListener("resize", schedule, { passive: true });
+  window.addEventListener("hashchange", schedule);
+  window.addEventListener("load", schedule, { once: true });
+  update();
 })();

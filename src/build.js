@@ -15,6 +15,7 @@ import { createBuiltInPlugins } from "./plugins/index.js";
 import { loadSiteExtensions } from "./plugins/site.js";
 import { writeTablerIconAssets } from "./tabler-icons.js";
 import { formatDocumentUrl } from "./permalinks.js";
+import { localeFamily } from "./plugins/i18n.js";
 
 function sha256(str) {
   return createHash("sha256").update(str).digest("hex").slice(0, 12);
@@ -281,6 +282,13 @@ function buildRecentPostGroups(posts, options, language, projects = []) {
     return { groupId: "home-feed-" + id, title: String(title || fallback), posts: entries };
   });
 }
+
+const APPEARANCE_STRINGS = {
+  en: { system: "System", light: "Light", dark: "Dark" },
+  "zh-CN": { system: "跟随系统", light: "浅色", dark: "深色" },
+  "zh-TW": { system: "跟隨系統", light: "淺色", dark: "深色" },
+  ja: { system: "システム", light: "ライト", dark: "ダーク" }
+};
 
 function uiFor(locale) {
   const tag = String(locale || "en");
@@ -594,6 +602,12 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     }
     themeAssetNames.push(outputName);
   }
+  const layoutsSource = await readFile(new URL("./runtime/layouts.css", import.meta.url), "utf8");
+  const layoutsText = config.build?.minifyCss !== false ? minifyCss(layoutsSource) : layoutsSource;
+  const layoutsName = `ep-layouts.${sha256(layoutsText)}.css`;
+  await writeFile(join(assetsOutDir, layoutsName), layoutsText, "utf8");
+  stylesheets.push(`/assets/${layoutsName}`);
+  themeAssetNames.push(layoutsName);
   const accessibilityCss = await readFile(new URL("./runtime/accessibility.css", import.meta.url));
   const accessibilityText = config.build?.minifyCss !== false ? minifyCss(accessibilityCss.toString("utf8")) : accessibilityCss.toString("utf8");
   const accessibilityName = `ep-accessibility.${sha256(accessibilityText)}.css`;
@@ -608,13 +622,17 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       const basename = s.slice(s.lastIndexOf("/") + 1);
       if (/^tokens(?:\.[a-f0-9]+)?\.css$/i.test(basename)) return 1;
       if (/^theme(?:\.[a-f0-9]+)?\.css$/i.test(basename)) return 2;
+      if (/^ep-layouts(?:\.[a-f0-9]+)?\.css$/i.test(basename)) return 2.5;
       if (/^ep-accessibility(?:\.[a-f0-9]+)?\.css$/i.test(basename)) return 4;
       return 3;
     };
     return rank(a) - rank(b);
   });
 
-  const stylesheetTags = stylesheets.map((href) => `<link rel="stylesheet" href="${href}">`).join("\n  ");
+  const themeInitIndex = scripts.findIndex((src) => /^\/assets\/theme-init\.[a-f0-9]+\.js$/.test(src));
+  const themeInitSrc = themeInitIndex === -1 ? "" : scripts.splice(themeInitIndex, 1)[0];
+  const themeInitTag = themeInitSrc ? `<script src="${themeInitSrc}"></script>` : "";
+  const stylesheetTags = [themeInitTag, ...stylesheets.map((href) => `<link rel="stylesheet" href="${href}">`)].filter(Boolean).join("\n  ");
   if (config.i18n?.autoDetect === true) {
     const detectionScript = await readFile(new URL("./runtime/language-detect.js", import.meta.url));
     const detectionName = `ep-language-detect.${sha256(detectionScript)}.js`;
@@ -699,6 +717,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         resolveBlockItems: (name, attrs) => resolveBlockItems(name, attrs, source, data.lang || config.site.language),
         source,
         file,
+        language: data.lang || config.site.language || "en",
         data: siteDataFiles,
         ...(theme.highlightCode ? { highlight: theme.highlightCode, highlightContext: { site: config.site, page: data, file } } : {})
       };
@@ -767,7 +786,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       body: parsed.body,
       toc: parsed.toc,
       templateSlots: parsed.templateSlots || {},
-      tocEnabled: parsed.data.toc !== false,
+      tocEnabled: kind === "post" ? parsed.data.toc !== false : parsed.data.toc === true,
       draft: Boolean(parsed.data.draft),
       layout: parsed.data.layout || (kind === "post" ? "post" : "page"),
       layoutSpecified: Boolean(parsed.data.layout)
@@ -791,7 +810,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const hasElementIcons = [...posts, ...pages].some((doc) => doc.html.includes("data-ep-icon="));
   const configuredIcons = Array.isArray(config.theme?.icons) ? config.theme.icons : [];
   const usesIcons = hasCodeBlocks || hasElementIcons || siteSearchEnabled || configuredIcons.length > 0;
-  const hasTocPages = tocPlugin.enabled && posts.some((post) => post.tocEnabled && post.toc?.length);
+  const hasTocPages = [...posts, ...pages].some((page) => tocPlugin.isEnabledForPage(page));
   const runtimeOut = assetsOutDir;
   const runtimeManifestFile = join(cacheDir, "runtime-assets.json");
   try {
@@ -955,7 +974,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       .filter((post) => post.lang === language)
       .map((post) => ({ ...post, categoryLabel: categoryLabelFor(post.category, projectTitles, config.homeFeed?.labels, language) }));
     const localPages = regularPages.filter((page) => page.lang === language);
-    const recentPostGroups = pageData.homepage
+    const homeFeedEnabled = config.homeFeed?.enabled !== false;
+    const recentPostGroups = pageData.homepage && homeFeedEnabled
       ? buildRecentPostGroups(localPosts, config.homeFeed, language, localizedSiteData.projects)
       : [];
     const languageHasRss = language === defaultLanguage || (/^[A-Za-z0-9-]{1,64}$/.test(language) && outputLanguages.includes(language));
@@ -984,6 +1004,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const pageHtml = pageData.homepage
       ? sourcePageHtml
       : sourcePageHtml.replace(/<\/?h1\b/gi, (tag) => tag.replace(/h1/i, "h2"));
+    const tocHtml = tocPlugin.isEnabledForPage(pageData) ? tocPlugin.render(pageData.toc, language, pageHtml) : "";
     let html = await theme.render(layoutName, {
       site: {
         ...siteBase,
@@ -994,7 +1015,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         footerContentHtml,
         hasFooter: Boolean(footerContentHtml || resourceLinks.length),
         direction: pageDirection(language, config.i18n?.directions?.[language] || config.site.direction),
-        ui,
+        ui: { ...ui, appearance: APPEARANCE_STRINGS[localeFamily(language)] },
         homeFeedHeading,
         languageSelectorHtml: buildLanguageSelectorHtml(language, languageDocs),
         dataSaver: pageDataSaver,
@@ -1015,13 +1036,14 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         ...pageData,
         categoryLabel: categoryLabelFor(pageData.category, projectTitles, config.homeFeed?.labels, language),
         html: pageHtml,
+        tocHtml,
         ...seo,
         canonical,
         hreflangHtml
       },
       templateSlots: pageData.templateSlots || {},
       posts: localPosts,
-      recentPosts: recentPostGroups.length ? [] : localPosts.slice(0, 6),
+      recentPosts: !homeFeedEnabled || recentPostGroups.length ? [] : localPosts.slice(0, 6),
       recentPostGroups
     });
     html = ensureSkipLink(html, language);
@@ -1063,9 +1085,14 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       pluginRuntimeTags.push(`<script defer src="${runtimeUrls.consent}"></script>`);
       pluginRuntimeTags.push(`<noscript><aside class="ep-consent-noscript" role="status">${escapeHtml(consentPlugin.noScriptMessage(language))}</aside></noscript>`);
     }
-    if (tocPlugin.isEnabledForPage(pageData)) {
-      const tocData = Buffer.from(JSON.stringify(tocPlugin.pageConfig(language)), "utf8").toString("base64");
-      pluginHeadTags.push(`<meta name="ep-toc-config" content="${tocData}">`);
+    if (tocHtml) {
+      if (!/<details\b[^>]*\bdata-ep-toc(?:\s|=|>)/i.test(html)) {
+        const sidebar = /<aside\b[^>]*class=["'][^"']*\bep-page-aside\b[^"']*["'][^>]*>/i;
+        const article = /<article\b[^>]*class=["'][^"']*\bep-prose\b[^"']*["'][^>]*>/i;
+        html = sidebar.test(html)
+          ? html.replace(sidebar, (element) => element + tocHtml)
+          : html.replace(article, (element) => tocHtml + element);
+      }
       pluginHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.tocCss}">`);
       pluginRuntimeTags.push(`<script defer src="${runtimeUrls.toc}"></script>`);
     }
@@ -1193,7 +1220,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         headerLabel: selectLocaleValue(config.site.headerLabel, defaultErrorLanguage, config.site.title),
         footer: selectLocaleValue(config.site.footer, defaultErrorLanguage, ""),
         direction: pageDirection(defaultErrorLanguage, config.i18n?.directions?.[defaultErrorLanguage] || config.site.direction),
-        ui: errorUi,
+        ui: { ...errorUi, appearance: APPEARANCE_STRINGS[localeFamily(defaultErrorLanguage)] },
         postCount: posts.filter((post) => post.lang === defaultErrorLanguage).length,
         pageCount: regularPages.filter((page) => page.lang === defaultErrorLanguage).length,
         navHtml: buildNavHtml(selectLocaleValue(config.navigation, defaultErrorLanguage, []), "/"),

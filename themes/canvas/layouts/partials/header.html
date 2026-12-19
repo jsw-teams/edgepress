@@ -13,9 +13,19 @@
       <nav class="ep-nav" id="ep-primary-navigation" aria-label="{{site.ui.navigation}}">{{{site.navHtml}}}</nav>
       <div class="ep-header-actions" id="ep-header-actions">
         {{{site.languageSelectorHtml}}}
-        <button class="ep-theme-toggle" type="button" data-theme-toggle data-label-light="{{site.ui.themeLight}}" data-label-dark="{{site.ui.themeDark}}" aria-label="{{site.ui.themeLabel}}" aria-pressed="false">
-          <span class="ep-theme-icon" aria-hidden="true"></span>
-        </button>
+        <details class="ep-appearance" data-ep-theme-picker data-theme-toggle hidden>
+          <summary data-label="{{site.ui.themeLabel}}" aria-label="{{site.ui.themeLabel}}">
+            <span class="ep-appearance-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="ep-appearance-panel">
+            <fieldset>
+              <legend>{{site.ui.themeLabel}}</legend>
+              <label><input name="ep-appearance" type="radio" value="system" checked> {{site.ui.appearance.system}}</label>
+              <label><input name="ep-appearance" type="radio" value="light"> {{site.ui.appearance.light}}</label>
+              <label><input name="ep-appearance" type="radio" value="dark"> {{site.ui.appearance.dark}}</label>
+            </fieldset>
+          </div>
+        </details>
       </div>
     </div>
   </div>

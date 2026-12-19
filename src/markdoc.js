@@ -10,7 +10,7 @@ const enumAttributes = {
   align: ["start", "center", "end", "stretch"],
   as: ["article", "aside", "div", "figure", "nav", "section"],
   gap: ["small", "medium", "large"],
-  layout: ["stack", "row", "split", "grid", "masonry", "list"],
+  layout: ["stack", "row", "split", "grid", "masonry", "list", "masthead", "workbench", "lead-rail", "directory"],
   role: ["article", "group", "note", "region"],
   surface: ["plain", "soft", "muted", "raised"],
   statusTone: ["brand", "neutral", "success", "warning", "danger"],
@@ -96,7 +96,7 @@ const integerRanges = {
   maxFiles: [1, 1000],
   maxUnits: [1, 100000]
 };
-const booleanAttributes = new Set(["open", "ordered", "spotlight"]);
+const booleanAttributes = new Set(["open", "ordered", "spotlight", "mediaPriority"]);
 const urlAttributes = new Set(["apiBase", "endpoint", "href", "poster", "src", "url"]);
 
 function attributesFor(names) {
@@ -109,7 +109,7 @@ function attributesFor(names) {
 }
 
 const sectionAttributes = attributesFor([
-  "id", "class", "title", "label", "description", "eyebrow", "href", "icon", "status", "statusTone", "layout", "variant", "tone", "align", "gap", "surface", "role", "as"
+  "id", "class", "title", "label", "description", "eyebrow", "href", "icon", "status", "statusTone", "layout", "variant", "tone", "align", "gap", "surface", "role", "as", "mediaPriority"
 ]);
 const collectionAttributes = attributesFor([
   "id", "class", "title", "label", "description", "layout", "variant", "align", "gap", "surface", "role", "cols", "ordered", "as",
@@ -207,23 +207,28 @@ function attributesHtml(attrs = {}, blockName = "") {
   return `class="${classes.join(" ")}"${data.length ? ` ${data.join(" ")}` : ""}`;
 }
 
+const nativeSectionLayouts = new Set(["masthead", "workbench"]);
+const nativeCollectionLayouts = new Set(["lead-rail", "directory"]);
+
 function defaultFrame(name, attrs, slots) {
   const requestedTag = attrs.as;
   const tag = name === "entry" ? "article" : name === "collection" && attrs.ordered === true ? "ol" : requestedTag || (name === "collection" ? "div" : "section");
-  const role = name === "collection" && (tag === "nav" || attrs.role === "region") && (attrs.label || attrs.title)
+  const role = (tag === "nav" || attrs.role === "region") && (attrs.label || attrs.title)
     ? ` aria-label="${escapeHtml(attrs.label || attrs.title)}"`
     : "";
-  const slotHtml = Object.entries(slots).map(([slot, html]) => {
+  const nativeLayout = nativeSectionLayouts.has(attrs.layout) || nativeCollectionLayouts.has(attrs.layout);
+  const slotHtml = Object.entries(slots).filter(([, html]) => !nativeLayout || html.trim()).map(([slot, html]) => {
     const classes = ["ep-block__slot", `ep-block__slot--${safeCssToken(slot)}`];
     if (attrs.layout === "split" && slot === "body") classes.push("ep-layout__primary");
     if (attrs.layout === "split" && ["aside", "media"].includes(slot)) classes.push("ep-layout__secondary");
-    return `<div class="${classes.join(" ")}">${html}</div>`;
+    const slotTag = attrs.layout === "workbench" && slot === "aside" ? "aside" : "div";
+    return `<${slotTag} class="${classes.join(" ")}">${html}</${slotTag}>`;
   }).join("");
   const iconName = typeof attrs.icon === "string" && /^[a-z0-9-]{1,48}$/.test(attrs.icon) ? attrs.icon : "";
   const icon = iconName ? `<span class="ep-icon ti ti-${iconName}" data-ep-icon="${iconName}" aria-hidden="true"></span>` : "";
   const title = typeof attrs.title === "string" ? attrs.title : "";
   const href = typeof attrs.href === "string" && isSafeUrl(attrs.href) ? attrs.href : "";
-  const headingLevel = name === "section" ? "2" : "3";
+  const headingLevel = name === "section" || nativeCollectionLayouts.has(attrs.layout) ? "2" : "3";
   const titleHtml = title ? `<h${headingLevel}>${href ? `<a href="${escapeHtml(href)}">${escapeHtml(title)}</a>` : escapeHtml(title)}</h${headingLevel}>` : "";
   const eyebrow = typeof attrs.eyebrow === "string" ? `<p class="ep-block__eyebrow">${escapeHtml(attrs.eyebrow)}</p>` : "";
   const tone = /^(?:brand|neutral|success|warning|danger)$/.test(attrs.statusTone) ? attrs.statusTone : "neutral";
@@ -232,7 +237,7 @@ function defaultFrame(name, attrs, slots) {
   return `<${tag} ${attributesHtml(attrs, name)}${role}>${header}${slotHtml}</${tag}>`;
 }
 
-function renderDataEntry(item, index, ordered = false) {
+function renderDataEntry(item, index, ordered = false, editorial = false, language = "en") {
   const record = item && typeof item === "object" && !Array.isArray(item) ? item : { value: item };
   const value = (key, fallback = "") => {
     const candidate = record[key];
@@ -241,7 +246,7 @@ function renderDataEntry(item, index, ordered = false) {
   const title = value("title", value("name", value("label", value("value", `Item ${index + 1}`))));
   const hrefValue = value("href", value("url"));
   const href = hrefValue && isSafeUrl(hrefValue) ? hrefValue : "";
-  const description = value("description", value("summary"));
+  const description = value("description") || value("summary");
   const eyebrow = value("eyebrow");
   const iconName = value("icon");
   const icon = /^[a-z0-9-]{1,48}$/i.test(iconName)
@@ -263,7 +268,17 @@ function renderDataEntry(item, index, ordered = false) {
   const tags = Array.isArray(record.tags)
     ? record.tags.filter((tag) => ["string", "number"].includes(typeof tag)).map((tag) => `<span class="ep-badge ep-badge--neutral">${escapeHtml(tag)}</span>`).join(" ")
     : "";
-  const tagsHtml = tags ? `<p class="ep-block__tags">${tags}</p>` : "";
+  const date = value("date");
+  const authoredDay = editorial ? date.match(/^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d))?$/)?.[1] : "";
+  const dateValue = authoredDay ? new Date(authoredDay + "T00:00:00Z") : null;
+  const validDate = dateValue && !Number.isNaN(dateValue.valueOf()) && dateValue.toISOString().startsWith(authoredDay);
+  let localizedDate = "";
+  if (validDate) {
+    try { localizedDate = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC" }).format(dateValue); }
+    catch { localizedDate = authoredDay; }
+  }
+  const timeHtml = localizedDate ? `<p class="ep-block__meta"><time datetime="${date}">${escapeHtml(localizedDate)}</time></p>` : "";
+  const tagsHtml = tags && !editorial ? `<p class="ep-block__tags">${tags}</p>` : "";
   const actions = Array.isArray(record.actions) ? record.actions : [];
   const seenActionTargets = new Set(href ? [href] : []);
   const actionsHtml = actions.map((action) => {
@@ -279,13 +294,25 @@ function renderDataEntry(item, index, ordered = false) {
   }).join("");
   const actionHtml = actionsHtml ? `<div class="ep-block__slot ep-block__slot--actions">${actionsHtml}</div>` : "";
   const header = icon || eyebrowHtml || titleHtml || statusHtml ? `<header class="ep-block__header">${icon}${eyebrowHtml}${titleHtml}${statusHtml}</header>` : "";
-  return `<${tag} class="${classes.join(" ")}"${dataId}>${header}${description ? `<p>${escapeHtml(description)}</p>` : ""}${tagsHtml}${actionHtml}</${tag}>`;
+  return `<${tag} class="${classes.join(" ")}"${dataId}>${timeHtml}${header}${description ? `<p>${escapeHtml(description)}</p>` : ""}${tagsHtml}${actionHtml}</${tag}>`;
+}
+
+function prioritizeLocalMastheadImage(node) {
+  if (Array.isArray(node)) return node.some(prioritizeLocalMastheadImage);
+  if (!node || typeof node !== "object") return false;
+  const src = node.attributes?.src;
+  if (node.name === "img" && typeof src === "string" && /^\/(?!\/)/.test(src)) {
+    node.attributes = { ...node.attributes, loading: "eager", fetchpriority: "high", "data-ep-essential": "true" };
+    return true;
+  }
+  return prioritizeLocalMastheadImage(node.children);
 }
 
 function blockContext(node, config, attrs, options, name) {
   const slots = {};
   const panels = [];
   let pendingBody = [];
+  let prioritizedMedia = false;
   const flushBody = () => {
     if (!pendingBody.length) return;
     slots.body = (slots.body || "") + renderHtmlTree(pendingBody);
@@ -295,7 +322,11 @@ function blockContext(node, config, attrs, options, name) {
     if (child.type === "tag" && child.tag === "slot") {
       flushBody();
       const slotName = child.attributes.name;
-      slots[slotName] = (slots[slotName] || "") + renderHtmlTree(child.transformChildren(config));
+      const transformed = child.transformChildren(config);
+      if (!prioritizedMedia && attrs.layout === "masthead" && attrs.mediaPriority === true && slotName === "media") {
+        prioritizedMedia = prioritizeLocalMastheadImage(transformed);
+      }
+      slots[slotName] = (slots[slotName] || "") + renderHtmlTree(transformed);
       continue;
     }
     if (child.type === "tag" && ((name === "tabs" && child.tag === "panel") || (name === "accordion" && child.tag === "entry"))) {
@@ -310,7 +341,12 @@ function blockContext(node, config, attrs, options, name) {
     let transformed;
     try { transformed = child.transform(config); }
     finally { if (child.type === "tag" && child.tag === "entry" && name === "collection") options.entryTagStack.pop(); }
-    pendingBody.push(...(Array.isArray(transformed) ? transformed : [transformed]));
+    if (name === "collection" && nativeCollectionLayouts.has(attrs.layout) && child.type === "tag" && child.tag === "entry") {
+      flushBody();
+      slots.items = (slots.items || "") + renderHtmlTree(Array.isArray(transformed) ? transformed : [transformed]);
+    } else {
+      pendingBody.push(...(Array.isArray(transformed) ? transformed : [transformed]));
+    }
   }
   flushBody();
   if (!Object.hasOwn(slots, "body")) slots.body = "";
@@ -324,7 +360,7 @@ function blockContext(node, config, attrs, options, name) {
 function renderBuiltinBlock(name, context, options) {
   const { attrs, slots, panels = [], items = [] } = context;
   if (name === "collection" && attrs.from) {
-    slots.items = (slots.items || "") + items.map((item, index) => renderDataEntry(item, index, attrs.ordered === true)).join("");
+    slots.items = (slots.items || "") + items.map((item, index) => renderDataEntry(item, index, attrs.ordered === true, attrs.layout === "lead-rail", options.language)).join("");
   }
   if (name === "mount") {
     const widget = String(attrs.widget || "");
@@ -356,6 +392,9 @@ function renderBuiltinBlock(name, context, options) {
 function renderComponent(node, config, options, name, definition = {}) {
   const attrs = node.transformAttributes(config);
   for (const [key, value] of Object.entries(attrs)) safeAttributeValue(value, key);
+  if ((nativeSectionLayouts.has(attrs.layout) && name !== "section") || (nativeCollectionLayouts.has(attrs.layout) && name !== "collection")) {
+    throw new Error(`Markdown layout "${attrs.layout}" is only available for ${nativeSectionLayouts.has(attrs.layout) ? "section" : "collection"}.`);
+  }
   const context = blockContext(node, config, attrs, options, name);
   if (name === "entry") removeDuplicateEntryActions(context, attrs.href);
   if (options.blockRenderers && Object.hasOwn(options.blockRenderers, name)) {
