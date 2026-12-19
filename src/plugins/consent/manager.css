@@ -108,8 +108,8 @@
   justify-content: space-between;
   gap: 1rem;
   padding: .875rem 0;
-  border-block-start: 1px solid var(--consent-border);
 }
+.ep-consent-category + .ep-consent-category { border-block-start: 1px solid var(--consent-border); }
 .ep-consent-category-copy { display: grid; gap: .225rem; min-inline-size: 0; overflow-wrap: anywhere; }
 .ep-consent-category-copy strong, .ep-consent-category-label { font-size: 1rem; font-weight: 680; }
 .ep-consent-category-label { cursor: pointer; }

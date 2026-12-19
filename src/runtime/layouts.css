@@ -58,7 +58,7 @@
   gap: var(--ep-layout-gutter);
   align-items: start;
 }
-.ep-layout--workbench > .ep-block__slot--aside {
+.ep-layout--workbench > .ep-block__slot--aside:not(:has(> .ep-layout--directory:first-child)) {
   border-block-start: 1px solid var(--ep-layout-line);
   padding-block-start: .75rem;
 }
@@ -76,7 +76,6 @@
   min-inline-size: 0;
   min-block-size: 0;
   border: 0;
-  border-block-start: 1px solid var(--ep-layout-line);
   border-radius: 0;
   box-shadow: none;
   background: transparent;
@@ -102,10 +101,12 @@
   font-size: clamp(1.55rem, 3.25vw, 2.65rem);
   line-height: 1.17;
 }
-.ep-layout--directory :where(.ep-block--entry):last-child { border-block-end: 1px solid var(--ep-layout-line); }
+/* The list owns intra-row rules; headings and edges do not introduce extra ones. */
+.ep-layout--directory > .ep-block__slot--items > .ep-block--entry + .ep-block--entry,
+.ep-layout--lead-rail > .ep-block__slot--items > .ep-block--entry:nth-child(n+3),
+.ep-layout--directory > .ep-block__slot--body > ul > li + li { border-block-start: 1px solid var(--ep-layout-line); }
 .ep-layout--directory .ep-block__slot--body > ul { padding: 0; margin: 0; list-style: none; }
-.ep-layout--directory .ep-block__slot--body > ul > li { margin: 0; border-block-start: 1px solid var(--ep-layout-line); }
-.ep-layout--directory .ep-block__slot--body > ul > li:last-child { border-block-end: 1px solid var(--ep-layout-line); }
+.ep-layout--directory .ep-block__slot--body > ul > li { margin: 0; }
 .ep-layout--directory .ep-block__slot--body > ul > li > a { display: flex; align-items: center; min-block-size: 44px; }
 .ep-layout--lead-rail .ep-block--entry:is(:hover, :focus-within),
 .ep-layout--directory .ep-block--entry:is(:hover, :focus-within) { box-shadow: none; transform: none; }

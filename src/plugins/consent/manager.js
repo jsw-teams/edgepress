@@ -53,7 +53,7 @@
   if (!disclosuresById.has("edgepress-consent-storage")) {
     disclosuresById.set("edgepress-consent-storage", {
       id: "edgepress-consent-storage", category: "essential", title: ui.preferenceStorageTitle,
-      provider: ui.firstParty, purpose: ui.preferenceStoragePurpose, storage: "localStorage"
+      provider: ui.firstParty, purpose: ui.preferenceStoragePurpose
     });
   }
   const disclosures = [...disclosuresById.values()];

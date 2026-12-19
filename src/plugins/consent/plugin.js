@@ -54,13 +54,52 @@ function normalizeDisclosure(value, index, language) {
   return { ...value, id, category };
 }
 
-function localizeEntry(entry, language, fallbackLanguage) {
+// Preserve the declared mechanism, but translate standard browser terms before rendering.
+const STORAGE_METHODS = new Map(Object.entries({
+  localstorage: "browser",
+  "local storage": "browser",
+  "browser storage": "browser",
+  indexeddb: "browser",
+  "indexed db": "browser",
+  sessionstorage: "session",
+  "session storage": "session",
+  cookie: "cookie",
+  cookies: "cookie",
+  "http cookie": "cookie",
+  "http cookies": "cookie",
+  "first-party cookie": "firstCookie",
+  "first-party cookies": "firstCookie",
+  "third-party cookie": "partnerCookie",
+  "third-party cookies": "partnerCookie",
+  memory: "memory",
+  "in-memory": "memory",
+  server: "server",
+  "server-side": "server",
+  none: "none"
+}));
+
+function describeStorage(value, messages) {
+  const parts = value.split(/\s*[,;/+、，；|]\s*/u);
+  const descriptions = parts.map((part) => {
+    const named = /^([^（(]+?)\s*([（(].*[）)])?$/u.exec(part.trim());
+    const alias = named && STORAGE_METHODS.get(named[1].replaceAll("_", " ").trim().toLowerCase());
+    const description = alias && messages.storageMethods[alias];
+    return description && named[2] ? description + " " + named[2] : description;
+  });
+  if (descriptions.length && descriptions.every(Boolean)) return [...new Set(descriptions)].join(" ");
+  // Respect site-authored descriptions, while still expanding standalone known terms
+  // in mixed disclosures. Do not guess a method for unrecognised values.
+  if (descriptions.some(Boolean)) return parts.map((part, i) => descriptions[i] || part.trim()).filter(Boolean).join(" ");
+  return value;
+}
+
+function localizeEntry(entry, language, fallbackLanguage, messages) {
   return {
     ...entry,
     title: localized(entry.title, language, fallbackLanguage),
     provider: localized(entry.provider, language, fallbackLanguage),
     purpose: localized(entry.purpose, language, fallbackLanguage),
-    ...(entry.storage ? { storage: localized(entry.storage, language, fallbackLanguage) } : {})
+    ...(entry.storage ? { storage: describeStorage(localized(entry.storage, language, fallbackLanguage), messages) } : {})
   };
 }
 
@@ -96,8 +135,8 @@ export function createConsentPlugin(config = {}) {
         showBanner: settings.showBanner !== false && configuredOptional,
         intro: localized(settings.message, language, fallbackLanguage) || messages.intro,
         banner: localized(settings.banner, language, fallbackLanguage) || messages.banner,
-        services: services.map((item) => localizeEntry(item, language, fallbackLanguage)),
-        disclosures: disclosures.map((item) => localizeEntry(item, language, fallbackLanguage))
+        services: services.map((item) => localizeEntry(item, language, fallbackLanguage, messages)),
+        disclosures: disclosures.map((item) => localizeEntry(item, language, fallbackLanguage, messages))
       };
     },
     noScriptMessage(language) {

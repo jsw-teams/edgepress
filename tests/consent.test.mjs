@@ -40,3 +40,35 @@ test("an optional executable cannot masquerade as essential or bypass HTTPS", ()
   assert.throws(() => plugin({ services: [{ ...service, category: "essential" }] }), /always-on/);
   assert.throws(() => plugin({ services: [{ ...service, src: "http://metrics.example.com/init.js" }] }), /HTTPS/);
 });
+test("privacy disclosures explain common storage methods in every built-in language", () => {
+  const core = plugin({
+    services: [{
+      ...service,
+      storage: { default: "LOCALSTORAGE; sessionStorage; third-party cookies", ja: "IndexedDB" }
+    }],
+    disclosures: [
+      { id: "theme", category: "essential", storage: "first-party cookie" },
+      { id: "temporary", category: "essential", storage: "sessionStorage (until sign-out)" },
+      { id: "author-copy", category: "essential", storage: "On a printed receipt the visitor keeps" }
+    ]
+  });
+  const expected = {
+    en: ["this browser on this device", "current visit", "another service"],
+    "zh-CN": ["这台设备的浏览器", "当前标签页", "另一项服务"],
+    "zh-TW": ["這台裝置的瀏覽器", "目前分頁", "另一項服務"],
+    ja: ["この端末のブラウザー"]
+  };
+  for (const [language, snippets] of Object.entries(expected)) {
+    const page = core.pageConfig(language);
+    const storage = page.services[0].storage;
+    for (const snippet of snippets) assert.ok(storage.includes(snippet), language);
+    assert.doesNotMatch(storage, /localStorage|sessionStorage|indexedDB|cookie/i);
+    assert.doesNotMatch(page.preferenceStoragePurpose, /localStorage|sessionStorage/i);
+    assert.ok(page.disclosures[0].storage.includes(page.storageMethods.firstCookie));
+    assert.ok(page.disclosures[1].storage.includes("(until sign-out)"));
+    assert.equal(page.disclosures[2].storage, "On a printed receipt the visitor keeps");
+    assert.equal(page.policyHash, core.pageConfig("en").policyHash);
+  }
+  assert.match(core.pageConfig("zh-HK").services[0].storage, /這台裝置的瀏覽器/);
+  assert.match(core.pageConfig("en-GB").services[0].storage, /this browser on this device/);
+});
