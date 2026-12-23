@@ -418,7 +418,10 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
           Object.assign(slots, (await activeHooks[i].provideSlots(context)) || {});
         }
       }
-      let html = renderTemplate(tpl, { ...context, theme: themeConfig, themeLocale, themeTokensStyle: tokenStyleTag }, slots, helpers);
+      const page = context.page
+        ? { ...context.page, hasAside: Boolean(context.page.hasToc || String(slots.sidebar ?? "").trim()) }
+        : context.page;
+      let html = renderTemplate(tpl, { ...context, page, theme: themeConfig, themeLocale, themeTokensStyle: tokenStyleTag }, slots, helpers);
       for (let i = activeHooks.length - 1; i >= 0; i--) {
         if (typeof activeHooks[i].transformHtml === "function") {
           html = await activeHooks[i].transformHtml(html, context);

@@ -1129,7 +1129,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         title: post.title,
         heading: post.title,
         description: post.summary,
-        hasToc: post.toc.length > 0
+        hasToc: tocPlugin.enabled && post.tocEnabled && post.toc.length > 0,
+        hasAside: (tocPlugin.enabled && post.tocEnabled && post.toc.length > 0) || Boolean(post.templateSlots?.sidebar)
       })
     ),
     ...regularPages.map((page) => () =>
@@ -1139,7 +1140,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         title: page.title,
         heading: page.title,
         description: page.summary,
-        hasToc: page.toc.length > 0
+        hasToc: false,
+        hasAside: Boolean(page.templateSlots?.sidebar)
       })
     )
     ,

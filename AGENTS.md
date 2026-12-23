@@ -12,6 +12,8 @@ Edit source files only. `dist/`, `.edgepress/`, and `node_modules/` are generate
 - Markdoc component schemas: `themes/canvas/theme.json`; custom templates: `themes/<name>/blocks/`
 - Demo copy: `content/pages/` and `content/posts/`
 - Author guides: `docs/`
+- Visual hierarchy and density rules: `docs/DESIGN.md`
+- UI implementation workflow: `.agents/skills/site-design/SKILL.md`
 
 ## Keep edits easy to follow
 
