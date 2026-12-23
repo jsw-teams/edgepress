@@ -4,7 +4,7 @@
   "description": "Markdown-first static site builder with composable responsive layouts and reusable themes.",
   "repository": {
     "type": "git",
-    "url": "https://github.com/jsw-teams/edgepress"
+    "url": "https://cnb.cool/jsw-teams/edgepress"
   },
   "license": "MIT",
   "type": "module",

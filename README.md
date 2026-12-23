@@ -82,15 +82,16 @@ Most sites need no custom JavaScript. For a small interactive component, add a s
 
 ## Publish
 
-Upload dist/ to any static host. EdgePress supports generated robots.txt and sitemap.xml, RSS feeds, multilingual pages, and configurable search, table of contents, consent, and data-saving features.
+Run `edgepress g` to generate `dist/`, then publish that directory with the static host already used by the site. EdgePress uses one build command and has no provider-specific deployment adapters. It can also generate robots.txt, sitemaps, RSS feeds, multilingual routes, search indexes, table of contents, consent, and data-saving features.
 
 ## Documentation
 
 - [Start here](docs/START_HERE.md) — project files and first build
 - [Content and components](docs/CONTENT.md) — Markdown, Markdoc, and component attributes
 - [Theme development](docs/THEME_DEV.md) — layouts, CSS, templates, and hooks
+- [Edit the design](docs/DESIGN.md) — source map, tokens, and file ownership
 - [Plugins](docs/PLUGINS.md) — small JavaScript extensions and built-in features
 - [Deployment](docs/DEPLOYMENT.md) — connect generation to a static host
 - [Internationalization](docs/I18N.md) — translated pages and language routes
 
-Source code: [jsw-teams/edgepress](https://github.com/jsw-teams/edgepress).
+Source code: [jsw-teams/edgepress](https://cnb.cool/jsw-teams/edgepress).

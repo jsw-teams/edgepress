@@ -65,4 +65,4 @@ It writes the static site to `dist/`. `edgepress g --force` regenerates every pa
 - Theme changes: `themes/<theme-name>/`.
 - Reusable Markdoc components: a theme block template or `plugins/*.js`.
 
-Read [Content and components](CONTENT.md) for Markdoc syntax, [Theme development](THEME_DEV.md) for layouts and styles, [Plugins](PLUGINS.md) for short JavaScript extensions, and [Deployment](DEPLOYMENT.md) to connect generation to a host.
+Read [Edit the design](DESIGN.md) to find the source file for each kind of change, [Content and components](CONTENT.md) for Markdoc syntax, [Theme development](THEME_DEV.md) for layouts and styles, [Plugins](PLUGINS.md) for short JavaScript extensions, and [Deployment](DEPLOYMENT.md) for the single build-and-publish instruction.

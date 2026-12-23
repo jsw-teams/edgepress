@@ -1,17 +1,15 @@
-# Build and deployment
+# Build and publish
 
-`edgepress g` generates the static files in `build.outputDir`, which defaults to `dist/`. Configure the site's static host to run this command during its build and publish that directory.
+EdgePress has one deployment instruction: build the static site, then publish `dist/` with the static host you already use.
 
-The output contains rendered pages, fingerprinted theme assets, and configured feeds, search indexes, sitemap, and static error pages. It does not require a server-side database, framework runtime, or EdgePress deployment command.
+```sh
+edgepress g
+```
 
-Set `site.url` to the public HTTP or HTTPS origin in `site.config.js`. EdgePress uses it for canonical URLs and absolute feed links. Keep site-owned browser scripts under the configured static directory and register their public paths in the site settings; do not place secrets in static output.
+The command reads the site files and writes complete HTML, CSS, JavaScript, feeds, and indexes to `dist/`. The default output can be changed with `build.outputDir` in `site.config.js`.
 
-## Example host settings
+For an automated build, use `edgepress g` as the build command and `dist` as the output directory. If another process builds the site, run the same command there and publish the generated directory. EdgePress does not need a provider adapter, a server runtime, or a deployment token.
 
-| Setting | Value |
-| --- | --- |
-| Build command | `edgepress g` |
-| Output directory | `dist` |
-| Install command | The project's package-manager install command |
+Set `site.url` to the public HTTP or HTTPS origin. EdgePress uses it for canonical URLs and absolute feed links. Keep secrets out of site files and generated output.
 
-Before publishing, review the generated routes, metadata, language links, theme on small screens, and any site-owned interactive components.
+Before publishing, check the generated routes, metadata, language links, mobile layout, and any site-owned interactive components.
