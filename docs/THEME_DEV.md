@@ -26,7 +26,7 @@ Set `theme: { name: "field-notes" }` in `site.config.js`. The theme inherits mis
 
 ## Add a reusable content tag
 
-Add a Markdoc schema in `theme.json` and an HTML template in `blocks/`:
+Add a component schema in `theme.json` and an HTML template in `blocks/`:
 
 ```json
 {
@@ -51,7 +51,7 @@ Add a Markdoc schema in `theme.json` and an HTML template in `blocks/`:
 </aside>
 ```
 
-Write it in Markdown as a Markdoc block:
+Write it in Markdown as an EdgePress block:
 
 ```md
 {% notice title="Before you begin" tone="warning" %}
@@ -59,7 +59,7 @@ This content is parsed as Markdown and placed in the template's `body` slot.
 {% /notice %}
 ```
 
-Attribute types are `string`, `number`, `boolean`, `array`, `object`, and `enum`. Use `values` for allowed enum strings, and keep the schema limited to the values the component actually needs. Markdoc validates tags and attributes when `edgepress g` generates the site.
+Attribute types are `string`, `number`, `boolean`, `array`, `object`, and `enum`. Use `values` for allowed enum strings, and keep the schema limited to the values the component actually needs. EdgePress validates component tags and attributes when `edgepress g` generates the site.
 
 ## Layouts and page slots
 

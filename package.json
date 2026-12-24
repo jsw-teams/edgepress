@@ -1,6 +1,6 @@
 {
   "name": "edgepress",
-  "version": "2026.12.24",
+  "version": "2026.12.26",
   "description": "Markdown-first static site builder with composable responsive layouts and reusable themes.",
   "repository": {
     "type": "git",
@@ -17,12 +17,7 @@
   "scripts": {
     "g": "node src/cli.js g",
     "build": "node src/cli.js g",
-    "vendor:sync": "node scripts/sync-vendor-assets.mjs",
-    "vendor:check": "node scripts/sync-vendor-assets.mjs --check",
     "test": "node --test tests/*.test.mjs"
-  },
-  "devDependencies": {
-    "@tabler/icons-webfont": "^3.55.0"
   },
   "keywords": [
     "static-site-generator",
@@ -31,8 +26,5 @@
     "edgepress",
     "design-system",
     "themes"
-  ],
-  "dependencies": {
-    "@markdoc/markdoc": "^0.7.0"
-  }
+  ]
 }

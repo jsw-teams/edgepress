@@ -2,7 +2,7 @@
 
 A Markdown-first static site generator for building complete websites from files you can read and edit.
 
-Write ordinary content in standard Markdown. Add typed Markdoc components for reusable page structure. EdgePress generates portable HTML, CSS, and JavaScript for static hosting.
+Write ordinary content in standard Markdown. Add typed EdgePress components for reusable page structure. EdgePress generates portable HTML, CSS, and JavaScript for static hosting, with no package dependencies.
 
 ## Get started
 
@@ -87,7 +87,7 @@ Run `edgepress g` to generate `dist/`, then publish that directory with the stat
 ## Documentation
 
 - [Start here](docs/START_HERE.md) — project files and first build
-- [Content and components](docs/CONTENT.md) — Markdown, Markdoc, and component attributes
+- [Content and components](docs/CONTENT.md) — Markdown blocks and component attributes
 - [Theme development](docs/THEME_DEV.md) — layouts, CSS, templates, and hooks
 - [Edit the design](docs/DESIGN.md) — source map, tokens, and file ownership
 - [Plugins](docs/PLUGINS.md) — small JavaScript extensions and built-in features

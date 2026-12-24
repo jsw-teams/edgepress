@@ -1,5 +1,5 @@
 import { escapeHtml } from "./html.js";
-import { renderMarkdown } from "./markdoc.js";
+import { renderMarkdown } from "./markdown.js";
 
 export { escapeHtml, renderMarkdown };
 

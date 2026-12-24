@@ -42,7 +42,7 @@ homepage: true
 
 # A clear introduction
 
-Write the page in standard Markdown. Add a Markdoc component only when it improves the page:
+Write the page in standard Markdown. Add an EdgePress component only when it improves the page:
 
 {% section layout="stack" surface="soft" tone="note" role="note" %}
 This note uses the official EdgePress theme.
@@ -63,6 +63,6 @@ It writes the static site to `dist/`. `edgepress g --force` regenerates every pa
 - Site settings: `site.config.js`.
 - Site owned files: `static/`.
 - Theme changes: `themes/<theme-name>/`.
-- Reusable Markdoc components: a theme block template or `plugins/*.js`.
+- Reusable EdgePress components: a theme block template or `plugins/*.js`.
 
-Read [Edit the design](DESIGN.md) to find the source file for each kind of change, [Content and components](CONTENT.md) for Markdoc syntax, [Theme development](THEME_DEV.md) for layouts and styles, [Plugins](PLUGINS.md) for short JavaScript extensions, and [Deployment](DEPLOYMENT.md) for the single build-and-publish instruction.
+Read [Edit the design](DESIGN.md) to find the source file for each kind of change, [Content and components](CONTENT.md) for component syntax, [Theme development](THEME_DEV.md) for layouts and styles, [Plugins](PLUGINS.md) for short JavaScript extensions, and [Deployment](DEPLOYMENT.md) for the single build-and-publish instruction.

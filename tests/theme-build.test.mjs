@@ -113,7 +113,7 @@ test("theme block templates, site data, section slots, defaults, and per-page la
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-test("site plugins register Markdoc tags, helpers, filters, generators, route assets, and injections", async () => {
+test("site plugins register EdgePress tags, helpers, filters, generators, route assets, and injections", async () => {
   const root = await mkdtemp(join(tmpdir(), "edgepress-site-plugin-"));
   const contentDir = join(root, "content");
   const themesDir = join(root, "themes");

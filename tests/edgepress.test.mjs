@@ -8,7 +8,7 @@ import baseConfig from "../site.config.js";
 import { parseFrontmatter, parseYaml, renderMarkdown } from "../src/content.js";
 import { buildSite } from "../src/build.js";
 
-test("frontmatter, standard Markdown, and Markdoc components render safely", () => {
+test("frontmatter, standard Markdown, and EdgePress components render safely", () => {
   const parsed = parseFrontmatter('---\ntitle: "A title"\ntags:\n  - one\n  - two\n---\n\n# Hello');
   assert.equal(parsed.data.title, "A title");
   assert.deepEqual(parsed.data.tags, ["one", "two"]);
@@ -26,7 +26,7 @@ test("frontmatter, standard Markdown, and Markdoc components render safely", () 
   assert.throws(() => renderMarkdown('{% button label="Open" href="javascript:alert(1)" /%}'), /Unsafe URL|href/i);
 });
 
-test("nested Markdoc components render named slots and theme blocks", () => {
+test("nested EdgePress components render named slots and theme blocks", () => {
   const source = '{% collection id="projects" layout="grid" cols=3 gap="large" surface="raised" %}\n' +
     '{% slot name="items" %}\n' +
     '{% entry id="field-notes" variant="featured" ratio="7:5" %}\n' +

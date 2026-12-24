@@ -29,9 +29,9 @@ Canvas 已提供完整的页面布局、响应式菜单、深浅色模式和目�
 
 使用子主题布局、局部模板和 CSS 时，直接编辑 `themes/my-theme/` 内的文件，再运行 `edgepress g` 查看生成结果。
 
-## 添加可复用的 Markdoc 区块
+## 添加可复用的 EdgePress 区块
 
-在 `theme.json` 中声明区块名称与属性类型，再在 `blocks/` 下添加对应模板。文章内容继续使用标准 Markdown，只有需要重复呈现的部分才写 Markdoc 标签。
+在 `theme.json` 中声明区块名称与属性类型，再在 `blocks/` 下添加对应模板。文章内容继续使用标准 Markdown，只有需要重复呈现的部分才写 EdgePress 标签。
 
 ```md
 &#123;% notice title="发布前检查" tone="warning" %}

@@ -1,6 +1,6 @@
 # Site plugins
 
-Plugins are trusted build-time ESM modules. Put local modules in `plugins/*.js` and edit them directly; EdgePress loads them during generation. They can add data-driven pages, Markdoc tags, filters, assets, helpers, or trusted page injections.
+Plugins are trusted build-time ESM modules. Put local modules in `plugins/*.js` and edit them directly; EdgePress loads them during generation. They can add data-driven pages, content blocks, filters, assets, helpers, or trusted page injections.
 
 ## Make a simple component
 
@@ -41,7 +41,7 @@ Set `selfClosing: true` for a tag that has no Markdown body. Its Markdown form e
 | Method | Use |
 | --- | --- |
 | `addGenerator(name, fn)` | Return virtual pages with `url`, `layout`, and page fields. The context includes site data, pages, posts, and `writeArtifact(path, content)`. |
-| `addBlock(name, definition)` | Add a typed Markdoc tag with `attributes`, optional `selfClosing`, and a synchronous `render(context)` function. |
+| `addBlock(name, definition)` | Add a typed content block with `attributes`, optional `selfClosing`, and a synchronous `render(context)` function. |
 | `addFilter(hook, fn)` | Change a value at `beforeBuild`, `beforeRender`, `afterParse`, `afterRenderHtml`, or `afterBuild`. |
 | `addHelper(name, fn)` | Add a synchronous HTML-template helper. The final argument contains `{ context, escapeHtml }`. |
 | `inject(slot, fn, options)` | Add trusted HTML at `head_end` or `body_end`, optionally restricted to routes. |

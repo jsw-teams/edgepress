@@ -1,6 +1,6 @@
 # Content and components
 
-Write prose in standard Markdown. Add Markdoc blocks when a page needs a reusable region, collection, or interaction. EdgePress keeps the built-in vocabulary small so the same structures work for introductions, notices, feature sections, lists, galleries, and other page content.
+Write prose in standard Markdown. Add EdgePress blocks when a page needs a reusable region, collection, or interaction. The built-in vocabulary stays small so the same structures work for introductions, notices, feature sections, lists, galleries, and other page content.
 
 ## A page with a split section
 
@@ -102,7 +102,7 @@ Themes can render page-level slots with `{{{slot:intro}}}`. A component template
 
 ## Types and allowed values
 
-Markdoc checks tag names, attribute types, and declared enum values during generation. Attribute names and values are case-sensitive. Strings use quotes, numbers and booleans keep their natural types, and URL attributes accept safe HTTP(S) or site-relative destinations.
+EdgePress checks component names, attribute types, and declared enum values during generation. Attribute names and values are case-sensitive. Strings use quotes, numbers and booleans keep their natural types, and URL attributes accept safe HTTP(S) or site-relative destinations.
 
 Theme components declare their attributes in `theme.json`:
 

@@ -13,12 +13,12 @@ EdgePress sites are edited as files. Markdown owns the content; the theme owns s
 | Type scale, spacing, shared layout | `themes/<name>/assets/theme.css` and `tokens.css` |
 | Header and footer markup | `themes/<name>/layouts/partials/` |
 | Page layout | `themes/<name>/layouts/` |
-| Reusable Markdoc markup | `themes/<name>/blocks/` and `theme.json` |
+| Reusable content blocks | `themes/<name>/blocks/` and `theme.json` |
 | Small browser interaction | `themes/<name>/assets/` or `plugins/` |
 
 ## Keep content portable
 
-Start with standard Markdown. Add a Markdoc block when the page needs a repeated structure or a clear semantic region. Put wording in the Markdown slot and presentation in the theme. Keep page-specific CSS in the site's own theme instead of adding selectors for one page to Canvas.
+Start with standard Markdown. Add an EdgePress block when the page needs a repeated structure or a clear semantic region. Put wording in the Markdown slot and presentation in the theme. Keep page-specific CSS in the site's own theme instead of adding selectors for one page to Canvas.
 
 ## Visual contract
 

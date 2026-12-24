@@ -13,9 +13,9 @@ export async function loadSiteExtensions(config, cwd, theme) {
   const api = Object.freeze({
     addGenerator(name, fn) { if (!/^[a-z][a-z0-9-]{0,47}$/.test(name) || typeof fn !== "function") throw new Error(`Invalid site generator: ${name}`); state.generators.set(name, fn); },
     addBlock(name, definition) {
-      if (!/^[a-z][a-z0-9-]{0,40}$/.test(name) || !definition || typeof definition.render !== "function") throw new Error(`Invalid site Markdoc component: ${name}`);
-      if (definition.attributes !== undefined && (!definition.attributes || typeof definition.attributes !== "object" || Array.isArray(definition.attributes))) throw new Error(`Markdoc component "${name}" attributes must be an object`);
-      if (definition.selfClosing !== undefined && typeof definition.selfClosing !== "boolean") throw new Error(`Markdoc component "${name}" selfClosing must be true or false`);
+      if (!/^[a-z][a-z0-9-]{0,40}$/.test(name) || !definition || typeof definition.render !== "function") throw new Error(`Invalid site component: ${name}`);
+      if (definition.attributes !== undefined && (!definition.attributes || typeof definition.attributes !== "object" || Array.isArray(definition.attributes))) throw new Error(`Component "${name}" attributes must be an object`);
+      if (definition.selfClosing !== undefined && typeof definition.selfClosing !== "boolean") throw new Error(`Component "${name}" selfClosing must be true or false`);
       state.blocks[name] = definition;
     },
     addFilter(hook, fn) { const name = hookAliases[hook] || hook; if (!supportedHooks.has(name) || typeof fn !== "function") throw new Error(`Invalid site plugin filter: ${hook}`); const list = state.filters.get(name) || []; list.push(fn); state.filters.set(name, list); },
