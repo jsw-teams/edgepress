@@ -8,6 +8,7 @@ EdgePress sites are edited as files. Markdown owns the content; the theme owns s
 | --- | --- |
 | Page or post text | `content/pages/*.md`, `content/posts/*.md` |
 | Site title, navigation, theme | `site.config.js` |
+| Header avatar and browser icon | `site.logo` and `site.faviconImage` in `site.config.js`; keep both files in `static/` |
 | Colors and content width | `themes/<name>/theme.json` tokens |
 | Type scale, spacing, shared layout | `themes/<name>/assets/theme.css` and `tokens.css` |
 | Header and footer markup | `themes/<name>/layouts/partials/` |
