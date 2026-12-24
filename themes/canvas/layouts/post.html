@@ -7,14 +7,14 @@
   {{> header}}
   <main class="ep-main" id="main-content">
     <div class="ep-container">
-      <div class="ep-article-layout{{#if page.hasAside}} ep-article-layout--with-aside{{/if}}">
+      <div class="ep-article-layout{{#if page.hasSidebar}} ep-article-layout--with-sidebar{{/if}}">
+        {{#if page.hasSidebar}}<aside class="ep-page-aside" aria-label="{{site.ui.contents}}">{{{page.tocHtml}}}{{slot:sidebar}}</aside>{{/if}}
         <article class="ep-reading-column ep-prose">
           <header class="ep-page-header">
             <div><p class="ep-page-kicker">{{page.categoryLabel}}</p><h1>{{page.heading}}</h1><div class="ep-post-meta"><time datetime="{{page.date}}">{{page.dateLabel}}</time><span>{{page.readMinutes}} {{site.ui.readMinutes}}</span>{{{page.tagsHtml}}}</div></div>
           </header>
           {{{page.html}}}{{slot:afterContent}}
         </article>
-        {{#if page.hasAside}}<aside class="ep-page-aside">{{slot:sidebar}}{{#if page.hasToc}}<details class="ep-toc"><summary class="ep-toc-title">{{site.ui.contents}}</summary><nav aria-label="{{site.ui.contents}}"><ul>{{#each page.toc}}<li class="level-{{this.level}}"><a href="#{{this.id}}">{{this.text}}</a></li>{{/each}}</ul></nav></details>{{/if}}</aside>{{/if}}
       </div>
     </div>
   </main>

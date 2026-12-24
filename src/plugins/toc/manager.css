@@ -1,35 +1,62 @@
 .ep-toc {
-  position: sticky;
-  top: 6.25rem;
-  max-height: calc(100vh - 7.5rem);
+  max-block-size: calc(100vh - 7.5rem);
   overflow: auto;
-  padding-inline-start: 1rem;
+  padding-block: .05rem .3rem;
+  padding-inline: .8rem 0;
   border-inline-start: 1px solid var(--ep-color-border);
   color: var(--ep-color-muted);
   font-size: var(--ep-text-sm);
+  scrollbar-width: thin;
 }
 .ep-toc-title {
-  margin-block-end: .65rem;
+  display: flex;
+  min-block-size: 38px;
+  justify-content: space-between;
+  align-items: center;
+  gap: .7rem;
+  padding: .1rem .45rem;
   color: var(--ep-color-text);
-  font-size: var(--ep-text-xs);
-  font-weight: 760;
-  letter-spacing: .04em;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
 }
-.ep-toc summary { list-style: none; }
-.ep-toc summary::-webkit-details-marker { display: none; }
-.ep-toc ul { display: grid; gap: .35rem; margin: 0; padding: 0; list-style: none; }
-.ep-toc .level-3 { padding-inline-start: .8rem; }
-.ep-toc a { display: block; padding: .35rem .5rem; border-radius: var(--ep-radius-sm); color: inherit; line-height: 1.5; text-decoration: none; }
-.ep-toc a:hover, .ep-toc a:focus-visible { color: var(--ep-color-brand); }
-.ep-toc a.is-active { background: color-mix(in srgb, var(--ep-color-brand) 9%, transparent); color: var(--ep-color-brand); font-weight: 700; }
-.ep-toc a:focus-visible { outline: 2px solid var(--ep-color-focus); outline-offset: 2px; }
+.ep-toc-title::-webkit-details-marker { display: none; }
+.ep-toc-title::after {
+  flex: none;
+  width: .46rem;
+  height: .46rem;
+  margin-inline-end: .2rem;
+  border-inline-end: 1.5px solid currentColor;
+  border-block-end: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  content: "";
+}
+.ep-toc[open] > .ep-toc-title::after { transform: rotate(225deg); }
+.ep-toc ul { margin: 0; padding: 0; list-style: none; }
+.ep-toc .level-3 { padding-inline-start: .75rem; }
+.ep-toc a {
+  display: flex;
+  align-items: center;
+  min-block-size: 32px;
+  padding: .3rem .55rem;
+  border-inline-start: 2px solid transparent;
+  color: inherit;
+  line-height: 1.42;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.ep-toc a:hover { color: var(--ep-color-text); text-decoration: underline; }
+.ep-toc a[aria-current="location"] {
+  border-inline-start-color: currentColor;
+  background: var(--ep-color-surface-muted);
+  color: var(--ep-color-brand);
+  font-weight: 700;
+}
+.ep-toc :is(a, summary):focus-visible { outline: 2px solid var(--ep-color-focus); outline-offset: -2px; }
 @media (max-width: 780px) {
-  .ep-toc { position: static; max-height: none; margin-block: 1.5rem; padding: 0; overflow: visible; border: 0; }
-  .ep-toc > summary { position: relative; display: flex; min-height: 48px; align-items: center; justify-content: space-between; margin: 0; padding: .7rem .9rem; border: 1px solid var(--ep-color-border); border-radius: var(--ep-radius-md); background: var(--ep-color-surface); cursor: pointer; }
-  .ep-toc > summary::after { width: .55rem; height: .55rem; content: ""; transform: translateY(-2px) rotate(45deg); border-inline-end: 1.5px solid currentColor; border-block-end: 1.5px solid currentColor; transition: transform var(--ep-duration-fast) var(--ep-ease-standard); }
-  .ep-toc[open] > summary { border-end-start-radius: 0; border-end-end-radius: 0; }
-  .ep-toc[open] > summary::after { transform: translateY(2px) rotate(225deg); }
-  .ep-toc nav { padding: .5rem; border: 1px solid var(--ep-color-border); border-block-start: 0; border-end-start-radius: var(--ep-radius-md); border-end-end-radius: var(--ep-radius-md); background: var(--ep-color-surface); }
-  .ep-toc ul { max-height: min(52vh, 25rem); overflow: auto; }
-  .ep-toc a { min-height: 42px; display: flex; align-items: center; }
+  .ep-toc { max-block-size: none; padding: 0; overflow: visible; border: 1px solid var(--ep-color-border); border-radius: var(--ep-radius-sm); background: var(--ep-color-surface); }
+  .ep-toc > summary { min-block-size: 48px; padding: .45rem .8rem; }
+  .ep-toc nav { padding: .45rem; border-block-start: 1px solid var(--ep-color-border); }
+  .ep-toc ul { max-block-size: min(52vh, 25rem); overflow: auto; }
+  .ep-toc a { min-block-size: 44px; }
 }

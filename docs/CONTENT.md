@@ -24,6 +24,36 @@ Add related details or a small link list here.
 
 `section` is the general page region. Its `layout` can be `stack`, `row`, or `split`; `surface`, `tone`, `align`, and `gap` change presentation without introducing a new component tag.
 
+## Page arrangements with no page-specific CSS
+
+Use these four optional arrangements when the default block flow is not enough. They include responsive spacing and use the active theme's colors, type, and focus styles. They add no author script and still read in normal order without JavaScript.
+
+- **Masthead**: `section layout="masthead"` with an ordinary Markdown heading, an optional `media` slot for a picture, and an `actions` slot for a small number of links. Leave out empty or decorative labels. Set `mediaPriority=true` to prioritize the first local image in this slot. External images still follow the data-saver policy.
+- **Lead and rail**: `collection layout="lead-rail"` leads with the first entry; additional entries run alongside it on wider screens and read in source order on mobile. It accepts ordinary entries or `from="posts"`. For a custom homepage list, set `homeFeed: { enabled: false }` to remove the default recent-post section without affecting the archive or RSS.
+- **Directory**: `collection layout="directory" as="nav" label="…"` presents a descriptive link list or entries, separated by rules. Label each navigation landmark for its actual purpose.
+- **Workbench**: `section layout="workbench"` places the `body` beside an optional `aside`. On narrow screens it follows Markdown order. If a privacy notice must precede an upload, write the aside first; do not rely on CSS to change keyboard or reading order.
+
+```md
+{% section layout="masthead" %}
+# Project documentation
+
+{% slot name="media" %}
+![Project mascot](/mascot.png)
+{% /slot %}
+
+{% slot name="actions" %}
+{% button label="Read the guides" href="/guides/" /%}
+{% /slot %}
+{% /section %}
+
+{% collection layout="lead-rail" title="Latest writing" from="posts" order="desc" limit=5 /%}
+
+{% collection layout="directory" as="nav" label="Documentation" %}
+- [Installation](/install/)
+- [Configuration](/config/)
+{% /collection %}
+```
+
 ## Repeated content
 
 Use `collection` with `entry` blocks for repeated content. The same pattern covers project lists, steps, metrics, tiles, and galleries:

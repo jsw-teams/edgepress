@@ -7,6 +7,3 @@
 .ep-block--details > summary { min-block-size: 44px; }
 .ep-layout--grid .ep-block__slot img, .ep-layout--grid .ep-block__slot video { display: block; border-radius: var(--ep-radius-md); }
 .ep-block--surface-highlight { background: var(--ep-color-surface-highlight); }
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
-}

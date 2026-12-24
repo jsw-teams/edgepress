@@ -1,26 +1,66 @@
 (() => {
-  const control = document.querySelector("[data-theme-toggle]");
-  if (!control) return;
-
-  const labels = {
-    light: control.dataset.labelLight || "Switch to light theme",
-    dark: control.dataset.labelDark || "Switch to dark theme"
+  const root = document.documentElement;
+  const key = "ep-theme-mode";
+  const system = window.matchMedia?.("(prefers-color-scheme: dark)");
+  const picker = document.querySelector("[data-ep-theme-picker]");
+  const legacy = picker ? null : document.querySelector("button[data-theme-toggle]");
+  if (!picker && !legacy) return;
+  const trigger = picker?.querySelector("summary");
+  const choices = [...(picker?.querySelectorAll("input[name='ep-appearance']") || [])];
+  const options = new Set(["light", "dark"]);
+  const resolvedMode = () => root.dataset.themeMode || (system?.matches ? "dark" : "light");
+  const reflect = () => {
+    const choice = root.dataset.themeMode || "system";
+    if (trigger) {
+      const selected = choices.find((input) => input.value === choice);
+      choices.forEach((input) => { input.checked = input === selected; });
+      const label = selected?.labels?.[0]?.textContent.trim();
+      trigger.setAttribute("aria-label", label
+        ? `${trigger.dataset.label}: ${label}`
+        : trigger.dataset.label);
+    }
+    if (legacy) {
+      const dark = resolvedMode() === "dark";
+      legacy.dataset.currentMode = dark ? "dark" : "light";
+      legacy.setAttribute("aria-pressed", String(dark));
+      legacy.setAttribute("aria-label", dark
+        ? (legacy.dataset.labelLight || "Switch to light theme")
+        : (legacy.dataset.labelDark || "Switch to dark theme"));
+    }
   };
-  const systemMode = () => window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  const currentMode = () => document.documentElement.dataset.themeMode || systemMode();
-  const update = () => {
-    const current = currentMode();
-    const next = current === "dark" ? "light" : "dark";
-    control.dataset.currentMode = current;
-    control.setAttribute("aria-label", labels[next]);
-    control.setAttribute("aria-pressed", String(current === "dark"));
+  const setMode = (mode, persist = true) => {
+    if (options.has(mode)) root.dataset.themeMode = mode;
+    else delete root.dataset.themeMode;
+    if (persist) {
+      try {
+        if (options.has(mode)) localStorage.setItem(key, mode);
+        else localStorage.removeItem(key);
+      } catch {}
+    }
+    reflect();
   };
-
-  update();
-  control.addEventListener("click", () => {
-    const next = currentMode() === "dark" ? "light" : "dark";
-    document.documentElement.dataset.themeMode = next;
-    try { localStorage.setItem("ep-theme-mode", next); } catch {}
-    update();
+  if (picker) {
+    picker.hidden = false;
+    // Keep the open chooser and native radio focus during arrow-key changes.
+    picker.addEventListener("change", (event) => {
+      if (choices.includes(event.target)) setMode(event.target.value);
+    });
+    picker.addEventListener("keydown", (event) => {
+      if (!picker.open || event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      picker.open = false;
+      trigger?.focus();
+    });
+    document.addEventListener("pointerdown", (event) => {
+      if (picker.open && !picker.contains(event.target)) picker.open = false;
+    });
+  }
+  legacy?.addEventListener("click", () => setMode(resolvedMode() === "dark" ? "light" : "dark"));
+  if (system?.addEventListener) system.addEventListener("change", reflect);
+  else system?.addListener(reflect);
+  window.addEventListener("storage", (event) => {
+    if (event.key === key || event.key === null) setMode(event.newValue, false);
   });
+  reflect();
 })();
