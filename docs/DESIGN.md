@@ -6,7 +6,8 @@ EdgePress sites are edited as files. Markdown owns the content; the theme owns s
 
 | Change | File |
 | --- | --- |
-| Page or post text | `content/pages/*.md`, `content/posts/*.md` |
+| Page text | `pages/<slug>/<language>.md` through `build.pagesDir` |
+| Article text and data | `content/posts/**/*.md`, `content/data/` |
 | Site title, navigation, theme | `site.config.js` |
 | Header avatar and browser icon | `site.logo` and `site.faviconImage` in `site.config.js`; keep both files in `static/` |
 | Colors and content width | `themes/<name>/theme.json` tokens |
@@ -29,7 +30,7 @@ Start with standard Markdown. Add an EdgePress block when the page needs a repea
 - Use real copy and semantic headings. Keep page edges and section spacing close to the content; do not add filler or force equal-height cards.
 - Use Canvas color, type, spacing, and radius tokens. Keep normal text contrast at least 4.5:1 and make focus visible.
 - Start narrow. At 320, 768, 1024, and 1440 CSS pixels, preserve reading order and every action; collapse columns when labels or controls no longer fit.
-- Respect larger text, dark mode, and reduced-motion preferences. Keep site-specific layout in the site's own stylesheet.
+- Keep site-specific layout in the site's own stylesheet.
 
 The implementation workflow is in [the site-design skill](../.agents/skills/site-design/SKILL.md). It uses principles from Addy Osmani's frontend UI skill, GitHub Primer, and Apple's Human Interface Guidelines without copying another product's branding or page layout.
 

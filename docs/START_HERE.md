@@ -8,9 +8,12 @@ Create this structure beside the installed `edgepress` package:
 
 ```text
 site.config.js
+pages/
+  home/
+    en.md
 content/
-  pages/
-    index.md
+  posts/
+  data/
 ```
 
 `site.config.js` selects the official EdgePress Canvas theme and the output folder:
@@ -25,13 +28,14 @@ export default {
   theme: { name: "canvas" },
   build: {
     contentDir: "content",
+    pagesDir: "pages",
     staticDir: "static",
     outputDir: "dist"
   }
 };
 ```
 
-Write `content/pages/index.md`:
+Write `pages/home/en.md`:
 
 ```md
 ---
@@ -59,7 +63,8 @@ It writes the static site to `dist/`. `edgepress g --force` regenerates every pa
 
 ## Where to make changes
 
-- Page and article text: `content/pages/*.md` and `content/posts/*.md`.
+- Page text: `pages/<slug>/<language>.md`.
+- Article text and structured project data: `content/posts/` and `content/data/`.
 - Site settings: `site.config.js`.
 - Site owned files: `static/`.
 - Theme changes: `themes/<theme-name>/`.

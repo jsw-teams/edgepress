@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { renderMarkdown } from "../src/markdoc.js";
+import { renderMarkdown } from "../src/content.js";
 
 test("masthead renders an ordinary heading, image and named actions without page code", () => {
   const { html } = renderMarkdown([

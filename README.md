@@ -16,10 +16,15 @@ Create the site files directly:
 
 ~~~text
 site.config.js
+pages/
+  home/
+    en.md
+    zh-tw.md
+  projects/
+    en.md
 content/
-  pages/
-    home.md
   posts/
+  data/
 static/
 themes/
 plugins/
@@ -34,11 +39,12 @@ export default {
     url: "https://example.com",
     language: "en"
   },
-  theme: { name: "canvas" }
+  theme: { name: "canvas" },
+  build: { pagesDir: "pages", contentDir: "content" }
 };
 ~~~
 
-Write the homepage in content/pages/home.md:
+Write the homepage in pages/home/en.md:
 
 ~~~md
 ---

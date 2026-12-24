@@ -1,6 +1,6 @@
 /**
  * EdgePress v2 增量构建引擎（零依赖，构建耗时 < 80ms）
- * - 自动扫描 content/posts/*.md 与 content/pages/*.md
+ * - 递归扫描 Markdown 页面与文章，可通过 build.pagesDir 将页面放在 pages/<slug>/<language>.md
  * - SHA-256 增量哈希缓存：未修改文章跳过 Markdown 解析
  * - 输出：静态 HTML、指纹化/压缩 CSS & JS、搜索/RSS、robots.txt 与 sitemap.xml
  */
@@ -142,14 +142,7 @@ async function renderEngineStamp() {
 }
 
 async function listMarkdownFiles(dir) {
-  try {
-    const entries = await readdir(dir, { withFileTypes: true });
-    return entries
-      .filter((e) => e.isFile() && e.name.endsWith(".md"))
-      .map((e) => join(dir, e.name));
-  } catch {
-    return [];
-  }
+  return (await listFilesRecursively(dir)).filter((file) => extname(file).toLowerCase() === ".md");
 }
 
 async function listFilesRecursively(dir) {
@@ -163,6 +156,18 @@ async function listFilesRecursively(dir) {
     else if (entry.isFile()) files.push(path);
   }
   return files;
+}
+
+function documentSourceRoot(kind, contentDir, pagesDir) {
+  return kind === "post" ? join(contentDir, "posts") : pagesDir;
+}
+
+function documentSlug(file, kind, language) {
+  const stem = basename(file, ".md");
+  if (kind === "page" && stem.toLowerCase() === String(language || "").toLowerCase()) {
+    return basename(dirname(file));
+  }
+  return stem;
 }
 
 async function loadSiteData(contentDir) {
@@ -486,6 +491,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const engineStamp = await renderEngineStamp();
   const siteBaseUrl = normalizeSiteBaseUrl(config.site?.url);
   const contentDir = resolve(cwd, config.build?.contentDir || "content");
+  const pagesDir = resolve(cwd, config.build?.pagesDir || join(contentDir, "pages"));
   const siteDataFiles = await loadSiteData(contentDir);
   const themesDir = resolve(cwd, config.build?.themesDir || "themes");
   const outputDir = resolve(cwd, config.build?.outputDir || "dist");
@@ -543,8 +549,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const extensions = await loadSiteExtensions(config, cwd, theme);
   validateDesignTokens(theme.tokens, String(config.site?.title || config.site?.url || "site"));
   if (Object.keys(theme.darkTokens || {}).length) validateDesignTokens({ ...theme.tokens, ...theme.darkTokens }, `${String(config.site?.title || config.site?.url || "site")} (dark)`);
-  await theme.runHook("beforeBuild", { config, cwd, outputDir, contentDir, startedAt: t0 });
-  await extensions.run("beforeBuild", config, { cwd, outputDir, contentDir, theme });
+  await theme.runHook("beforeBuild", { config, cwd, outputDir, contentDir, pagesDir, startedAt: t0 });
+  await extensions.run("beforeBuild", config, { cwd, outputDir, contentDir, pagesDir, theme });
 
   // 3. 处理并写入主题静态资源（CSS 自动压缩）
   const assetMap = await theme.collectThemeAssets();
@@ -647,7 +653,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const getOverride = (file) => overrides instanceof Map
     ? overrides.get(resolve(file))
     : overrides[resolve(file)];
-  const pageFiles = await listMarkdownFiles(join(contentDir, "pages"));
+  const pageFiles = await listMarkdownFiles(pagesDir);
   const rawDocs = new Map();
   const docIndex = [];
   for (const [kind, files] of [["post", postFiles], ["page", pageFiles]]) {
@@ -655,9 +661,9 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       const raw = await readFile(file, "utf8");
       const parsed = parseFrontmatter(raw);
       rawDocs.set(resolve(file), { raw, ...parsed });
-      const slug = basename(file, ".md");
       const language = String(parsed.data.lang || config.site.language || "en");
-      const sourceRoot = join(contentDir, kind === "post" ? "posts" : "pages");
+      const slug = documentSlug(file, kind, language);
+      const sourceRoot = documentSourceRoot(kind, contentDir, pagesDir);
       const sourcePath = relative(sourceRoot, file).replace(/\\/g, "/").replace(/\.md$/i, "");
       const date = parsed.data.date || "2026-01-01";
       const url = formatDocumentUrl({ explicit: parsed.data.url || parsed.data.permalink, pattern: config.permalinks?.[kind], kind, slug, data: { ...parsed.data, date, sourcePath, permalinkDefaults: config.permalink_defaults || config.permalinks?.defaults, default_category: config.default_category }, language });
@@ -706,7 +712,6 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const raw = override?.raw ?? rawDocs.get(resolve(file))?.raw ?? await readFile(file, "utf8");
     const { data, body } = parseFrontmatter(raw);
     const hash = sha256(`${engineStamp}\0${theme.stamp}\0${extensions.stamp}\0${dataDigest}\0${raw}`);
-    const slug = basename(file, ".md");
     let parsed = renderCache[hash];
     if (!parsed || (parsed.docIndexDigest && parsed.docIndexDigest !== docIndexDigest)) {
       let usesDocumentIndex = false;
@@ -756,7 +761,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     });
     const language = String(parsed.data.lang || config.site.language || "en");
     const date = parsed.data.date || "2026-01-01";
-    const sourceRoot = join(contentDir, kind === "post" ? "posts" : "pages");
+    const slug = documentSlug(file, kind, language);
+    const sourceRoot = documentSourceRoot(kind, contentDir, pagesDir);
     const sourcePath = relative(sourceRoot, file).replace(/\\/g, "/").replace(/\.md$/i, "");
     const url = formatDocumentUrl({
       explicit: parsed.data.url || parsed.data.permalink,
