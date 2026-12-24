@@ -1,4 +1,4 @@
-const tagSyntax = /^\s*\{%\s*(\/)?([a-z][a-z0-9-]*)(.*?)\s*%\}\s*$/i;
+const tagSyntax = /^\s*\{%\s*(\/)?([a-z][a-z0-9-]*)((?:(?!%\})[\s\S])*)%\}\s*$/i;
 const fenceSyntax = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 
 export class MarkdownNode {
@@ -133,7 +133,36 @@ function parseComponent(line, lineNumber, file) {
   return { node, location };
 }
 
+function parseInlineBlock(line, lineNumber, file) {
+  const match = /^\s*\{%\s*([a-z][a-z0-9-]*)((?:(?!%\})[\s\S])*)%\}([\s\S]*)\{%\s*\/\1\s*%\}\s*$/i.exec(line);
+  if (!match) return null;
+  const component = parseComponent(`{% ${match[1]}${match[2]} %}`, lineNumber, file);
+  if (!component?.node) return null;
+  component.node.children = inlineNodes(match[3], lineNumber, file);
+  return component.node;
+}
+
 function inlineNodes(source, lineNumber, file) {
+  const components = [];
+  const masked = String(source).replace(/\{%\s*([a-z][a-z0-9-]*)((?:(?!%\})[\s\S])*)%\}([\s\S]*?)\{%\s*\/\1\s*%\}/gi, (_, name, attributes, content) => {
+    const component = parseComponent(`{% ${name}${attributes} %}`, lineNumber, file);
+    if (!component?.node) return _;
+    component.node.children = inlineNodes(content, lineNumber, file);
+    const index = components.push(component.node) - 1;
+    return `\u0000COMP${index}\u0000`;
+  });
+  if (components.length) {
+    const nodes = [];
+    const marker = /\u0000COMP(\d+)\u0000/g;
+    let last = 0;
+    for (const match of masked.matchAll(marker)) {
+      if (match.index > last) nodes.push(...inlineNodes(masked.slice(last, match.index), lineNumber, file));
+      nodes.push(components[Number(match[1])]);
+      last = match.index + match[0].length;
+    }
+    if (last < masked.length) nodes.push(...inlineNodes(masked.slice(last), lineNumber, file));
+    return nodes;
+  }
   const pattern = /`([^`]+)`|!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|\*([^*\n]+)\*|\{%\s*([a-z][a-z0-9-]*)([\s\S]*?)\/%\}/gi;
   const nodes = [];
   let last = 0;
@@ -260,6 +289,14 @@ function parseScope(lines, start, file, expectedClose = "") {
     if (fence) {
       if (!buffer.length) bufferStart = index;
       buffer.push(line); fenceMarker = fence[1][0]; fenceWidth = fence[1].length; index++; continue;
+    }
+    const inlineBlock = parseInlineBlock(line, index + 1, file);
+    if (inlineBlock) {
+      flush();
+      nodes.push(inlineBlock);
+      index++;
+      bufferStart = index;
+      continue;
     }
     const component = parseComponent(line, index + 1, file);
     if (!component) {
