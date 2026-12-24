@@ -1,6 +1,6 @@
 # Start here
 
-EdgePress projects are ordinary folders. Create the files you need in your editor, read the relevant guide, and change the source directly. There is no project or component scaffolding command.
+EdgePress projects are ordinary folders. Create the files you need in your editor, read the relevant guide, and change the source directly.
 
 ## Minimal project
 

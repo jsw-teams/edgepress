@@ -1,5 +1,6 @@
 ---
 title: "EdgePress Canvas 主题定制指南"
+lang: zh-CN
 date: "2026-11-28"
 category: "文档"
 tags: [主题开发, ThemeSDK]

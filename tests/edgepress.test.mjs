@@ -116,17 +116,18 @@ test("the slow-load notice waits for an explicit weak-network or data-saving sig
 test("static build keeps SEO, language alternates, media previews, and no editor payload", async () => {
   const root = await mkdtemp(join(tmpdir(), "edgepress-markdown-build-"));
   const contentDir = join(root, "content");
+  const pagesDir = join(root, "pages");
   const themesDir = join(root, "themes");
   const outputDir = join(root, "dist");
   const cacheDir = join(root, ".edgepress");
   try {
-    await mkdir(join(contentDir, "pages"), { recursive: true });
+    await mkdir(join(pagesDir, "home"), { recursive: true });
     await cp(resolve("themes/canvas"), join(themesDir, "canvas"), { recursive: true });
-    await writeFile(join(contentDir, "pages", "home-en.md"), [
+    await writeFile(join(pagesDir, "home", "en.md"), [
       "---", "title: Field notes", "lang: en", "url: /", "homepage: true", "translationKey: home", "description: A site made of Markdown.", "---", "",
       "# Field notes", "", "![A clear mountain path](/trail.webp)", "", "{% mount widget=\"map\" label=\"Map\" endpoint=\"https://maps.example.test\" /%}"
     ].join("\n"));
-    await writeFile(join(contentDir, "pages", "home-zh.md"), [
+    await writeFile(join(pagesDir, "home", "zh-tw.md"), [
       "---", "title: 田野筆記", "lang: zh-TW", "url: /zh-tw/", "homepage: true", "translationKey: home", "description: 以 Markdown 編寫的網站。", "---", "",
       "# 田野筆記", "", "內容持續更新。"
     ].join("\n"));
@@ -137,7 +138,7 @@ test("static build keeps SEO, language alternates, media previews, and no editor
       i18n: { defaultLanguage: "en", autoDetect: true },
       plugins: { search: { enabled: false }, rss: { enabled: false }, sitemap: { enabled: true }, toc: { enabled: false } },
       privacy: { consent: { enabled: false }, dataSaver: { enabled: true, mode: "auto" } },
-      build: { ...baseConfig.build, contentDir, themesDir, outputDir, cacheDir, staticDir: null, assetsDir: null, incremental: false }
+      build: { ...baseConfig.build, contentDir, pagesDir, themesDir, outputDir, cacheDir, staticDir: null, assetsDir: null, incremental: false }
     };
     await buildSite(config, root);
     const home = await readFile(join(outputDir, "index.html"), "utf8");

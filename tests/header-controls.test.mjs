@@ -10,17 +10,18 @@ test("Canvas keeps language, appearance and Search outside the collapsible navig
   t.after(() => rm(root, { recursive: true, force: true }));
   const contentDir = join(root, "content");
   const outputDir = join(root, "dist");
-  const pagesDir = join(contentDir, "pages");
+  const pagesDir = join(root, "pages");
   await mkdir(pagesDir, { recursive: true });
-  await writeFile(join(pagesDir, "en.md"), "---\ntitle: Header fixture\nurl: /\nlang: en\nhomepage: true\n---\n\nVisible home.\n");
-  await writeFile(join(pagesDir, "zh.md"), "---\ntitle: 選擇語言\nurl: /zh-tw/\nlang: zh-TW\nhomepage: true\n---\n\n繁體首頁。\n");
+  await mkdir(join(pagesDir, "home"), { recursive: true });
+  await writeFile(join(pagesDir, "home", "en.md"), "---\ntitle: Header fixture\nurl: /\nlang: en\nhomepage: true\n---\n\nVisible home.\n");
+  await writeFile(join(pagesDir, "home", "zh-tw.md"), "---\ntitle: 選擇語言\nurl: /zh-tw/\nlang: zh-TW\nhomepage: true\n---\n\n繁體首頁。\n");
   const config = {
     site: { title: "Header fixture", language: "en", url: "https://header.example" },
     navigation: [{ label: "Home", url: "/" }],
     i18n: { defaultLanguage: "en", languageSelector: true },
     theme: { name: "canvas" },
     plugins: { search: { enabled: true } },
-    build: { contentDir, outputDir, themesDir: resolve("themes"), cacheDir: join(root, ".cache") }
+    build: { contentDir, pagesDir, outputDir, themesDir: resolve("themes"), cacheDir: join(root, ".cache") }
   };
   await buildSite(config, root);
   const localized = await readFile(join(outputDir, "zh-tw", "index.html"), "utf8");

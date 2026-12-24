@@ -1,5 +1,6 @@
 ---
 title: "关于本站"
+lang: zh-CN
 date: "2026-11-28"
 category: "关于"
 tags: [EdgePress]

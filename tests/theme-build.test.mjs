@@ -20,12 +20,13 @@ test("theme templates render nested data arrays and item-specific fields", () =>
 test("theme helper, highlight, and lifecycle hooks run during a static build", async () => {
   const root = await mkdtemp(join(tmpdir(), "edgepress-theme-build-"));
   const contentDir = join(root, "content");
+  const pagesDir = join(root, "pages");
   const themesDir = join(root, "themes");
   const customDir = join(themesDir, "custom");
   const outputDir = join(root, "dist");
   const cacheDir = join(root, ".edgepress");
   try {
-    await mkdir(join(contentDir, "pages"), { recursive: true });
+    await mkdir(join(pagesDir, "home"), { recursive: true });
     await cp(resolve(process.cwd(), "themes/canvas"), join(themesDir, "canvas"), { recursive: true });
     await mkdir(join(customDir, "layouts"), { recursive: true });
     await writeFile(join(customDir, "theme.json"), JSON.stringify({ name: "custom", version: "1", extends: "canvas" }));
@@ -45,7 +46,7 @@ test("theme helper, highlight, and lifecycle hooks run during a static build", a
       'async afterBuild({ outputDir }) { await writeFile(join(outputDir, "theme-hook.txt"), "after"); }',
       '};'
     ].join("\n"));
-    await writeFile(join(contentDir, "pages/home.md"), [
+    await writeFile(join(pagesDir, "home/en.md"), [
       "---", "title: Theme build", "lang: en", "url: /", "homepage: true", "---", "",
       "```js", "const answer = 42;", "```"
     ].join("\n"));
@@ -56,7 +57,7 @@ test("theme helper, highlight, and lifecycle hooks run during a static build", a
       i18n: { defaultLanguage: "en" },
       plugins: { search: { enabled: false }, rss: { enabled: false }, sitemap: { enabled: false } },
       privacy: { consent: { enabled: false } },
-      build: { ...baseConfig.build, contentDir, themesDir, outputDir, cacheDir, staticDir: null, assetsDir: null }
+      build: { ...baseConfig.build, contentDir, pagesDir, themesDir, outputDir, cacheDir, staticDir: null, assetsDir: null }
     };
     await buildSite(config, root);
     const html = await readFile(join(outputDir, "index.html"), "utf8");
@@ -84,11 +85,13 @@ test("theme helper, highlight, and lifecycle hooks run during a static build", a
 test("theme block templates, site data, section slots, defaults, and per-page layouts compose", async () => {
   const root = await mkdtemp(join(tmpdir(), "edgepress-data-blocks-"));
   const contentDir = join(root, "content");
+  const pagesDir = join(root, "pages");
   const themesDir = join(root, "themes");
   const customDir = join(themesDir, "custom");
   const outputDir = join(root, "dist");
   try {
-    await mkdir(join(contentDir, "pages"), { recursive: true });
+    await mkdir(join(pagesDir, "showcase"), { recursive: true });
+    await mkdir(join(pagesDir, "archive"), { recursive: true });
     await mkdir(join(contentDir, "data"), { recursive: true });
     await cp(resolve(process.cwd(), "themes/canvas"), join(themesDir, "canvas"), { recursive: true });
     await mkdir(join(customDir, "blocks"), { recursive: true });
@@ -101,9 +104,9 @@ test("theme block templates, site data, section slots, defaults, and per-page la
     await writeFile(join(customDir, "blocks", "page-list.html"), '<ul class="page-list">{{#each items}}<li>{{title}} ({{kind}})</li>{{/each}}</ul>');
     await writeFile(join(customDir, "layouts", "showcase.html"), '<!doctype html><html lang="{{site.language}}"><head><title>{{page.title}}</title>{{{page.openGraphHtml}}}{{{page.jsonLdHtml}}}</head><body><a href="#main-content">Skip</a><main id="main-content"><h1>{{page.heading}}</h1>{{{slot:hero}}}{{{page.html}}}</main></body></html>');
     await writeFile(join(contentDir, "data", "projects.json"), JSON.stringify([{ name: "Field Notes", href: "/notes/" }]));
-    await writeFile(join(contentDir, "pages", "showcase.md"), ["---", "title: Showcase", "url: /showcase/", "layout: showcase", "lang: en", "---", "", "{% slot name=\"hero\" %}", "# Projects", "{% /slot %}", "", "{% project-list from=\"data:projects\" title=\"Projects\" /%}", "{% page-list from=\"pages\" /%}"].join("\n"));
-    await writeFile(join(contentDir, "pages", "archive.md"), ["---", "title: Archive view", "url: /archives/", "archive: true", "lang: en", "---", "", "Archive source content."] .join("\n"));
-    await buildSite({ ...baseConfig, site: { ...baseConfig.site, language: "en" }, theme: { name: "custom", config: { accent: "terracotta" } }, build: { ...baseConfig.build, contentDir, themesDir, outputDir, cacheDir: join(root, ".edgepress"), staticDir: undefined, assetsDir: undefined, incremental: false } }, root);
+    await writeFile(join(pagesDir, "showcase", "en.md"), ["---", "title: Showcase", "url: /showcase/", "layout: showcase", "lang: en", "---", "", "{% slot name=\"hero\" %}", "# Projects", "{% /slot %}", "", "{% project-list from=\"data:projects\" title=\"Projects\" /%}", "{% page-list from=\"pages\" /%}"].join("\n"));
+    await writeFile(join(pagesDir, "archive", "en.md"), ["---", "title: Archive view", "url: /archives/", "archive: true", "lang: en", "---", "", "Archive source content."] .join("\n"));
+    await buildSite({ ...baseConfig, site: { ...baseConfig.site, language: "en" }, theme: { name: "custom", config: { accent: "terracotta" } }, build: { ...baseConfig.build, contentDir, pagesDir, themesDir, outputDir, cacheDir: join(root, ".edgepress"), staticDir: undefined, assetsDir: undefined, incremental: false } }, root);
     const html = await readFile(join(outputDir, "showcase", "index.html"), "utf8");
     assert.match(html, /<section class="projects">/);
     assert.match(html, /<h2>Projects<\/h2>/);
@@ -117,10 +120,11 @@ test("theme block templates, site data, section slots, defaults, and per-page la
 test("site plugins register EdgePress tags, helpers, filters, generators, route assets, and injections", async () => {
   const root = await mkdtemp(join(tmpdir(), "edgepress-site-plugin-"));
   const contentDir = join(root, "content");
+  const pagesDir = join(root, "pages");
   const themesDir = join(root, "themes");
   const outputDir = join(root, "dist");
   try {
-    await mkdir(join(contentDir, "pages"), { recursive: true });
+    await mkdir(join(pagesDir, "home"), { recursive: true });
     await mkdir(join(root, "plugins"), { recursive: true });
     await cp(resolve(process.cwd(), "themes/canvas"), join(themesDir, "canvas"), { recursive: true });
     await writeFile(join(root, "plugins", "demo.js"), [
@@ -135,10 +139,10 @@ test("site plugins register EdgePress tags, helpers, filters, generators, route 
       '}'
     ].join("\n"));
     await writeFile(join(root, "plugins", "demo.css"), ".plugin-demo{color:inherit}");
-    await writeFile(join(contentDir, "pages", "home.md"), ["---", "title: Home", "homepage: true", "url: /", "---", "", "# Home", "Filter target", "{% strong-label label=\"Safe\" /%}", "{% notice title=\"Notice\" %}", "Body", "{% /notice %}"].join("\n"));
+    await writeFile(join(pagesDir, "home", "en.md"), ["---", "title: Home", "lang: en", "homepage: true", "url: /", "---", "", "# Home", "Filter target", "{% strong-label label=\"Safe\" /%}", "{% notice title=\"Notice\" %}", "Body", "{% /notice %}"].join("\n"));
     await mkdir(join(contentDir, "data"), { recursive: true });
     await writeFile(join(contentDir, "data", "projects.json"), JSON.stringify([{ slug: "alpha" }]));
-    const config = { ...baseConfig, plugins: ["./plugins/demo.js"], theme: { name: "canvas" }, build: { ...baseConfig.build, contentDir, themesDir, outputDir, cacheDir: join(root, ".edgepress"), staticDir: undefined, assetsDir: undefined, incremental: false } };
+    const config = { ...baseConfig, plugins: ["./plugins/demo.js"], theme: { name: "canvas" }, build: { ...baseConfig.build, contentDir, pagesDir, themesDir, outputDir, cacheDir: join(root, ".edgepress"), staticDir: undefined, assetsDir: undefined, incremental: false } };
     await buildSite(config, root);
     const home = await readFile(join(outputDir, "index.html"), "utf8");
     const generated = await readFile(join(outputDir, "generated", "index.html"), "utf8");

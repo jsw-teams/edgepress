@@ -9,20 +9,28 @@ import { buildSite } from "../src/build.js";
 test("Canvas emits a native appearance chooser and generates the TOC before JS runs", async () => {
   const root = await mkdtemp(join(tmpdir(), "edgepress-reading-controls-"));
   const contentDir = join(root, "content");
+  const pagesDir = join(root, "pages");
   const outputDir = join(root, "dist");
   const doc = ({ name, lang = "en", toc = "" }) => [
     "---", "title: Reading " + name, "url: /" + name + "/", "lang: " + lang, toc, "---", "",
     "## First & second {#overview}", "", "Body", "", "### Details {#details}", "", "More."
   ].filter((line, i) => i !== 4 || toc).join("\n");
   try {
-    await mkdir(join(contentDir, "pages"), { recursive: true });
     await mkdir(join(contentDir, "posts"), { recursive: true });
     for (const [type, page] of [
       ["posts", { name: "article" }],
       ["posts", { name: "no-toc", toc: "toc: false" }],
       ["pages", { name: "manual", lang: "zh-CN", toc: "toc: true" }],
       ["pages", { name: "standard-page" }]
-    ]) await writeFile(join(contentDir, type, page.name + ".md"), doc(page), "utf8");
+    ]) {
+      if (type === "posts") await writeFile(join(contentDir, "posts", page.name + ".md"), doc(page), "utf8");
+      else {
+        const locale = String(page.lang || "en").toLowerCase();
+        const pageDirectory = join(pagesDir, page.name);
+        await mkdir(pageDirectory, { recursive: true });
+        await writeFile(join(pageDirectory, locale + ".md"), doc(page), "utf8");
+      }
+    }
     await buildSite({
       ...baseConfig,
       site: { ...baseConfig.site, language: "en" },
@@ -31,7 +39,7 @@ test("Canvas emits a native appearance chooser and generates the TOC before JS r
       privacy: { consent: { enabled: false } },
       build: {
         ...baseConfig.build,
-        contentDir, outputDir, staticDir: null, assetsDir: null,
+        contentDir, pagesDir, outputDir, staticDir: null, assetsDir: null,
         cacheDir: join(root, ".edgepress"), incremental: false
       }
     }, root);

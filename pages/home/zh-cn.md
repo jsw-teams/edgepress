@@ -1,5 +1,6 @@
 ---
 title: "Markdown 写作，静态站点发布"
+lang: zh-CN
 summary: "用 Markdown 管理内容，用可组合组件补足页面表达，构建为可直接托管的静态文件。"
 homepage: true
 ---

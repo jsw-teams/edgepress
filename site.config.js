@@ -26,6 +26,7 @@ export default {
   // 构建与高并发性能参数
   build: {
     contentDir: "content",
+    pagesDir: "pages",
     themesDir: "themes",
     outputDir: "dist",
     cacheDir: ".edgepress",
