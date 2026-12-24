@@ -5,6 +5,7 @@ Edit source files only. `dist/`, `.edgepress/`, and `node_modules/` are generate
 ## Find the right file
 
 - Generator and CLI: `src/`
+- Site identity and navigation: `site.config.js`; generated logo and favicon files live in `static/` and use `site.logo` / `site.faviconImage`.
 - Default theme tokens and light/dark colors: `themes/canvas/theme.json` and `themes/canvas/assets/tokens.css`
 - Shared layout and component CSS: `themes/canvas/assets/theme.css`
 - Navigation and theme controls: `themes/canvas/assets/ui.js` and `interaction.css`

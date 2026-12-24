@@ -55,10 +55,10 @@ Describe the site in ordinary Markdown.
 Generate the static site:
 
 ~~~sh
-npx edgepress g
+edgepress g
 ~~~
 
-The output is written to dist/. Run npx edgepress g --force to rebuild every page. EdgePress has one CLI command, g; create and edit site files in your editor.
+The output is written to dist/. Run edgepress g --force to rebuild every page. EdgePress has one CLI command, g; create and edit site files in your editor.
 
 ## Write with Markdown
 
