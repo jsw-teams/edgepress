@@ -621,7 +621,6 @@ export function renderMarkdown(markdown, options = {}) {
       slots[name] = renderHtmlTree(node.transformChildren(config));
     } else {
       if (node.type === "tag" && ["entry", "panel"].includes(node.tag)) throw new Error(`Markdown "${node.tag}" blocks must be nested in collection, accordion, or tabs blocks.`);
-      if (node.type === "tag" && node.selfClosing && !config.tags[node.tag]?.selfClosing) throw new Error(`Markdown component "${node.tag}" must have a closing tag.`);
       if (node.type === "tag" && !node.selfClosing && config.tags[node.tag]?.selfClosing) throw new Error(`Markdown component "${node.tag}" must be self-closing.`);
       body.push(node.transform(config));
     }

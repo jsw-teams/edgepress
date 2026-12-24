@@ -47,7 +47,6 @@ export class MarkdownNode {
     if (this.type === "tag") {
       const definition = config.tags[this.tag];
       if (!definition) throw markdownError(this, `Unknown component "${this.tag}".`);
-      if (this.selfClosing && !definition.selfClosing) throw markdownError(this, `Component "${this.tag}" must have a closing tag.`);
       if (!this.selfClosing && definition.selfClosing) throw markdownError(this, `Component "${this.tag}" must be self-closing.`);
       return definition.transform(this, config);
     }
