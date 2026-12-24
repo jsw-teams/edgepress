@@ -16,13 +16,7 @@
     {{/if}}
     <div class="ep-header-actions ep-header-toolbar" id="ep-header-actions" data-ep-header-tools>
       {{#if site.languageSelectorHtml}}
-      <details class="ep-language-choice" name="ep-header-settings" data-ep-language-picker>
-        <summary>
-          <span class="ep-icon ti ti-world" aria-hidden="true" data-ep-icon="world"></span>
-          <span class="ep-header-tool-label">{{site.languageSelectorLabel}}</span>
-        </summary>
-        <div class="ep-language-panel">{{{site.languageSelectorHtml}}}</div>
-      </details>
+      <div class="ep-language-choice" data-ep-language-picker>{{{site.languageSelectorHtml}}}</div>
       {{/if}}
       <details class="ep-appearance" name="ep-header-settings" data-ep-theme-picker data-theme-toggle hidden>
         <summary data-label="{{site.ui.themeLabel}}" aria-label="{{site.ui.themeLabel}}">

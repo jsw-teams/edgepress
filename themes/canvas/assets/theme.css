@@ -487,50 +487,37 @@ html[lang^="zh"] .ep-home-content > .ep-layout--split:first-child .ep-layout__pr
   white-space: nowrap;
 }
 .ep-header-toolbar .ep-appearance-panel { inset-inline: auto 0; z-index: 4; }
-.ep-language-choice { position: relative; }
-.ep-language-choice > summary {
-  display: grid;
-  place-items: center;
-  min-inline-size: 44px;
-  min-block-size: 44px;
-  padding: .35rem;
-  border: 1px solid var(--ep-color-border);
-  border-radius: var(--ep-radius-sm);
-  background: var(--ep-color-surface);
+.ep-language-choice { display: flex; flex: none; align-items: center; }
+.ep-language-choice .ep-language-switch { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: clamp(.42rem, .85vw, .78rem); margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.ep-language-choice .ep-language-switch-link {
+  display: inline-flex;
+  min-block-size: 42px;
+  align-items: center;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--ep-color-text);
-  font-size: 1.15rem;
-  list-style: none;
-  cursor: pointer;
+  font-size: var(--ep-text-xs);
+  font-weight: 680;
+  text-decoration: none;
+  white-space: nowrap;
 }
-.ep-language-choice > summary::-webkit-details-marker { display: none; }
-.ep-language-choice > summary:hover,
-.ep-language-choice[open] > summary {
-  border-color: var(--ep-color-border-strong);
-  background: var(--ep-color-surface-muted);
+.ep-language-choice .ep-language-switch-link:hover {
+  background: transparent;
+  color: var(--ep-color-brand-hover);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: .3em;
 }
-.ep-language-panel {
-  position: absolute;
-  z-index: 4;
-  inset-block-start: calc(100% + .4rem);
-  inset-inline-end: 0;
-  min-inline-size: 9rem;
-  max-inline-size: calc(100vw - 2rem);
-  padding: .35rem;
-  border: 1px solid var(--ep-color-border-strong, var(--ep-color-border));
-  border-radius: var(--ep-radius-sm);
-  background: var(--ep-color-surface);
+.ep-language-choice .ep-language-switch-link[aria-current="page"] {
+  background: transparent;
+  color: var(--ep-color-brand-hover);
+  text-decoration: underline;
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 2px;
+  text-underline-offset: .48rem;
 }
-.ep-language-panel .ep-language-switch { display: grid; }
-.ep-language-panel .ep-language-switch-link {
-  justify-content: flex-start;
-  min-block-size: 44px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.ep-language-panel .ep-language-switch-link:hover {
-  background: var(--ep-color-surface-muted);
-  color: var(--ep-color-text);
-}
+.ep-language-choice .ep-language-switch-link:focus-visible { outline: 2px solid var(--ep-color-focus); outline-offset: 3px; }
 @media (max-width: 900px) {
   .ep-header-inner--grouped {
     grid-template-columns: minmax(0, 1fr) auto auto;
@@ -554,15 +541,19 @@ html[lang^="zh"] .ep-home-content > .ep-layout--split:first-child .ep-layout__pr
   .ep-header-inner--grouped:has(.ep-language-choice) .ep-header-toolbar {
     gap: .15rem;
   }
-  .ep-header-inner--grouped:has(.ep-language-choice) .ep-header-toolbar summary,
+  .ep-header-inner--grouped:has(.ep-language-choice) .ep-header-toolbar > details > summary,
   .ep-header-inner--grouped:has(.ep-language-choice) .ep-header-toolbar .ep-search-trigger {
     inline-size: 40px;
     min-inline-size: 40px;
     min-block-size: 42px;
     padding: .25rem;
   }
-  .ep-header-inner--grouped:has(.ep-language-choice) .ep-header-toolbar .ep-language-choice summary .ep-icon {
-    font-size: 1.05rem;
+  .ep-header-inner--grouped:has(.ep-language-choice) .ep-language-choice .ep-language-switch {
+    gap: .32rem;
+  }
+  .ep-header-inner--grouped:has(.ep-language-choice) .ep-language-choice .ep-language-switch-link {
+    min-block-size: 40px;
+    font-size: .72rem;
   }
 }
 
@@ -570,14 +561,5 @@ html[lang^="zh"] .ep-home-content > .ep-layout--split:first-child .ep-layout__pr
 .ep-header-toolbar :is(summary, .ep-search-trigger):active {
   border-color: var(--ep-color-brand);
   background: var(--ep-color-brand);
-  color: var(--ep-color-on-brand);
-}
-.ep-language-panel .ep-language-switch-link { color: var(--ep-color-text); }
-.ep-language-panel .ep-language-switch-link[aria-current="page"] {
-  background: var(--ep-color-brand);
-  color: var(--ep-color-on-brand);
-}
-.ep-language-panel .ep-language-switch-link[aria-current="page"]:hover {
-  background: var(--ep-color-brand-hover);
   color: var(--ep-color-on-brand);
 }

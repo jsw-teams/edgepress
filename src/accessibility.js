@@ -64,8 +64,10 @@ export function validateDesignTokens(tokens = {}, siteName = "site") {
     ["--ep-color-text", value("--ep-color-text", "#202420")],
     ["--ep-color-muted", value("--ep-color-muted", "#555555")],
     ["--ep-color-brand", value("--ep-color-brand", "#315f4a")],
-    ["--ep-color-brand-hover", value("--ep-color-brand-hover", value("--ep-color-brand", "#315f4a"))]
+    ["--ep-color-brand-hover", value("--ep-color-brand-hover", value("--ep-color-brand", "#315f4a"))],
+    ["--ep-color-accent", value("--ep-color-accent", "#7a3f20")]
   ];
+  const onBrand = value("--ep-color-on-brand", "#fffefa");
   const codeSurface = value("--ep-color-code-surface", "#1e2622");
   const codeHeader = value("--ep-color-code-header", codeSurface);
   const codeTextTokens = [
@@ -85,9 +87,10 @@ export function validateDesignTokens(tokens = {}, siteName = "site") {
     if (ratio < minimum) failures.push(`${foregroundName} on ${backgroundName} is ${ratio.toFixed(2)}:1; requires ${minimum}:1`);
   };
   for (const [foregroundName, foregroundValue] of textTokens) {
-    for (const [backgroundName, backgroundValue] of surfaces) check(foregroundName, foregroundValue, backgroundName, backgroundValue, 4.5);
+    for (const [backgroundName, backgroundValue] of surfaces) check(foregroundName, foregroundValue, backgroundName, backgroundValue, 5);
   }
-  for (const [backgroundName, backgroundValue] of surfaces) check("--ep-color-accent", value("--ep-color-accent", "#7a3f20"), backgroundName, backgroundValue, 3);
+  check("--ep-color-on-brand", onBrand, "--ep-color-brand", value("--ep-color-brand", "#315f4a"), 4.5);
+  check("--ep-color-on-brand", onBrand, "--ep-color-brand-hover", value("--ep-color-brand-hover", value("--ep-color-brand", "#315f4a")), 4.5);
   for (const [foregroundName, foregroundValue] of codeTextTokens) {
     check(foregroundName, foregroundValue, "--ep-color-code-surface", codeSurface, 4.5);
     check(foregroundName, foregroundValue, "--ep-color-code-header", codeHeader, 4.5);

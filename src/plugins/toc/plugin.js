@@ -19,7 +19,7 @@ export function createTocPlugin(config = {}) {
         return '<li class="level-' + (Number(level) === 3 ? "3" : "2") + '"><a href="' + escapeHtml(href) + '">' + escapeHtml(text) + '</a></li>';
       });
       if (!links.length) return "";
-      return '<details class="ep-toc" data-ep-toc open><summary class="ep-toc-title">' + title + '</summary>'
+      return '<details class="ep-toc" data-ep-toc><summary class="ep-toc-title">' + title + '</summary>'
         + '<nav aria-label="' + title + '"><ul>' + links.join("") + '</ul></nav></details>';
     }
   };

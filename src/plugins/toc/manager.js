@@ -11,10 +11,6 @@
   if (!links.length) return;
 
   const mobile = window.matchMedia("(max-width: 780px)");
-  const syncBreakpoint = () => { toc.open = !mobile.matches; };
-  if (mobile.addEventListener) mobile.addEventListener("change", syncBreakpoint);
-  else mobile.addListener(syncBreakpoint);
-  syncBreakpoint();
   let active = null;
   function select(item) {
     if (item === active) return;
