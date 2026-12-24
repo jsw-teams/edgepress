@@ -143,21 +143,25 @@ function parseInlineBlock(line, lineNumber, file) {
 }
 
 function inlineNodes(source, lineNumber, file) {
-  const components = [];
-  const masked = String(source).replace(/\{%\s*([a-z][a-z0-9-]*)((?:(?!%\})[\s\S])*)%\}([\s\S]*?)\{%\s*\/\1\s*%\}/gi, (_, name, attributes, content) => {
+  const tokens = [];
+  let masked = String(source).replace(/`([^`]+)`/g, (_, content) => {
+    const index = tokens.push(new MarkdownNode("inlineCode", { content }, [], { line: lineNumber, file })) - 1;
+    return `\u0000EPINL${index}\u0000`;
+  });
+  masked = masked.replace(/\{%\s*([a-z][a-z0-9-]*)((?:(?!%\})[\s\S])*)%\}([\s\S]*?)\{%\s*\/\1\s*%\}/gi, (_, name, attributes, content) => {
     const component = parseComponent(`{% ${name}${attributes} %}`, lineNumber, file);
     if (!component?.node) return _;
     component.node.children = inlineNodes(content, lineNumber, file);
-    const index = components.push(component.node) - 1;
-    return `\u0000COMP${index}\u0000`;
+    const index = tokens.push(component.node) - 1;
+    return `\u0000EPINL${index}\u0000`;
   });
-  if (components.length) {
+  if (tokens.length) {
     const nodes = [];
-    const marker = /\u0000COMP(\d+)\u0000/g;
+    const marker = /\u0000EPINL(\d+)\u0000/g;
     let last = 0;
     for (const match of masked.matchAll(marker)) {
       if (match.index > last) nodes.push(...inlineNodes(masked.slice(last, match.index), lineNumber, file));
-      nodes.push(components[Number(match[1])]);
+      nodes.push(tokens[Number(match[1])]);
       last = match.index + match[0].length;
     }
     if (last < masked.length) nodes.push(...inlineNodes(masked.slice(last), lineNumber, file));
