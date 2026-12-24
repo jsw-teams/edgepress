@@ -264,6 +264,19 @@ function categoryLabelFor(category, projectTitles, labels, language) {
   return selectLocaleValue(labels?.[key], language, projectTitles.get(key) || key);
 }
 
+function uniquePostsByRoute(posts) {
+  const seen = new Set();
+  return posts.filter((post) => {
+    const route = String(post.url || post.canonical || "")
+      .split(/[?#]/, 1)[0]
+      .replace(/\/+$/, "");
+    const key = route || JSON.stringify([post.date || "", post.title || "", post.category || ""]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 function buildRecentPostGroups(posts, options, language, projects = []) {
   if (options?.groupBy !== "category") return [];
   const requestedLimit = Number(options.perGroup);
@@ -992,8 +1005,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const routeModules = routeAssetTags(siteAssets.clientModules, "module", relUrl);
     const localizedSiteData = { ...siteDataFiles.default, ...(siteDataFiles.languages[language.toLowerCase()] || {}) };
     const projectTitles = projectTitleMap(localizedSiteData.projects);
-    const localPosts = posts
-      .filter((post) => post.lang === language)
+    const localPosts = uniquePostsByRoute(posts
+      .filter((post) => post.lang === language))
       .map((post) => ({ ...post, categoryLabel: categoryLabelFor(post.category, projectTitles, config.homeFeed?.labels, language) }));
     const localPages = regularPages.filter((page) => page.lang === language);
     const homeFeedEnabled = config.homeFeed?.enabled !== false;
