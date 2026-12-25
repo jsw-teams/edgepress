@@ -173,7 +173,12 @@
   accept.dataset.consentAction = "accept";
   const panelChoices = make("div", "ep-consent-choice-pair");
   panelChoices.append(reject, accept);
-  panelActions.append(panelChoices, save);
+  if (config.noticeOnly) {
+    bannerManage.textContent = ui.details;
+    bannerAccept.textContent = save.textContent = ui.done;
+    bannerActions.replaceChildren(bannerManage, bannerAccept);
+    panelActions.append(save);
+  } else panelActions.append(panelChoices, save);
   const panelBody = make("div", "ep-consent-content");
   panelBody.append(intro, gpcNote, categories);
   const panelFooter = make("div", "ep-consent-footer");

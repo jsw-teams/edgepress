@@ -501,6 +501,18 @@ async function fingerprintTrustedSiteAssets(config, cwd, outputDir) {
 
 export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const t0 = performance.now();
+  const rawSettings = await readFile(join(cwd, "plugins.json"), "utf8").catch(error => {
+    if (error.code !== "ENOENT") throw error;
+    return "{}";
+  });
+  const settings = JSON.parse(rawSettings.replace(/^\uFEFF/, ""));
+  const merged = { ...config.plugins };
+  for (const [name, value] of Object.entries(settings)) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid plugin settings: " + name);
+    merged[name] = { ...merged[name], ...value };
+  }
+  config = { ...config, plugins: merged, site: { ...config.site,
+    ...(settings.search && {search: {...config.site.search, ...settings.search}}) } };
   const engineStamp = await renderEngineStamp();
   const siteBaseUrl = normalizeSiteBaseUrl(config.site?.url);
   const contentDir = resolve(cwd, config.build?.contentDir || "content");
@@ -648,12 +660,22 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     return rank(a) - rank(b);
   });
 
+  for (const [name, options] of [["external", merged.externalLinks], ["music", merged.music], ["toolbar", settings.toolbar]]) {
+    if (!options?.enabled) continue;
+    for (const ext of ["css", "js"]) {
+      let source = await readFile(new URL("./runtime/" + name + "." + ext, import.meta.url), "utf8");
+      if (ext === "js") source = "(() => { const settings = " + JSON.stringify(options) + ";\n" + source + "\n})();";
+      const filename = "ep-" + name + "." + sha256(source) + "." + ext;
+      await writeFile(join(assetsOutDir, filename), source);
+      (ext === "css" ? stylesheets : scripts).push("/assets/" + filename);
+    }
+  }
   const themeInitIndex = scripts.findIndex((src) => /^\/assets\/theme-init\.[a-f0-9]+\.js$/.test(src));
   const themeInitSrc = themeInitIndex === -1 ? "" : scripts.splice(themeInitIndex, 1)[0];
   const themeInitTag = themeInitSrc ? `<script src="${themeInitSrc}"></script>` : "";
   const stylesheetTags = [themeInitTag, ...stylesheets.map((href) => `<link rel="stylesheet" href="${href}">`)].filter(Boolean).join("\n  ");
-  if (config.i18n?.autoDetect === true) {
-    const detectionScript = await readFile(new URL("./runtime/language-detect.js", import.meta.url));
+  if (config.i18n?.autoDetect === true || config.i18n?.languageSelector === true) {
+    const detectionScript = `document.documentElement.dataset.epDetectLanguage = "${config.i18n.autoDetect === true}";\n` + await readFile(new URL("./runtime/language-detect.js", import.meta.url), "utf8");
     const detectionName = `ep-language-detect.${sha256(detectionScript)}.js`;
     await writeFile(join(assetsOutDir, detectionName), detectionScript);
     scripts.push(`/assets/${detectionName}`);

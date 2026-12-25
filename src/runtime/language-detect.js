@@ -52,7 +52,7 @@
   if (current.pathname !== "/" && current.pathname !== "/index.html") return;
   let manual = "";
   try { manual = availableLanguage(localStorage.getItem("ep-language-choice")); } catch {}
-  const detected = [...(navigator.languages || []), navigator.language].map(availableLanguage).find(Boolean);
+  const detected = document.documentElement.dataset.epDetectLanguage !== "false" && [...(navigator.languages || []), navigator.language].map(availableLanguage).find(Boolean);
   const target = available.get(manual || detected);
   if (!target || target.pathname === current.pathname ||
       (target.pathname === "/" && current.pathname === "/index.html") ||

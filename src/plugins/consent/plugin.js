@@ -119,6 +119,12 @@ export function createConsentPlugin(config = {}) {
     title: { default: "Appearance", "zh-CN": "外观偏好", "zh-TW": "外觀偏好" },
     purpose: { default: "Remember light or dark mode on your next visit.", "zh-CN": "下次访问时沿用你选择的亮色或深色外观。", "zh-TW": "下次造訪時沿用你選擇的亮色或深色外觀。" }
   });
+  const requiredSettings = requested && settings.requiredSettings === true;
+  const purpose = { default: "This browser remembers your language and appearance settings.", "zh-CN": "此浏览器会记住你选择的语言和页面外观。", "zh-TW": "此瀏覽器會記住你選擇的語言和頁面外觀。" };
+  if (requiredSettings) disclosures.push({
+    id: "site-settings", category: "essential", provider: siteId, storage: "localStorage",
+    title: { default: "Site settings", "zh-CN": "网站设置", "zh-TW": "網站設定" }, purpose
+  });
   const configuredOptional = [...services, ...disclosures].some((entry) => OPTIONAL_CATEGORIES.has(entry.category));
   const enabled = requested;
   const policyHash = enabled
@@ -135,15 +141,22 @@ export function createConsentPlugin(config = {}) {
       return {
         ...messages,
         siteId, rememberAppearance,
-        manage: rememberAppearance ? localized({
+        noticeOnly: requiredSettings && !configuredOptional,
+        ...(requiredSettings && !configuredOptional ? {
+          title: localized({default:"Cookies & site settings", "zh-CN":"Cookie 与网站设置", "zh-TW":"Cookie 與網站設定"}, language, fallbackLanguage),
+          done: localized({default:"Got it", "zh-CN":"知道了", "zh-TW":"知道了"}, language, fallbackLanguage),
+          details: localized({default:"Details", "zh-CN":"查看详情", "zh-TW":"查看詳情"}, language, fallbackLanguage),
+          essentialInfo: localized({default:"Used to keep your settings across visits.", "zh-CN":"用于在下次访问时恢复网站设置。", "zh-TW":"用於在下次造訪時恢復網站設定。"}, language, fallbackLanguage)
+        } : {}),
+        manage: requiredSettings || rememberAppearance ? localized({
           default: "Cookies & privacy", "zh-CN": "Cookie 与隐私", "zh-TW": "Cookie 與隱私"
         }, language, fallbackLanguage) : messages.manage,
         version,
         policyHash,
         expiryDays,
-        showBanner: settings.showBanner !== false && configuredOptional,
-        intro: localized(settings.message, language, fallbackLanguage) || messages.intro,
-        banner: localized(settings.banner, language, fallbackLanguage) || (rememberAppearance && !services.length && disclosures.length === 1
+        showBanner: settings.showBanner !== false && (configuredOptional || requiredSettings),
+        intro: localized(settings.message, language, fallbackLanguage) || (requiredSettings ? localized(purpose, language, fallbackLanguage) : messages.intro),
+        banner: localized(settings.banner, language, fallbackLanguage) || (requiredSettings ? localized(purpose, language, fallbackLanguage) : rememberAppearance && !services.length && disclosures.length === 1
           ? localized({ default: "Allow this site to remember your appearance preference in this browser?", "zh-CN": "允许本站在这个浏览器中记住你的外观偏好吗？", "zh-TW": "允許本站在這個瀏覽器中記住你的外觀偏好嗎？" }, language, fallbackLanguage)
           : messages.banner),
         services: services.map((item) => localizeEntry(item, language, fallbackLanguage, messages)),
