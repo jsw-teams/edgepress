@@ -75,3 +75,7 @@
   .ep-toc ul { max-block-size: min(42vh, 22rem); overflow: auto; }
   .ep-toc a { min-block-size: 44px; }
 }
+
+.ep-toc nav a { border-inline-start:2px solid transparent; padding-inline:.7rem; line-height:1.45; overflow-wrap:anywhere; }
+.ep-toc nav a[aria-current=location] { border-color:var(--ep-color-brand); background:var(--ep-color-surface-muted); color:var(--ep-color-text); font-weight:700; }
+.ep-toc nav { overscroll-behavior:contain; }

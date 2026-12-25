@@ -388,7 +388,21 @@
   applyGpcToStoredRecord();
   updateServices();
   banner.hidden = decisionMade || config.showBanner === false;
+  function canRememberAppearance() {
+    return !config.rememberAppearance || (record?.expiresAt > Date.now() && effectiveCategories().preferences === true);
+  }
+  function syncAppearance() {
+    if (!config.rememberAppearance) return;
+    const mode = document.documentElement.dataset.themeMode;
+    try {
+      if (!canRememberAppearance()) localStorage.removeItem("ep-theme-mode");
+      else if (mode === "light" || mode === "dark") localStorage.setItem("ep-theme-mode", mode);
+    } catch {}
+  }
+  syncAppearance();
+  window.addEventListener("edgepress:consentchange", syncAppearance);
   window.EdgePressConsent = {
+    canRememberAppearance,
     open: () => openPanel({ currentTarget: privacyButton }),
     getConsent: effectiveCategories,
     getRecord: () => record ? JSON.parse(JSON.stringify(record)) : null,

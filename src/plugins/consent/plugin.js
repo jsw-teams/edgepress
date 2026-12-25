@@ -113,6 +113,12 @@ export function createConsentPlugin(config = {}) {
   const requested = source?.enabled === true;
   const services = requested ? (Array.isArray(settings.services) ? settings.services : []).map((item, index) => normalizeService(item, index, fallbackLanguage)) : [];
   const disclosures = requested ? (Array.isArray(settings.disclosures) ? settings.disclosures : []).map((item, index) => normalizeDisclosure(item, index, fallbackLanguage)) : [];
+  const rememberAppearance = requested && settings.rememberAppearance === true;
+  if (rememberAppearance) disclosures.push({
+    id: "canvas-appearance", category: "preferences", provider: siteId, storage: "localStorage",
+    title: { default: "Appearance", "zh-CN": "外观偏好", "zh-TW": "外觀偏好" },
+    purpose: { default: "Remember light or dark mode on your next visit.", "zh-CN": "下次访问时沿用你选择的亮色或深色外观。", "zh-TW": "下次造訪時沿用你選擇的亮色或深色外觀。" }
+  });
   const configuredOptional = [...services, ...disclosures].some((entry) => OPTIONAL_CATEGORIES.has(entry.category));
   const enabled = requested;
   const policyHash = enabled
@@ -128,13 +134,18 @@ export function createConsentPlugin(config = {}) {
       const messages = pluginMessages(consentMessages, language);
       return {
         ...messages,
-        siteId,
+        siteId, rememberAppearance,
+        manage: rememberAppearance ? localized({
+          default: "Cookies & privacy", "zh-CN": "Cookie 与隐私", "zh-TW": "Cookie 與隱私"
+        }, language, fallbackLanguage) : messages.manage,
         version,
         policyHash,
         expiryDays,
         showBanner: settings.showBanner !== false && configuredOptional,
         intro: localized(settings.message, language, fallbackLanguage) || messages.intro,
-        banner: localized(settings.banner, language, fallbackLanguage) || messages.banner,
+        banner: localized(settings.banner, language, fallbackLanguage) || (rememberAppearance && !services.length && disclosures.length === 1
+          ? localized({ default: "Allow this site to remember your appearance preference in this browser?", "zh-CN": "允许本站在这个浏览器中记住你的外观偏好吗？", "zh-TW": "允許本站在這個瀏覽器中記住你的外觀偏好嗎？" }, language, fallbackLanguage)
+          : messages.banner),
         services: services.map((item) => localizeEntry(item, language, fallbackLanguage, messages)),
         disclosures: disclosures.map((item) => localizeEntry(item, language, fallbackLanguage, messages))
       };

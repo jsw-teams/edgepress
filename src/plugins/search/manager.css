@@ -144,3 +144,11 @@ html.ep-search-open { overflow: hidden; }
   }
   .ep-search-trigger-mobile .ep-search-trigger-label, .ep-search-trigger-mobile .ep-search-trigger-key { display: none; }
 }
+
+.ep-search-dialog[open] { max-height:min(76dvh,44rem); border-radius:var(--ep-radius-md,.7rem); }
+.ep-search-dialog .ep-search-result { padding-block:.85rem; border-bottom:1px solid var(--search-border); }
+.ep-search-dialog .ep-search-result[aria-selected=true] { box-shadow:inset 4px 0 var(--search-focus); }
+@media(max-width:620px) {
+ .ep-search-dialog[open] { width:calc(100% - 1rem); max-width:none; margin:.5rem auto auto; max-height:calc(100dvh - 1rem); }
+ .ep-search-dialog .ep-search-results { padding-inline:.65rem; }
+}

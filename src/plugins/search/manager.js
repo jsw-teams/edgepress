@@ -243,7 +243,7 @@
     else if (event.key === "ArrowUp") { event.preventDefault(); activate(activeIndex < 0 ? options.length - 1 : activeIndex - 1); }
   });
   document.addEventListener("keydown", (event) => {
-    if (event.isComposing || event.defaultPrevented || event.altKey || event.shiftKey) return;
+    if (document.querySelector('.ep-consent-layer:not([hidden])') || event.isComposing || event.defaultPrevented || event.altKey || event.shiftKey) return;
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k" && (dialog.open || !document.querySelector("dialog:modal"))) {
       event.preventDefault();
       open();

@@ -147,3 +147,19 @@ body:has(.ep-consent-banner:not([hidden])) .ep-consent-launcher { display: none;
   .ep-consent-panel-actions { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; }
   .ep-consent-required-badge { max-inline-size: 7rem; }
 }
+
+.ep-consent-root .ep-consent-banner { max-inline-size:56rem; padding:.85rem 1rem; gap:.65rem 1.2rem; border-radius:var(--ep-radius-md,.6rem); box-shadow:0 8px 36px #0002; }
+.ep-consent-banner-copy p { margin-block-start:.15rem; }
+.ep-consent-banner .ep-consent-actions { gap:.35rem; align-items:center; }
+.ep-consent-root .ep-consent-toggle { appearance:none; width:2.75rem; height:1.6rem; border:2px solid var(--consent-muted); border-radius:2rem; background:var(--consent-surface); cursor:pointer; }
+.ep-consent-toggle::before { display:block; content:""; width:1rem; height:1rem; margin:.17rem; border-radius:50%; background:var(--consent-muted); }
+.ep-consent-root .ep-consent-toggle:checked { background:var(--ep-color-brand); border-color:var(--ep-color-brand); }
+.ep-consent-toggle:checked::before { margin-inline-start:auto; background:var(--ep-color-on-brand); }
+.ep-consent-root .ep-consent-toggle:disabled { cursor:not-allowed; }
+.ep-consent-content { overscroll-behavior:contain; overflow-wrap:anywhere; }
+body:has(.ep-consent-layer:not([hidden])) { overflow:hidden; }
+@media(max-width:800px) {
+ .ep-consent-root .ep-consent-banner { inset-inline:.5rem; bottom:max(.5rem,env(safe-area-inset-bottom)); grid-template-columns:1fr; }
+ .ep-consent-banner .ep-consent-actions { display:flex; flex-wrap:wrap; justify-content:center; }
+ .ep-consent-banner .ep-consent-choice-pair { flex:1 1 14rem; }
+}

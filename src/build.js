@@ -1117,7 +1117,10 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     if (consentEnabled) {
       const consentPageConfig = consentPlugin.pageConfig(language);
       const consentData = Buffer.from(JSON.stringify(consentPageConfig), "utf8").toString("base64");
-      pluginHeadTags.push(`<meta name="ep-consent-config" content="${consentData}">`);
+      const consentMeta = `<meta name="ep-consent-config" content="${consentData}">`;
+      if (consentPageConfig.rememberAppearance) {
+        html = html.replace(/<head(?:\s[^>]*)?>(?:\s*<meta\s+charset=[^>]+>)?/i, head => head + consentMeta);
+      } else pluginHeadTags.push(consentMeta);
       pluginHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.consentCss}">`);
       pluginRuntimeTags.push(`<script defer src="${runtimeUrls.consent}"></script>`);
       pluginRuntimeTags.push(`<noscript><aside class="ep-consent-noscript" role="status">${escapeHtml(consentPlugin.noScriptMessage(language))}</aside></noscript>`);

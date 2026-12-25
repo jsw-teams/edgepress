@@ -31,7 +31,8 @@
   const setMode = (mode, persist = true) => {
     if (options.has(mode)) root.dataset.themeMode = mode;
     else delete root.dataset.themeMode;
-    if (persist) {
+    if (persist && (!document.querySelector('meta[name="ep-consent-config"]') ||
+        window.EdgePressConsent?.canRememberAppearance())) {
       try {
         if (options.has(mode)) localStorage.setItem(key, mode);
         else localStorage.removeItem(key);
