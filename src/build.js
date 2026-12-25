@@ -506,6 +506,12 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     return "{}";
   });
   const settings = JSON.parse(rawSettings.replace(/^\uFEFF/, ""));
+  if (settings.consentFile) {
+    if (!/^[a-z0-9_-]+\.json$/i.test(settings.consentFile)) throw new Error("Invalid consent file name");
+    const consentSource = await readFile(join(cwd, settings.consentFile), "utf8");
+    settings.consent = JSON.parse(consentSource.replace(/^\uFEFF/, ""));
+    delete settings.consentFile;
+  }
   const merged = { ...config.plugins };
   for (const [name, value] of Object.entries(settings)) {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid plugin settings: " + name);

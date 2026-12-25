@@ -121,14 +121,14 @@ export function createConsentPlugin(config = {}) {
   });
   const requiredSettings = requested && settings.requiredSettings === true;
   const purpose = { default: "This browser remembers your language and appearance settings.", "zh-CN": "此浏览器会记住你选择的语言和页面外观。", "zh-TW": "此瀏覽器會記住你選擇的語言和頁面外觀。" };
-  if (requiredSettings) disclosures.push({
+  if (requiredSettings && !disclosures.some(item => item.id === "site-settings")) disclosures.push({
     id: "site-settings", category: "essential", provider: siteId, storage: "localStorage",
     title: { default: "Site settings", "zh-CN": "网站设置", "zh-TW": "網站設定" }, purpose
   });
   const configuredOptional = [...services, ...disclosures].some((entry) => OPTIONAL_CATEGORIES.has(entry.category));
   const enabled = requested;
   const policyHash = enabled
-    ? createHash("sha256").update(JSON.stringify({ services, disclosures })).digest("hex").slice(0, 16)
+    ? createHash("sha256").update(JSON.stringify({ services, disclosures, expiryDays, message: settings.message, banner: settings.banner, settingsNotice: settings.settingsNotice })).digest("hex").slice(0, 16)
     : "";
 
   return {
@@ -141,6 +141,9 @@ export function createConsentPlugin(config = {}) {
       return {
         ...messages,
         siteId, rememberAppearance,
+        showOptOut: settings.california?.showOptOut === true || [...services, ...disclosures].some(item => ["saleShare","targetedAds"].includes(item.category)),
+        optOutLabel: localized({default:"Do Not Sell or Share My Personal Information", "zh-CN":"退出出售或共享我的个人信息", "zh-TW":"退出出售或分享我的個人資料"}, language, fallbackLanguage),
+        optOutSaved: localized({default:"Sale and sharing disabled for this browser", "zh-CN":"已为此浏览器关闭出售与共享", "zh-TW":"已為此瀏覽器關閉出售與分享"}, language, fallbackLanguage),
         noticeOnly: requiredSettings && !configuredOptional,
         ...(requiredSettings && !configuredOptional ? {
           title: localized({default:"Cookies & site settings", "zh-CN":"Cookie 与网站设置", "zh-TW":"Cookie 與網站設定"}, language, fallbackLanguage),
@@ -155,12 +158,15 @@ export function createConsentPlugin(config = {}) {
         policyHash,
         expiryDays,
         showBanner: settings.showBanner !== false && (configuredOptional || requiredSettings),
-        intro: localized(settings.message, language, fallbackLanguage) || (requiredSettings ? localized(purpose, language, fallbackLanguage) : messages.intro),
-        banner: localized(settings.banner, language, fallbackLanguage) || (requiredSettings ? localized(purpose, language, fallbackLanguage) : rememberAppearance && !services.length && disclosures.length === 1
+        intro: localized(settings.message, language, fallbackLanguage) || messages.intro,
+        banner: localized(settings.banner, language, fallbackLanguage) || (requiredSettings && !configuredOptional ? localized(settings.settingsNotice || purpose, language, fallbackLanguage) : rememberAppearance && !services.length && disclosures.length === 1
           ? localized({ default: "Allow this site to remember your appearance preference in this browser?", "zh-CN": "允许本站在这个浏览器中记住你的外观偏好吗？", "zh-TW": "允許本站在這個瀏覽器中記住你的外觀偏好嗎？" }, language, fallbackLanguage)
           : messages.banner),
         services: services.map((item) => localizeEntry(item, language, fallbackLanguage, messages)),
-        disclosures: disclosures.map((item) => localizeEntry(item, language, fallbackLanguage, messages))
+        disclosures: disclosures.map(item => {
+          const entry = localizeEntry(item, language, fallbackLanguage, messages);
+          return { ...entry, purpose: entry.purpose.replaceAll("{days}", String(expiryDays)) };
+        })
       };
     },
     noScriptMessage(language) {

@@ -210,12 +210,41 @@
     }
   }
 
-  const gpcActive = navigator.globalPrivacyControl === true;
+  const optOutKey = storageKey + ":sale-share-opt-out";
+  let optedOut = false;
+  try { optedOut = localStorage.getItem(optOutKey) === "1"; } catch {}
+  let gpcActive = navigator.globalPrivacyControl === true || optedOut;
+  if (navigator.globalPrivacyControl === true) {
+    try { localStorage.setItem(optOutKey, "1"); } catch {}
+  }
+  const optOut = make("button", "ep-consent-manage ep-consent-opt-out", ui.optOutLabel);
+  optOut.type = "button";
+  function reflectOptOut() {
+    if (!gpcActive) return;
+    optOut.textContent = ui.optOutSaved;
+    optOut.disabled = true;
+    for (const category of forcedOffByGpc) {
+      const input = checkboxes.get(category);
+      if (input) { input.checked = false; input.disabled = true; }
+    }
+  }
+  if (config.showOptOut) {
+    privacyButton.after(optOut);
+    reflectOptOut();
+    optOut.addEventListener("click", () => {
+      gpcActive = true;
+      try { localStorage.setItem(optOutKey, "1"); } catch {}
+      for (const category of forcedOffByGpc) choice[category] = false;
+      reflectOptOut();
+      persist(decisionMade || config.noticeOnly ? "saved" : "unanswered");
+    });
+  }
   const emptyCategories = () => Object.fromEntries(optionalCategories.map((category) => [category, false]));
   const allConfiguredCategories = () => ({ ...emptyCategories(), ...Object.fromEntries([...configuredCategories].map((category) => [category, true])) });
   let record = null;
   try {
     const stored = JSON.parse(localStorage.getItem(storageKey) || "null");
+    if (stored && Number(stored.expiresAt) <= Date.now()) localStorage.removeItem(storageKey);
     if (stored && stored.schemaVersion === 1 && Number(stored.policyVersion) === Number(config.version || 1) && String(stored.policyHash || "") === String(config.policyHash || "") && Number(stored.expiresAt) > Date.now()) record = stored;
   } catch {}
   let decisionMade = record?.decision === "saved";
@@ -265,6 +294,19 @@
     }
     return revoked;
   }
+  window.addEventListener("storage", event => {
+    if (event.key === optOutKey && event.newValue === "1") {
+      gpcActive = true;
+      reflectOptOut();
+      for (const category of forcedOffByGpc) choice[category] = false;
+      if (updateServices()) location.reload();
+    }
+    if (event.key === storageKey && event.newValue !== JSON.stringify(record)) {
+      const saved = JSON.parse(event.newValue || "null");
+      if (saved?.decision === "saved" && saved.policyHash === config.policyHash &&
+          [...configuredCategories].some(category => choice[category] && !saved.categories?.[category])) location.reload();
+    }
+  });
   function makeRecord(decision = decisionMade ? "saved" : "unanswered") {
     const now = Date.now();
     return {
@@ -277,7 +319,7 @@
       createdAt: Number(record?.createdAt) || now,
       updatedAt: now,
       expiresAt: now + Math.max(1, Number(config.expiryDays) || 180) * 86400000,
-      gpc: { saleShareOptOut: gpcActive, targetedAdsOptOut: gpcActive, lastSeenAt: gpcActive ? now : null }
+      gpc: { saleShareOptOut: gpcActive, targetedAdsOptOut: gpcActive, lastSeenAt: navigator.globalPrivacyControl === true ? now : null }
     };
   }
   function persist(decision = "saved") {
@@ -390,7 +432,7 @@
     }
   });
 
-  applyGpcToStoredRecord();
+  if (navigator.globalPrivacyControl === true) applyGpcToStoredRecord();
   updateServices();
   banner.hidden = decisionMade || config.showBanner === false;
   function canRememberAppearance() {

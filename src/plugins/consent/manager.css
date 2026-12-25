@@ -163,3 +163,9 @@ body:has(.ep-consent-layer:not([hidden])) { overflow:hidden; }
  .ep-consent-banner .ep-consent-actions { display:flex; flex-wrap:wrap; justify-content:center; }
  .ep-consent-banner .ep-consent-choice-pair { flex:1 1 14rem; }
 }
+
+.ep-footer .ep-consent-opt-out { white-space:normal; text-align:start; line-height:1.4; padding:.6rem .8rem; max-inline-size:100%; }
+.ep-consent-opt-out:disabled { opacity:1; color:var(--consent-text); cursor:default; }
+.ep-footer :is(nav,.ep-footer-inner):has(.ep-consent-opt-out) { flex-wrap:wrap; gap:.85rem 1.25rem; }
+.ep-consent-services { display:grid; gap:.8rem; }
+.ep-consent-service { line-height:1.5; }
