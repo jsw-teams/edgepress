@@ -35,7 +35,7 @@ if (track && document.body && !document.querySelector(".site-music-dock")) {
   panel.setAttribute("role", "region");
   panel.setAttribute("aria-label", (chinese ? "音乐播放器" : "Music player"));
   const head = make("div", "site-music-head");
-  const title = make("h2", "site-music-title", (chinese ? "音乐播放" : "Sound desk"));
+  const title = make("h2", "site-music-title", (chinese ? "正在收听" : "Now playing"));
   const close = make("button", "site-music-close");
   close.type = "button";
   close.setAttribute("aria-label", (chinese ? "关闭播放器" : "Close music player"));
@@ -60,7 +60,7 @@ if (track && document.body && !document.querySelector(".site-music-dock")) {
   seek.min = "0";
   seek.max = "1000";
   seek.value = "0";
-  seek.setAttribute("aria-label", "Seek track");
+  seek.setAttribute("aria-label", chinese ? "播放进度" : "Seek track");
   const duration = make("span", "site-music-time", "0:00");
   timeline.append(elapsed, seek, duration);
 
@@ -81,17 +81,54 @@ if (track && document.body && !document.querySelector(".site-music-dock")) {
   audio.volume = Number(volumeInput.value) / 100;
   volumeInput.setAttribute("aria-label", (chinese ? "音量" : "Volume"));
   volume.append(volumeInput);
-  controls.append(play, volume);
+  const playlist = Object.values(tracks);
+  let index = playlist.indexOf(track);
+  const transport = make("div", "site-music-transport");
+  const skip = step => {
+    const button = make("button", "site-music-skip");
+    button.type = "button";
+    button.setAttribute("aria-label", step < 0 ? (chinese ? "上一首" : "Previous track") : (chinese ? "下一首" : "Next track"));
+    button.dataset.direction = step < 0 ? "back" : "forward";
+    button.addEventListener("click", async () => {
+      const resume = !audio.paused;
+      index = (index + step + playlist.length) % playlist.length;
+      const next = playlist[index];
+      trackTitle.textContent = next.title;
+      concept.textContent = next.concept;
+      seek.value = "0";
+      error.hidden = true;
+      audio.src = next.src;
+      audio.load();
+      syncTimeline();
+      if (resume) {
+        try { await audio.play(); }
+        catch { error.hidden = false; error.textContent = chinese ? "播放失败，请重试。" : "Playback failed. Try again."; }
+      }
+    });
+    return button;
+  };
+  trackTitle.setAttribute("aria-live", "polite");
+  if (playlist.length > 1) transport.append(skip(-1), play, skip(1));
+  else transport.append(play);
+  controls.append(transport, volume);
 
   const error = make("p", "site-music-error");
   error.hidden = true;
   error.setAttribute("role", "status");
-  panel.append(head, trackTitle, concept, timeline, controls, error);
+  const record = make("div", "site-music-record");
+  record.setAttribute("aria-hidden", "true");
+  const description = make("div", "site-music-info");
+  description.append(trackTitle, concept);
+  const cover = make("div", "site-music-cover");
+  cover.append(record, description);
+  panel.append(head, cover, timeline, controls, error);
   dock.append(panel, launch, audio);
   document.body.append(dock);
 
   const syncPlayback = () => {
     const playing = !audio.paused;
+    dock.classList.toggle("is-playing", playing);
+    launch.setAttribute("aria-label", playing ? trackTitle.textContent : (chinese ? "打开播放器" : "Open player"));
     play.setAttribute("aria-pressed", String(playing));
     play.setAttribute("aria-label", playing ? (chinese ? "暂停" : "Pause") : (chinese ? "播放" : "Play"));
   };
@@ -110,9 +147,11 @@ if (track && document.body && !document.querySelector(".site-music-dock")) {
   };
 
   launch.addEventListener("click", () => {
+    if (!panel.hidden) { closePanel(); return; }
+    if (!audio.readyState && !audio.error) audio.preload = "metadata";
     panel.hidden = false;
     launch.setAttribute("aria-expanded", "true");
-    close.focus();
+    play.focus();
   });
   close.addEventListener("click", closePanel);
   document.addEventListener("keydown", (event) => {

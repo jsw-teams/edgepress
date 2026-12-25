@@ -12,3 +12,6 @@
 .external-confirm-button--open:hover { border-color: var(--ep-color-brand-hover); background: var(--ep-color-brand-hover); color: var(--ep-color-on-brand); }
 .external-confirm-button:focus-visible { outline: 3px solid var(--ep-color-focus); outline-offset: 3px; }
 @media (max-width: 420px) { .external-confirm-controls { display: grid; grid-template-columns: 1fr 1fr; } }
+
+.external-confirm-layer .external-confirm-panel { border:0; border-radius:1.4rem; }
+.external-confirm-panel .external-confirm-button { appearance:none; border:0; border-radius:2rem; padding-inline:1.4rem; }

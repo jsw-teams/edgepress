@@ -181,6 +181,52 @@
   } else panelActions.append(panelChoices, save);
   const panelBody = make("div", "ep-consent-content");
   panelBody.append(intro, gpcNote, categories);
+  const zh = document.documentElement.lang.startsWith("zh");
+  const traditional = /tw|hant/i.test(document.documentElement.lang);
+  const label = (en, cn, tw) => zh ? (traditional ? tw : cn) : en;
+  const values = new Map();
+  if (config.noticeOnly) {
+    const headingText = label("Saved on this device", "这台设备记住了什么", "這台裝置記住了什麼");
+    title.textContent = headingText;
+    bannerTitle.textContent = label("Your settings", "记住我的设置", "記住我的設定");
+    close.setAttribute("aria-label", ui.close);
+    close.textContent = "×";
+    save.textContent = label("Done", "完成", "完成");
+    categories.replaceChildren();
+    for (const service of requiredServices) {
+      const row = make("div", "ep-setting-row");
+      const name = make("strong", "", service.title);
+      const value = make("span", "ep-setting-value");
+      values.set(service.id, value);
+      row.append(name, value, make("small", "", service.purpose));
+      categories.append(row);
+    }
+    const reset = make("button", "ep-consent-button ep-settings-reset", label("Reset settings", "重置本站设置", "重設本站設定"));
+    reset.type = "button";
+    reset.addEventListener("click", () => {
+      try {
+        for (const key of ["ep-theme-mode", "ep-language-choice", "edgepress-data-saver:" + config.siteId, storageKey]) localStorage.removeItem(key);
+        location.reload();
+      } catch {
+        saveStatus.hidden = false;
+        saveStatus.textContent = ui.error;
+      }
+    });
+    panelActions.prepend(reset);
+  }
+  function showSettings() {
+    if (!config.noticeOnly) return;
+    const stored = key => { try { return localStorage.getItem(key); } catch { return null; } };
+    const mode = stored("ep-theme-mode");
+    const theme = mode === "dark" ? label("Dark","深色","深色") : mode === "light" ? label("Light","亮色","亮色") : label("System","跟随系统","跟隨系統");
+    const language = stored("ep-language-choice") || (document.querySelector(".ep-language-switch") ? document.documentElement.lang : "");
+    const site = values.get("site-settings");
+    if (site) site.textContent = language ? language.toUpperCase() + (zh ? "，" : ", ") + theme : theme;
+    const saver = values.get("data-saver");
+    if (saver) saver.textContent = ({low:label("On","开启","開啟"),normal:label("Full","完整加载","完整載入")})[stored("edgepress-data-saver:" + config.siteId)] || label("Auto","自动","自動");
+    const notice = values.get("edgepress-consent-storage");
+    if (notice) notice.textContent = decisionMade ? label("Until ","有效至 ","有效至 ") + new Date(record.expiresAt).toLocaleDateString(document.documentElement.lang || undefined) : label("New","首次查看","首次查看");
+  }
   const panelFooter = make("div", "ep-consent-footer");
   panelFooter.append(saveStatus, panelActions);
   dialog.append(heading, panelBody, panelFooter);
@@ -210,11 +256,15 @@
     }
   }
 
+  if (config.noticeOnly) {
+    privacyButton.textContent = label("Privacy settings","隐私设置","隱私設定");
+    privacyButton.setAttribute("aria-label", privacyButton.textContent);
+  }
   const optOutKey = storageKey + ":sale-share-opt-out";
   let optedOut = false;
   try { optedOut = localStorage.getItem(optOutKey) === "1"; } catch {}
   let gpcActive = navigator.globalPrivacyControl === true || optedOut;
-  if (navigator.globalPrivacyControl === true) {
+  if (config.showOptOut && navigator.globalPrivacyControl === true) {
     try { localStorage.setItem(optOutKey, "1"); } catch {}
   }
   const optOut = make("button", "ep-consent-manage ep-consent-opt-out", ui.optOutLabel);
@@ -368,6 +418,7 @@
     if (!layer.hidden) return;
     opener = event?.currentTarget || document.activeElement;
     syncInputs();
+    showSettings();
     saveStatus.hidden = true;
     layer.hidden = false;
     banner.hidden = true;
@@ -432,7 +483,7 @@
     }
   });
 
-  if (navigator.globalPrivacyControl === true) applyGpcToStoredRecord();
+  if (config.showOptOut && navigator.globalPrivacyControl === true) applyGpcToStoredRecord();
   updateServices();
   banner.hidden = decisionMade || config.showBanner === false;
   function canRememberAppearance() {

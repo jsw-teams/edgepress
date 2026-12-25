@@ -141,9 +141,9 @@ export function createConsentPlugin(config = {}) {
       return {
         ...messages,
         siteId, rememberAppearance,
-        showOptOut: settings.california?.showOptOut === true || [...services, ...disclosures].some(item => ["saleShare","targetedAds"].includes(item.category)),
+        showOptOut: [...services, ...disclosures].some(item => ["saleShare","targetedAds"].includes(item.category)),
         optOutLabel: localized({default:"Do Not Sell or Share My Personal Information", "zh-CN":"退出出售或共享我的个人信息", "zh-TW":"退出出售或分享我的個人資料"}, language, fallbackLanguage),
-        optOutSaved: localized({default:"Sale and sharing disabled for this browser", "zh-CN":"已为此浏览器关闭出售与共享", "zh-TW":"已為此瀏覽器關閉出售與分享"}, language, fallbackLanguage),
+        optOutSaved: localized({default:"Sale and sharing disabled for this browser", "zh-CN":"已阻止本站的出售与共享服务", "zh-TW":"已為此瀏覽器關閉出售與分享"}, language, fallbackLanguage),
         noticeOnly: requiredSettings && !configuredOptional,
         ...(requiredSettings && !configuredOptional ? {
           title: localized({default:"Cookies & site settings", "zh-CN":"Cookie 与网站设置", "zh-TW":"Cookie 與網站設定"}, language, fallbackLanguage),

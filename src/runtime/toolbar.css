@@ -15,3 +15,10 @@
 @media(max-width:1180px){ .ep-brand-description { display:none; } }
 
 .ep-header .ep-languages[open] .ep-language-switch a[aria-current] { box-shadow:none; }
+
+.ep-header :is(.ep-nav-toggle,.ep-theme-toggle,.ep-search-trigger,[data-ep-theme-picker] summary), .ep-search-dialog .ep-search-close {
+ appearance:none; border:0; border-radius:50%; background:transparent; color:var(--ep-color-text); box-shadow:none;
+}
+.ep-header .ep-search-trigger { border-radius:2rem; }
+.ep-header :is(.ep-nav-toggle,.ep-theme-toggle,.ep-search-trigger,[data-ep-theme-picker] summary):hover { background:var(--ep-color-surface-muted); }
+.ep-main :is(.mp-action-button,.mp-result-copy-button,.status-refresh,.resource-directory__browse,.resource-directory__accelerate,.resource-app__button,.capture-actions .button,.ep-button,.ep-btn) { appearance:none; border-radius:2rem; padding-inline:1.2rem; min-height:44px; }

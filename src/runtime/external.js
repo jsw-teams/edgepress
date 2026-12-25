@@ -1,8 +1,8 @@
 const copy = {
-  en: { eyebrow: "EXTERNAL SITE", title: "Open this website?", body: "You are leaving this page. The destination opens in a new tab and is managed by its own operator.", destination: "Destination", stay: "Stay here", open: "Open website" },
-  "zh-cn": { eyebrow: "外部网站", title: "打开这个网站？", body: "你将离开当前页面。目标网站会在新标签页打开，并由其运营方管理。", destination: "目标网站", stay: "留在本站", open: "打开网站" },
-  "zh-sg": { eyebrow: "外部网站", title: "打开这个网站？", body: "你将离开当前页面。目标网站会在新标签页打开，并由其运营方管理。", destination: "目标网站", stay: "留在本站", open: "打开网站" },
-  "zh-tw": { eyebrow: "外部網站", title: "開啟這個網站？", body: "你即將離開目前頁面。目標網站會在新分頁開啟，並由其營運方管理。", destination: "目標網站", stay: "留在本站", open: "開啟網站" }
+  en: { title: "Open this website?", body: "This link opens in a new tab.", destination: "Destination", stay: "Stay here", open: "Open website" },
+  "zh-cn": { title: "打开这个网站？", body: "链接将在新标签页打开。", destination: "目标网站", stay: "留在本站", open: "打开网站" },
+  "zh-sg": { title: "打开这个网站？", body: "链接将在新标签页打开。", destination: "目标网站", stay: "留在本站", open: "打开网站" },
+  "zh-tw": { title: "開啟這個網站？", body: "連結將在新分頁開啟。", destination: "目標網站", stay: "留在本站", open: "開啟網站" }
 };
 
 const language = document.documentElement.lang.toLowerCase();
@@ -21,7 +21,6 @@ panel.setAttribute("role", "dialog");
 panel.setAttribute("aria-modal", "true");
 panel.setAttribute("aria-labelledby", "external-confirm-title");
 panel.setAttribute("aria-describedby", "external-confirm-description");
-const eyebrow = element("p", "external-confirm-eyebrow", text.eyebrow);
 const title = element("h2", "external-confirm-title", text.title);
 title.id = "external-confirm-title";
 const description = element("p", "external-confirm-description", text.body);
@@ -35,7 +34,7 @@ const open = element("a", "external-confirm-button external-confirm-button--open
 open.target = "_blank";
 open.rel = "noopener noreferrer";
 controls.append(stay, open);
-panel.append(eyebrow, title, description, destinationLabel, destination, controls);
+panel.append(title, description, destinationLabel, destination, controls);
 layer.append(panel);
 document.body.append(layer);
 
@@ -95,6 +94,14 @@ document.addEventListener("click", (event) => {
   try { url = new URL(link.href, window.location.href); } catch { return; }
   if (!/^https?:$/.test(url.protocol) || url.origin === window.location.origin) return;
   if (settings.trustedOrigins?.includes(url.origin)) return;
+  if (url.protocol === "https:" && !url.username && !url.password && !url.port &&
+      settings.trustedDomains?.some(pattern => {
+        const value = pattern.trim().toLowerCase();
+        const wildcard = value.startsWith("*.");
+        const domain = wildcard ? value.slice(2) : value;
+        if (!/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(domain)) return false;
+        return url.hostname === domain || (wildcard && url.hostname.endsWith("." + domain));
+      })) return;
   event.preventDefault();
   show(link, url);
 });
