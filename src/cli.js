@@ -13,11 +13,22 @@ const help = `EdgePress — static site generator
 Run edgepress init in a new directory. Edit site.md and pages/, then generate:
 
   edgepress g [--force]
+  edgepress verify railway [output-directory]
 
 Use --force to rebuild every page.`;
 
 if (command === "help" || command === "--help" || command === "-h") {
   console.log(help);
+} else if (command === "verify") {
+  if (args[0] !== "railway" || args.length > 2) {
+    throw new Error("Usage: edgepress verify railway [output-directory]");
+  }
+  const configPath = resolve(process.cwd(), "site.config.js");
+  const imported = !args[1] && existsSync(configPath) ? await import(pathToFileURL(configPath).href) : null;
+  const config = imported && (imported.default || imported);
+  const { verifyRailwayStatic } = await import("./verify-static.js");
+  const { root, files, bytes } = await verifyRailwayStatic(args[1] || config?.build?.outputDir || "dist");
+  console.log(`Railway static artifacts verified: ${files} files, ${bytes} bytes in ${root}`);
 } else if (command === "init") {
   if (args.length || ["site.config.js", "site.md", "pages", "content", "static"].some(path => existsSync(path))) {
     throw new Error("Run edgepress init in a new directory without arguments.");
