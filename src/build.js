@@ -211,6 +211,244 @@ async function copyDirectory(source, destination) {
   }
 }
 
+async function listHtmlFiles(directory) {
+  let entries;
+  try { entries = await readdir(directory, { withFileTypes: true }); }
+  catch (error) { if (error.code === "ENOENT") return []; throw error; }
+  const nested = await Promise.all(entries.map(async (entry) => {
+    const path = join(directory, entry.name);
+    return entry.isDirectory() ? listHtmlFiles(path) : entry.isFile() && /\.html?$/i.test(entry.name) ? [path] : [];
+  }));
+  return nested.flat(Infinity);
+}
+
+function imageDimensions(bytes, extension) {
+  if (bytes.length >= 24 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
+    return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+  }
+  if (bytes.length >= 10 && (bytes.toString("ascii", 0, 6) === "GIF87a" || bytes.toString("ascii", 0, 6) === "GIF89a")) {
+    return { width: bytes.readUInt16LE(6), height: bytes.readUInt16LE(8) };
+  }
+  if (bytes.length >= 30 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP") {
+    const kind = bytes.toString("ascii", 12, 16);
+    if (kind === "VP8X") return { width: 1 + bytes.readUIntLE(24, 3), height: 1 + bytes.readUIntLE(27, 3) };
+    if (kind === "VP8L" && bytes[20] === 0x2f) {
+      return {
+        width: 1 + bytes[21] + ((bytes[22] & 0x3f) << 8),
+        height: 1 + (bytes[22] >> 6) + (bytes[23] << 2) + ((bytes[24] & 0x0f) << 10)
+      };
+    }
+    if (kind === "VP8 " && bytes.length >= 30) {
+      return { width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff };
+    }
+  }
+  if (extension === ".jpg" || extension === ".jpeg" || bytes[0] === 0xff && bytes[1] === 0xd8) {
+    let offset = 2;
+    while (offset + 4 < bytes.length) {
+      if (bytes[offset] !== 0xff) { offset++; continue; }
+      while (bytes[offset] === 0xff) offset++;
+      const marker = bytes[offset++];
+      if (marker === 0xd8 || marker === 0xd9 || marker === 0x01 || marker >= 0xd0 && marker <= 0xd7) continue;
+      const size = bytes.readUInt16BE(offset);
+      if (size < 2 || offset + size > bytes.length) break;
+      if ([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(marker)) {
+        return { width: bytes.readUInt16BE(offset + 5), height: bytes.readUInt16BE(offset + 3) };
+      }
+      offset += size;
+    }
+  }
+  if (bytes.length >= 24 && bytes.toString("ascii").includes("ispe")) {
+    const offset = bytes.indexOf("ispe");
+    if (offset >= 0 && offset + 16 <= bytes.length) return { width: bytes.readUInt32BE(offset + 8), height: bytes.readUInt32BE(offset + 12) };
+  }
+  if (extension === ".svg" || bytes.toString("utf8", 0, 512).includes("<svg")) {
+    const svg = bytes.toString("utf8");
+    const tag = svg.match(/<svg\b[^>]*>/i)?.[0] || "";
+    const read = (key) => Number(tag.match(new RegExp("\\b" + key + "=[\"']([0-9.]+)(?:px)?[\"']", "i"))?.[1]);
+    let width = read("width"), height = read("height");
+    if (!(width > 0 && height > 0)) {
+      const viewBox = tag.match(/\bviewBox=["']\s*[-0-9.]+[ ,]+[-0-9.]+[ ,]+([0-9.]+)[ ,]+([0-9.]+)/i);
+      if (viewBox) { width = Number(viewBox[1]); height = Number(viewBox[2]); }
+    }
+    if (width > 0 && height > 0) return { width: Math.round(width), height: Math.round(height) };
+  }
+  return null;
+}
+
+function imageAttribute(tag, name) {
+  const match = tag.match(new RegExp("\\s" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i"));
+  return match ? (match[1] ?? match[2] ?? match[3]) : null;
+}
+
+async function addImageDimensions(html, outputDir, targetDir, cache) {
+  const root = resolve(outputDir);
+  const images = [...html.matchAll(/<img\b[^>]*>/gi)];
+  for (const match of images) {
+    let tag = match[0];
+    const width = imageAttribute(tag, "width");
+    const height = imageAttribute(tag, "height");
+    if (Number(width) > 0 && Number(height) > 0) continue;
+    const source = imageAttribute(tag, "src") || imageAttribute(tag, "data-ep-media-src");
+    if (!source || /^(?:data:|blob:|https?:|\/\/|#)/i.test(source)) continue;
+    let pathname;
+    try { pathname = decodeURIComponent(source.split(/[?#]/, 1)[0]); } catch { continue; }
+    const file = resolve(pathname.startsWith("/") ? root : targetDir, pathname.replace(/^\/+/, ""));
+    if (file !== root && !file.startsWith(root + sep)) continue;
+    let dimensions = cache.get(file);
+    if (dimensions === undefined) {
+      try { dimensions = imageDimensions(await readFile(file), extname(file).toLowerCase()) || null; }
+      catch (error) { if (error.code !== "ENOENT") throw error; dimensions = null; }
+      cache.set(file, dimensions);
+    }
+    if (!dimensions) continue;
+    const additions = [
+      width === null ? `width="${dimensions.width}"` : "",
+      height === null ? `height="${dimensions.height}"` : "",
+      imageAttribute(tag, "decoding") === null ? 'decoding="async"' : "",
+      imageAttribute(tag, "loading") === null
+        ? (/\sdata-ep-essential(?:\s|=|\/?>)/i.test(tag) ? 'loading="eager"' : 'loading="lazy"')
+        : ""
+    ].filter(Boolean).join(" ");
+    const updated = tag.replace(/\s*\/?>$/, (close) => " " + additions + close);
+    html = html.replace(tag, updated);
+  }
+  return html;
+}
+
+function prioritizeMainContentImage(html) {
+  const main = html.match(/<main\b[^>]*>[\s\S]*?<\/main\s*>/i);
+  if (!main) return html;
+  let prioritized = false;
+  const content = main[0].replace(/<img\b[^>]*>/gi, (tag) => {
+    if (prioritized || /\sdata-ep-essential(?:\s|=|\/?>)/i.test(tag)) return tag;
+    const deferredSrc = imageAttribute(tag, "data-ep-media-src");
+    const deferredSrcset = imageAttribute(tag, "data-ep-media-srcset");
+    if (!imageAttribute(tag, "src") && !deferredSrc && !deferredSrcset) return tag;
+    prioritized = true;
+    const set = (name, value, source) => {
+      const pattern = new RegExp("\\s" + name + "\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s>]+)", "i");
+      return pattern.test(source)
+        ? source.replace(pattern, ` ${name}="${value}"`)
+        : source.replace(/\s*\/?>(?=$)/, (close) => ` ${name}="${value}"${close}`);
+    };
+    let output = tag;
+    if (!imageAttribute(output, "src") && deferredSrc) output = set("src", deferredSrc, output);
+    if (!imageAttribute(output, "srcset") && deferredSrcset) output = set("srcset", deferredSrcset, output);
+    output = output.replace(/\sdata-ep-media-src(?:set)?\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+    return set("fetchpriority", "high", set("loading", "eager", output));
+  });
+  return html.slice(0, main.index) + content + html.slice(main.index + main[0].length);
+}
+
+function localStylesheetUrl(reference, baseHref = "/") {
+  try {
+    const base = new URL(baseHref, "https://edgepress.local/");
+    const url = new URL(reference, base);
+    if (url.origin !== "https://edgepress.local" || !url.pathname.startsWith("/")) return null;
+    return { href: `${url.pathname}${url.search}${url.hash}`, pathname: decodeURIComponent(url.pathname) };
+  } catch { return null; }
+}
+
+async function inlineStylesheetImports(css, href, outputDir, stack = new Set()) {
+  const imports = [...css.matchAll(/@import\s+(?:url\(\s*(['"]?)(.*?)\1\s*\)|(['"])(.*?)\3)\s*([^;]*);/gi)];
+  if (!imports.length) return rewriteStylesheetUrls(css, href);
+  let result = "";
+  let offset = 0;
+  for (const match of imports) {
+    result += css.slice(offset, match.index);
+    offset = match.index + match[0].length;
+    const reference = String(match[2] ?? match[4] ?? "").trim();
+    const media = String(match[5] || "").trim();
+    const resolved = localStylesheetUrl(reference, href);
+    if (!resolved) return null;
+    const file = resolve(outputDir, resolved.pathname.replace(/^\/+/, ""));
+    if (!file.startsWith(`${resolve(outputDir)}${sep}`) || stack.has(file)) return null;
+    let child;
+    try { child = await readFile(file, "utf8"); }
+    catch { return null; }
+    const nextStack = new Set(stack);
+    nextStack.add(file);
+    const expanded = await inlineStylesheetImports(child, resolved.href, outputDir, nextStack);
+    if (expanded === null) return null;
+    result += media ? `@media ${media}{${expanded}}` : expanded;
+  }
+  result += css.slice(offset);
+  return rewriteStylesheetUrls(result, href);
+}
+
+function rewriteStylesheetUrls(css, href) {
+  return css.replace(/url\(\s*(?:(["'])(.*?)\1|([^)]*?))\s*\)/gi, (token, quote, quoted, unquoted) => {
+    const reference = String(quoted ?? unquoted ?? "").trim();
+    if (!reference || /^(?:data:|blob:|https?:|\/\/|#)/i.test(reference)) return token;
+    const resolved = localStylesheetUrl(reference, href);
+    return resolved ? `url("${resolved.href.replace(/"/g, "%22")}")` : token;
+  });
+}
+
+async function bundleRenderBlockingStylesheets(html, outputDir, assetsOutDir) {
+  const head = html.match(/<head\b[^>]*>[\s\S]*?<\/head\s*>/i);
+  if (!head) return html;
+  const links = [...head[0].matchAll(/<link\b[^>]*>/gi)].filter((match) => /^stylesheet$/i.test(imageAttribute(match[0], "rel") || ""));
+  if (links.length < 2) return html;
+  const replacements = new Map();
+  let group = [];
+  let previousEnd = 0;
+  const flush = async () => {
+    const entries = group;
+    group = [];
+    if (entries.length < 2 || entries.some(({ tag }) => /\s(?:media|disabled|integrity|crossorigin)\b/i.test(tag))) return;
+    const chunks = [];
+    for (const entry of entries) {
+      const href = imageAttribute(entry.tag, "href");
+      if (!href || !href.startsWith("/") || href.startsWith("//")) return;
+      const resolved = localStylesheetUrl(href);
+      if (!resolved) return;
+      const file = resolve(outputDir, resolved.pathname.replace(/^\/+/, ""));
+      if (!file.startsWith(`${resolve(outputDir)}${sep}`)) return;
+      let source;
+      try { source = await readFile(file, "utf8"); }
+      catch { return; }
+      const expanded = await inlineStylesheetImports(source, resolved.href, outputDir, new Set([file]));
+      if (expanded === null) return;
+      chunks.push(expanded);
+    }
+    const bundle = chunks.join("\n");
+    const filename = `ep-site.${sha256(bundle)}.css`;
+    await mkdir(assetsOutDir, { recursive: true });
+    await writeFile(join(assetsOutDir, filename), bundle, "utf8");
+    replacements.set(entries[0].index, `<link rel="stylesheet" href="/assets/${filename}">`);
+    for (const entry of entries.slice(1)) replacements.set(entry.index, "");
+  };
+  for (const link of links) {
+    if (/<style\b/i.test(head[0].slice(previousEnd, link.index))) await flush();
+    group.push({ index: link.index, tag: link[0] });
+    previousEnd = link.index + link[0].length;
+  }
+  await flush();
+  if (!replacements.size) return html;
+  const bundledHead = head[0].replace(/<link\b[^>]*>/gi, (tag, index) => replacements.has(index) ? replacements.get(index) : tag);
+  return html.slice(0, head.index) + bundledHead + html.slice(head.index + head[0].length);
+}
+
+function preloadPriorityImages(html) {
+  const links = [];
+  const seen = new Set([...html.matchAll(/<link\b[^>]*>/gi)]
+    .filter((match) => /^preload$/i.test(imageAttribute(match[0], "rel") || "") && /^image$/i.test(imageAttribute(match[0], "as") || ""))
+    .map((match) => imageAttribute(match[0], "href"))
+    .filter(Boolean));
+  for (const match of html.matchAll(/<img\b[^>]*>/gi)) {
+    const tag = match[0];
+    if (!/\bfetchpriority=["']high["']/i.test(tag)) continue;
+    const src = imageAttribute(tag, "src");
+    if (!src || seen.has(src) || /^(?:data:|blob:|https?:|\/\/)/i.test(src)) continue;
+    seen.add(src);
+    const srcset = imageAttribute(tag, "srcset");
+    const sizes = imageAttribute(tag, "sizes");
+    links.push(`<link rel="preload" as="image" href="${escapeHtml(src)}"${srcset ? ` imagesrcset="${escapeHtml(srcset)}"` : ""}${sizes ? ` imagesizes="${escapeHtml(sizes)}"` : ""} fetchpriority="high">`);
+  }
+  return links.length ? html.replace(/<\/head\s*>/i, links.join("\n") + "\n</head>") : html;
+}
+
 function estimateReadMinutes(text) {
   const cjk = (text.match(/[\u4e00-\u9fff]/g) || []).length;
   const words = (text.replace(/[\u4e00-\u9fff]/g, " ").match(/\S+/g) || []).length;
@@ -546,11 +784,18 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const dataSaverEnabled = dataSaverPlugin.enabled;
   const siteSearchEnabled = searchPlugin.enabled;
   const concurrency = config.build?.concurrency || 8;
+  const generatedHtmlPaths = new Set();
+  const copiedHtmlPaths = new Set();
 
   await mkdir(outputDir, { recursive: true });
   await mkdir(cacheDir, { recursive: true });
-  if (config.build?.staticDir) await copyDirectory(resolve(cwd, config.build.staticDir), outputDir);
-  if (config.build?.assetsDir) await copyDirectory(resolve(cwd, config.build.assetsDir), outputDir);
+  for (const directory of [config.build?.staticDir, config.build?.assetsDir].filter(Boolean)) {
+    const source = resolve(cwd, directory);
+    await copyDirectory(source, outputDir);
+    for (const file of await listHtmlFiles(source)) {
+      copiedHtmlPaths.add(relative(source, file).split(sep).join("/"));
+    }
+  }
   let hasCustomFavicon = false;
   for (const sourceDir of [config.build?.staticDir, config.build?.assetsDir].filter(Boolean)) {
     try {
@@ -687,6 +932,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     scripts.push(`/assets/${detectionName}`);
   }
   const scriptTags = scripts.map((src) => `<script defer src="${src}"></script>`).join("\n  ");
+  const imageDimensionCache = new Map();
 
   // 4. 并发解析所有文章与独立页面（支持增量哈希命中）
   const postFiles = await listMarkdownFiles(join(contentDir, "posts"));
@@ -1112,6 +1358,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       recentPostGroups
     });
     html = ensureSkipLink(html, language);
+    html = await addImageDimensions(html, outputDir, targetDir, imageDimensionCache);
+    html = prioritizeMainContentImage(html);
     if (pageData.homepage) {
       if (![...html.matchAll(/<h1\b/gi)].length) {
         const heading = escapeHtml(pageData.heading || config.site?.title || "Home");
@@ -1167,7 +1415,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     if (dataSaverEnabled) {
       pluginHeadTags.push(`<meta name="ep-data-saver-config" content="${pageDataSaver.data}">`);
       pluginHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.dataSaverCss}">`);
-      pluginHeadTags.push(`<script src="${runtimeUrls.dataSaverBootstrap}"></script>`);
+      pluginRuntimeTags.push(`<script defer src="${runtimeUrls.dataSaverBootstrap}"></script>`);
       pluginRuntimeTags.push(`<script defer src="${runtimeUrls.dataSaver}"></script>`);
     }
     if (pluginHeadTags.length) html = html.replace(/<\/head\s*>/i, `${pluginHeadTags.join("\n")}\n</head>`);
@@ -1179,6 +1427,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     html = html.replace(/\sdata-ep-icon="[a-z0-9-]+"/gi, "");
     assertAccessibleHtml(html, relUrl || "/");
     await writeFile(join(targetDir, "index.html"), html, "utf8");
+    generatedHtmlPaths.add(relative(outputDir, join(targetDir, "index.html")).split(sep).join("/"));
   }
 
   // 6. 并发渲染全部 HTML 页面（首页 / 归档 / 每篇文章 / 每个独立页）
@@ -1188,6 +1437,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     if (!target.startsWith(`${resolve(outputDir)}${sep}`)) throw new Error(`Generator artifact must stay inside the output directory: ${path}`);
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, content);
+    if (/\.html?$/i.test(path)) generatedHtmlPaths.add(relative(outputDir, target).split(sep).join("/"));
   } });
   const tasks = [
     () =>
@@ -1322,6 +1572,22 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     html = ensureSkipLink(html, defaultErrorLanguage);
     assertAccessibleHtml(html, `/${spec.filename}`);
     await writeFile(join(outputDir, spec.filename), html, "utf8");
+    generatedHtmlPaths.add(spec.filename);
+  }
+
+  const builtHtmlPaths = new Set([...generatedHtmlPaths, ...copiedHtmlPaths]);
+  for (const file of await listHtmlFiles(outputDir)) {
+    const outputPath = relative(outputDir, file).split(sep).join("/");
+    if (!builtHtmlPaths.has(outputPath)) {
+      await rm(file, { force: true });
+      continue;
+    }
+    const original = await readFile(file, "utf8");
+    let html = await addImageDimensions(original, outputDir, dirname(file), imageDimensionCache);
+    html = prioritizeMainContentImage(html);
+    html = preloadPriorityImages(html);
+    html = await bundleRenderBlockingStylesheets(html, outputDir, assetsOutDir);
+    if (html !== original) await writeFile(file, html, "utf8");
   }
 
   // 7. 生成离线搜索索引 search-index.json、RSS 与 Sitemap

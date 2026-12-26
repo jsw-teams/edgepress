@@ -1,4 +1,5 @@
 (() => {
+  document.documentElement.classList.add("ep-has-js", "ep-navigation-ready");
   try {
     const meta = document.querySelector('meta[name="ep-consent-config"]');
     if (meta) {

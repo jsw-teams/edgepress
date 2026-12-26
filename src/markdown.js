@@ -532,7 +532,9 @@ function buildConfig(options, toc, headingIds) {
     link: {
       transform(node, config) {
         const attrs = node.transformAttributes(config);
-        const href = isSafeUrl(String(attrs.href || "")) ? String(attrs.href) : "#";
+        const candidate = String(attrs.href || "").trim();
+        if (!candidate || candidate === "#" || !isSafeUrl(candidate)) return node.transformChildren(config);
+        const href = candidate;
         const external = /^https?:\/\//i.test(href);
         return makeTag("a", { ...attrs, href, ...(external ? { target: "_blank", rel: "noopener noreferrer" } : {}) }, node.transformChildren(config));
       }
@@ -540,7 +542,9 @@ function buildConfig(options, toc, headingIds) {
     image: {
       transform(node, config) {
         const attrs = node.transformAttributes(config);
-        const src = isSafeUrl(String(attrs.src || ""), true) ? String(attrs.src) : "#";
+        const candidate = String(attrs.src || "").trim();
+        if (!candidate || candidate === "#" || !isSafeUrl(candidate, true)) return [attrs.alt || ""];
+        const src = candidate;
         return makeTag("img", { ...attrs, src, loading: "lazy", decoding: "async" });
       }
     },
@@ -568,7 +572,10 @@ function buildConfig(options, toc, headingIds) {
     attributes: { label: typedAttribute({ type: "string", required: true }, "label"), href: typedAttribute({ type: "url", required: true }, "href"), variant: typedAttribute({ type: "enum", values: ["primary", "secondary"] }, "variant") },
     transform(node, config) {
       const attrs = node.transformAttributes(config);
-      const href = isSafeUrl(String(attrs.href || "")) ? attrs.href : "#";
+      const href = String(attrs.href || "").trim();
+      if (!href || href === "#" || !isSafeUrl(href)) {
+        return makeTag("span", { class: `ep-button ep-button--${attrs.variant || "primary"}` }, [attrs.label || ""]);
+      }
       const external = /^https?:\/\//i.test(href);
       return makeTag("a", { class: `ep-button ep-button--${attrs.variant || "primary"}`, href, ...(external ? { target: "_blank", rel: "noopener noreferrer" } : {}) }, [attrs.label || ""]);
     }
