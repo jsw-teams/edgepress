@@ -24,19 +24,18 @@ export default {
   // EdgePress Canvas 是官方主题。站点可覆盖设计变量或自行编写自定义主题。
   theme: { name: "canvas" },
 
-  build: { pagesDir: "pages", staticDir: "static" },
+  build: { pagesDir: "pages" },
   components: {
     consent: { enabled: true },
     toc: { enabled: true },
     dataSaver: { enabled: true, slowAfterMs: 2800 },
+    sound: { enabled: true, volume: 14 },
     scene3d: {
-      world: {
-        poster: "/canvas-world.webp",
-        reset: "返回全景",
-        places: [
-          { label: "档案岛", href: "/archives/", description: "浏览发布记录、实践文章与项目沿革。" },
-          { label: "组件工坊", href: "/pages/component-guide/", description: "为 Markdown 注册组件，给静态页面加入互动。" },
-          { label: "主题观测台", href: "/pages/theme-guide/", description: "从 Canvas 的排版、色彩和舞台开始定制。" }
+      layout: {
+        steps: [
+          { label: "写下内容", description: "标题、段落和链接保存在可编辑的 Markdown 文本中。" },
+          { label: "组合组件", description: "把说明、代码和媒体分成可复用的区块，再组合进页面。" },
+          { label: "应用主题", description: "Canvas 把页面排成统一的版面，构建后可直接部署。" }
         ]
       }
     }

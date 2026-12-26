@@ -207,6 +207,7 @@
       try {
         for (const key of ["ep-theme-mode", "ep-language-choice", "edgepress-data-saver:" + config.siteId, storageKey]) localStorage.removeItem(key);
         sessionStorage.removeItem("edgepress-data-saver:" + config.siteId);
+        sessionStorage.removeItem("ep-interface-sound");
         location.reload();
       } catch {
         saveStatus.hidden = false;

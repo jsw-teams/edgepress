@@ -1,6 +1,6 @@
 {
   "name": "edgepress",
-  "version": "2026.12.40",
+  "version": "2026.12.41",
   "description": "Markdown-first static site builder with composable responsive layouts and reusable themes.",
   "repository": {
     "type": "git",

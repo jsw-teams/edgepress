@@ -1,191 +1,217 @@
 document.addEventListener("DOMContentLoaded", () => {
-const chinese = document.documentElement.lang.startsWith("zh");
-const moment = document.documentElement.dataset.seasonalMoment;
-const hour = new Date().getHours();
-const period = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
-const tracks = settings.tracks;
-const track = tracks[moment] || tracks[period];
+  const zh = document.documentElement.lang.toLowerCase().startsWith("zh");
+  const tw = /(?:-|^)(?:hant|tw|hk|mo)(?:-|$)/i.test(document.documentElement.lang);
+  const text = (en, cn, traditional = cn) => zh ? (tw ? traditional : cn) : en;
+  const entries = Object.entries(settings.tracks ?? {}).filter(([, track]) =>
+    typeof track?.title === "string" && typeof track.src === "string" && /^\/(?!\/)[^\\\s]+$/.test(track.src));
+  if (entries.length && !document.querySelector(".ep-listen")) {
+    const make = (tag, className, content) => {
+      const element = document.createElement(tag);
+      if (className) element.className = className;
+      if (content) element.textContent = content;
+      return element;
+    };
+    const button = (name, content = name) => {
+      const element = make("button", "", content);
+      element.type = "button";
+      element.setAttribute("aria-label", name);
+      return element;
+    };
+    const format = (number) => {
+      const seconds = Math.max(0, Math.floor(Number.isFinite(number) ? number : 0));
+      return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    };
 
-if (track && document.body && !document.querySelector(".site-music-dock")) {
-  const make = (tag, className, text) => {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  };
-  const formatTime = (value) => {
-    if (!Number.isFinite(value) || value < 0) return "0:00";
-    const seconds = Math.floor(value);
-    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-  };
+    const dock = make("aside", "ep-listen");
+    dock.setAttribute("aria-label", text("Music player", "音乐播放器", "音樂播放器"));
+    const panel = make("div", "ep-listen-panel");
+    panel.id = "ep-listen-panel";
+    panel.hidden = true;
+    const launch = button(text("Open music player", "打开音乐播放器", "開啟音樂播放器"), text("Music", "音乐", "音樂"));
+    launch.className = "ep-listen-launch";
+    launch.setAttribute("aria-expanded", "false");
+    launch.setAttribute("aria-controls", panel.id);
+    const close = button(text("Close music player", "关闭音乐播放器", "關閉音樂播放器"), "×");
+    close.className = "ep-listen-close";
+    const heading = make("h2", "", text("Listening room", "站点音乐", "站點音樂"));
+    const header = make("div", "ep-listen-header");
+    header.append(heading, close);
 
-  const dock = make("div", "site-music-dock");
-  const launch = make("button", "site-music-launch");
-  launch.type = "button";
-  launch.setAttribute("aria-expanded", "false");
-  launch.setAttribute("aria-controls", "site-music-panel");
-  launch.setAttribute("aria-label", (chinese ? "打开音乐播放器" : "Open music player"));
-  const launchIcon = make("span", "site-music-icon");
-  launchIcon.setAttribute("aria-hidden", "true");
-  launch.append(launchIcon, make("span", "site-music-launch-label", (chinese ? "音乐" : "Music")));
+    const trackLabel = make("label", "ep-listen-field", text("Track", "曲目"));
+    const tracks = make("select");
+    entries.forEach(([key, track]) => { tracks.add(new Option(track.title, key)); });
+    const hour = new Date().getHours();
+    const timeKey = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
+    const selected = [document.documentElement.dataset.seasonalMoment, timeKey].find((key) => entries.some(([id]) => id === key));
+    tracks.value = selected || entries[0][0];
+    trackLabel.append(tracks);
+    const description = make("p", "ep-listen-description");
 
-  const panel = make("section", "site-music-panel");
-  panel.id = "site-music-panel";
-  panel.hidden = true;
-  panel.setAttribute("role", "region");
-  panel.setAttribute("aria-label", (chinese ? "音乐播放器" : "Music player"));
-  const head = make("div", "site-music-head");
-  const title = make("h2", "site-music-title", (chinese ? "正在收听" : "Now playing"));
-  const close = make("button", "site-music-close");
-  close.type = "button";
-  close.setAttribute("aria-label", (chinese ? "关闭播放器" : "Close music player"));
-  close.append(make("span", "site-music-close-icon"));
-  head.append(title, close);
+    const transport = make("div", "ep-listen-transport");
+    const back = button(text("Previous track", "上一首"), "‹");
+    const forward = button(text("Next track", "下一首"), "›");
+    const play = button(text("Play", "播放"));
+    play.className = "ep-listen-play";
+    transport.append(back, play, forward);
+    back.disabled = forward.disabled = entries.length < 2;
+    const timeline = make("div", "ep-listen-timeline");
+    const current = make("span", "", "0:00");
+    const duration = make("span", "", "—");
+    const seek = make("input");
+    seek.type = "range";
+    seek.min = "0";
+    seek.max = "0";
+    seek.step = ".1";
+    seek.disabled = true;
+    seek.setAttribute("aria-label", text("Playback position", "播放进度", "播放進度"));
+    timeline.append(current, seek, duration);
 
-  const trackTitle = make("p", "site-music-track", track.title);
-  const concept = make("p", "site-music-concept", track.concept);
-  const audio = document.createElement("audio");
-  audio.className = "site-music-audio";
-  audio.src = track.src;
-  audio.loop = true;
-  audio.preload = "none";
-  audio.setAttribute("aria-hidden", "true");
-  audio.tabIndex = -1;
+    const preferences = make("div", "ep-listen-preferences");
+    const volumeLabel = make("label", "ep-listen-field", text("Volume", "音量"));
+    const volume = make("input");
+    volume.type = "range";
+    volume.min = "0";
+    volume.max = "100";
+    volume.value = String(settings.volume ?? 28);
+    volumeLabel.append(volume);
+    const repeatLabel = make("label", "ep-listen-repeat", text("Repeat track", "单曲循环", "單曲循環"));
+    const repeat = make("input");
+    repeat.type = "checkbox";
+    repeat.checked = true;
+    repeatLabel.prepend(repeat);
+    preferences.append(volumeLabel, repeatLabel);
+    if (window.EdgePressFeedback) {
+      const sound = button(text("Interface sound", "界面音效", "介面音效"));
+      sound.removeAttribute("aria-label");
+      window.EdgePressFeedback.bind(sound);
+      preferences.append(sound);
+    }
 
-  const timeline = make("div", "site-music-timeline");
-  const elapsed = make("span", "site-music-time", "0:00");
-  const seek = document.createElement("input");
-  seek.className = "site-music-seek";
-  seek.type = "range";
-  seek.min = "0";
-  seek.max = "1000";
-  seek.value = "0";
-  seek.setAttribute("aria-label", chinese ? "播放进度" : "Seek track");
-  const duration = make("span", "site-music-time", "0:00");
-  timeline.append(elapsed, seek, duration);
+    const live = make("p", "ep-listen-status");
+    live.setAttribute("role", "status");
+    panel.append(header, trackLabel, description, transport, timeline, preferences, live);
+    dock.append(panel, launch);
+    document.body.append(dock);
 
-  const controls = make("div", "site-music-controls");
-  const play = make("button", "site-music-play");
-  play.type = "button";
-  play.setAttribute("aria-label", (chinese ? "播放" : "Play"));
-  play.setAttribute("aria-pressed", "false");
-  play.append(make("span", "site-music-play-icon"));
-  const volume = make("label", "site-music-volume");
-  volume.append(make("span", "site-music-volume-label", (chinese ? "音量" : "Volume")));
-  const volumeInput = document.createElement("input");
-  volumeInput.className = "site-music-volume-input";
-  volumeInput.type = "range";
-  volumeInput.min = "0";
-  volumeInput.max = "100";
-  volumeInput.value = String(settings.volume ?? 28);
-  audio.volume = Number(volumeInput.value) / 100;
-  volumeInput.setAttribute("aria-label", (chinese ? "音量" : "Volume"));
-  volume.append(volumeInput);
-  const playlist = Object.values(tracks);
-  let index = playlist.indexOf(track);
-  const transport = make("div", "site-music-transport");
-  const skip = step => {
-    const button = make("button", "site-music-skip");
-    button.type = "button";
-    button.setAttribute("aria-label", step < 0 ? (chinese ? "上一首" : "Previous track") : (chinese ? "下一首" : "Next track"));
-    button.dataset.direction = step < 0 ? "back" : "forward";
-    button.addEventListener("click", async () => {
-      const resume = !audio.paused;
-      index = (index + step + playlist.length) % playlist.length;
-      const next = playlist[index];
-      trackTitle.textContent = next.title;
-      concept.textContent = next.concept;
-      seek.value = "0";
-      error.hidden = true;
-      audio.src = next.src;
-      audio.load();
-      syncTimeline();
-      if (resume) {
-        try { await audio.play(); }
-        catch { error.hidden = false; error.textContent = chinese ? "播放失败，请重试。" : "Playback failed. Try again."; }
+    let audio;
+    let generation = 0;
+    let requested = false;
+    const trackInfo = () => entries[tracks.selectedIndex][1];
+
+    function describe() {
+      description.textContent = trackInfo().concept || "";
+      description.hidden = !description.textContent;
+    }
+    function progress() {
+      const position = audio?.currentTime || 0;
+      const length = audio?.duration;
+      const known = Number.isFinite(length) && length > 0;
+      seek.disabled = !known;
+      seek.max = known ? String(length) : "0";
+      seek.value = String(position);
+      current.textContent = format(position);
+      duration.textContent = known ? format(length) : "—";
+      seek.setAttribute("aria-valuetext", format(position));
+    }
+    function playback() {
+      const playing = Boolean(audio && !audio.paused && !audio.ended);
+      dock.toggleAttribute("data-playing", playing);
+      const state = requested ? text("Cancel", "取消") : playing ? text("Pause", "暂停", "暫停") : text("Play", "播放");
+      play.textContent = state;
+      play.setAttribute("aria-label", state);
+    }
+    function initialize() {
+      if (audio) return audio;
+      audio = new Audio();
+      audio.preload = "none";
+      audio.loop = repeat.checked;
+      audio.volume = Number(volume.value) / 100;
+      for (const event of ["loadedmetadata", "durationchange", "timeupdate"]) audio.addEventListener(event, progress);
+      for (const event of ["play", "pause", "ended", "playing"]) audio.addEventListener(event, playback);
+      audio.addEventListener("error", () => {
+        if (!audio.getAttribute("src")) return;
+        requested = false;
+        live.textContent = text("Track unavailable. Try playing again.", "曲目暂不可用，请重试。", "曲目暫不可用，請重試。");
+        playback();
+      });
+      return audio;
+    }
+    async function start() {
+      const player = initialize();
+      const active = ++generation;
+      const source = trackInfo().src;
+      if (player.getAttribute("src") !== source || player.error) player.src = source;
+      requested = true;
+      live.textContent = text("Loading track…", "正在加载曲目…", "正在載入曲目…");
+      playback();
+      try {
+        await player.play();
+        if (active === generation) live.textContent = "";
+      } catch {
+        if (active === generation) live.textContent = text("Playback failed. Try again.", "播放失败，请重试。", "播放失敗，請重試。");
+      } finally {
+        if (active === generation) {
+          requested = false;
+          playback();
+        }
+      }
+    }
+    function changeTrack() {
+      const resume = requested || Boolean(audio && !audio.paused);
+      generation++;
+      requested = false;
+      if (audio) {
+        audio.pause();
+        audio.removeAttribute("src");
+        audio.load();
+      }
+      describe();
+      progress();
+      live.textContent = trackInfo().title;
+      if (resume) void start();
+      else playback();
+      window.EdgePressFeedback?.play("step");
+    }
+
+    tracks.addEventListener("change", changeTrack);
+    for (const [control, delta] of [[back, -1], [forward, 1]]) control.addEventListener("click", () => {
+      tracks.selectedIndex = (tracks.selectedIndex + delta + entries.length) % entries.length;
+      changeTrack();
+    });
+    play.addEventListener("click", () => {
+      if (requested || (audio && !audio.paused)) {
+        const cancelling = requested;
+        generation++;
+        requested = false;
+        audio.pause();
+        if (cancelling) {
+          audio.removeAttribute("src");
+          audio.load();
+        }
+        live.textContent = "";
+        playback();
+        window.EdgePressFeedback?.play("pause");
+      } else {
+        window.EdgePressFeedback?.play("play");
+        void start();
       }
     });
-    return button;
-  };
-  trackTitle.setAttribute("aria-live", "polite");
-  if (playlist.length > 1) transport.append(skip(-1), play, skip(1));
-  else transport.append(play);
-  controls.append(transport, volume);
-
-  const error = make("p", "site-music-error");
-  error.hidden = true;
-  error.setAttribute("role", "status");
-  const record = make("div", "site-music-record");
-  record.setAttribute("aria-hidden", "true");
-  const description = make("div", "site-music-info");
-  description.append(trackTitle, concept);
-  const cover = make("div", "site-music-cover");
-  cover.append(record, description);
-  panel.append(head, cover, timeline, controls, error);
-  dock.append(panel, launch, audio);
-  document.body.append(dock);
-
-  const syncPlayback = () => {
-    const playing = !audio.paused;
-    dock.classList.toggle("is-playing", playing);
-    launch.setAttribute("aria-label", playing ? trackTitle.textContent : (chinese ? "打开播放器" : "Open player"));
-    play.setAttribute("aria-pressed", String(playing));
-    play.setAttribute("aria-label", playing ? (chinese ? "暂停" : "Pause") : (chinese ? "播放" : "Play"));
-  };
-  const syncTimeline = () => {
-    elapsed.textContent = formatTime(audio.currentTime);
-    duration.textContent = formatTime(audio.duration);
-    if (Number.isFinite(audio.duration) && audio.duration > 0) {
-      seek.value = String(Math.round(audio.currentTime / audio.duration * 1000));
-      seek.setAttribute("aria-valuetext", `${formatTime(audio.currentTime)} of ${formatTime(audio.duration)}`);
+    seek.addEventListener("input", () => { if (audio && !seek.disabled) audio.currentTime = Number(seek.value); });
+    volume.addEventListener("input", () => { if (audio) audio.volume = Number(volume.value) / 100; });
+    repeat.addEventListener("change", () => { if (audio) audio.loop = repeat.checked; });
+    function toggle(open) {
+      panel.hidden = !open;
+      launch.setAttribute("aria-expanded", String(open));
+      if (open) tracks.focus();
+      else launch.focus();
     }
-  };
-  const closePanel = () => {
-    panel.hidden = true;
-    launch.setAttribute("aria-expanded", "false");
-    launch.focus();
-  };
-
-  launch.addEventListener("click", () => {
-    if (!panel.hidden) { closePanel(); return; }
-    if (!audio.readyState && !audio.error) audio.preload = "metadata";
-    panel.hidden = false;
-    launch.setAttribute("aria-expanded", "true");
-    play.focus();
-  });
-  close.addEventListener("click", closePanel);
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !panel.hidden) closePanel();
-  });
-  play.addEventListener("click", async () => {
-    error.hidden = true;
-    if (audio.paused) {
-      try {
-        await audio.play();
-      } catch {
-        error.textContent = (chinese ? "播放失败，请重试。" : "The selected track could not be played.");
-        error.hidden = false;
-      }
-    } else {
-      audio.pause();
-    }
-    syncPlayback();
-  });
-  seek.addEventListener("input", () => {
-    if (Number.isFinite(audio.duration) && audio.duration > 0) {
-      audio.currentTime = audio.duration * Number(seek.value) / 1000;
-    }
-  });
-  volumeInput.addEventListener("input", () => { audio.volume = Number(volumeInput.value) / 100; });
-  audio.addEventListener("loadedmetadata", syncTimeline);
-  audio.addEventListener("durationchange", syncTimeline);
-  audio.addEventListener("timeupdate", syncTimeline);
-  audio.addEventListener("play", syncPlayback);
-  audio.addEventListener("pause", syncPlayback);
-  audio.addEventListener("error", () => {
-    error.textContent = (chinese ? "曲目加载失败，请重试。" : "The selected track could not be loaded.");
-    error.hidden = false;
-  });
-}
-
-}, { once:true });
+    launch.addEventListener("click", () => toggle(panel.hidden));
+    close.addEventListener("click", () => toggle(false));
+    dock.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || panel.hidden) return;
+      event.preventDefault();
+      toggle(false);
+    });
+    describe();
+  }
+}, { once: true });

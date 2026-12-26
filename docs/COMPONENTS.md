@@ -77,8 +77,12 @@ Set `components.consent.enabled` to `true` to generate the privacy settings mana
 
 Set `components.toc.enabled` to `true` to add a generated table of contents to posts that contain headings. Posts include a table of contents by default when the component is enabled; set `toc: false` in a post's front matter to opt out. The table of contents uses the rendered heading IDs and opens from a fixed viewport control.
 
-### A navigable world
+### Canvas layout workbench
 
-Use `{% scene-3d mode="world" label="Site destinations" %}` with `components.scene3d.world`. Provide three `places`, each with a `label`, a site-relative `href`, and an optional `description` for the station panel. Optional keys include `poster`, `reset`, a three-color hex `palette`, and `activation: "manual"` to load only by request. Use `locales` for per-language destinations. This mode can fill the Canvas home stage. It loads when visible, using the poster and text links with WebGL unavailable. Reduced-motion and data-saving preferences keep loading opt-in.
+Use `{% scene-3d mode="layout" label="Layout workbench" /%}` with `components.scene3d.layout`. Define three `steps`, each with a `label` and `description`. Choose a `design` for the geometry. Optional `locales` supply translated steps. The 2.5D preview has interactive depth and uses the same steps as WebGL. When placed in the Canvas stage, the workbench shows how source content becomes reusable blocks and a finished page. The three explanations remain readable before the scene loads. Reduced motion keeps the 3D scene and removes the animated step transitions. Data saver makes WebGL opt-in.
 
-Select a station in the scene or its control strip to preview the destination. Arrow keys move between stations when a station control has focus. Drag the scene to orbit, and use the layer toggle to separate each island into its structural base, deck, and architecture. The overview button resets the camera. Site links remain available in the static view.
+### Interface sound and music
+
+Set `components.sound: { enabled: true, volume: 14 }` to offer quiet, optional interface cues in the workbench or player. Set `footer: true` to place the sound switch in a site footer. A browser tab starts silent until the reader turns on interface sound.
+
+Sites with their own audio can enable `components.music` and provide named tracks with `src`, `title` and an optional `concept`. Track paths are site-relative. The player requests audio only when the reader starts playback.

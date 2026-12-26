@@ -1,4 +1,4 @@
-for (const figure of document.querySelectorAll('[data-ep-component="scene-3d"]:not([data-scene-world])')) {
+for (const figure of document.querySelectorAll('[data-ep-component="scene-3d"]:not([data-scene-layout])')) {
   const load = figure.querySelector("[data-scene-load]");
   const status = figure.querySelector("[role=status]");
   const settings = JSON.parse(figure.dataset.scene);
@@ -10,24 +10,70 @@ for (const figure of document.querySelectorAll('[data-ep-component="scene-3d"]:n
     try {
       const { mountScene } = await import("./viewer.js");
       await mountScene(figure, settings);
+      figure.setAttribute("data-scene-rendered", "");
       load.hidden = true;
       status.textContent = "";
       figure.querySelector("[data-scene-action]").focus();
     } catch {
-      status.textContent = settings.unavailable;
-      load.disabled = false;
+      status.textContent = "";
+      load.hidden = true;
+      const actions = figure.querySelector(".ep-scene-actions");
+      const model = figure.querySelector(".ep-scene-model");
+      let angle = 24;
+      let zoom = 1;
+      actions.hidden = false;
+      actions.addEventListener("click", (event) => {
+        const action = event.target.closest("[data-scene-action]")?.dataset.sceneAction;
+        if (action === "left") angle -= 25;
+        if (action === "right") angle += 25;
+        if (action === "in") zoom = Math.min(1.4, zoom + .15);
+        if (action === "out") zoom = Math.max(.65, zoom - .15);
+        if (action === "reset") { angle = 24; zoom = 1; }
+        model.style.setProperty("--model-angle", `${angle}deg`);
+        model.style.setProperty("--model-scale", zoom);
+      });
+      actions.querySelector("button").focus();
     }
   });
 }
 
 
-for (const figure of document.querySelectorAll("[data-scene-world]")) {
-  const load = figure.querySelector("[data-world-load]");
+for (const figure of document.querySelectorAll("[data-scene-layout]")) {
+  const load = figure.querySelector("[data-layout-load]");
   const status = figure.querySelector("[role=status]");
-  const labels = JSON.parse(figure.dataset.worldStatus);
+  const labels = JSON.parse(figure.dataset.layoutLabels);
+  const controls = figure.querySelector("[data-layout-controls]");
+  const steps = [...controls.querySelectorAll("[data-layout-step]")];
+  const notes = [...figure.querySelectorAll("[data-layout-note]")];
   let loading = false;
+  let selected = 2;
+  let renderStep;
+
+  function select(index, feedback = true) {
+    selected = index;
+    figure.dataset.layoutActive = String(index);
+    steps.forEach((button, i) => { button.setAttribute("aria-pressed", String(index === i)); });
+    notes.forEach((note, i) => { note.hidden = index !== i; });
+    renderStep?.(index);
+    if (feedback) window.EdgePressFeedback?.play("step");
+  }
+  steps.forEach((button, index) => {
+    button.addEventListener("click", () => select(index));
+    button.addEventListener("keydown", (event) => {
+      const delta = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+      if (!delta) return;
+      event.preventDefault();
+      const next = (index + delta + steps.length) % steps.length;
+      steps[next].focus();
+      select(next);
+    });
+  });
+  controls.hidden = false;
+  select(2, false);
+  load.hidden = false;
+
   async function start(manual = false) {
-    if (loading || figure.hasAttribute("data-world-ready")) return;
+    if (loading || renderStep) return;
     loading = true;
     const mode = await pageReady();
     if (mode === "low" && !manual) {
@@ -37,25 +83,25 @@ for (const figure of document.querySelectorAll("[data-scene-world]")) {
     load.disabled = true;
     status.textContent = labels.loading;
     try {
-      const { mountWorld } = await import("./world.js");
-      mountWorld(figure);
-      figure.setAttribute("data-world-ready", "");
+      const { mountLayout } = await import("./layout.js");
+      renderStep = mountLayout(figure, selected);
+      figure.setAttribute("data-layout-ready", "");
       load.hidden = true;
-      status.textContent = "";
-      if (manual) figure.querySelector("[data-world-reset]").focus();
+      if (manual) steps[selected].focus();
     } catch {
-      status.textContent = labels.unavailable;
-      load.disabled = false;
+      figure.querySelector("[data-layout-display] canvas")?.remove();
+      load.hidden = true;
+      if (manual) steps[selected].focus();
     } finally {
+      status.textContent = "";
+      load.disabled = false;
       loading = false;
     }
   }
-  load.hidden = false;
   load.addEventListener("click", () => start(true));
-  if (figure.hasAttribute("data-world-manual") || matchMedia("(prefers-reduced-motion: reduce)").matches) continue;
   let observing = false;
   const observe = () => {
-    if (observing || figure.hasAttribute("data-world-ready")) return;
+    if (observing || renderStep) return;
     observing = true;
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting)) return;

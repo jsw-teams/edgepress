@@ -948,9 +948,10 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     return rank(a) - rank(b);
   });
 
-  for (const [name, options] of [["external", merged.externalLinks], ["music", merged.music], ["toolbar", merged.toolbar]]) {
+  for (const [name, options] of [["external", merged.externalLinks], ["sound", merged.sound], ["music", merged.music], ["toolbar", merged.toolbar]]) {
     if (!options?.enabled) continue;
     for (const ext of ["css", "js"]) {
+      if (name === "sound" && ext === "css") continue;
       let source = await readFile(new URL("./runtime/" + name + "." + ext, import.meta.url), "utf8");
       if (ext === "js") source = "(() => { const settings = " + JSON.stringify(options) + ";\n" + source + "\n})();";
       const filename = "ep-" + name + "." + sha256(source) + "." + ext;
