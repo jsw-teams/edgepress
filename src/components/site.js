@@ -4,8 +4,6 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 
-import { registerScene3d } from "./scene-3d/component.js";
-
 const validName = /^[a-z][A-Za-z0-9-]{0,47}$/;
 const supportedHooks = new Set(["beforeBuild", "afterParse", "beforeRender", "afterRenderHtml", "afterBuild"]);
 
@@ -41,12 +39,6 @@ export async function loadSiteComponents(config, cwd, theme) {
     }
   });
 
-  const scene = config.components.scene3d;
-  if (scene === true || (scene && scene.enabled !== false)) {
-    state.stamp.update(await readFile(new URL("./scene-3d/component.js", import.meta.url)));
-    state.stamp.update(JSON.stringify(scene));
-    await registerScene3d(api, scene);
-  }
   await theme.registerComponents?.(api);
 
   const configured = config.components.load ?? [];

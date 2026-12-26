@@ -126,3 +126,13 @@ figcaption, .ep-post-meta, .ep-post-summary { color: var(--ep-color-muted); }
 
 .ep-sound-switch { min-height: 2.6rem; padding: .4rem .65rem; border: 1px solid var(--ep-color-border-strong); background: var(--ep-color-surface); color: var(--ep-color-text); border-radius: .3rem; }
 .ep-sound-switch[aria-pressed="true"] { color: var(--ep-color-on-brand); background: var(--ep-color-brand); border-color: var(--ep-color-brand); }
+
+/* Keep the home introduction readable as a single editorial column. */
+.ep-canvas-home-introduction {
+  padding: clamp(1.15rem, 4vw, 3rem);
+  background: var(--ep-color-surface);
+  border: 1px solid var(--ep-color-border);
+  border-radius: var(--ep-radius-md);
+}
+.ep-canvas-home-introduction .ep-home-content > h1 { max-inline-size: 20ch; }
+.ep-canvas-home-introduction .ep-home-content > p { max-inline-size: var(--ep-prose-width); }

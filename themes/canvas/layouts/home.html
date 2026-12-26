@@ -3,13 +3,13 @@
 <head>
   {{> head}}
 </head>
-<body{{#if theme.depth}} class="ep-canvas-depth"{{/if}}>
+<body>
   {{> header}}
   <main class="ep-main" id="main-content">
     <div class="ep-container">
       {{slot:afterHeader}}
       <div class="ep-home-layout">
-        <section class="ep-home-introduction" aria-label="{{site.title}}">
+        <section class="ep-home-introduction ep-canvas-home-introduction" aria-label="{{site.title}}">
           {{#if page.html}}
           <article class="ep-home-content ep-prose">
             {{{page.html}}}
@@ -19,7 +19,6 @@
             <div><h1>{{site.title}}</h1><p>{{site.tagline}}</p></div>
           </header>
           {{/if}}
-          {{#if theme.depth}}<div class="ep-canvas-stage">{{{slot:canvas-stage}}}</div>{{else}}{{{slot:canvas-stage}}}{{/if}}
         </section>
       {{#if showCanvasRecentFeed}}
       {{#if recentPostGroups}}

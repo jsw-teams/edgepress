@@ -29,15 +29,6 @@ export default {
     consent: { enabled: true },
     toc: { enabled: true },
     dataSaver: { enabled: true, slowAfterMs: 2800 },
-    sound: { enabled: true, volume: 14 },
-    scene3d: {
-      layout: {
-        steps: [
-          { label: "写下内容", description: "标题、段落和链接保存在可编辑的 Markdown 文本中。" },
-          { label: "组合组件", description: "把说明、代码和媒体分成可复用的区块，再组合进页面。" },
-          { label: "应用主题", description: "Canvas 把页面排成统一的版面，构建后可直接部署。" }
-        ]
-      }
-    }
+    sound: { enabled: true, volume: 14, footer: true }
   }
 };

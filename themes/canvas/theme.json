@@ -1,15 +1,14 @@
 {
   "name": "canvas",
   "displayName": "EdgePress Canvas",
-  "version": "2026.12.41",
-  "description": "A spatial theme with layered surfaces and a configurable stage for interactive content.",
+  "version": "2026.12.42",
+  "description": "A configurable theme for articles, documentation, and static sites.",
   "slots": [
     "beforeHeader",
     "afterHeader",
     "sidebar",
     "afterContent",
-    "beforeFooter",
-    "canvas-stage"
+    "beforeFooter"
   ],
   "tokens": {
     "--ep-color-brand": "#383da5",
@@ -29,17 +28,9 @@
     "--ep-color-code-muted": "#8b949e",
     "--ep-content-width": "1200px",
     "--ep-prose-width": "70ch",
-    "--ep-canvas-perspective": "56rem",
-    "--ep-canvas-stage-angle": "-12deg",
-    "--ep-canvas-stage-depth": "2rem",
     "--ep-color-surface-muted": "#e9ebf9",
     "--ep-color-border-strong": "#767c9b",
-    "--ep-gutter": "clamp(1rem, 4vw, 3rem)",
-    "--ep-canvas-base": "#141636",
-    "--ep-canvas-light": "#7779f5",
-    "--ep-canvas-ink": "#f4f2ff",
-    "--ep-canvas-link": "#cbc9ff",
-    "--ep-canvas-radius": "1.35rem"
+    "--ep-gutter": "clamp(1rem, 4vw, 3rem)"
   },
   "darkTokens": {
     "--ep-color-brand": "#b0b6ff",
@@ -54,8 +45,5 @@
     "--ep-color-border": "#404665",
     "--ep-color-surface-muted": "#292d48",
     "--ep-color-border-strong": "#747d9f"
-  },
-  "defaults": {
-    "depth": true
   }
 }

@@ -91,9 +91,3 @@ The layout can place those regions with `{{{slot:intro}}}` and `{{{slot:projects
 `theme.hooks.js` may export `helpers`, `provideSlots(context)`, `transformHtml(html, context)`, `beforeBuild(context)`, `afterBuild(context)`, and a synchronous `highlight(code, language, context)` function. Theme `components/*.js` can register through the same component API described in [Components](COMPONENTS.md).
 
 Templates and hooks are trusted build code. Keep executable JavaScript in theme assets or components, not Markdown. Preserve heading order, keyboard focus, accessible names, and readable light and dark color contrast.
-
-## Canvas depth
-
-Canvas gives its home stage, header, and reading surfaces visual depth in CSS. Customize perspective and stage angle using `--ep-canvas-perspective`, `--ep-canvas-stage-angle`, and `--ep-canvas-stage-depth`. Set `theme.config.depth: false` on themes that define a different composition.
-
-Place a top-level Markdown slot named `canvas-stage` on a home page to put a figure or interactive component in the stage. On narrow screens, Canvas places the stage below the introduction.

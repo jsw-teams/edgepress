@@ -55,18 +55,6 @@ Use a native button, disclosure, or form in the static HTML. Register browser co
 
 Read JSON from a component configuration or data file with `await api.readData(path)`. EdgePress includes the loaded data in the rendering cache key.
 
-## 3D scenes
-
-Enable `components.scene3d: true` in the site's configuration. Set `shape`, `color` and `model` there to establish site defaults. Individual pages can override them in Markdown.
-
-```md
-{% scene-3d label="A blue ring with a hollow center" shape="torus" %}
-A blue ring surrounds an open center. Use the controls to examine it from several angles.
-{% /scene-3d %}
-```
-
-Supported shapes are `box`, `sphere`, and `torus`. Use a six-digit hex color for procedural shapes. To show a model, place a self-contained GLB file under the site's static directory and set `model="/models/example.glb"`. The browser needs WebGL 2. The caption stays available before loading and when a viewer cannot start. The model and Three.js load when the reader activates the viewer.
-
 ## Built-in generated files and privacy settings
 
 EdgePress generates `robots.txt` by default with `User-agent: *` and `Allow: /`. It adds the absolute sitemap URL when `site.url` is configured and sitemap generation is enabled. Set `components.robots.enabled` to `false` to omit it, or configure `components.robots.userAgent`, `allow`, and `disallow` with a user-agent name and absolute URL paths.
@@ -77,12 +65,8 @@ Set `components.consent.enabled` to `true` to generate the privacy settings mana
 
 Set `components.toc.enabled` to `true` to add a generated table of contents to posts that contain headings. Posts include a table of contents by default when the component is enabled; set `toc: false` in a post's front matter to opt out. The table of contents uses the rendered heading IDs and opens from a fixed viewport control.
 
-### Canvas layout workbench
-
-Use `{% scene-3d mode="layout" label="Layout workbench" /%}` with `components.scene3d.layout`. Define three `steps`, each with a `label` and `description`. Choose a `design` for the geometry. Optional `locales` supply translated steps. The 2.5D preview has interactive depth and uses the same steps as WebGL. When placed in the Canvas stage, the workbench shows how source content becomes reusable blocks and a finished page. The three explanations remain readable before the scene loads. Reduced motion keeps the 3D scene and removes the animated step transitions. Data saver makes WebGL opt-in.
-
 ### Interface sound and music
 
-Set `components.sound: { enabled: true, volume: 14 }` to offer quiet, optional interface cues in the workbench or player. Set `footer: true` to place the sound switch in a site footer. A browser tab starts silent until the reader turns on interface sound.
+Set `components.sound: { enabled: true, volume: 14 }` to offer quiet, optional interface cues in the footer or player. Set `footer: true` to place the sound switch in a site footer. A browser tab starts silent until the reader turns on interface sound.
 
 Sites with their own audio can enable `components.music` and provide named tracks with `src`, `title` and an optional `concept`. Track paths are site-relative. The player requests audio only when the reader starts playback.
