@@ -686,7 +686,7 @@
     constructor(canvas, opts = {}) {
       this.canvas = canvas;
       this.ctx = canvas.getContext("2d");
-      this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      this.dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       this.width = 300;
       this.height = 300;
       this.groundShadow = opts.groundShadow !== false;
@@ -1643,7 +1643,7 @@
 
     let W = 0, H = 0, dpr = 1;
     const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       W = window.innerWidth;
       H = window.innerHeight;
       canvas.width = Math.round(W * dpr);
@@ -1945,11 +1945,14 @@
   }
 
   const boot = () => {
-    mountAmbientWorld();
-    initScrollDynamics();
-    initMotionReveal();
-    hydrateAll(document);
-    window.dispatchEvent(new CustomEvent("edgepress:3d-ready", { detail: EdgePress3D }));
+    const idle = (fn, timeout) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout }) : setTimeout(fn, Math.min(timeout, 200)));
+    // Defer heavy work until after first paint to keep Total Blocking Time low.
+    requestAnimationFrame(() => setTimeout(() => {
+      hydrateAll(document);
+      idle(() => { initScrollDynamics(); initMotionReveal(); }, 800);
+      idle(mountAmbientWorld, 3000);
+      window.dispatchEvent(new CustomEvent("edgepress:3d-ready", { detail: EdgePress3D }));
+    }, 0));
   };
 
   if (document.readyState === "loading") {
