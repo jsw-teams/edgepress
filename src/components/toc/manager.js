@@ -1,16 +1,16 @@
 (() => {
   const toc = document.querySelector("[data-ep-toc]");
-  const article = document.querySelector("article.ep-prose");
-  if (!toc || !article) return;
+  const content = document.querySelector("main");
+  if (!toc || !content) return;
   const links = [...toc.querySelectorAll('a[href^="#"]')].map((link) => {
     let id = "";
     try { id = decodeURIComponent(link.hash.slice(1)); } catch {}
     const heading = id && document.getElementById(id);
-    return heading && article.contains(heading) ? { heading, link } : null;
+    return heading && content.contains(heading) ? { heading, link } : null;
   }).filter(Boolean);
   if (!links.length) return;
 
-  const mobile = window.matchMedia("(max-width: 780px)");
+  const summary = toc.querySelector("summary");
   let active = null;
   function select(item) {
     if (item === active) return;
@@ -45,10 +45,19 @@
     entry.link.addEventListener("click", (event) => {
       if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
       select(entry);
-      if (mobile.matches) toc.open = false;
+      toc.open = false;
       entry.heading.focus({ preventScroll: true });
     });
   }
+  toc.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !toc.open) return;
+    event.preventDefault();
+    toc.open = false;
+    summary.focus();
+  });
+  document.addEventListener("pointerdown", (event) => {
+    if (toc.open && !toc.contains(event.target)) toc.open = false;
+  });
   window.addEventListener("scroll", schedule, { passive: true });
   window.addEventListener("resize", schedule, { passive: true });
   window.addEventListener("hashchange", schedule);

@@ -13,7 +13,7 @@ test("Canvas emits a native appearance chooser and generates the TOC before JS r
   const outputDir = join(root, "dist");
   const doc = ({ name, lang = "en", toc = "" }) => [
     "---", "title: Reading " + name, "url: /" + name + "/", "lang: " + lang, toc, "---", "",
-    "## First & second {#overview}", "", "Body", "", "### Details {#details}", "", "More."
+    "## First & second {#overview}", "", "Body", "", "### Details {#details}", "", "More.", "", "```js", "const example = true;", "```"
   ].filter((line, i) => i !== 4 || toc).join("\n");
   try {
     await mkdir(join(contentDir, "posts"), { recursive: true });
@@ -47,7 +47,8 @@ test("Canvas emits a native appearance chooser and generates the TOC before JS r
     assert.match(article, /<details class="ep-toc" data-ep-toc><summary[^>]*>On this page<\/summary>/);
     assert.match(article, /<a href="#overview">First &amp; second<\/a>/);
     assert.match(article, /<li class="level-3"><a href="#details">Details<\/a>/);
-    assert.ok(article.indexOf("data-ep-toc") < article.indexOf("ep-reading-column"));
+    assert.ok(article.indexOf("data-ep-toc") > article.indexOf("</main>"));
+    assert.doesNotMatch(article, /<aside class="ep-page-aside"/);
     assert.match(article, /<script defer src="\/assets\/ep-toc\.[a-f0-9]+\.js"><\/script>/);
     assert.match(article, /<script src="\/assets\/theme-init\.[a-f0-9]+\.js"><\/script>\s+<link rel="stylesheet"/);
     assert.doesNotMatch(article, /<script\b(?![^>]*(?:src=|type="application\/ld\+json"))[^>]*>/);
@@ -58,6 +59,8 @@ test("Canvas emits a native appearance chooser and generates the TOC before JS r
     const manual = await readFile(join(outputDir, "manual", "index.html"), "utf8");
     assert.match(manual, /data-ep-toc/);
     assert.match(manual, /跟随系统/);
+    assert.match(manual, /class="ep-code-lang"><span class="ep-icon ti ti-code"/);
+    assert.match(manual, /class="ep-code-copy-label">复制代码</);
     for (const route of ["no-toc", "standard-page"]) {
       const html = await readFile(join(outputDir, route, "index.html"), "utf8");
       assert.doesNotMatch(html, /data-ep-toc|\/ep-toc\./);

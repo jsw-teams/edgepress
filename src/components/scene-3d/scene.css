@@ -11,3 +11,34 @@
 .ep-scene button { font: inherit; color: inherit; padding: .35rem .75rem; cursor: pointer; }
 .ep-scene-status:empty { display: none; }
 .ep-scene figcaption { margin-block-start: .75rem; }
+.ep-world { position: relative; display: grid; align-content: end; min-block-size: clamp(22rem, 44vw, 40rem); min-inline-size: 0; margin: 0; isolation: isolate; }
+.ep-world-viewport {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  background: radial-gradient(ellipse at 54% 48%, #273b79, #121b40 57%, #111632 88%);
+}
+.ep-world-viewport :is(canvas, .ep-world-poster) { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; }
+.ep-world[data-world-ready] .ep-world-poster { display: none; }
+.ep-world-controls {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .5rem;
+  margin: .8rem; padding: .55rem .7rem; width: fit-content;
+  background: #0f1733ed; color: #f3f4ff; border: 1px solid #7783b4; border-radius: .65rem;
+}
+.ep-world-controls nav { display: flex; flex-wrap: wrap; gap: .25rem; }
+.ep-world-controls :is(a, button) {
+  display: inline-flex; align-items: center; min-block-size: 2.55rem; padding-inline: .65rem;
+  border-radius: .35rem; background: transparent; color: inherit; font: inherit; text-decoration: none;
+}
+.ep-world-controls button { border: 1px solid #7783b4; cursor: pointer; }
+.ep-world-controls a::before { content: ""; border: 1px solid currentColor; inline-size: .48rem; block-size: .48rem; rotate: 45deg; margin-inline-end: .5rem; }
+.ep-world-controls a:nth-child(1) { color: #94fae9; }
+.ep-world-controls a:nth-child(2) { color: #e0dfff; }
+.ep-world-controls a:nth-child(3) { color: #ffdab1; }
+.ep-world-controls :is(a, button):hover { background: #39446f; }
+.ep-world-controls :is(a, button):focus-visible { outline-color: #e0dfff !important; }
+.ep-world-status:empty { display: none; }
+.ep-world figcaption { padding-inline: .8rem; color: #e0e3f9; font-size: .82rem; }
+.ep-world figcaption p { margin-block: 0 .8rem; }

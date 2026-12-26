@@ -20,7 +20,7 @@ test("Canvas keeps language, appearance and Search outside the collapsible navig
     navigation: [{ label: "Home", url: "/" }],
     i18n: { defaultLanguage: "en", languageSelector: true, languageNames: { "zh-sg": "zh-sg" } },
     theme: { name: "canvas" },
-    components: { search: { enabled: true } },
+    components: { search: { enabled: true }, consent: { enabled: true, requiredSettings: true } },
     build: { contentDir, pagesDir, outputDir, themesDir: resolve("themes"), cacheDir: join(root, ".cache") }
   };
   await buildSite(config, root);
@@ -34,6 +34,9 @@ test("Canvas keeps language, appearance and Search outside the collapsible navig
   assert.match(localized, /<details class="ep-appearance" name="ep-header-settings"/);
   assert.match(localized, /hreflang="zh-SG"[^>]*aria-current="page">简体中文<\/a>/);
   assert.doesNotMatch(localized, />zh-sg<\/a>/i);
+  const consentPayload = localized.match(/name="ep-consent-config" content="([^"]+)"/)?.[1];
+  assert.ok(consentPayload);
+  assert.equal(JSON.parse(Buffer.from(consentPayload, "base64")).displayLanguage, "简体中文");
   await buildSite({ ...config, navigation: [], i18n: { defaultLanguage: "en" }, components: { search: false } }, root);
   const plain = await readFile(join(outputDir, "index.html"), "utf8");
   assert.doesNotMatch(plain, /data-nav-toggle|id="ep-header-menu"|data-ep-language-picker|ep-search-config/);

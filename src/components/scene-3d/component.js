@@ -7,15 +7,46 @@ const names = {
   ja: ["3D ビューアーを読み込む", "3D ビューアーを読み込み中", "3D ビューアーを利用できません。", "左に回転", "右に回転", "拡大", "縮小", "表示をリセット"]
 };
 
+function world(settings, { attrs, body, language, html, escapeHtml }) {
+  const { places = [], poster, reset } = settings ?? {};
+  if (!attrs.label?.trim() || places.length !== 3) throw new Error("A scene-3d world requires a label and three destinations");
+  const links = places.map(({ label, href }, index) => {
+    if (typeof label !== "string" || !label.trim() || !/^\/(?!\/)[^\s\\]*$/.test(href)) {
+      throw new Error("Scene destinations require a label and a site-relative URL");
+    }
+    return html("a", { href, "data-world-place": String(index) }, escapeHtml(label));
+  }).join("");
+  const [load, loading, unavailable, , , , , resetView] = names[localeFamily(language)];
+  if (poster && !/^\/(?!\/)[\w./%~-]+\.(?:webp|png|jpe?g)$/i.test(poster)) throw new Error("Scene poster must be a site-relative image");
+  const preview = poster ? html("img", {
+    src: poster, alt: "", class: "ep-world-poster", "data-ep-essential": "", fetchpriority: "high"
+  }) : "";
+  return html("figure", {
+    class: "ep-world", "data-ep-component": "scene-3d", "data-scene-world": "",
+    "aria-label": attrs.label, "data-world-status": JSON.stringify({ loading, unavailable })
+  }, [
+    html("div", { class: "ep-world-viewport", "data-world-viewport": "", "aria-hidden": "true" }, preview),
+    html("div", { class: "ep-world-controls" }, [
+      html("nav", { "aria-label": attrs.label }, links),
+      html("button", { type: "button", hidden: "", "data-world-load": "" }, escapeHtml(load)),
+      html("button", { type: "button", hidden: "", "data-world-reset": "" }, escapeHtml(reset || resetView)),
+      html("span", { class: "ep-world-status", role: "status" }, "")
+    ].join("")),
+    body && html("figcaption", {}, body)
+  ].filter(Boolean).join(""));
+}
+
 export function registerScene3d(api, options) {
   api.addComponent("scene-3d", {
     attributes: {
       label: { type: "string" },
+      mode: { type: "enum", values: ["viewer", "world"] },
       shape: { type: "enum", values: ["box", "sphere", "torus"] },
       color: { type: "string" },
       model: { type: "string" }
     },
     render({ attrs, body, language, html, escapeHtml }) {
+      if (attrs.mode === "world") return world(options.world, { attrs, body, language, html, escapeHtml });
       const { label, color = "#5575ba", shape = "box", model } = { ...options, ...attrs };
       if (typeof label !== "string" || !label.trim()) throw new Error("scene-3d requires a descriptive label");
       if (!/^#[a-f\d]{6}$/i.test(color)) throw new Error("scene-3d color must be a six-digit hex color");

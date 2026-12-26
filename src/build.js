@@ -1145,7 +1145,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     translationGroups.set(doc.translationKey, group);
   }
   const usesTabs = [...posts, ...pages].some((doc) => doc.html.includes("data-ep-tabs="));
-  const hasCodeBlocks = [...posts, ...pages].some((doc) => doc.html.includes("data-copy-code"));
+  const hasCodeBlocks = [...posts, ...pages].some((doc) => doc.html.includes("ep-code-bar"));
   const hasElementIcons = [...posts, ...pages].some((doc) => doc.html.includes("data-ep-icon="));
   const configuredIcons = Array.isArray(config.theme?.icons) ? config.theme.icons : [];
   const languageIconEnabled = config.i18n?.languageSelector === true && new Set([config.i18n?.defaultLanguage || config.site.defaultLanguage || config.site.language || "en", ...posts.map(({ lang }) => lang), ...pages.map(({ lang }) => lang)]).size > 1;
@@ -1176,7 +1176,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       ...[...posts, ...pages].flatMap((doc) => [...doc.html.matchAll(/data-ep-icon="([a-z0-9-]+)"/gi)].map((match) => match[1].toLowerCase())),
       ...configuredIcons
     ]);
-    if (hasCodeBlocks) requestedIcons.add("copy");
+    if (hasCodeBlocks) for (const icon of ["code", "copy", "check", "alert-circle"]) requestedIcons.add(icon);
     if (languageIconEnabled) requestedIcons.add("world");
     if (siteSearchEnabled) { requestedIcons.add("search"); requestedIcons.add("x"); }
     const emitted = await writeTablerIconAssets(requestedIcons, runtimeOut);
@@ -1285,14 +1285,17 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     return selectLocaleValue(config.i18n?.languageSelectorLabel, language, label) || label;
   }
 
+  function displayLanguage(language) {
+    return languageName(language, selectLocaleValue(config.i18n?.languageNames, language, ""));
+  }
+
   function buildLanguageSelectorHtml(language, docs) {
     if (config.i18n?.languageSelector !== true || archiveLanguages.length < 2) return "";
-    const labels = config.i18n?.languageNames || {};
     const selectorLabel = languageSelectorLabel(language);
     const links = archiveLanguages.map((targetLanguage) => {
       const doc = docs.find((entry) => entry.lang === targetLanguage);
       const href = doc?.url || localizedHomeUrl(targetLanguage);
-      const label = languageName(targetLanguage, selectLocaleValue(labels, targetLanguage, ""));
+      const label = displayLanguage(targetLanguage);
       const current = targetLanguage === language ? ' aria-current="page"' : "";
       return `<a class="ep-language-switch-link" href="${escapeHtml(href)}" hreflang="${escapeHtml(targetLanguage)}" lang="${escapeHtml(targetLanguage)}"${current}>${escapeHtml(label)}</a>`;
     }).join("");
@@ -1383,7 +1386,6 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         ...pageData,
         categoryLabel: categoryLabelFor(pageData.category, projectTitles, config.homeFeed?.labels, language),
         html: pageHtml,
-        tocHtml,
         ...seo,
         canonical,
         hreflangHtml
@@ -1436,6 +1438,9 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     }
     if (consentEnabled) {
       const consentPageConfig = consentPlugin.pageConfig(language);
+      if (config.i18n?.languageSelector === true && archiveLanguages.length > 1) {
+        consentPageConfig.displayLanguage = displayLanguage(language);
+      }
       const consentData = Buffer.from(JSON.stringify(consentPageConfig), "utf8").toString("base64");
       const consentMeta = `<meta name="ep-consent-config" content="${consentData}">`;
       if (consentPageConfig.rememberAppearance) {
@@ -1446,15 +1451,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       componentRuntimeTags.push(`<noscript><aside class="ep-consent-noscript" role="status">${escapeHtml(consentPlugin.noScriptMessage(language))}</aside></noscript>`);
     }
     if (tocHtml) {
-      if (!/<details\b[^>]*\bdata-ep-toc(?:\s|=|>)/i.test(html)) {
-        const sidebar = /<aside\b[^>]*class=["'][^"']*\bep-page-aside\b[^"']*["'][^>]*>/i;
-        const article = /<article\b[^>]*class=["'][^"']*\bep-prose\b[^"']*["'][^>]*>/i;
-        html = sidebar.test(html)
-          ? html.replace(sidebar, (element) => element + tocHtml)
-          : html.replace(article, (element) => tocHtml + element);
-      }
       componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.tocCss}">`);
-      componentRuntimeTags.push(`<script defer src="${runtimeUrls.toc}"></script>`);
+      componentRuntimeTags.push(tocHtml, `<script defer src="${runtimeUrls.toc}"></script>`);
     }
     if (dataSaverEnabled) {
       componentHeadTags.push(`<meta name="ep-data-saver-config" content="${pageDataSaver.data}">`);
@@ -1519,7 +1517,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         heading: post.title,
         description: post.summary,
         hasToc: tocPlugin.enabled && post.tocEnabled && post.toc.length > 0,
-        hasAside: (tocPlugin.enabled && post.tocEnabled && post.toc.length > 0) || Boolean(post.templateSlots?.sidebar)
+        hasAside: Boolean(post.templateSlots?.sidebar)
       })
     ),
     ...regularPages.map((page) => () =>

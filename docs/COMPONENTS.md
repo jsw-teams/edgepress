@@ -75,4 +75,8 @@ The XML sitemap is enabled by default when `site.url` is valid. It lists canonic
 
 Set `components.consent.enabled` to `true` to generate the privacy settings manager, including when no optional services are configured. The first-visit banner appears only when optional services or disclosures exist; `showBanner: false` keeps the settings launcher without that banner. Each optional script service must be explicitly configured with its HTTPS URL, purpose, provider, and consent category before it can load.
 
-Set `components.toc.enabled` to `true` to add a generated table of contents to posts that contain headings. Posts include a table of contents by default when the component is enabled; set `toc: false` in a post's front matter to opt out. The table of contents uses the rendered heading IDs and appears in the theme's `sidebar` slot.
+Set `components.toc.enabled` to `true` to add a generated table of contents to posts that contain headings. Posts include a table of contents by default when the component is enabled; set `toc: false` in a post's front matter to opt out. The table of contents uses the rendered heading IDs and opens from a fixed viewport control.
+
+### A navigable world
+
+Use `{% scene-3d mode="world" label="Site destinations" %}` with `components.scene3d.world`. Provide three `places`, each with a `label` and a site-relative `href`. Optionally set `poster` to a local image and `reset` to a label for the overview button. This mode can fill the Canvas home stage. It loads when visible, using the poster and text links with WebGL unavailable. Reduced-motion and data-saving preferences keep loading opt-in.

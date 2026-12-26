@@ -60,30 +60,51 @@
     else compact.addListener(syncBreakpoint);
   }
 
-  const language = (document.documentElement.lang || "en").toLowerCase().split("-")[0];
-  const strings = language === "zh"
-    ? { copy: "复制代码", copied: "代码已复制", copyFailed: "复制失败" }
-    : language === "ja"
-      ? { copy: "コードをコピー", copied: "コードをコピーしました", copyFailed: "コピーできませんでした" }
-      : { copy: "Copy code", copied: "Code copied", copyFailed: "Copy failed" };
-
+  const language = document.documentElement.lang.toLowerCase();
+  const feedback = {
+    en: ["Copied", "Copy failed"],
+    cn: ["已复制", "复制失败"],
+    tw: ["已複製", "複製失敗"],
+    ja: ["コピーしました", "コピーできませんでした"]
+  };
+  const [copied, failed] = feedback[language.startsWith("zh") ?
+    (/(?:^|-)(?:tw|hk|mo|hant)(?:-|$)/.test(language) ? "tw" : "cn") :
+    (language.startsWith("ja") ? "ja" : "en")];
   document.querySelectorAll("[data-copy-code]").forEach((button) => {
-    button.setAttribute("aria-label", strings.copy);
+    const label = button.querySelector(".ep-code-copy-label");
+    const icon = button.querySelector(".ep-icon");
+    const block = button.closest(".ep-code-block");
+    const code = block?.querySelector("pre code");
+    if (!label || !icon || !code) return;
+    button.hidden = false;
+    const initial = label.textContent;
+    const announcement = document.createElement("span");
+    announcement.setAttribute("role", "status");
+    announcement.className = "ep-copy-announcement";
+    block.append(announcement);
+    let timer;
+    let pending = false;
+    const setFeedback = (state, message, symbol) => {
+      button.dataset.copyState = state;
+      icon.className = `ep-icon ti ti-${symbol}`;
+      label.textContent = message;
+    };
     button.addEventListener("click", async () => {
-      const code = button.closest(".ep-code-block")?.querySelector("pre code")?.textContent || "";
+      if (pending) return;
+      pending = true;
+      clearTimeout(timer);
+      announcement.textContent = "";
       try {
-        await navigator.clipboard.writeText(code);
-        button.setAttribute("aria-label", strings.copied);
-        button.dataset.copyState = "copied";
+        await navigator.clipboard.writeText(code.textContent);
+        setFeedback("copied", copied, "check");
+        announcement.textContent = copied;
       } catch {
-        button.setAttribute("aria-label", strings.copyFailed);
-        button.dataset.copyState = "error";
+        setFeedback("failed", failed, "alert-circle");
+        announcement.textContent = failed;
+      } finally {
+        pending = false;
+        timer = setTimeout(() => setFeedback("", initial, "copy"), 2400);
       }
-      clearTimeout(button._epCopyTimer);
-      button._epCopyTimer = setTimeout(() => {
-        button.setAttribute("aria-label", strings.copy);
-        button.dataset.copyState = "";
-      }, 1800);
     });
   });
 })();

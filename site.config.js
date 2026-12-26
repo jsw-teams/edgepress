@@ -24,9 +24,20 @@ export default {
   // EdgePress Canvas 是官方主题。站点可覆盖设计变量或自行编写自定义主题。
   theme: { name: "canvas" },
 
-  build: { pagesDir: "pages" },
+  build: { pagesDir: "pages", staticDir: "static" },
   components: {
     consent: { enabled: true },
-    scene3d: { color: "#5575ba" }
+    toc: { enabled: true },
+    scene3d: {
+      world: {
+        poster: "/canvas-world.webp",
+        reset: "返回全景",
+        places: [
+          { label: "文章", href: "/archives/" },
+          { label: "组件开发", href: "/pages/component-guide/" },
+          { label: "主题开发", href: "/pages/theme-guide/" }
+        ]
+      }
+    }
   }
 };

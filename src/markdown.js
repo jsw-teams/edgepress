@@ -1,6 +1,12 @@
 import { makeTag, parseMarkdown } from "./markdown-parser.js";
 import { escapeHtml, htmlTag, rawHtml, renderHtmlTree } from "./html.js";
 
+import { localeFamily } from "./components/i18n.js";
+
+const copyLabels = {
+  en: "Copy code", "zh-CN": "复制代码", "zh-TW": "複製程式碼", ja: "コードをコピー"
+};
+
 const blockNames = ["section", "collection", "entry", "tabs", "accordion", "details", "mount"];
 const blockTags = new Set(blockNames);
 const safeUrlPattern = /^(?:https?:\/\/|\/(?!\/)|\.\/|\.\.\/|#|mailto:|tel:)/i;
@@ -522,9 +528,19 @@ function buildConfig(options, toc, headingIds) {
           : null;
         if (highlighted && typeof highlighted.then === "function") throw new Error("Markdown highlighters must be synchronous.");
         const code = highlighted == null ? content : rawHtml(highlighted);
-        const copy = options.copyCode === false ? [] : [makeTag("button", { type: "button", class: "ep-code-copy", "data-copy-code": "", "aria-label": "Copy code" }, [makeTag("span", { class: "ep-icon ti ti-copy", "data-ep-icon": "copy", "aria-hidden": "true" })])];
+        const icon = (name) => makeTag("span", {
+          class: `ep-icon ti ti-${name}`, "data-ep-icon": name, "aria-hidden": "true"
+        });
+        const label = copyLabels[localeFamily(options.language)];
+        const copy = options.copyCode === false ? [] : [
+          makeTag("button", { type: "button", class: "ep-code-copy", "data-copy-code": "", hidden: "" }, [
+            icon("copy"), makeTag("span", { class: "ep-code-copy-label" }, [label])
+          ])
+        ];
         return makeTag("div", { class: "ep-code-block" }, [
-          makeTag("div", { class: "ep-code-bar" }, [makeTag("span", { class: "ep-code-lang" }, [language]), ...copy]),
+          makeTag("div", { class: "ep-code-bar" }, [
+            makeTag("span", { class: "ep-code-lang" }, [icon("code"), language]), ...copy
+          ]),
           makeTag("pre", {}, [makeTag("code", { class: `language-${language}`, "data-lang": language }, [code])])
         ]);
       }

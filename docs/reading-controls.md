@@ -8,7 +8,9 @@ Enable the on-page table of contents once in `site.config.js`:
 components: { toc: { enabled: true } }
 ```
 
-Posts with level-two or level-three headings get a contents list unless their Markdown front matter sets `toc: false`. Ordinary Markdown pages can opt in with `toc: true`; the list is built from their headings and works even without JavaScript. On supported phones it collapses to a single labeled control; on larger screens it remains beside the article. With JavaScript, the current section is marked for both eyes and assistive technology.
+Posts with level-two or level-three headings get a contents list unless their Markdown front matter sets `toc: false`. Ordinary Markdown pages can opt in with `toc: true`; the list is built from their headings and works even without JavaScript. The labeled floating control stays in the viewport as the reader scrolls. The expandable list is independent of the article layout. With JavaScript, the current section is marked for both eyes and assistive technology.
+
+Code blocks have an icon and language label. Copying changes the button’s icon and text and announces the result through a status region.
 
 The headings keep the same anchor IDs you already use. Canvas requires no inline executable JavaScript for either feature. Built-in scripts are served from the same origin as fingerprinted static assets.
 

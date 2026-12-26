@@ -26,7 +26,7 @@ async function fixture(t) {
   return { root, write, html, config, themesDir };
 }
 
-test("Canvas omits the empty sidebar, retaining surviving TOC and author and theme extension slots", async (t) => {
+test("Canvas omits the empty sidebar, preserving the floating TOC and author and theme extension slots", async (t) => {
   const { root, write, html, config, themesDir } = await fixture(t);
   await write("pages", "empty-toc", "---\ntitle: Landing section\nurl: /no-toc/\ntoc: true\n---\n\n## Landing section\n\nNo surviving heading.\n");
   await write("posts", "long", "---\ntitle: Reading with contents\nurl: /long/\n---\n\nAuthor introduction.\n\n## Section one\n\nExample prose.\n");
@@ -41,7 +41,9 @@ test("Canvas omits the empty sidebar, retaining surviving TOC and author and the
   assert.doesNotMatch(empty, /class="ep-page-aside"|data-ep-toc|ep-toc\.[0-9a-f]+\.(js|css)/);
   assert.match(empty, /<h1>Landing section<\/h1>[\s\S]*No surviving heading/);
   const long = await html("long");
-  assert.match(long, /class="ep-article-layout ep-article-layout--with-sidebar"/);
+  assert.match(long, /class="ep-article-layout"/);
+  assert.doesNotMatch(long, /ep-article-layout--with-sidebar/);
+  assert.ok(long.indexOf("data-ep-toc") > long.indexOf("</main>"));
   assert.equal((long.match(/data-ep-toc\b/g) || []).length, 1);
   assert.match(long, /<h1>Reading with contents<\/h1>[\s\S]*Author introduction\./);
   assert.match(await html("sidebar"), /class="ep-page-aside"[^>]*>[\s\S]*?Sidebar chosen by author/);

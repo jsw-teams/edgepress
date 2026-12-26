@@ -8,7 +8,7 @@
   <main class="ep-main" id="main-content">
     <div class="ep-container">
       <div class="ep-article-layout{{#if page.hasSidebar}} ep-article-layout--with-sidebar{{/if}}">
-        {{#if page.hasSidebar}}<aside class="ep-page-aside" aria-label="{{site.ui.contents}}">{{{page.tocHtml}}}{{slot:sidebar}}</aside>{{/if}}
+        {{#if page.hasSidebar}}<aside class="ep-page-aside" aria-label="{{site.ui.contents}}">{{slot:sidebar}}</aside>{{/if}}
         <article class="ep-reading-column ep-prose">
           <header class="ep-page-header">
             <div><p class="ep-page-kicker">{{page.categoryLabel}}</p><h1>{{page.heading}}</h1><div class="ep-post-meta"><time datetime="{{page.date}}">{{page.dateLabel}}</time><span>{{page.readMinutes}} {{site.ui.readMinutes}}</span>{{{page.tagsHtml}}}</div></div>
