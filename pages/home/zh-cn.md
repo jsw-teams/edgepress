@@ -9,8 +9,11 @@ homepage: true
 
 EdgePress 把文章、独立页面和可复用组件放进同一个项目。日常内容保持纯文本；需要目录、卡片或交互时再加组件，最后生成可直接托管的静态文件。
 
-- **内容可编辑：** Markdown 文件结构清楚，适合人工维护，也方便 Agent 快速定位改动。
-- **页面可组合：** 用主题与布局承载设计，用组件补足目录、列表和互动内容。
-- **发布够简单：** 运行 `edgepress g`，把 `dist/` 交给任意静态托管服务。
+[开始开发组件](/pages/component-guide/) · [调整 Canvas 主题](/pages/theme-guide/)
 
-从[关于 EdgePress](/pages/about/)了解项目，或阅读[主题定制指南](/pages/theme-guide/)开始改造页面。
+{% slot name="canvas-stage" %}
+
+{% scene-3d label="可旋转的蓝色环体" shape="torus" %}
+蓝色环体的外圈围绕中央孔洞。加载后可拖动模型，或用按钮旋转、缩放和重置。
+{% /scene-3d %}
+{% /slot %}

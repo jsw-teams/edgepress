@@ -1,5 +1,5 @@
 /**
- * EdgePress v2 增量构建引擎（零依赖，构建耗时 < 80ms）
+ * EdgePress v2 增量构建引擎
  * - 递归扫描 Markdown 页面与文章，可通过 build.pagesDir 将页面放在 pages/<slug>/<language>.md
  * - SHA-256 增量哈希缓存：未修改文章跳过 Markdown 解析
  * - 输出：静态 HTML、指纹化/压缩 CSS & JS、搜索/RSS、robots.txt 与 sitemap.xml
@@ -11,11 +11,13 @@ import { mapPool, parseFrontmatter, parseYaml, renderMarkdown, minifyCss, escape
 import { loadTheme } from "./theme-engine.js";
 import { assertAccessibleHtml, validateDesignTokens } from "./accessibility.js";
 import { createFaviconIco } from "./favicon.js";
-import { createBuiltInPlugins } from "./plugins/index.js";
-import { loadSiteExtensions } from "./plugins/site.js";
+import { createBuiltInComponents } from "./components/index.js";
+import { loadSiteComponents } from "./components/site.js";
+import { emitComponentAssets } from "./components/assets.js";
+import { languageName } from "./components/i18n.js";
 import { writeTablerIconAssets } from "./tabler-icons.js";
 import { formatDocumentUrl } from "./permalinks.js";
-import { localeFamily } from "./plugins/i18n.js";
+import { localeFamily } from "./components/i18n.js";
 
 function sha256(str) {
   return createHash("sha256").update(str).digest("hex").slice(0, 12);
@@ -760,7 +762,7 @@ async function fingerprintTrustedSiteAssets(config, cwd, outputDir) {
 
 export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const t0 = performance.now();
-  const rawSettings = await readFile(join(cwd, "plugins.json"), "utf8").catch(error => {
+  const rawSettings = await readFile(join(cwd, "components.json"), "utf8").catch(error => {
     if (error.code !== "ENOENT") throw error;
     return "{}";
   });
@@ -771,13 +773,12 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     settings.consent = JSON.parse(consentSource.replace(/^\uFEFF/, ""));
     delete settings.consentFile;
   }
-  const merged = { ...config.plugins };
+  const merged = { ...config.components };
   for (const [name, value] of Object.entries(settings)) {
-    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid plugin settings: " + name);
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid component settings: " + name);
     merged[name] = { ...merged[name], ...value };
   }
-  config = { ...config, plugins: merged, site: { ...config.site,
-    ...(settings.search && {search: {...config.site.search, ...settings.search}}) } };
+  config = { ...config, components: merged };
   const engineStamp = await renderEngineStamp();
   const siteBaseUrl = normalizeSiteBaseUrl(config.site?.url);
   const contentDir = resolve(cwd, config.build?.contentDir || "content");
@@ -811,22 +812,22 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
-  const plugins = createBuiltInPlugins(config);
-  const searchPlugin = plugins.search;
-  const consentPlugin = plugins.consent;
-  const rssPlugin = plugins.rss;
-  const robotsPlugin = plugins.robots;
-  const sitemapPlugin = plugins.sitemap;
-  const tocPlugin = plugins.toc;
-  const dataSaverPlugin = plugins.dataSaver;
+  const builtIns = createBuiltInComponents(config);
+  const searchPlugin = builtIns.search;
+  const consentPlugin = builtIns.consent;
+  const rssPlugin = builtIns.rss;
+  const robotsPlugin = builtIns.robots;
+  const sitemapPlugin = builtIns.sitemap;
+  const tocPlugin = builtIns.toc;
+  const dataSaverPlugin = builtIns.dataSaver;
   const consentEnabled = consentPlugin.enabled;
   const rssEnabled = rssPlugin.enabled;
   const robotsEnabled = robotsPlugin.enabled;
   const sitemapEnabled = sitemapPlugin.enabled;
-  const llmsEnabled = config.plugins?.llms?.enabled !== false;
+  const llmsEnabled = config.components?.llms?.enabled !== false;
   const rssLinkEnabled = rssEnabled && rssPlugin.showLink;
   const sitemapLinkEnabled = sitemapEnabled && sitemapPlugin.showLink;
-  const dataSaverSource = config.plugins?.dataSaver ?? config.privacy?.dataSaver ?? null;
+  const dataSaverSource = config.components?.dataSaver ?? null;
   const dataSaverEnabled = dataSaverPlugin.enabled;
   const siteSearchEnabled = searchPlugin.enabled;
   const concurrency = config.build?.concurrency || 8;
@@ -869,11 +870,11 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
 
   // 2. 加载主题（含 extends 继承链、Token 覆盖与 Hooks）
   const theme = await loadTheme(themesDir, config.theme?.name || "canvas", config.theme?.tokens, config.theme?.darkTokens, config.theme?.config);
-  const extensions = await loadSiteExtensions(config, cwd, theme);
+  const siteComponents = await loadSiteComponents(config, cwd, theme);
   validateDesignTokens(theme.tokens, String(config.site?.title || config.site?.url || "site"));
   if (Object.keys(theme.darkTokens || {}).length) validateDesignTokens({ ...theme.tokens, ...theme.darkTokens }, `${String(config.site?.title || config.site?.url || "site")} (dark)`);
   await theme.runHook("beforeBuild", { config, cwd, outputDir, contentDir, pagesDir, startedAt: t0 });
-  await extensions.run("beforeBuild", config, { cwd, outputDir, contentDir, pagesDir, theme });
+  await siteComponents.run("beforeBuild", config, { cwd, outputDir, contentDir, pagesDir, theme });
 
   // 3. 处理并写入主题静态资源（CSS 自动压缩）
   const assetMap = await theme.collectThemeAssets();
@@ -894,18 +895,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const siteAssets = await fingerprintTrustedSiteAssets(config, cwd, outputDir);
   siteAssets.stylesheets ||= [];
   siteAssets.clientModules ||= [];
-  for (const asset of extensions.assets) {
-    const source = resolve(cwd, asset.path);
-    if (!source.startsWith(`${resolve(cwd)}${sep}`)) throw new Error(`Site plugin asset must stay inside the project: ${asset.path}`);
-    const bytes = await readFile(source);
-    const extension = extname(source).toLowerCase();
-    if ((asset.type === "css" && extension !== ".css") || (asset.type === "js" && ![".js", ".mjs"].includes(extension))) throw new Error(`Site plugin asset type does not match its file: ${asset.path}`);
-    const outputName = `ep-site-${basename(source, extension)}.${sha256(bytes)}${extension}`;
-    await writeFile(join(assetsOutDir, outputName), bytes);
-    const url = `/assets/${outputName}`;
-    if (asset.type === "css") siteAssets.stylesheets.push({ href: url, routes: asset.routes });
-    else siteAssets.clientModules.push({ src: url, routes: asset.routes });
-  }
+  const componentAssets = await emitComponentAssets(siteComponents.assets, cwd, assetsOutDir);
 
   const stylesheets = [];
   const scripts = [];
@@ -958,7 +948,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     return rank(a) - rank(b);
   });
 
-  for (const [name, options] of [["external", merged.externalLinks], ["music", merged.music], ["toolbar", settings.toolbar]]) {
+  for (const [name, options] of [["external", merged.externalLinks], ["music", merged.music], ["toolbar", merged.toolbar]]) {
     if (!options?.enabled) continue;
     for (const ext of ["css", "js"]) {
       let source = await readFile(new URL("./runtime/" + name + "." + ext, import.meta.url), "utf8");
@@ -1045,16 +1035,16 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const override = getOverride(file);
     const raw = override?.raw ?? rawDocs.get(resolve(file))?.raw ?? await readFile(file, "utf8");
     const { data, body } = parseFrontmatter(raw);
-    const hash = sha256(`${engineStamp}\0${theme.stamp}\0${extensions.stamp}\0${dataDigest}\0${raw}`);
+    const hash = sha256(`${engineStamp}\0${theme.stamp}\0${siteComponents.stamp}\0${dataDigest}\0${raw}`);
     let parsed = renderCache[hash];
     if (!parsed || (parsed.docIndexDigest && parsed.docIndexDigest !== docIndexDigest)) {
       let usesDocumentIndex = false;
-      const markdownSource = await extensions.run("beforeRender", body, { kind, file, data });
+      const markdownSource = await siteComponents.run("beforeRender", body, { kind, file, data });
       const source = typeof markdownSource === "string" ? markdownSource : body;
       const renderOptions = {
         themeBlocks: theme.markdownBlocks,
         renderBlock: (name, context) => theme.renderMarkdownBlock(name, { ...context, language: data.lang || config.site.language || "en" }),
-        blockRenderers: extensions.blocks,
+        blockRenderers: siteComponents.blocks,
         resolveBlockItems: (name, attrs) => {
           if (/^(?:all$|(?:pages|posts)(?::|$))/.test(String(attrs.from || ""))) usesDocumentIndex = true;
           return resolveBlockItems(name, attrs, source, data.lang || config.site.language);
@@ -1078,9 +1068,9 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         readMinutes: estimateReadMinutes(plain),
         excerpt: data.summary || data.description || plain.slice(0, 140)
       };
-      const renderedHtml = await extensions.run("afterRenderHtml", parsed.html, { kind, file, data, parsed });
+      const renderedHtml = await siteComponents.run("afterRenderHtml", parsed.html, { kind, file, data, parsed });
       if (typeof renderedHtml === "string") parsed.html = renderedHtml;
-      const parsedResult = await extensions.run("afterParse", parsed, { kind, file, data });
+      const parsedResult = await siteComponents.run("afterParse", parsed, { kind, file, data });
       if (parsedResult && typeof parsedResult === "object") parsed = parsedResult;
     }
     nextCache[hash] = parsed;
@@ -1215,10 +1205,10 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     runtimeUrls.dataSaverCss = await writeRuntime("data-saver", dataSaverPlugin.runtimeStylesheet, "css");
   }
   const activeRuntimeAssets = new Set(runtimeAssets);
-  const builtInPluginAsset = /^(?:ep-icons\.[a-f0-9]{12}\.svg|ep-(?:tabler-icons\.[a-f0-9]{64}|search|consent|toc|data-saver|data-saver-bootstrap|primitives)\.[a-f0-9]{12,64}\.(?:js|css))$/;
+  const builtInComponentAsset = /^(?:ep-icons\.[a-f0-9]{12}\.svg|ep-(?:tabler-icons\.[a-f0-9]{64}|search|consent|toc|data-saver|data-saver-bootstrap|primitives)\.[a-f0-9]{12,64}\.(?:js|css))$/;
   try {
     for (const entry of await readdir(runtimeOut, { withFileTypes: true })) {
-      if (entry.isFile() && builtInPluginAsset.test(entry.name) && !activeRuntimeAssets.has(entry.name)) {
+      if (entry.isFile() && builtInComponentAsset.test(entry.name) && !activeRuntimeAssets.has(entry.name)) {
         await rm(join(runtimeOut, entry.name), { force: true });
       }
     }
@@ -1302,7 +1292,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const links = archiveLanguages.map((targetLanguage) => {
       const doc = docs.find((entry) => entry.lang === targetLanguage);
       const href = doc?.url || localizedHomeUrl(targetLanguage);
-      const label = selectLocaleValue(labels, targetLanguage, targetLanguage);
+      const label = languageName(targetLanguage, selectLocaleValue(labels, targetLanguage, ""));
       const current = targetLanguage === language ? ' aria-current="page"' : "";
       return `<a class="ep-language-switch-link" href="${escapeHtml(href)}" hreflang="${escapeHtml(targetLanguage)}" lang="${escapeHtml(targetLanguage)}"${current}>${escapeHtml(label)}</a>`;
     }).join("");
@@ -1419,7 +1409,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     if (dataSaverEnabled) {
       html = deferPageMedia(html, dataSaverLabels.dataSaverManualLoad);
     }
-    for (const injection of extensions.injections) {
+    for (const injection of siteComponents.injections) {
       if (Array.isArray(injection.options.routes) && !injection.options.routes.includes(relUrl)) continue;
       if (typeof injection.options.when === "function" && !(await injection.options.when({ page: pageData, route: relUrl, site: siteBase }))) continue;
       const fragment = await injection.fn({ page: pageData, route: relUrl, site: siteBase, data: siteDataFiles.default });
@@ -1427,15 +1417,22 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       const close = injection.slot === "head_end" ? /<\/head\s*>/i : /<\/body\s*>/i;
       html = html.replace(close, `${fragment}\n${injection.slot === "head_end" ? "</head>" : "</body>"}`);
     }
-    const pluginHeadTags = [];
-    const pluginRuntimeTags = [];
-    if (runtimeUrls.icons) pluginHeadTags.push(`<link rel="stylesheet" href="${escapeHtml(runtimeUrls.icons)}">`);
+    const componentHeadTags = [];
+    const componentRuntimeTags = [];
+    const mountedComponents = new Set(Array.from(html.matchAll(/\sdata-ep-component="([a-z0-9-]+)"/g), (match) => match[1]));
+    for (const asset of componentAssets) {
+      if (asset.component && !mountedComponents.has(asset.component)) continue;
+      if (Array.isArray(asset.routes) && !asset.routes.includes(relUrl)) continue;
+      if (asset.type === "css") componentHeadTags.push(`<link rel="stylesheet" href="${asset.url}">`);
+      else componentRuntimeTags.push(`<script type="module" src="${asset.url}"></script>`);
+    }
+    if (runtimeUrls.icons) componentHeadTags.push(`<link rel="stylesheet" href="${escapeHtml(runtimeUrls.icons)}">`);
     if (siteSearchEnabled) {
       const searchPageConfig = searchPlugin.pageConfig(language, defaultLanguage);
       const searchData = Buffer.from(JSON.stringify(searchPageConfig), "utf8").toString("base64");
-      pluginHeadTags.push(`<meta name="ep-search-config" content="${searchData}">`);
-      pluginHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.searchCss}">`);
-      pluginRuntimeTags.push(`<script defer src="${runtimeUrls.search}"></script>`);
+      componentHeadTags.push(`<meta name="ep-search-config" content="${searchData}">`);
+      componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.searchCss}">`);
+      componentRuntimeTags.push(`<script defer src="${runtimeUrls.search}"></script>`);
     }
     if (consentEnabled) {
       const consentPageConfig = consentPlugin.pageConfig(language);
@@ -1443,10 +1440,10 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       const consentMeta = `<meta name="ep-consent-config" content="${consentData}">`;
       if (consentPageConfig.rememberAppearance) {
         html = html.replace(/<head(?:\s[^>]*)?>(?:\s*<meta\s+charset=[^>]+>)?/i, head => head + consentMeta);
-      } else pluginHeadTags.push(consentMeta);
-      pluginHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.consentCss}">`);
-      pluginRuntimeTags.push(`<script defer src="${runtimeUrls.consent}"></script>`);
-      pluginRuntimeTags.push(`<noscript><aside class="ep-consent-noscript" role="status">${escapeHtml(consentPlugin.noScriptMessage(language))}</aside></noscript>`);
+      } else componentHeadTags.push(consentMeta);
+      componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.consentCss}">`);
+      componentRuntimeTags.push(`<script defer src="${runtimeUrls.consent}"></script>`);
+      componentRuntimeTags.push(`<noscript><aside class="ep-consent-noscript" role="status">${escapeHtml(consentPlugin.noScriptMessage(language))}</aside></noscript>`);
     }
     if (tocHtml) {
       if (!/<details\b[^>]*\bdata-ep-toc(?:\s|=|>)/i.test(html)) {
@@ -1456,19 +1453,19 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
           ? html.replace(sidebar, (element) => element + tocHtml)
           : html.replace(article, (element) => tocHtml + element);
       }
-      pluginHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.tocCss}">`);
-      pluginRuntimeTags.push(`<script defer src="${runtimeUrls.toc}"></script>`);
+      componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.tocCss}">`);
+      componentRuntimeTags.push(`<script defer src="${runtimeUrls.toc}"></script>`);
     }
     if (dataSaverEnabled) {
-      pluginHeadTags.push(`<meta name="ep-data-saver-config" content="${pageDataSaver.data}">`);
-      pluginHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.dataSaverCss}">`);
-      pluginRuntimeTags.push(`<script defer src="${runtimeUrls.dataSaverBootstrap}"></script>`);
-      pluginRuntimeTags.push(`<script defer src="${runtimeUrls.dataSaver}"></script>`);
+      componentHeadTags.push(`<meta name="ep-data-saver-config" content="${pageDataSaver.data}">`);
+      componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.dataSaverCss}">`);
+      componentRuntimeTags.push(`<script defer src="${runtimeUrls.dataSaverBootstrap}"></script>`);
+      componentRuntimeTags.push(`<script defer src="${runtimeUrls.dataSaver}"></script>`);
     }
-    if (pluginHeadTags.length) html = html.replace(/<\/head\s*>/i, `${pluginHeadTags.join("\n")}\n</head>`);
+    if (componentHeadTags.length) html = html.replace(/<\/head\s*>/i, `${componentHeadTags.join("\n")}\n</head>`);
     const runtimeTags = [
       pageData.html?.includes("data-ep-tabs=") ? `<script defer src="${runtimeUrls.primitives}"></script>` : "",
-      ...pluginRuntimeTags
+      ...componentRuntimeTags
     ].filter(Boolean).join("\n");
     if (runtimeTags) html = html.replace(/<\/body\s*>/i, `${runtimeTags}\n</body>`);
     html = html.replace(/\sdata-ep-icon="[a-z0-9-]+"/gi, "");
@@ -1478,7 +1475,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   }
 
   // 6. 并发渲染全部 HTML 页面（首页 / 归档 / 每篇文章 / 每个独立页）
-  const generatedPages = await extensions.runGenerators({ config, cwd, site: siteBase, data: siteBase.data, dataByLanguage: siteDataFiles.languages, posts, pages, writeArtifact: async (path, content) => {
+  const generatedPages = await siteComponents.runGenerators({ config, cwd, site: siteBase, data: siteBase.data, dataByLanguage: siteDataFiles.languages, posts, pages, writeArtifact: async (path, content) => {
     if (typeof path !== "string" || path.startsWith("/") || path.split(/[\\/]/).some((part) => !part || part === "." || part === "..") || typeof content !== "string" && !Buffer.isBuffer(content)) throw new Error(`Generator returned an unsafe artifact path: ${path}`);
     const target = resolve(outputDir, path);
     if (!target.startsWith(`${resolve(outputDir)}${sep}`)) throw new Error(`Generator artifact must stay inside the output directory: ${path}`);
@@ -1738,7 +1735,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   await writeFile(cacheFile, JSON.stringify(nextCache), "utf8");
 
   await theme.runHook("afterBuild", { config, cwd, outputDir, posts, pages, startedAt: t0 });
-  await extensions.run("afterBuild", { config, cwd, outputDir, posts, pages, generatedPages }, { config, cwd, outputDir, theme });
+  await siteComponents.run("afterBuild", { config, cwd, outputDir, posts, pages, generatedPages }, { config, cwd, outputDir, theme });
 
   const durationMs = Number((performance.now() - t0).toFixed(2));
   return {

@@ -1,0 +1,41 @@
+# EdgePress
+
+EdgePress 把 Markdown、组件和主题构建为可直接部署的静态文件。默认主题 **Canvas** 提供有景深的首页舞台、分层导航和阅读区域。站点可以在配置中调整主题变量，组件可以独立使用 Three.js、浏览器模块或原生 HTML 交互。
+
+```sh
+npm ci
+npm run build
+npm test
+```
+
+用任意静态服务器预览 `dist/`。新项目安装 EdgePress 后，可以运行 `npx edgepress init` 和 `npx edgepress g`。
+
+## 组件开发 · 优先
+
+先在 Markdown 中使用已有组件。站点功能需要开关或参数时，在 `site.config.js` 的 `components` 中配置。配置较长时，可以把组件设置放到根目录的 `components.json`，同名对象的字段会覆盖站点配置。组件可提供 Markdown 标签、浏览器交互、静态页面生成和构建钩子。
+
+```js
+export default {
+  site: { title: "我的站点", language: "zh-CN" },
+  build: { pagesDir: "pages", staticDir: "static" },
+  components: {
+    search: { enabled: true },
+    scene3d: { shape: "torus", color: "#5575ba" }
+  }
+};
+```
+
+把本地组件放进 `components/`，用 `register(api, options)` 注册。把交互入口与组件渲染放在同一个组件目录，按组件标记加载页面资源。需要 Three.js 时，通过 `bundle: true` 打包浏览器入口，并在交互时动态导入较大的资源。配置示例、完整注册接口和 GLB 用法见[组件开发](docs/COMPONENTS.md)。
+
+## 主题开发
+
+需要调整全站视觉时，先覆盖 Canvas 的颜色、字体、宽度和景深变量。需要改动全站布局结构时，在 `themes/` 中继承 Canvas 并覆盖所需模板。首页的 `canvas-stage` 区域可以放图片、3D 场景或其他互动组件。详见[主题开发](docs/THEME_DEV.md)。
+
+## 迁移和验证
+
+- 将旧 `plugins/`、`plugins.json` 和配置中的 `plugins` 改为 `components/`、`components.json` 和 `components`，用 `api.addComponent` 注册标签。将同意管理和省流量设置移入 `components`。
+- 语言选择组件从 `i18n.languageNames` 读取显示名称，默认显示语言的本地名称。语言代码用于文档属性、路由和链接元数据。
+- `cn-web` 与 `web` 的站点锁定对应的 EdgePress 版本。跨仓库联调时可在各站点目录内用 `node ../../edgepress/src/cli.js g` 构建，三个仓库需位于同一父目录。
+- 修改后运行构建，检查目标页面、窄屏、键盘操作、语言名称与控制台。新增交互时，在禁用脚本或缺少 WebGL 的情况下检查文字说明。
+
+更多说明见 [Markdown 与内容组件](docs/CONTENT.md)、[多语言](docs/I18N.md)和[静态部署](docs/DEPLOYMENT.md)。

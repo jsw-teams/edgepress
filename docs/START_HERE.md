@@ -68,6 +68,6 @@ It writes the static site to `dist/`. `edgepress g --force` regenerates every pa
 - Site settings: `site.config.js`.
 - Site owned files: `static/`.
 - Theme changes: `themes/<theme-name>/`.
-- Reusable EdgePress components: a theme block template or `plugins/*.js`.
+- Reusable EdgePress components: a theme block template or `components/*.js`.
 
-Read [Edit the design](DESIGN.md) to find the source file for each kind of change, [Content and components](CONTENT.md) for component syntax, [Theme development](THEME_DEV.md) for layouts and styles, [Plugins](PLUGINS.md) for short JavaScript extensions, and [Deployment](DEPLOYMENT.md) for the single build-and-publish instruction.
+Read [Edit the design](DESIGN.md) to find the source file for each kind of change, [Content and components](CONTENT.md) for component syntax, [Theme development](THEME_DEV.md) for layouts and styles, [Components](COMPONENTS.md) for short JavaScript extensions, and [Deployment](DEPLOYMENT.md) for the single build-and-publish instruction.

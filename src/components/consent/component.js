@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { consentMessages, pluginMessages, localeFamily } from "../i18n.js";
+import { consentMessages, componentMessages, localeFamily } from "../i18n.js";
 
 const OPTIONAL_CATEGORIES = new Set(["preferences", "analytics", "targetedAds", "saleShare"]);
 const SERVICE_ID = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -103,8 +103,8 @@ function localizeEntry(entry, language, fallbackLanguage, messages) {
   };
 }
 
-export function createConsentPlugin(config = {}) {
-  const source = config.plugins?.consent ?? config.privacy?.consent ?? null;
+export function createConsentComponent(config = {}) {
+  const source = config.components?.consent ?? null;
   const settings = source && typeof source === "object" ? source : {};
   const fallbackLanguage = String(config.site?.language || config.i18n?.defaultLanguage || "en");
   const version = Number.isSafeInteger(Number(settings.version)) && Number(settings.version) > 0 ? Number(settings.version) : 1;
@@ -137,7 +137,7 @@ export function createConsentPlugin(config = {}) {
     runtimeScript: new URL("./manager.js", import.meta.url),
     runtimeStylesheet: new URL("./manager.css", import.meta.url),
     pageConfig(language) {
-      const messages = pluginMessages(consentMessages, language);
+      const messages = componentMessages(consentMessages, language);
       return {
         ...messages,
         siteId, rememberAppearance,
@@ -170,7 +170,7 @@ export function createConsentPlugin(config = {}) {
       };
     },
     noScriptMessage(language) {
-      return pluginMessages(consentMessages, language).noScript;
+      return componentMessages(consentMessages, language).noScript;
     }
   };
 }

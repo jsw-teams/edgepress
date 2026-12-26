@@ -80,7 +80,7 @@ test("tilde code fences are preserved and code is escaped", () => {
 });
 
 test("the slow-load notice waits for an explicit weak-network or data-saving signal", async () => {
-  const source = await readFile(new URL("../src/plugins/data-saver/bootstrap.js", import.meta.url), "utf8");
+  const source = await readFile(new URL("../src/components/data-saver/bootstrap.js", import.meta.url), "utf8");
   const execute = (saveData, effectiveType) => {
     const timers = [];
     const children = [];
@@ -136,8 +136,7 @@ test("static build keeps SEO, language alternates, media previews, and no editor
       site: { ...baseConfig.site, title: "Fixture", url: "https://fixture.example", language: "en", description: "A test site" },
       theme: { name: "canvas" },
       i18n: { defaultLanguage: "en", autoDetect: true },
-      plugins: { search: { enabled: false }, rss: { enabled: false }, sitemap: { enabled: true }, toc: { enabled: false } },
-      privacy: { consent: { enabled: false }, dataSaver: { enabled: true, mode: "auto" } },
+      components: { search: { enabled: false }, rss: { enabled: false }, sitemap: { enabled: true }, toc: { enabled: false }, consent: false, dataSaver: { enabled: true, mode: "auto" } },
       build: { ...baseConfig.build, contentDir, pagesDir, themesDir, outputDir, cacheDir, staticDir: null, assetsDir: null, incremental: false }
     };
     await buildSite(config, root);
@@ -149,7 +148,7 @@ test("static build keeps SEO, language alternates, media previews, and no editor
     assert.match(home, /application\/ld\+json/);
     assert.match(home, /hreflang="zh-TW"/);
     assert.match(home, /data-ep-mount="map"/);
-    assert.match(home, /data-ep-media-src="\/trail\.webp"/);
+    assert.match(home, /<img[^>]*src="\/trail\.webp"[^>]*fetchpriority="high"/);
     assert.match(home, /ep-data-saver-bootstrap\.[a-f0-9]+\.js/);
     assert.doesNotMatch(home, /__edgepress\/(?:edit|api)|editor\.js|bootstrap\.min\.css|site\.plugins\.json/);
     assert.match(await readFile(join(outputDir, "sitemap.xml"), "utf8"), /https:\/\/fixture\.example\/zh-tw\//);

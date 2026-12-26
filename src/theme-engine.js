@@ -211,24 +211,24 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
       hooks = mod.default || mod;
       themeRegister = mod.register || hooks.register || null;
     }
-    const pluginModules = [];
-    for (const pluginDirectory of ["plugins", "scripts"]) {
-      const moduleDir = join(dir, pluginDirectory);
+    const componentModules = [];
+    for (const componentDirectory of ["components"]) {
+      const moduleDir = join(dir, componentDirectory);
       if (!(await exists(moduleDir))) continue;
       for (const entry of await readdir(moduleDir, { withFileTypes: true })) {
         if (!entry.isFile() || !entry.name.endsWith(".js")) continue;
-        const pluginPath = join(moduleDir, entry.name);
-        const pluginSource = await readFile(pluginPath, "utf8");
-        const pluginStat = await stat(pluginPath);
-        const pluginUrl = pathToFileURL(pluginPath);
-        pluginUrl.searchParams.set("edgepress-modified", `${pluginStat.mtimeMs}-${pluginStat.size}`);
-        const pluginModule = await import(pluginUrl.href);
-        const register = pluginModule.register || pluginModule.default?.register;
-        if (typeof register !== "function") throw new Error(`Theme module ${currentName}/${pluginDirectory}/${entry.name} must export register(api, options)`);
-        pluginModules.push({ name: `${pluginDirectory}/${entry.name}`, register, source: pluginSource });
+        const componentPath = join(moduleDir, entry.name);
+        const componentSource = await readFile(componentPath, "utf8");
+        const componentStat = await stat(componentPath);
+        const componentUrl = pathToFileURL(componentPath);
+        componentUrl.searchParams.set("edgepress-modified", `${componentStat.mtimeMs}-${componentStat.size}`);
+        const componentModule = await import(componentUrl.href);
+        const register = componentModule.register || componentModule.default?.register;
+        if (typeof register !== "function") throw new Error(`Theme module ${currentName}/${componentDirectory}/${entry.name} must export register(api, options)`);
+        componentModules.push({ name: `${componentDirectory}/${entry.name}`, register, source: componentSource });
       }
     }
-    chain.push({ name: currentName, dir, manifest, hooks, themeRegister, pluginModules, stamp: `${manifestSource}\0${hooksSource}\0${pluginModules.map((plugin) => plugin.name + plugin.source).join("\0")}` });
+    chain.push({ name: currentName, dir, manifest, hooks, themeRegister, componentModules, stamp: `${manifestSource}\0${hooksSource}\0${componentModules.map((component) => component.name + component.source).join("\0")}` });
     currentName = manifest.extends || null;
   }
 
@@ -389,10 +389,10 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
     markdownBlocks,
     stamp,
     helpers,
-    async registerPlugins(api) {
+    async registerComponents(api) {
       for (let i = chain.length - 1; i >= 0; i--) {
         if (typeof chain[i].themeRegister === "function") await chain[i].themeRegister(api, themeConfig);
-        for (const plugin of chain[i].pluginModules) await plugin.register(api, themeConfig);
+        for (const component of chain[i].componentModules) await component.register(api, themeConfig);
       }
     },
     highlightCode: highlighter,

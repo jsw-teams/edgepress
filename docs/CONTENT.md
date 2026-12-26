@@ -153,4 +153,4 @@ Theme components declare their attributes in `theme.json`:
 
 Types supported in component schemas are `string`, `number`, `boolean`, `array`, `object`, and `enum`. An enum lists its allowed strings in `values`. Declare only the parameters the component needs.
 
-See [theme development](THEME_DEV.md) for HTML templates and [plugins](PLUGINS.md) for a small JavaScript component renderer.
+See [theme development](THEME_DEV.md) for HTML templates and [components](COMPONENTS.md) for a small JavaScript component renderer.

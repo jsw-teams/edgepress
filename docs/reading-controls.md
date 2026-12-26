@@ -5,7 +5,7 @@ Canvas provides a keyboard-accessible appearance chooser on every standard page.
 Enable the on-page table of contents once in `site.config.js`:
 
 ```js
-plugins: { toc: { enabled: true } }
+components: { toc: { enabled: true } }
 ```
 
 Posts with level-two or level-three headings get a contents list unless their Markdown front matter sets `toc: false`. Ordinary Markdown pages can opt in with `toc: true`; the list is built from their headings and works even without JavaScript. On supported phones it collapses to a single labeled control; on larger screens it remains beside the article. With JavaScript, the current section is marked for both eyes and assistive technology.

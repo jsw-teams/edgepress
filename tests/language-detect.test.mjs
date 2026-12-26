@@ -16,7 +16,7 @@ function launch({ languages = [], initial = "/", choice = "", alternates = route
   }));
   runInNewContext(script, {
     URL, window: { location }, navigator: { languages, language: languages[0] },
-    document: { querySelectorAll: () => nodes, addEventListener: (_, fn) => { click = fn; } },
+    document: { documentElement: { dataset: {} }, querySelectorAll: () => nodes, addEventListener: (_, fn) => { click = fn; } },
     localStorage: { getItem: () => stored, setItem: (_, lang) => { stored = lang; } }
   });
   return { redirected, choice: () => stored, select: (lang, flags = {}) => click({

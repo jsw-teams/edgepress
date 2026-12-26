@@ -13,9 +13,8 @@ test("plain Markdown enables built-in search with local, localized assets and no
   const config = {
     ...presets,
     site: { title: "Search fixture", language: "en", url: "https://search.example" },
-    plugins: { search: { enabled: true, maxResults: 4 }, rss: false, sitemap: false },
+    components: { search: { enabled: true, maxResults: 4 }, rss: false, sitemap: false },
     i18n: { defaultLanguage: "en" },
-    privacy: { consent: { enabled: false } },
     build: { contentDir, themesDir: resolve("themes"), outputDir, cacheDir: join(root, ".cache"), incremental: false }
   };
   try {
@@ -32,13 +31,14 @@ test("plain Markdown enables built-in search with local, localized assets and no
     assert.equal(settings(html).maxResults, 4);
 
     const scriptPath = html.match(/src="(\/assets\/ep-search\.[a-f0-9]+\.js)"/)[1];
-    const stylePath = html.match(/href="(\/assets\/ep-search\.[a-f0-9]+\.css)"/)[1];
+    const styles = [...html.matchAll(/href="(\/assets\/[^"]+\.css)"/g)];
     await readFile(join(outputDir, scriptPath.slice(1)));
-    await readFile(join(outputDir, stylePath.slice(1)));
+    const css = await Promise.all(styles.map(([, path]) => readFile(join(outputDir, path.slice(1)), "utf8")));
+    assert.ok(css.some((source) => source.includes(".ep-search-dialog")));
     const document = JSON.parse(await readFile(join(outputDir, "search-index", "zh-TW.json"), "utf8"));
     assert.ok(document.some((record) => record.title === "站點搜尋" && record.url === "/notes/"));
 
-    await buildSite({ ...config, plugins: { ...config.plugins, search: false } }, root);
+    await buildSite({ ...config, components: { ...config.components, search: false } }, root);
     assert.doesNotMatch(await readFile(join(outputDir, "index.html"), "utf8"), /ep-search(?:-config|\.[a-f0-9]+\.(?:css|js))/);
   } finally {
     await rm(root, { recursive: true, force: true });

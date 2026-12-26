@@ -17,6 +17,19 @@ export const searchMessages = Object.freeze(Object.fromEntries(Object.entries(lo
 export const consentMessages = Object.freeze(Object.fromEntries(Object.entries(locales).map(([tag, pack]) => [tag, pack.consent])));
 export const tocMessages = Object.freeze(Object.fromEntries(Object.entries(locales).map(([tag, pack]) => [tag, pack.toc])));
 export const dataSaverMessages = Object.freeze(Object.fromEntries(Object.entries(locales).map(([tag, pack]) => [tag, pack.dataSaver])));
-export function pluginMessages(source, language) {
+export function componentMessages(source, language) {
   return source[localeFamily(language)] || source.en;
+}
+export function languageName(language, configured) {
+  if (typeof configured === "string" && configured.trim() && configured.trim().toLowerCase() !== language.toLowerCase() && !/^[a-z]{2,3}(?:[-_][a-z0-9]{2,8})+$/i.test(configured.trim())) {
+    return configured.trim();
+  }
+  if (language.toLowerCase().startsWith("zh")) {
+    return localeFamily(language) === "zh-TW" ? "繁體中文" : "简体中文";
+  }
+  try {
+    return new Intl.DisplayNames([language], { type: "language", fallback: "none" }).of(language) || "Other language";
+  } catch {
+    return "Other language";
+  }
 }

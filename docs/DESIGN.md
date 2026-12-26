@@ -15,7 +15,7 @@ EdgePress sites are edited as files. Markdown owns the content; the theme owns s
 | Header and footer markup | `themes/<name>/layouts/partials/` |
 | Page layout | `themes/<name>/layouts/` |
 | Reusable content blocks | `themes/<name>/blocks/` and `theme.json` |
-| Small browser interaction | `themes/<name>/assets/` or `plugins/` |
+| Small browser interaction | `themes/<name>/assets/` or `components/` |
 
 ## Keep content portable
 

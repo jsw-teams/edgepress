@@ -1,0 +1,13 @@
+.ep-scene {
+  margin: 1.5rem 0;
+  padding: 1rem;
+  border: 1px solid var(--ep-color-border, currentColor);
+  border-radius: var(--ep-radius-md, .5rem);
+}
+
+.ep-scene-viewport:has(canvas) { aspect-ratio: 16 / 9; }
+.ep-scene-viewport canvas { display: block; width: 100%; height: 100%; }
+.ep-scene-actions:not([hidden]) { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
+.ep-scene button { font: inherit; color: inherit; padding: .35rem .75rem; cursor: pointer; }
+.ep-scene-status:empty { display: none; }
+.ep-scene figcaption { margin-block-start: .75rem; }

@@ -1,7 +1,7 @@
-import { dataSaverMessages, pluginMessages } from "../i18n.js";
+import { dataSaverMessages, componentMessages } from "../i18n.js";
 
-export function createDataSaverPlugin(config = {}) {
-  const source = config.plugins?.dataSaver ?? config.privacy?.dataSaver ?? null;
+export function createDataSaverComponent(config = {}) {
+  const source = config.components?.dataSaver ?? null;
   const settings = source && typeof source === "object" ? source : {};
   const mode = ["auto", "low", "normal"].includes(settings.mode) ? settings.mode : "auto";
   return {
@@ -12,7 +12,7 @@ export function createDataSaverPlugin(config = {}) {
     bootstrapScript: new URL("./bootstrap.js", import.meta.url),
     runtimeStylesheet: new URL("./manager.css", import.meta.url),
     pageConfig(language, siteId) {
-      return { siteId, mode, ...pluginMessages(dataSaverMessages, language) };
+      return { siteId, mode, ...componentMessages(dataSaverMessages, language) };
     }
   };
 }

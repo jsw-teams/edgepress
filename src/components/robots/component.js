@@ -14,10 +14,10 @@ function normalizePaths(value, field, fallback = []) {
   });
 }
 
-export function createRobotsPlugin(config = {}) {
-  const source = config.plugins?.robots || {};
+export function createRobotsComponent(config = {}) {
+  const source = config.components?.robots || {};
   const userAgent = String(source.userAgent || "*").trim();
-  if (!SAFE_AGENT.test(userAgent)) throw new Error("plugins.robots.userAgent contains invalid characters");
+  if (!SAFE_AGENT.test(userAgent)) throw new Error("components.robots.userAgent contains invalid characters");
   const allow = normalizePaths(source.allow, "allow", ["/"]);
   const disallow = normalizePaths(source.disallow, "disallow", []);
 

@@ -1,36 +1,61 @@
 import { readdir, readFile } from "node:fs/promises";
-import { resolve, join } from "node:path";
+import { resolve, join, basename, extname } from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 
+import { registerScene3d } from "./scene-3d/component.js";
+
 const validName = /^[a-z][A-Za-z0-9-]{0,47}$/;
 const supportedHooks = new Set(["beforeBuild", "afterParse", "beforeRender", "afterRenderHtml", "afterBuild"]);
-const hookAliases = { before_post_render: "beforeRender", after_post_render: "afterParse", "after_render:html": "afterRenderHtml" };
 
-export async function loadSiteExtensions(config, cwd, theme) {
-  const state = { generators: new Map(), blocks: {}, filters: new Map(), injections: [], assets: [], stamp: createHash("sha256") };
+export async function loadSiteComponents(config, cwd, theme) {
+  const state = { generators: new Map(), blocks: Object.create(null), filters: new Map(), injections: [], assets: [], stamp: createHash("sha256") };
   const api = Object.freeze({
     addGenerator(name, fn) { if (!/^[a-z][a-z0-9-]{0,47}$/.test(name) || typeof fn !== "function") throw new Error(`Invalid site generator: ${name}`); state.generators.set(name, fn); },
-    addBlock(name, definition) {
+    addComponent(name, definition) {
       if (!/^[a-z][a-z0-9-]{0,40}$/.test(name) || !definition || typeof definition.render !== "function") throw new Error(`Invalid site component: ${name}`);
       if (definition.attributes !== undefined && (!definition.attributes || typeof definition.attributes !== "object" || Array.isArray(definition.attributes))) throw new Error(`Component "${name}" attributes must be an object`);
       if (definition.selfClosing !== undefined && typeof definition.selfClosing !== "boolean") throw new Error(`Component "${name}" selfClosing must be true or false`);
       state.blocks[name] = definition;
     },
-    addFilter(hook, fn) { const name = hookAliases[hook] || hook; if (!supportedHooks.has(name) || typeof fn !== "function") throw new Error(`Invalid site plugin filter: ${hook}`); const list = state.filters.get(name) || []; list.push(fn); state.filters.set(name, list); },
+    addFilter(hook, fn) {
+      if (!supportedHooks.has(hook) || typeof fn !== "function") throw new Error(`Invalid component filter: ${hook}`);
+      const list = state.filters.get(hook) || [];
+      list.push(fn);
+      state.filters.set(hook, list);
+    },
+    async readData(path) {
+      const source = await readFile(path instanceof URL ? path : resolve(cwd, path), "utf8");
+      state.stamp.update(source);
+      return JSON.parse(source.replace(/^\uFEFF/, ""));
+    },
     addHelper(name, fn) { if (!validName.test(name) || typeof fn !== "function") throw new Error(`Invalid site template helper: ${name}`); theme.helpers[name] = fn; },
     inject(slot, fn, options = {}) { if (!["head_end", "body_end"].includes(slot) || typeof fn !== "function") throw new Error(`Invalid site injection slot: ${slot}`); state.injections.push({ slot, fn, options }); },
-    addAsset(asset) { if (!asset || typeof asset !== "object" || typeof asset.path !== "string" || !["css", "js"].includes(asset.type)) throw new Error("Site assets need { path, type: css|js }"); state.assets.push(asset); }
+    addAsset(asset) {
+      if (!asset || (typeof asset.path !== "string" && !(asset.path instanceof URL)) || !["css", "js"].includes(asset.type)) {
+        throw new Error("Component assets need { path, type: css|js }");
+      }
+      if (asset.component !== undefined && !/^[a-z][a-z0-9-]{0,40}$/.test(asset.component)) throw new Error("Invalid asset component name");
+      state.assets.push(asset);
+    }
   });
 
-  await theme.registerPlugins?.(api);
+  const scene = config.components.scene3d;
+  if (scene === true || (scene && scene.enabled !== false)) {
+    state.stamp.update(await readFile(new URL("./scene-3d/component.js", import.meta.url)));
+    state.stamp.update(JSON.stringify(scene));
+    await registerScene3d(api, scene);
+  }
+  await theme.registerComponents?.(api);
 
-  const configured = Array.isArray(config.plugins) ? config.plugins : [];
-  const localDir = join(cwd, "plugins");
+  const configured = config.components.load ?? [];
+  const localDir = join(cwd, "components");
   let localFiles = [];
-  try { localFiles = (await readdir(localDir, { withFileTypes: true })).filter((entry) => entry.isFile() && entry.name.endsWith(".js")).map((entry) => join(localDir, entry.name)); }
+  try { localFiles = (await readdir(localDir, { withFileTypes: true })).filter((entry) => entry.isFile() && /\.(?:m?js)$/.test(entry.name)).map((entry) => join(localDir, entry.name)); }
   catch (error) { if (error.code !== "ENOENT") throw error; }
+  if (!Array.isArray(configured)) throw new Error("components.load must be an array");
+  localFiles.sort();
   const requireFromSite = createRequire(join(cwd, "package.json"));
   const seen = new Set();
   const load = async (spec, options = {}) => {
@@ -39,19 +64,26 @@ export async function loadSiteExtensions(config, cwd, theme) {
     else moduleUrl = pathToFileURL(requireFromSite.resolve(spec)).href;
     if (seen.has(moduleUrl)) return;
     seen.add(moduleUrl);
-    state.stamp.update(await readFile(new URL(moduleUrl)));
+    const source = await readFile(new URL(moduleUrl));
+    state.stamp.update(moduleUrl);
+    state.stamp.update(source);
     state.stamp.update(JSON.stringify(options));
-    const mod = await import(moduleUrl);
+    const versionedUrl = new URL(moduleUrl);
+    versionedUrl.searchParams.set("v", createHash("sha256").update(source).digest("hex"));
+    const mod = await import(versionedUrl.href);
     const register = mod.register || mod.default?.register;
-    if (typeof register !== "function") throw new Error(`Site plugin ${spec} must export register(api, options)`);
+    if (typeof register !== "function") throw new Error(`Component ${spec} must export register(api, options)`);
     await register(api, options);
   };
   for (const entry of configured) {
     const spec = typeof entry === "string" ? entry : entry?.name;
-    if (typeof spec !== "string") throw new Error("site.config.js plugins entries must be module names or { name, options }");
+    if (typeof spec !== "string") throw new Error("components.load entries must be module names or { name, options }");
     await load(spec, typeof entry === "object" ? entry.options || {} : {});
   }
-  for (const file of localFiles) await load(file);
+  for (const file of localFiles) {
+    const settings = config.components[basename(file, extname(file))];
+    if (settings !== false && settings?.enabled !== false) await load(file, settings || {});
+  }
 
   return {
     ...state,

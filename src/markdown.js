@@ -354,7 +354,7 @@ function blockContext(node, config, attrs, options, name) {
   if (name === "collection" && attrs.from && (node.children || []).some((child) => child.type === "tag" && child.tag === "entry")) {
     throw new Error('A EdgePress "collection" with "from" cannot also contain manual "entry" blocks.');
   }
-  return { name, attrs, slots, body: slots.body || "", children: panels, panels, items, escapeHtml, html: htmlTag };
+  return { name, attrs, slots, language: options.language, body: slots.body || "", children: panels, panels, items, escapeHtml, html: htmlTag };
 }
 
 function renderBuiltinBlock(name, context, options) {

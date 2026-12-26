@@ -1,11 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createConsentPlugin } from "../src/plugins/consent/plugin.js";
+import { createConsentComponent } from "../src/components/consent/component.js";
 
 function plugin(options) {
-  return createConsentPlugin({
+  return createConsentComponent({
     site: { url: "https://example.com", language: "en" },
-    privacy: { consent: { enabled: true, ...options } }
+    components: { consent: { enabled: true, ...options } }
   });
 }
 

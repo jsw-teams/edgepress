@@ -19,7 +19,7 @@ async function fixture(t) {
   const html = (...parts) => readFile(join(outputDir, ...parts, "index.html"), "utf8");
   const config = {
     site: { title: "Composition", language: "en", url: "https://compose.example" },
-    plugins: { consent: false, search: false, rss: false, sitemap: false, toc: { enabled: true } },
+    components: { consent: false, search: false, rss: false, sitemap: false, toc: { enabled: true } },
     theme: { name: "canvas" },
     build: { contentDir, outputDir, themesDir, cacheDir: join(root, "cache"), incremental: true }
   };

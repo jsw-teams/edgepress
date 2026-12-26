@@ -34,9 +34,8 @@ test("Canvas emits a native appearance chooser and generates the TOC before JS r
     await buildSite({
       ...baseConfig,
       site: { ...baseConfig.site, language: "en" },
-      plugins: { search: { enabled: false }, toc: { enabled: true } },
+      components: { search: { enabled: false }, toc: { enabled: true } },
       i18n: { defaultLanguage: "en" },
-      privacy: { consent: { enabled: false } },
       build: {
         ...baseConfig.build,
         contentDir, pagesDir, outputDir, staticDir: null, assetsDir: null,
@@ -45,7 +44,7 @@ test("Canvas emits a native appearance chooser and generates the TOC before JS r
     }, root);
 
     const article = await readFile(join(outputDir, "article", "index.html"), "utf8");
-    assert.match(article, /<details class="ep-toc" data-ep-toc open><summary[^>]*>On this page<\/summary>/);
+    assert.match(article, /<details class="ep-toc" data-ep-toc><summary[^>]*>On this page<\/summary>/);
     assert.match(article, /<a href="#overview">First &amp; second<\/a>/);
     assert.match(article, /<li class="level-3"><a href="#details">Details<\/a>/);
     assert.ok(article.indexOf("data-ep-toc") < article.indexOf("ep-reading-column"));
@@ -57,7 +56,7 @@ test("Canvas emits a native appearance chooser and generates the TOC before JS r
     }
 
     const manual = await readFile(join(outputDir, "manual", "index.html"), "utf8");
-    assert.match(manual, /data-ep-toc open/);
+    assert.match(manual, /data-ep-toc/);
     assert.match(manual, /跟随系统/);
     for (const route of ["no-toc", "standard-page"]) {
       const html = await readFile(join(outputDir, route, "index.html"), "utf8");
