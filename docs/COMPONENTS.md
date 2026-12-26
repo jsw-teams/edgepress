@@ -65,8 +65,6 @@ Set `components.consent.enabled` to `true` to generate the privacy settings mana
 
 Set `components.toc.enabled` to `true` to add a generated table of contents to posts that contain headings. Posts include a table of contents by default when the component is enabled; set `toc: false` in a post's front matter to opt out. The table of contents uses the rendered heading IDs and opens from a fixed viewport control.
 
-### Interface sound and music
+### Music
 
-Set `components.sound: { enabled: true, volume: 14 }` to offer quiet, optional interface cues in the footer or player. Set `footer: true` to place the sound switch in a site footer. A browser tab starts silent until the reader turns on interface sound.
-
-Sites with their own audio can enable `components.music` and provide named tracks with `src`, `title` and an optional `concept`. Track paths are site-relative. The player requests audio only when the reader starts playback.
+Sites can enable `components.music` and provide named tracks with `src`, `title`, and optional `concept` and `artist` fields. Local track paths are site-relative. Free Music Archive stream URLs are also supported. The player requests audio only when the reader starts playback. Player colors and layout tokens belong to the active theme configuration.

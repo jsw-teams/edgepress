@@ -3,7 +3,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const tw = /(?:-|^)(?:hant|tw|hk|mo)(?:-|$)/i.test(document.documentElement.lang);
   const text = (en, cn, traditional = cn) => zh ? (tw ? traditional : cn) : en;
   const entries = Object.entries(settings.tracks ?? {}).filter(([, track]) =>
-    typeof track?.title === "string" && typeof track.src === "string" && /^\/(?!\/)[^\\\s]+$/.test(track.src));
+    typeof track?.title === "string" && typeof track.src === "string" && /^(?:\/(?!\/)[^\\\s]+|https:\/\/freemusicarchive\.org\/track\/[a-z0-9-]+\/stream\/)$/i.test(track.src));
   if (entries.length && !document.querySelector(".ep-listen")) {
     const make = (tag, className, content) => {
       const element = document.createElement(tag);
@@ -33,7 +33,7 @@ document.addEventListener("DOMContentLoaded", () => {
     launch.setAttribute("aria-controls", panel.id);
     const close = button(text("Close music player", "关闭音乐播放器", "關閉音樂播放器"), "×");
     close.className = "ep-listen-close";
-    const heading = make("h2", "", text("Listening room", "站点音乐", "站點音樂"));
+    const heading = make("h2", "", text("Now playing", "正在播放", "正在播放"));
     const header = make("div", "ep-listen-header");
     header.append(heading, close);
 
@@ -45,7 +45,14 @@ document.addEventListener("DOMContentLoaded", () => {
     const selected = [document.documentElement.dataset.seasonalMoment, timeKey].find((key) => entries.some(([id]) => id === key));
     tracks.value = selected || entries[0][0];
     trackLabel.append(tracks);
+    const artwork = make("div", "ep-listen-artwork");
+    artwork.setAttribute("aria-hidden", "true");
+    artwork.innerHTML = '<span class="ep-listen-artwork-orbit"></span><span class="ep-listen-artwork-core"></span><span class="ep-listen-artwork-bars"><i></i><i></i><i></i><i></i><i></i></span>';
+    const details = make("div", "ep-listen-details");
+    const title = make("p", "ep-listen-title");
     const description = make("p", "ep-listen-description");
+    const artist = make("p", "ep-listen-artist");
+    details.append(title, description, artist);
 
     const transport = make("div", "ep-listen-transport");
     const back = button(text("Previous track", "上一首"), "‹");
@@ -67,7 +74,7 @@ document.addEventListener("DOMContentLoaded", () => {
     timeline.append(current, seek, duration);
 
     const preferences = make("div", "ep-listen-preferences");
-    const volumeLabel = make("label", "ep-listen-field", text("Volume", "音量"));
+    const volumeLabel = make("label", "ep-listen-volume", text("Volume", "音量", "音量"));
     const volume = make("input");
     volume.type = "range";
     volume.min = "0";
@@ -80,16 +87,14 @@ document.addEventListener("DOMContentLoaded", () => {
     repeat.checked = true;
     repeatLabel.prepend(repeat);
     preferences.append(volumeLabel, repeatLabel);
-    if (window.EdgePressFeedback) {
-      const sound = button(text("Interface sound", "界面音效", "介面音效"));
-      sound.removeAttribute("aria-label");
-      window.EdgePressFeedback.bind(sound);
-      preferences.append(sound);
-    }
 
     const live = make("p", "ep-listen-status");
     live.setAttribute("role", "status");
-    panel.append(header, trackLabel, description, transport, timeline, preferences, live);
+    const listening = make("div", "ep-listen-listening");
+    listening.append(artwork, details);
+    const controls = make("div", "ep-listen-controls");
+    controls.append(transport, timeline, preferences);
+    panel.append(header, listening, trackLabel, controls, live);
     dock.append(panel, launch);
     document.body.append(dock);
 
@@ -99,8 +104,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const trackInfo = () => entries[tracks.selectedIndex][1];
 
     function describe() {
-      description.textContent = trackInfo().concept || "";
+      const track = trackInfo();
+      title.textContent = track.title;
+      description.textContent = track.concept || "";
       description.hidden = !description.textContent;
+      artist.textContent = track.artist || "";
+      artist.hidden = !artist.textContent;
     }
     function progress() {
       const position = audio?.currentTime || 0;
@@ -170,7 +179,6 @@ document.addEventListener("DOMContentLoaded", () => {
       live.textContent = trackInfo().title;
       if (resume) void start();
       else playback();
-      window.EdgePressFeedback?.play("step");
     }
 
     tracks.addEventListener("change", changeTrack);
@@ -190,9 +198,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         live.textContent = "";
         playback();
-        window.EdgePressFeedback?.play("pause");
       } else {
-        window.EdgePressFeedback?.play("play");
         void start();
       }
     });
