@@ -169,9 +169,22 @@ test("Canvas renders a static 3D stage and links the scene entry only on pages t
     "{% /scene-3d %}", "{% /slot %}"
   ].join("\n"));
   await writeFile(join(pagesDir, "plain.md"), "---\ntitle: Plain\nurl: /plain/\n---\n\nPlain page.\n");
+  await writeFile(join(pagesDir, "world.md"), [
+    "---", "title: World", "url: /world/", "---", "",
+    '{% scene-3d mode="world" label="Site map" %}', "Explore the islands.", "{% /scene-3d %}"
+  ].join("\n"));
   await buildSite({
     site: { title: "Scene fixture", language: "en" },
-    components: { scene3d: { shape: "torus" } },
+    components: { scene3d: {
+      shape: "torus",
+      world: {
+        places: [
+          { label: "Archive", href: "/archives/", description: "Published articles" },
+          { label: "Components", href: "/components/" },
+          { label: "Themes", href: "/themes/" }
+        ]
+      }
+    } },
     build: { pagesDir, outputDir }
   }, root);
 
@@ -182,6 +195,13 @@ test("Canvas renders a static 3D stage and links the scene entry only on pages t
   const entry = home.match(/type="module" src="\/assets\/(ep-site-client\.[A-Z0-9]+\.js)"/)?.[1];
   assert.ok(entry);
   assert.ok(!plain.includes(entry));
+  const world = await readFile(join(outputDir, "world", "index.html"), "utf8");
+  assert.match(world, /href="\/archives\/" data-world-place="0">Archive<\/a>/);
+  assert.match(world, /class="ep-world-stations"[^>]*hidden=""/);
+  assert.match(world, /data-world-station="0" aria-pressed="false">Archive<\/button>/);
+  assert.match(world, /data-world-explode="" aria-pressed="false"/);
+  assert.match(world, /Published articles/);
+  assert.ok(world.includes(entry));
   const source = await readFile(join(outputDir, "assets", entry), "utf8");
   const chunk = source.match(/import\("\.\/(ep-chunk\.[A-Z0-9]+\.js)"\)/)?.[1];
   assert.ok(chunk, "Three.js is behind a dynamic import");

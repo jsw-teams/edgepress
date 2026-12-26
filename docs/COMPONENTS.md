@@ -79,4 +79,6 @@ Set `components.toc.enabled` to `true` to add a generated table of contents to p
 
 ### A navigable world
 
-Use `{% scene-3d mode="world" label="Site destinations" %}` with `components.scene3d.world`. Provide three `places`, each with a `label` and a site-relative `href`. Optionally set `poster` to a local image and `reset` to a label for the overview button. This mode can fill the Canvas home stage. It loads when visible, using the poster and text links with WebGL unavailable. Reduced-motion and data-saving preferences keep loading opt-in.
+Use `{% scene-3d mode="world" label="Site destinations" %}` with `components.scene3d.world`. Provide three `places`, each with a `label`, a site-relative `href`, and an optional `description` for the station panel. Optionally set `poster` to a local image and `reset` to a label for the overview button. This mode can fill the Canvas home stage. It loads when visible, using the poster and text links with WebGL unavailable. Reduced-motion and data-saving preferences keep loading opt-in.
+
+Select a station in the scene or its control strip to preview the destination. Arrow keys move between stations when a station control has focus. Drag the scene to orbit, and use the layer toggle to separate each island into its structural base, deck, and architecture. The overview button resets the camera. Site links remain available in the static view.

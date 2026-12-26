@@ -5,13 +5,13 @@ summary: "用 Markdown 管理内容，用可组合组件补足页面表达，构
 homepage: true
 ---
 
-# Markdown 写作，静态站点发布
+# Canvas 三维地图
 
-EdgePress 把文章、独立页面和可复用组件放进同一个项目。日常内容保持纯文本；需要目录、卡片或交互时再加组件，最后生成可直接托管的静态文件。
+在同一张地图上浏览 EdgePress 的文章、组件和主题。每座浮岛都能独立观察，也能拆开查看它的结构。
 
 {% slot name="canvas-stage" %}
 
 {% scene-3d label="Canvas 浮岛导航" mode="world" %}
-把指针移到栏目链接上，或用 Tab 聚焦，镜头会移向对应浮岛。
+选择浮岛预览对应栏目。拆解可查看浮岛的底座、甲板和建筑层。
 {% /scene-3d %}
 {% /slot %}

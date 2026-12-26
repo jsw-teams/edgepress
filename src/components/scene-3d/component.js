@@ -7,30 +7,64 @@ const names = {
   ja: ["3D ビューアーを読み込む", "3D ビューアーを読み込み中", "3D ビューアーを利用できません。", "左に回転", "右に回転", "拡大", "縮小", "表示をリセット"]
 };
 
+const worldLabels = {
+  en: ["Explore", "Overview", "Explode layers", "Assemble layers", "Open section", "Drag to orbit · Select a station to explore", "View changed"],
+  "zh-CN": ["场景导航", "全景", "拆解地层", "合拢地层", "进入栏目", "拖动旋转 · 选中站点查看", "视角已切换"],
+  "zh-TW": ["場景導覽", "全景", "拆解地層", "合攏地層", "進入欄目", "拖曳旋轉 · 選取站點查看", "視角已切換"],
+  ja: ["シーン案内", "全景", "レイヤーを分解", "レイヤーを戻す", "セクションを開く", "ドラッグで回転・地点を選択", "視点が切り替わりました"]
+};
+
 function world(settings, { attrs, body, language, html, escapeHtml }) {
-  const { places = [], poster, reset } = settings ?? {};
-  if (!attrs.label?.trim() || places.length !== 3) throw new Error("A scene-3d world requires a label and three destinations");
-  const links = places.map(({ label, href }, index) => {
-    if (typeof label !== "string" || !label.trim() || !/^\/(?!\/)[^\s\\]*$/.test(href)) {
+  const { places = [], poster, reset, labels = {} } = settings ?? {};
+  if (!attrs.label?.trim() || !Array.isArray(places) || places.length !== 3) {
+    throw new Error("A scene-3d world requires a label and three destinations");
+  }
+  const destinations = places.map(({ label, href, description = "" }) => {
+    if (typeof label !== "string" || !label.trim() || typeof href !== "string" || !/^\/(?!\/)[^\s\\]*$/.test(href)) {
       throw new Error("Scene destinations require a label and a site-relative URL");
     }
-    return html("a", { href, "data-world-place": String(index) }, escapeHtml(label));
-  }).join("");
-  const [load, loading, unavailable, , , , , resetView] = names[localeFamily(language)];
+    return { label, href, description };
+  });
+  const family = localeFamily(language);
+  const [load, loading, unavailable] = names[family];
+  const [navigation, overview, explode, assemble, enter, controlsHint, changed] = worldLabels[family];
   if (poster && !/^\/(?!\/)[\w./%~-]+\.(?:webp|png|jpe?g)$/i.test(poster)) throw new Error("Scene poster must be a site-relative image");
   const preview = poster ? html("img", {
     src: poster, alt: "", class: "ep-world-poster", "data-ep-essential": "", fetchpriority: "high"
   }) : "";
+  const links = destinations.map(({ label, href }, index) =>
+    html("a", { href, "data-world-place": String(index) }, escapeHtml(label))).join("");
+  const stations = destinations.map(({ label }, index) => html("button", {
+    type: "button", "data-world-station": String(index), "aria-pressed": "false"
+  }, escapeHtml(label))).join("");
+  const text = (name, fallback) => escapeHtml(labels[name] || fallback);
   return html("figure", {
     class: "ep-world", "data-ep-component": "scene-3d", "data-scene-world": "",
-    "aria-label": attrs.label, "data-world-status": JSON.stringify({ loading, unavailable })
+    "aria-label": attrs.label, "data-world-status": JSON.stringify({ loading, unavailable, changed })
   }, [
     html("div", { class: "ep-world-viewport", "data-world-viewport": "", "aria-hidden": "true" }, preview),
-    html("div", { class: "ep-world-controls" }, [
-      html("nav", { "aria-label": attrs.label }, links),
-      html("button", { type: "button", hidden: "", "data-world-load": "" }, escapeHtml(load)),
-      html("button", { type: "button", hidden: "", "data-world-reset": "" }, escapeHtml(reset || resetView)),
-      html("span", { class: "ep-world-status", role: "status" }, "")
+    html("div", { class: "ep-world-console" }, [
+      html("div", { class: "ep-world-console-main" }, [
+        html("p", { class: "ep-world-hint", hidden: "", "data-world-hint": "" }, text("hint", controlsHint)),
+        html("nav", { class: "ep-world-links", "aria-label": attrs.label }, links),
+        html("div", { class: "ep-world-stations", role: "group", "aria-label": labels.navigation || navigation, hidden: "" }, stations),
+        html("div", { class: "ep-world-tools" }, [
+          html("button", { type: "button", hidden: "", "data-world-load": "" }, escapeHtml(load)),
+          html("button", { type: "button", hidden: "", "data-world-reset": "", "aria-pressed": "true" }, escapeHtml(reset || overview)),
+          html("button", {
+            type: "button", hidden: "", "data-world-explode": "", "aria-pressed": "false",
+            "aria-label": labels.explode || explode, "data-world-explode-label": labels.explode || explode,
+            "data-world-assemble-label": labels.assemble || assemble
+          }, text("explode", explode))
+        ].join("")),
+        html("span", { class: "ep-world-status", role: "status" }, "")
+      ].join("")),
+      html("div", { class: "ep-world-detail", hidden: "", "data-world-detail": "" }, destinations.map(({ label, description, href }, index) =>
+        html("div", { hidden: "", "data-world-card": String(index) }, [
+          html("strong", {}, escapeHtml(label)),
+          description && html("p", {}, escapeHtml(description)),
+          html("a", { href, "data-world-enter": String(index) }, `${text("enter", enter)} <span aria-hidden="true">↗</span>`)
+        ].filter(Boolean).join(""))).join(""))
     ].join("")),
     body && html("figcaption", {}, body)
   ].filter(Boolean).join(""));

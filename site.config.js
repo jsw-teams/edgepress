@@ -33,9 +33,9 @@ export default {
         poster: "/canvas-world.webp",
         reset: "返回全景",
         places: [
-          { label: "文章", href: "/archives/" },
-          { label: "组件开发", href: "/pages/component-guide/" },
-          { label: "主题开发", href: "/pages/theme-guide/" }
+          { label: "档案岛", href: "/archives/", description: "浏览发布记录、实践文章与项目沿革。" },
+          { label: "组件工坊", href: "/pages/component-guide/", description: "为 Markdown 注册组件，给静态页面加入互动。" },
+          { label: "主题观测台", href: "/pages/theme-guide/", description: "从 Canvas 的排版、色彩和舞台开始定制。" }
         ]
       }
     }
