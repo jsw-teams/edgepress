@@ -30,15 +30,15 @@ const destination = element("strong", "external-confirm-destination");
 const controls = element("div", "external-confirm-controls");
 const stay = element("button", "external-confirm-button external-confirm-button--stay", text.stay);
 stay.type = "button";
-const open = element("a", "external-confirm-button external-confirm-button--open", text.open);
-open.target = "_blank";
-open.rel = "noopener noreferrer";
+const open = element("button", "external-confirm-button external-confirm-button--open", text.open);
+open.type = "button";
 controls.append(stay, open);
 panel.append(title, description, destinationLabel, destination, controls);
 layer.append(panel);
 document.body.append(layer);
 
 let sourceLink;
+let pendingDestination;
 let inertState = [];
 
 function close(restoreFocus = true) {
@@ -47,12 +47,13 @@ function close(restoreFocus = true) {
   inertState = [];
   if (restoreFocus && sourceLink?.isConnected) sourceLink.focus();
   sourceLink = null;
+  pendingDestination = undefined;
 }
 
 function show(link, url) {
   sourceLink = link;
   destination.textContent = url.hostname;
-  open.href = url.href;
+  pendingDestination = url.href;
   inertState = [...document.body.children]
     .filter((node) => node !== layer)
     .map((node) => [node, node.inert]);
@@ -62,7 +63,11 @@ function show(link, url) {
 }
 
 stay.addEventListener("click", () => close());
-open.addEventListener("click", () => close(false));
+open.addEventListener("click", () => {
+  if (!pendingDestination) return;
+  window.open(pendingDestination, "_blank", "noopener,noreferrer");
+  close(false);
+});
 layer.addEventListener("click", (event) => {
   if (event.target === layer) close();
 });
@@ -89,7 +94,7 @@ document.addEventListener("click", (event) => {
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   if (!(event.target instanceof Element)) return;
   const link = event.target.closest("a[href]");
-  if (!link || link === open || link.hasAttribute("download")) return;
+  if (!link || link.hasAttribute("download")) return;
   let url;
   try { url = new URL(link.href, window.location.href); } catch { return; }
   if (!/^https?:$/.test(url.protocol) || url.origin === window.location.origin) return;

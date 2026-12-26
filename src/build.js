@@ -5,8 +5,8 @@
  * - 输出：静态 HTML、指纹化/压缩 CSS & JS、搜索/RSS、robots.txt 与 sitemap.xml
  */
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, writeFile, rm, stat } from "node:fs/promises";
-import { resolve, join, basename, extname, dirname, relative, sep } from "node:path";
+import { mkdir, readdir, readFile, writeFile, rm, stat, lstat } from "node:fs/promises";
+import { resolve, join, basename, extname, dirname, relative, sep, isAbsolute } from "node:path";
 import { mapPool, parseFrontmatter, parseYaml, renderMarkdown, minifyCss, escapeHtml } from "./content.js";
 import { loadTheme } from "./theme-engine.js";
 import { assertAccessibleHtml, validateDesignTokens } from "./accessibility.js";
@@ -220,6 +220,27 @@ async function listHtmlFiles(directory) {
     return entry.isDirectory() ? listHtmlFiles(path) : entry.isFile() && /\.html?$/i.test(entry.name) ? [path] : [];
   }));
   return nested.flat(Infinity);
+}
+
+async function emptyBuildDirectory(directory) {
+  let entries;
+  try { entries = await readdir(directory, { withFileTypes: true }); }
+  catch (error) { if (error.code === "ENOENT") return; throw error; }
+  for (const entry of entries) {
+    const target = join(directory, entry.name);
+    if (entry.isDirectory() && !entry.isSymbolicLink()) {
+      await emptyBuildDirectory(target);
+      try {
+        await rm(target, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
+      } catch (error) {
+        if (!["EBUSY", "EPERM"].includes(error.code)) throw error;
+        const remaining = await readdir(target, { withFileTypes: true });
+        if (remaining.some((item) => !item.isDirectory())) throw error;
+      }
+    } else {
+      await rm(target, { force: true, maxRetries: 8, retryDelay: 100 });
+    }
+  }
 }
 
 function imageDimensions(bytes, extension) {
@@ -763,8 +784,33 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const pagesDir = resolve(cwd, config.build?.pagesDir || join(contentDir, "pages"));
   const siteDataFiles = await loadSiteData(contentDir);
   const themesDir = resolve(cwd, config.build?.themesDir || "themes");
-  const outputDir = resolve(cwd, config.build?.outputDir || "dist");
+  const projectRoot = resolve(cwd);
+  const outputDir = resolve(projectRoot, config.build?.outputDir || "dist");
+  const projectFromOutput = relative(outputDir, projectRoot);
+  const outputContainsProject = !projectFromOutput || (!isAbsolute(projectFromOutput) && projectFromOutput !== ".." && !projectFromOutput.startsWith(`..${sep}`));
+  if (outputContainsProject) {
+    throw new Error(`Build output directory must not contain the project root: ${outputDir}`);
+  }
   const cacheDir = resolve(cwd, config.build?.cacheDir || ".edgepress");
+  const inputDirectories = [contentDir, pagesDir, themesDir, cacheDir,
+    ...[config.build?.staticDir, config.build?.assetsDir].filter(Boolean).map((path) => resolve(cwd, path))];
+  const overlapsInput = inputDirectories.some((inputDir) => {
+    const outputFromInput = relative(inputDir, outputDir);
+    const inputFromOutput = relative(outputDir, inputDir);
+    const isInside = (path) => !isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`);
+    return !outputFromInput || isInside(outputFromInput) || !inputFromOutput || isInside(inputFromOutput);
+  });
+  if (overlapsInput) {
+    throw new Error(`Build output directory overlaps a source or cache directory: ${outputDir}`);
+  }
+  try {
+    const outputInfo = await lstat(outputDir);
+    if (outputInfo.isSymbolicLink() || !outputInfo.isDirectory()) {
+      throw new Error(`Build output path must be a real directory: ${outputDir}`);
+    }
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
   const plugins = createBuiltInPlugins(config);
   const searchPlugin = plugins.search;
   const consentPlugin = plugins.consent;
@@ -788,6 +834,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const copiedHtmlPaths = new Set();
 
   await mkdir(outputDir, { recursive: true });
+  await emptyBuildDirectory(outputDir);
   await mkdir(cacheDir, { recursive: true });
   for (const directory of [config.build?.staticDir, config.build?.assetsDir].filter(Boolean)) {
     const source = resolve(cwd, directory);
