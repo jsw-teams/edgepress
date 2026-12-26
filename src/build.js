@@ -1205,7 +1205,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     runtimeUrls.dataSaverCss = await writeRuntime("data-saver", dataSaverPlugin.runtimeStylesheet, "css");
   }
   const activeRuntimeAssets = new Set(runtimeAssets);
-  const builtInComponentAsset = /^(?:ep-icons\.[a-f0-9]{12}\.svg|ep-(?:tabler-icons\.[a-f0-9]{64}|search|consent|toc|data-saver|data-saver-bootstrap|primitives)\.[a-f0-9]{12,64}\.(?:js|css))$/;
+  const builtInComponentAsset = /^(?:ep-icons\.[a-f0-9]{12}\.svg|ep-(?:tabler-icons\.[a-f0-9]{64}|search|consent|toc|sound|data-saver|data-saver-bootstrap|primitives)\.[a-f0-9]{12,64}\.(?:js|css))$/;
   try {
     for (const entry of await readdir(runtimeOut, { withFileTypes: true })) {
       if (entry.isFile() && builtInComponentAsset.test(entry.name) && !activeRuntimeAssets.has(entry.name)) {

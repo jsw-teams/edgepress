@@ -1,7 +1,7 @@
 {
   "name": "canvas",
   "displayName": "EdgePress Canvas",
-  "version": "2026.12.43",
+  "version": "2026.12.44",
   "description": "A configurable theme for articles, documentation, and static sites.",
   "slots": [
     "beforeHeader",
