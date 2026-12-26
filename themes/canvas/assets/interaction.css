@@ -1,9 +1,14 @@
 .ep-block__header { display: grid; justify-items: start; gap: .55rem; margin-block-end: 1rem; }
 .ep-block__eyebrow { margin: 0; color: var(--ep-color-brand); font-size: .78rem; font-weight: 700; letter-spacing: .04em; }
 .ep-block__header h1, .ep-block__header h2, .ep-block__header h3 { margin: 0; }
+.ep-block__description { margin: 0; color: var(--ep-color-muted); max-inline-size: 62ch; }
 .ep-block__meta { display: flex; flex-wrap: wrap; gap: .4rem; }
 .ep-number, .ep-prose time, .ep-error-code { font-variant-numeric: tabular-nums; }
-.ep-block--entry:focus-within { border-color: var(--ep-color-brand); }
+.ep-block--entry:focus-within, .ep-block--flipcard:focus-within { border-color: var(--ep-color-brand); }
 .ep-block--details > summary { min-block-size: 44px; }
 .ep-layout--grid .ep-block__slot img, .ep-layout--grid .ep-block__slot video { display: block; border-radius: var(--ep-radius-md); }
 .ep-block--surface-highlight { background: var(--ep-color-surface-highlight); }
+.ep-object3d__viewport:focus-visible, .ep-carousel3d__viewport:focus-visible, .ep-cube3d__stage:focus-visible {
+  outline: 2px solid var(--ep-color-focus);
+  outline-offset: 3px;
+}

@@ -13,6 +13,8 @@ import { readFile, stat, readdir } from "node:fs/promises";
 import { resolve, join, dirname } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
+import { deriveAccessibleThemeTokens } from "./color-system.js";
+import { resolveSpatialConfig } from "./components/spatial/config.js";
 import { escapeHtml } from "./content.js";
 
 const builtInThemeRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../themes");
@@ -232,9 +234,32 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
     currentName = manifest.extends || null;
   }
 
-  // 合并 CSS Tokens：父主题默认 < 子主题 tokens < site.config.js 用户覆盖
+  // 合并调色板与空间预设：父主题 < 子主题 < site.config.js 用户配置
+  const mergedPalette = {};
+  const mergedSpatialInput = {};
+  for (let i = chain.length - 1; i >= 0; i--) {
+    if (chain[i].manifest.palette && typeof chain[i].manifest.palette === "object") Object.assign(mergedPalette, chain[i].manifest.palette);
+    if (chain[i].manifest.spatial && typeof chain[i].manifest.spatial === "object") Object.assign(mergedSpatialInput, chain[i].manifest.spatial);
+  }
+  if (userThemeConfig?.primaryColor) mergedPalette.seed = userThemeConfig.primaryColor;
+  if (userThemeConfig?.palette && typeof userThemeConfig.palette === "object") Object.assign(mergedPalette, userThemeConfig.palette);
+  if (userThemeConfig?.spatial && typeof userThemeConfig.spatial === "object") Object.assign(mergedSpatialInput, userThemeConfig.spatial);
+  const resolvedSpatial = resolveSpatialConfig(mergedSpatialInput);
+
+  // 合并 CSS Tokens：单主色无障碍自动派生 < 空间预设变量 < 主题显式 tokens < 用户覆盖
   const mergedTokens = {};
   const mergedDarkTokens = {};
+  if (mergedPalette.seed || mergedPalette.primary) {
+    const derived = deriveAccessibleThemeTokens(mergedPalette);
+    Object.assign(mergedTokens, derived.tokens);
+    Object.assign(mergedDarkTokens, derived.darkTokens);
+  }
+  mergedTokens["--ep-3d-perspective"] ||= `${resolvedSpatial.perspective}px`;
+  mergedTokens["--ep-3d-tilt-max"] ||= `${resolvedSpatial.tiltMax}deg`;
+  mergedTokens["--ep-3d-depth-scale"] ||= String(resolvedSpatial.depthScale);
+  mergedTokens["--ep-motion-duration"] ||= typeof resolvedSpatial.motionDuration === "number" ? `${resolvedSpatial.motionDuration}ms` : resolvedSpatial.motionDuration;
+  mergedTokens["--ep-motion-ease"] ||= resolvedSpatial.motionEase;
+
   const markdownBlocks = {};
   const themeDefaults = {};
   for (let i = chain.length - 1; i >= 0; i--) {
@@ -243,7 +268,7 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
     Object.assign(markdownBlocks, chain[i].manifest.markdownBlocks || {});
     Object.assign(themeDefaults, chain[i].manifest.defaults || {});
   }
-  const themeConfig = { ...themeDefaults, ...(userThemeConfig || {}) };
+  const themeConfig = { ...themeDefaults, ...(userThemeConfig || {}), palette: mergedPalette, spatial: resolvedSpatial };
   Object.assign(mergedDarkTokens, userDarkTokenOverrides || {});
   for (const [name, definition] of Object.entries(markdownBlocks)) {
     if (!/^[a-z][a-z0-9-]{0,40}$/.test(name) || !definition || typeof definition !== "object" || Array.isArray(definition)) {
@@ -387,6 +412,8 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
     tokens: mergedTokens,
     darkTokens: mergedDarkTokens,
     markdownBlocks,
+    palette: mergedPalette,
+    spatial: resolvedSpatial,
     stamp,
     helpers,
     async registerComponents(api) {

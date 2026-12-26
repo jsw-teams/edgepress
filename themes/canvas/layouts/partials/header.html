@@ -30,8 +30,15 @@
             <label><input name="ep-appearance" type="radio" value="light"> {{site.ui.appearance.light}}</label>
             <label><input name="ep-appearance" type="radio" value="dark"> {{site.ui.appearance.dark}}</label>
           </fieldset>
+          <div class="ep-appearance-divider" role="separator"></div>
+          <div class="ep-font-controls" role="group" aria-label="字体大小调整" data-ep-font-controls>
+            <button type="button" class="ep-font-btn" data-ep-font-dec aria-label="缩小字体">A-</button>
+            <button type="button" class="ep-font-btn ep-font-btn--reset" data-ep-font-reset aria-label="重置字体大小">100%</button>
+            <button type="button" class="ep-font-btn" data-ep-font-inc aria-label="放大字体">A+</button>
+          </div>
         </div>
       </details>
     </div>
   </div>
 </header>
+<div id="ep-sr-announcer" class="ep-sr-only" role="status" aria-live="polite" aria-atomic="true"></div>

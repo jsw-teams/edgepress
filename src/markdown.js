@@ -6,8 +6,14 @@ import { localeFamily } from "./components/i18n.js";
 const copyLabels = {
   en: "Copy code", "zh-CN": "复制代码", "zh-TW": "複製程式碼", ja: "コードをコピー"
 };
+const spatialUiLabels = {
+  en: { pause: "Pause", reset: "Reset", wire: "Wire", flip: "Flip", flipBack: "Back", prev: "Previous", next: "Next", face: "Face", fallback: "Interactive 3D view" },
+  "zh-CN": { pause: "暂停", reset: "重置", wire: "线框", flip: "翻转查看", flipBack: "返回正面", prev: "上一项", next: "下一项", face: "面", fallback: "交互式 3D 视图" },
+  "zh-TW": { pause: "暫停", reset: "重設", wire: "線框", flip: "翻轉查看", flipBack: "返回正面", prev: "上一項", next: "下一項", face: "面", fallback: "互動式 3D 檢視" },
+  ja: { pause: "一時停止", reset: "リセット", wire: "線画", flip: "裏返す", flipBack: "表に戻る", prev: "前へ", next: "次へ", face: "面", fallback: "インタラクティブ 3D ビュー" }
+};
 
-const blockNames = ["section", "collection", "entry", "tabs", "accordion", "details", "mount"];
+const blockNames = ["section", "collection", "entry", "tabs", "accordion", "details", "mount", "scene", "layer3d", "object3d", "flipcard", "carousel3d", "cube3d"];
 const blockTags = new Set(blockNames);
 const safeUrlPattern = /^(?:https?:\/\/|\/(?!\/)|\.\/|\.\.\/|#|mailto:|tel:)/i;
 const safeIdPattern = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
@@ -22,7 +28,18 @@ const enumAttributes = {
   statusTone: ["brand", "neutral", "success", "warning", "danger"],
   tone: ["brand", "neutral", "success", "note", "tip", "important", "warning", "caution", "danger"],
   order: ["asc", "desc"],
-  variant: ["featured", "line", "spotlight"]
+  variant: ["featured", "line", "spotlight"],
+  depth: ["flat", "subtle", "medium", "deep", "floating"],
+  tilt: ["none", "subtle", "medium", "strong"],
+  motion: ["none", "rise", "zoom", "flip", "slide-left", "slide-right", "float", "pulse", "orbit"],
+  motionTrigger: ["view", "scroll", "hover", "always"],
+  parallax: ["none", "slow", "medium", "fast"],
+  preset: ["editorial-depth", "studio-showcase", "kinetic-grid", "minimal-3d", "glass-stage"],
+  backdrop: ["none", "grid", "aurora", "stars", "mesh"],
+  lighting: ["studio", "neon", "sunset", "arctic", "dramatic", "rim", "ambient"],
+  material: ["metallic", "glass", "hologram", "clay", "toon", "neon-wire"],
+  shape: ["torus-knot", "mobius", "icosahedron", "torus", "cube", "sphere", "crystal", "helix", "grid-wave", "orbit-rings"],
+  trigger: ["click", "hover"]
 };
 const voidElements = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
 const rawTextTags = new Set(["script", "style"]);
@@ -78,6 +95,7 @@ function typedAttribute(definition, name) {
   if (name === "class") output.validate = (v) => safeClassPattern.test(String(v)) ? [] : [{ id: "class-invalid", level: "error", message: "Use letters, numbers, spaces, underscores, or hyphens in class." }];
   if (name === "id") output.validate = (v) => safeIdPattern.test(String(v)) ? [] : [{ id: "id-invalid", level: "error", message: "Use a simple HTML id." }];
   if (name === "ratio") output.validate = (v) => /^\d{1,2}:\d{1,2}$/.test(String(v)) ? [] : [{ id: "ratio-invalid", level: "error", message: "Use a ratio such as 16:9." }];
+  if (name === "behavior") output.validate = (v) => /^[a-z][a-z0-9-]{0,39}$/.test(String(v)) ? [] : [{ id: "behavior-invalid", level: "error", message: "Use a lowercase slug for behavior." }];
   if (integerRanges[name]) {
     const [minimum, maximum] = integerRanges[name];
     output.validate = (number) => Number.isInteger(number) && number >= minimum && number <= maximum
@@ -92,7 +110,7 @@ function typedAttribute(definition, name) {
   return output;
 }
 
-const numberAttributes = new Set(["cols", "limit", "maxFileSize", "maxBatchSize", "maxFiles", "maxUnits", "rows"]);
+const numberAttributes = new Set(["cols", "limit", "maxFileSize", "maxBatchSize", "maxFiles", "maxUnits", "rows", "motionDelay", "motionDuration", "perspective", "height", "z", "scale", "speed", "radius", "size"]);
 const integerRanges = {
   cols: [1, 12],
   limit: [0, 500],
@@ -100,29 +118,69 @@ const integerRanges = {
   maxFileSize: [1, 1073741824],
   maxBatchSize: [1, 1073741824],
   maxFiles: [1, 1000],
-  maxUnits: [1, 100000]
+  maxUnits: [1, 100000],
+  motionDelay: [0, 5000],
+  motionDuration: [100, 5000],
+  perspective: [400, 3000],
+  height: [140, 900],
+  z: [-400, 400],
+  scale: [40, 220],
+  speed: [0, 300],
+  radius: [160, 960],
+  size: [160, 520]
 };
-const booleanAttributes = new Set(["open", "ordered", "spotlight", "mediaPriority"]);
+const booleanAttributes = new Set(["open", "ordered", "spotlight", "mediaPriority", "interactive", "wireframe", "spin", "autoRotate", "hud", "scroll3d"]);
 const urlAttributes = new Set(["apiBase", "endpoint", "href", "poster", "src", "url"]);
 
+const extensibleEnums = new Set(["shape", "material", "lighting"]);
 function attributesFor(names) {
-  return Object.fromEntries(names.map((name) => [
-    name,
-    enumAttributes[name]
-      ? typedAttribute({ type: "enum", values: enumAttributes[name] }, name)
-      : typedAttribute({ type: numberAttributes.has(name) ? "number" : booleanAttributes.has(name) ? "boolean" : urlAttributes.has(name) ? "url" : "string" }, name)
-  ]));
+  return Object.fromEntries(names.map((name) => {
+    if (extensibleEnums.has(name) && enumAttributes[name]) {
+      const allowed = new Set(enumAttributes[name]);
+      return [name, {
+        type: String,
+        validate: (v) => (allowed.has(String(v)) || /^custom:[a-z][a-z0-9-]{0,39}$/.test(String(v)))
+          ? []
+          : [{ id: `${name}-invalid`, level: "error", message: `${name} must be a built-in value or custom:<slug>.` }]
+      }];
+    }
+    return [
+      name,
+      enumAttributes[name]
+        ? typedAttribute({ type: "enum", values: enumAttributes[name] }, name)
+        : typedAttribute({ type: numberAttributes.has(name) ? "number" : booleanAttributes.has(name) ? "boolean" : urlAttributes.has(name) ? "url" : "string" }, name)
+    ];
+  }));
 }
 
+const spatialCommon = ["depth", "tilt", "motion", "motionTrigger", "motionDelay", "motionDuration", "parallax", "scroll3d", "behavior"];
 const sectionAttributes = attributesFor([
-  "id", "class", "title", "label", "description", "eyebrow", "href", "icon", "status", "statusTone", "layout", "variant", "tone", "align", "gap", "surface", "role", "as", "mediaPriority"
+  "id", "class", "title", "label", "description", "eyebrow", "href", "icon", "status", "statusTone", "layout", "variant", "tone", "align", "gap", "surface", "role", "as", "mediaPriority", ...spatialCommon
 ]);
 const collectionAttributes = attributesFor([
   "id", "class", "title", "label", "description", "layout", "variant", "align", "gap", "surface", "role", "cols", "ordered", "as",
-  "from", "order", "tag", "lang", "category", "limit"
+  "from", "order", "tag", "lang", "category", "limit", ...spatialCommon
 ]);
 const entryAttributes = attributesFor([
-  "id", "class", "title", "label", "description", "eyebrow", "href", "icon", "status", "statusTone", "variant", "surface", "ratio", "spotlight"
+  "id", "class", "title", "label", "description", "eyebrow", "href", "icon", "status", "statusTone", "variant", "surface", "ratio", "spotlight", ...spatialCommon
+]);
+const sceneAttributes = attributesFor([
+  "id", "class", "title", "label", "description", "eyebrow", "layout", "align", "gap", "surface", "perspective", "height", "backdrop", "lighting", "interactive", ...spatialCommon
+]);
+const layer3dAttributes = attributesFor([
+  "id", "class", "z", "align", "parallax", "motion", "motionDelay", "motionDuration"
+]);
+const object3dAttributes = attributesFor([
+  "id", "class", "shape", "src", "material", "lighting", "hud", "label", "caption", "wireframe", "spin", "interactive", "height", "scale", "speed", ...spatialCommon
+]);
+const flipcardAttributes = attributesFor([
+  "id", "class", "title", "backTitle", "label", "eyebrow", "icon", "surface", "trigger", ...spatialCommon
+]);
+const carousel3dAttributes = attributesFor([
+  "id", "class", "title", "label", "eyebrow", "autoRotate", "radius", "height", ...spatialCommon
+]);
+const cube3dAttributes = attributesFor([
+  "id", "class", "title", "label", "eyebrow", "size", "autoRotate", ...spatialCommon
 ]);
 const panelAttributes = attributesFor(["id", "class", "title", "label"]);
 const interactionAttributes = attributesFor(["id", "class", "title", "label", "variant"]);
@@ -205,7 +263,7 @@ function attributesHtml(attrs = {}, blockName = "") {
     const serialized = value && typeof value === "object" ? JSON.stringify(value) : String(value ?? "");
     const token = safeCssToken(serialized);
     if (key === "variant") classes.push(`ep-variant--${token}`);
-    if (["surface", "align", "gap", "tone"].includes(key)) classes.push(`ep-${key}--${token}`);
+    if (["surface", "align", "gap", "tone", "depth"].includes(key)) classes.push(`ep-${key}--${token}`);
     if (key === "cols" && Number.isInteger(value) && value >= 1 && value <= 12) classes.push(`ep-cols-${value}`);
     if (key === "ratio" && /^\d{1,2}:\d{1,2}$/.test(serialized)) classes.push(`ep-ratio-${serialized.replace(":", "-")}`);
     if (/^[a-z][a-z0-9_-]{0,47}$/i.test(key) && !/^on/i.test(key)) data.push(`data-ep-${safeCssToken(key)}="${escapeHtml(serialized)}"`);
@@ -335,14 +393,14 @@ function blockContext(node, config, attrs, options, name) {
       slots[slotName] = (slots[slotName] || "") + renderHtmlTree(transformed);
       continue;
     }
-    if (child.type === "tag" && ((name === "tabs" && child.tag === "panel") || (name === "accordion" && child.tag === "entry"))) {
+    if (child.type === "tag" && (((name === "tabs" || name === "cube3d") && child.tag === "panel") || ((name === "accordion" || name === "carousel3d" || name === "cube3d") && child.tag === "entry"))) {
       const childAttrs = child.transformAttributes(config);
       const content = renderHtmlTree(child.transformChildren(config));
       panels.push({ ...childAttrs, attrs: childAttrs, label: childAttrs.label, title: childAttrs.title, open: childAttrs.open === true, html: content, content });
       continue;
     }
-    if (child.type === "tag" && child.tag === "panel") throw new Error('EdgePress "panel" blocks must be nested in "tabs".');
-    if (child.type === "tag" && child.tag === "entry" && name !== "collection") throw new Error('EdgePress "entry" blocks must be nested in "collection" or "accordion".');
+    if (child.type === "tag" && child.tag === "panel") throw new Error('EdgePress "panel" blocks must be nested in "tabs" or "cube3d".');
+    if (child.type === "tag" && child.tag === "entry" && !["collection", "carousel3d", "cube3d"].includes(name)) throw new Error('EdgePress "entry" blocks must be nested in "collection", "accordion", "carousel3d", or "cube3d".');
     if (child.type === "tag" && child.tag === "entry" && name === "collection") options.entryTagStack.push(attrs.ordered === true ? "li" : "article");
     let transformed;
     try { transformed = child.transform(config); }
@@ -392,6 +450,82 @@ function renderBuiltinBlock(name, context, options) {
     const open = attrs.open === true ? " open" : "";
     return `<details ${attributesHtml(attrs, name)}${open}><summary>${escapeHtml(attrs.summary || attrs.label || attrs.title || "Details")}</summary><div class="ep-block__content">${Object.values(slots).join("")}</div></details>`;
   }
+
+  const ui = spatialUiLabels[localeFamily(options.language)] || spatialUiLabels.en;
+  if (name === "scene") {
+    const stageClasses = ["ep-scene__stage"];
+    if (attrs.layout) stageClasses.push(`ep-layout--${safeCssToken(attrs.layout)}`);
+    if (attrs.gap) stageClasses.push(`ep-gap--${safeCssToken(attrs.gap)}`);
+    const styleParts = [];
+    if (attrs.perspective) styleParts.push(`--ep-scene-perspective:${Number(attrs.perspective)}px`);
+    if (attrs.height) styleParts.push(`min-block-size:${Number(attrs.height)}px`);
+    const styleAttr = styleParts.length ? ` style="${styleParts.join(";")}"` : "";
+    const eyebrow = typeof attrs.eyebrow === "string" ? `<p class="ep-block__eyebrow">${escapeHtml(attrs.eyebrow)}</p>` : "";
+    const titleHtml = typeof attrs.title === "string" ? `<h2>${escapeHtml(attrs.title)}</h2>` : "";
+    const descHtml = typeof attrs.description === "string" ? `<p class="ep-block__description">${escapeHtml(attrs.description)}</p>` : "";
+    const header = eyebrow || titleHtml || descHtml ? `<header class="ep-block__header">${eyebrow}${titleHtml}${descHtml}</header>` : "";
+    const slotHtml = Object.entries(slots).filter(([, html]) => html.trim()).map(([slot, html]) => {
+      const cls = ["ep-block__slot", `ep-block__slot--${safeCssToken(slot)}`];
+      if (attrs.layout === "split" && slot === "body") cls.push("ep-layout__primary");
+      if (attrs.layout === "split" && ["aside", "media"].includes(slot)) cls.push("ep-layout__secondary");
+      return `<div class="${cls.join(" ")}">${html}</div>`;
+    }).join("");
+    const regionLabel = attrs.label || attrs.title ? ` aria-label="${escapeHtml(attrs.label || attrs.title)}"` : "";
+    return `<section ${attributesHtml(attrs, name)} data-ep-scene="true"${styleAttr}${regionLabel}>${header}<div class="${stageClasses.join(" ")}">${slotHtml}</div></section>`;
+  }
+  if (name === "layer3d") {
+    const zVal = Number.isFinite(Number(attrs.z)) ? Number(attrs.z) : 24;
+    return `<div ${attributesHtml(attrs, name)} data-ep-layer3d="true" style="--ep-layer-z:${zVal}px">${Object.values(slots).join("")}</div>`;
+  }
+  if (name === "object3d") {
+    const shape = attrs.shape || "icosahedron";
+    const label = attrs.label || attrs.caption || `${ui.fallback} (${shape})`;
+    const height = Number(attrs.height) || 300;
+    const captionHtml = attrs.caption ? `<figcaption class="ep-object3d__caption">${escapeHtml(attrs.caption)}</figcaption>` : "";
+    const shapeAttr = attrs.shape ? "" : ` data-ep-shape="${escapeHtml(shape)}"`;
+    const hudHtml = attrs.hud === true
+      ? `<div class="ep-object3d__hud" data-ep-3d-hud role="group" aria-label="${escapeHtml(label)}"></div><div class="ep-object3d__controls"><button type="button" class="ep-spatial-btn" data-ep-3d-wire aria-pressed="${attrs.wireframe === true}">${escapeHtml(ui.wire)}</button><button type="button" class="ep-spatial-btn" data-ep-3d-toggle aria-pressed="false">${escapeHtml(ui.pause)}</button><button type="button" class="ep-spatial-btn" data-ep-3d-reset>${escapeHtml(ui.reset)}</button></div>`
+      : "";
+    return `<figure ${attributesHtml(attrs, name)} data-ep-object3d="true"${shapeAttr}><div class="ep-object3d__viewport" tabindex="0" role="img" aria-label="${escapeHtml(label)}" style="--ep-object3d-height:${height}px"><canvas class="ep-object3d__canvas" aria-hidden="true"></canvas><div class="ep-object3d__fallback"><span>${escapeHtml(label)}</span></div>${hudHtml}</div>${captionHtml}</figure>`;
+  }
+  if (name === "flipcard") {
+    const frontHtml = slots.front || slots.body || "";
+    const backHtml = slots.back || "";
+    const eyebrow = typeof attrs.eyebrow === "string" ? `<p class="ep-block__eyebrow">${escapeHtml(attrs.eyebrow)}</p>` : "";
+    const frontTitle = typeof attrs.title === "string" ? `<h3>${escapeHtml(attrs.title)}</h3>` : "";
+    const backTitle = typeof attrs.backTitle === "string" ? `<h3>${escapeHtml(attrs.backTitle)}</h3>` : frontTitle;
+    return `<article ${attributesHtml(attrs, name)} data-ep-flipcard="true" data-ep-flipped="false"><div class="ep-flipcard__inner"><div class="ep-flipcard__face ep-flipcard__face--front">${eyebrow}${frontTitle}<div class="ep-flipcard__content">${frontHtml}</div><div class="ep-flipcard__actions"><button type="button" class="ep-spatial-btn" data-ep-flip-toggle aria-pressed="false">${escapeHtml(ui.flip)}</button></div></div><div class="ep-flipcard__face ep-flipcard__face--back">${backTitle}<div class="ep-flipcard__content">${backHtml}</div><div class="ep-flipcard__actions"><button type="button" class="ep-spatial-btn" data-ep-flip-toggle aria-pressed="false">${escapeHtml(ui.flipBack)}</button></div></div></div></article>`;
+  }
+  if (name === "carousel3d") {
+    if (!panels.length) throw new Error('EdgePress "carousel3d" needs one or more nested "entry" blocks.');
+    const height = Number(attrs.height) || 340;
+    const eyebrow = typeof attrs.eyebrow === "string" ? `<p class="ep-block__eyebrow">${escapeHtml(attrs.eyebrow)}</p>` : "";
+    const titleHtml = typeof attrs.title === "string" ? `<h2>${escapeHtml(attrs.title)}</h2>` : "";
+    const header = eyebrow || titleHtml ? `<header class="ep-block__header">${eyebrow}${titleHtml}</header>` : "";
+    const slides = panels.map((panel, idx) => {
+      const pTitle = panel.title || panel.label ? `<h3>${escapeHtml(panel.title || panel.label)}</h3>` : "";
+      return `<article class="ep-carousel3d__slide" data-ep-active="${idx === 0}">${pTitle}${panel.content}</article>`;
+    }).join("");
+    const dots = panels.map((panel, idx) => `<button type="button" class="ep-spatial-btn" data-ep-carousel-dot aria-current="${idx === 0}">${escapeHtml(panel.label || panel.title || String(idx + 1))}</button>`).join("");
+    const label = attrs.label || attrs.title || ui.fallback;
+    return `<section ${attributesHtml(attrs, name)} data-ep-carousel3d="true" aria-roledescription="carousel" aria-label="${escapeHtml(label)}">${header}<div class="ep-carousel3d__viewport" tabindex="0" style="--ep-carousel3d-height:${height}px"><div class="ep-carousel3d__ring">${slides}</div></div><div class="ep-carousel3d__nav"><button type="button" class="ep-spatial-btn" data-ep-carousel-prev aria-label="${escapeHtml(ui.prev)}">${escapeHtml(ui.prev)}</button>${dots}<button type="button" class="ep-spatial-btn" data-ep-carousel-next aria-label="${escapeHtml(ui.next)}">${escapeHtml(ui.next)}</button></div></section>`;
+  }
+  if (name === "cube3d") {
+    if (!panels.length) throw new Error('EdgePress "cube3d" needs one or more nested "panel" or "entry" blocks.');
+    const limited = panels.slice(0, 6);
+    const size = Number(attrs.size) || 260;
+    const eyebrow = typeof attrs.eyebrow === "string" ? `<p class="ep-block__eyebrow">${escapeHtml(attrs.eyebrow)}</p>` : "";
+    const titleHtml = typeof attrs.title === "string" ? `<h2>${escapeHtml(attrs.title)}</h2>` : "";
+    const header = eyebrow || titleHtml ? `<header class="ep-block__header">${eyebrow}${titleHtml}</header>` : "";
+    const faces = limited.map((panel, idx) => {
+      const pTitle = panel.title || panel.label ? `<h3>${escapeHtml(panel.title || panel.label)}</h3>` : "";
+      return `<div class="ep-cube3d__face" data-face="${idx}">${pTitle}${panel.content}</div>`;
+    }).join("");
+    const buttons = limited.map((panel, idx) => `<button type="button" class="ep-spatial-btn" data-ep-cube-face="${idx}" aria-current="${idx === 0}">${escapeHtml(panel.label || panel.title || `${ui.face} ${idx + 1}`)}</button>`).join("");
+    const label = attrs.label || attrs.title || ui.fallback;
+    return `<section ${attributesHtml(attrs, name)} data-ep-cube3d="true" aria-label="${escapeHtml(label)}">${header}<div class="ep-cube3d__stage" tabindex="0" style="--ep-cube-size:${size}px"><div class="ep-cube3d__box">${faces}</div></div><div class="ep-cube3d__controls">${buttons}</div></section>`;
+  }
+
   return defaultFrame(name, attrs, slots);
 }
 
@@ -574,6 +708,12 @@ function buildConfig(options, toc, headingIds) {
   tags.tabs = customTagSchema("tabs", { attributes: interactionAttributes }, options);
   tags.accordion = customTagSchema("accordion", { attributes: interactionAttributes }, options);
   tags.details = customTagSchema("details", { attributes: detailsAttributes }, options);
+  tags.scene = customTagSchema("scene", { attributes: sceneAttributes }, options);
+  tags.layer3d = customTagSchema("layer3d", { attributes: layer3dAttributes }, options);
+  tags.object3d = customTagSchema("object3d", { selfClosing: true, attributes: object3dAttributes }, options);
+  tags.flipcard = customTagSchema("flipcard", { attributes: flipcardAttributes }, options);
+  tags.carousel3d = customTagSchema("carousel3d", { attributes: carousel3dAttributes }, options);
+  tags.cube3d = customTagSchema("cube3d", { attributes: cube3dAttributes }, options);
   tags.mount = customTagSchema("mount", {
     selfClosing: true,
     attributes: { ...mountAttributes, widget: typedAttribute({ type: "string", required: true, matches: /^[a-z][a-z0-9-]{0,47}$/ }, "widget") }

@@ -137,7 +137,7 @@ function pageSeo(page, site, canonical, siteBaseUrl) {
 
 async function renderEngineStamp() {
   const digest = createHash("sha256");
-  for (const source of ["./build.js", "./content.js", "./html.js", "./markdown-parser.js", "./markdown.js", "./permalinks.js", "./theme-engine.js", "./accessibility.js", "./tabler-icons.js", "./runtime/language-detect.js"]) {
+  for (const source of ["./build.js", "./content.js", "./html.js", "./markdown-parser.js", "./markdown.js", "./permalinks.js", "./theme-engine.js", "./accessibility.js", "./tabler-icons.js", "./runtime/language-detect.js", "./color-system.js", "./components/spatial/config.js", "./components/spatial/component.js", "./components/spatial/manager.css", "./components/spatial/manager.js"]) {
     digest.update(await readFile(new URL(source, import.meta.url)));
   }
   return digest.digest("hex").slice(0, 16);
@@ -820,6 +820,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const sitemapPlugin = builtIns.sitemap;
   const tocPlugin = builtIns.toc;
   const dataSaverPlugin = builtIns.dataSaver;
+  const spatialPlugin = builtIns.spatial;
   const consentEnabled = consentPlugin.enabled;
   const rssEnabled = rssPlugin.enabled;
   const robotsEnabled = robotsPlugin.enabled;
@@ -869,7 +870,18 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const nextCache = {};
 
   // 2. 加载主题（含 extends 继承链、Token 覆盖与 Hooks）
-  const theme = await loadTheme(themesDir, config.theme?.name || "canvas", config.theme?.tokens, config.theme?.darkTokens, config.theme?.config);
+  const theme = await loadTheme(
+    themesDir,
+    config.theme?.name || "canvas",
+    config.theme?.tokens,
+    config.theme?.darkTokens,
+    {
+      ...(config.theme?.config || {}),
+      ...(config.theme?.palette ? { palette: config.theme.palette } : {}),
+      ...(config.theme?.primaryColor ? { primaryColor: config.theme.primaryColor } : {}),
+      ...(config.theme?.spatial ? { spatial: config.theme.spatial } : {})
+    }
+  );
   const siteComponents = await loadSiteComponents(config, cwd, theme);
   validateDesignTokens(theme.tokens, String(config.site?.title || config.site?.url || "site"));
   if (Object.keys(theme.darkTokens || {}).length) validateDesignTokens({ ...theme.tokens, ...theme.darkTokens }, `${String(config.site?.title || config.site?.url || "site")} (dark)`);
@@ -1145,6 +1157,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     translationGroups.set(doc.translationKey, group);
   }
   const usesTabs = [...posts, ...pages].some((doc) => doc.html.includes("data-ep-tabs="));
+  const spatialMarker = /data-ep-(?:scene|layer3d|object3d|flipcard|carousel3d|cube3d|tilt|motion|depth|parallax)=/;
+  const usesSpatial = Boolean(spatialPlugin?.enabled) && ((spatialPlugin.autoUpgradeTheme && theme.chain.includes("canvas")) || [...posts, ...pages].some((doc) => spatialMarker.test(doc.html)));
   const hasCodeBlocks = [...posts, ...pages].some((doc) => doc.html.includes("ep-code-bar"));
   const hasElementIcons = [...posts, ...pages].some((doc) => doc.html.includes("data-ep-icon="));
   const configuredIcons = Array.isArray(config.theme?.icons) ? config.theme.icons : [];
@@ -1169,7 +1183,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     runtimeAssets.push(file);
     return `/assets/${file}`;
   };
-  if (usesTabs || consentEnabled || siteSearchEnabled || dataSaverEnabled || hasTocPages || usesIcons) await mkdir(runtimeOut, { recursive: true });
+  if (usesTabs || usesSpatial || consentEnabled || siteSearchEnabled || dataSaverEnabled || hasTocPages || usesIcons) await mkdir(runtimeOut, { recursive: true });
   const runtimeUrls = {};
   if (usesIcons) {
     const requestedIcons = new Set([
@@ -1187,6 +1201,10 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     runtimeAssets.push(license);
   }
   if (usesTabs) runtimeUrls.primitives = await writeRuntime("primitives", new URL("./runtime/primitives.js", import.meta.url));
+  if (usesSpatial) {
+    runtimeUrls.spatial = await writeRuntime("spatial", spatialPlugin.runtimeScript);
+    runtimeUrls.spatialCss = await writeRuntime("spatial", spatialPlugin.runtimeStylesheet, "css");
+  }
   if (consentEnabled) {
     runtimeUrls.consent = await writeRuntime("consent", consentPlugin.runtimeScript);
     runtimeUrls.consentCss = await writeRuntime("consent", consentPlugin.runtimeStylesheet, "css");
@@ -1205,7 +1223,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     runtimeUrls.dataSaverCss = await writeRuntime("data-saver", dataSaverPlugin.runtimeStylesheet, "css");
   }
   const activeRuntimeAssets = new Set(runtimeAssets);
-  const builtInComponentAsset = /^(?:ep-icons\.[a-f0-9]{12}\.svg|ep-(?:tabler-icons\.[a-f0-9]{64}|search|consent|toc|sound|data-saver|data-saver-bootstrap|primitives)\.[a-f0-9]{12,64}\.(?:js|css))$/;
+  const builtInComponentAsset = /^(?:ep-icons\.[a-f0-9]{12}\.svg|ep-(?:tabler-icons\.[a-f0-9]{64}|search|consent|toc|sound|data-saver|data-saver-bootstrap|primitives|spatial)\.[a-f0-9]{12,64}\.(?:js|css))$/;
   try {
     for (const entry of await readdir(runtimeOut, { withFileTypes: true })) {
       if (entry.isFile() && builtInComponentAsset.test(entry.name) && !activeRuntimeAssets.has(entry.name)) {
@@ -1429,6 +1447,15 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       else componentRuntimeTags.push(`<script type="module" src="${asset.url}"></script>`);
     }
     if (runtimeUrls.icons) componentHeadTags.push(`<link rel="stylesheet" href="${escapeHtml(runtimeUrls.icons)}">`);
+    const pageUsesSpatial = usesSpatial && ((spatialPlugin.autoUpgradeTheme && theme.chain.includes("canvas")) || spatialMarker.test(html));
+    if (pageUsesSpatial) {
+      const spatialPageConfig = spatialPlugin.pageConfig(language, theme.spatial);
+      html = html.replace(/<html\b/i, `<html data-ep-spatial="true" data-ep-nav-3d="${spatialPageConfig.nav3d ? "true" : "false"}" data-ep-footer-3d="${spatialPageConfig.footer3d ? "true" : "false"}" data-ep-scroll-3d="${spatialPageConfig.scroll3d ? "true" : "false"}"`);
+      const spatialData = Buffer.from(JSON.stringify(spatialPageConfig), "utf8").toString("base64");
+      componentHeadTags.push(`<meta name="ep-spatial-config" content="${spatialData}">`);
+      componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.spatialCss}">`);
+      componentRuntimeTags.push(`<script defer src="${runtimeUrls.spatial}"></script>`);
+    }
     if (siteSearchEnabled) {
       const searchPageConfig = searchPlugin.pageConfig(language, defaultLanguage);
       const searchData = Buffer.from(JSON.stringify(searchPageConfig), "utf8").toString("base64");

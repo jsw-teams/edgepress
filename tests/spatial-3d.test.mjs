@@ -1,0 +1,153 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buildSite } from "../src/build.js";
+import { renderMarkdown } from "../src/content.js";
+import { deriveAccessibleThemeTokens } from "../src/color-system.js";
+import { validateDesignTokens } from "../src/accessibility.js";
+
+test("single-seed color derivation passes WCAG design token gate in light and dark modes across diverse hues", () => {
+  const seeds = ["#383da5", "#0f766e", "#b91c1c", "#ca8a04", "#7c3aed", "#1d4ed8"];
+  const harmonies = ["analogous", "complementary", "split-complementary", "triadic", "monochrome"];
+  for (const seed of seeds) {
+    for (const harmony of harmonies) {
+      const derived = deriveAccessibleThemeTokens({ seed, harmony });
+      assert.doesNotThrow(() => validateDesignTokens(derived.tokens, `${seed}-${harmony}-light`));
+      assert.doesNotThrow(() => validateDesignTokens({ ...derived.tokens, ...derived.darkTokens }, `${seed}-${harmony}-dark`));
+    }
+  }
+});
+
+test("zero-WebGL2 3D Markdown components and custom extensible attributes render safely", () => {
+  const md = `
+{% scene layout="split" lighting="neon" scroll3d=true %}
+{% layer3d z=48 %}
+{% object3d shape="custom:my-gear" material="custom:pearl" lighting="studio" hud=true height=360 caption="Custom Mesh" /%}
+{% /layer3d %}
+{% /scene %}
+
+{% flipcard title="Front" backTitle="Back" behavior="magnetic-float" %}
+{% slot name="front" %}Front side{% /slot %}
+{% slot name="back" %}Back side{% /slot %}
+{% /flipcard %}
+
+{% carousel3d radius=300 %}
+{% entry title="Slide A" %}A{% /entry %}
+{% entry title="Slide B" %}B{% /entry %}
+{% /carousel3d %}
+
+{% cube3d size=220 %}
+{% entry title="Face 1" %}1{% /entry %}
+{% entry title="Face 2" %}2{% /entry %}
+{% /cube3d %}
+`;
+  const { html } = renderMarkdown(md, { language: "zh-CN" });
+  assert.match(html, /data-ep-scene="true"/);
+  assert.match(html, /data-ep-scroll3d="true"/);
+  assert.match(html, /data-ep-shape="custom:my-gear"/);
+  assert.match(html, /data-ep-material="custom:pearl"/);
+  assert.match(html, /data-ep-3d-hud/);
+  assert.match(html, /data-ep-behavior="magnetic-float"/);
+  assert.match(html, /data-ep-carousel3d="true"/);
+  assert.match(html, /data-ep-cube3d="true"/);
+});
+
+test("invalid 3D enum values, unsafe model URLs, and out-of-range numeric attributes are rejected", () => {
+  assert.throws(() => renderMarkdown('{% object3d shape="invalid-mesh" /%}'));
+  assert.throws(() => renderMarkdown('{% object3d material="bad-mat" /%}'));
+  assert.throws(() => renderMarkdown('{% object3d src="javascript:alert(1)" /%}'));
+  assert.throws(() => renderMarkdown('{% object3d height=9999 /%}'));
+  assert.throws(() => renderMarkdown('{% entry behavior="Bad Behavior!" %}x{% /entry %}'));
+});
+
+test("spatial runtime has zero WebGL2 dependency and exposes Three.js-style EdgePress3D API", async () => {
+  const js = await readFile(new URL("../src/components/spatial/manager.js", import.meta.url), "utf8");
+  const css = await readFile(new URL("../src/components/spatial/manager.css", import.meta.url), "utf8");
+  assert.doesNotMatch(js, /getContext\(\s*["']webgl2?["']\s*\)/i);
+  assert.match(js, /window\.EdgePress3D\s*=\s*EdgePress3D/);
+  assert.match(js, /registerGeometry/);
+  assert.match(js, /registerMaterial/);
+  assert.match(js, /registerBehavior/);
+  assert.match(js, /class SoftwareRenderer/);
+  assert.doesNotMatch(css, /\.ep-scene\s*\{[^}]*overflow:\s*hidden/);
+  assert.doesNotMatch(css, /\.ep-carousel3d\s*\{[^}]*overflow:\s*hidden/);
+});
+
+test("Canvas static build derives accessible tokens from single seed and emits open spatial attributes", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ep-spatial-open-"));
+  try {
+    await mkdir(join(dir, "content"), { recursive: true });
+    await mkdir(join(dir, "pages/home"), { recursive: true });
+    await writeFile(join(dir, "pages/home/zh-cn.md"), `---\ntitle: 首页\n---\n{% object3d shape="mobius" material="glass" hud=true /%}\n`, "utf8");
+    await writeFile(join(dir, "content/hello.md"), `---\ntitle: Hello\ndate: 2026-12-20\n---\nBody\n`, "utf8");
+
+    await buildSite({
+      site: { title: "Demo", url: "https://example.org", language: "zh-CN", footer: "© 2026 Demo" },
+      theme: {
+        name: "canvas",
+        palette: { seed: "#0f766e", harmony: "triadic" },
+        spatial: { perspective: 1400, tiltMax: 12, nav3d: true, footer3d: true, scroll3d: true }
+      },
+      build: { pagesDir: "pages", outputDir: "dist" }
+    }, dir);
+
+    const html = await readFile(join(dir, "dist/index.html"), "utf8");
+    assert.match(html, /data-ep-spatial="true"/);
+    assert.match(html, /data-ep-nav-3d="true"/);
+    assert.match(html, /data-ep-footer-3d="true"/);
+    assert.match(html, /--ep-3d-perspective:\s*1400px/);
+    assert.doesNotMatch(html, /data-ep-spatial-preset=/);
+    assert.match(html, /ep-spatial\.[a-f0-9]+\.js/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("disabling spatial component omits spatial runtime assets from static build", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ep-spatial-off-"));
+  try {
+    await mkdir(join(dir, "content"), { recursive: true });
+    await writeFile(join(dir, "content/hello.md"), `---\ntitle: Hello\ndate: 2026-12-20\n---\nPlain page.\n`, "utf8");
+
+    await buildSite({
+      site: { title: "Plain", url: "https://example.org", language: "en", footer: "© 2026" },
+      theme: { name: "canvas" },
+      components: { spatial: false },
+      build: { outputDir: "dist" }
+    }, dir);
+
+    const html = await readFile(join(dir, "dist/index.html"), "utf8");
+    assert.doesNotMatch(html, /ep-spatial\.[a-f0-9]+\.js/);
+    assert.doesNotMatch(html, /data-ep-spatial="true"/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("Canvas ships Office Bear 3D extension, font-size zoom controls, and screen-reader live region", async () => {
+  const bearJs = await readFile(new URL("../themes/canvas/assets/office-bear-3d.js", import.meta.url), "utf8");
+  assert.match(bearJs, /registerScene\("office-bear"/);
+  assert.doesNotMatch(bearJs, /getContext\(\s*["']webgl/i);
+
+  const dir = await mkdtemp(join(tmpdir(), "ep-bear-a11y-"));
+  try {
+    await mkdir(join(dir, "content"), { recursive: true });
+    await writeFile(join(dir, "content/hello.md"), `---\ntitle: 办公黑熊\ndate: 2026-12-26\n---\n{% object3d shape="custom:office-bear" hud=true /%}\n`, "utf8");
+    await buildSite({
+      site: { title: "BearDemo", url: "https://example.org", language: "zh-CN", footer: "© 2026" },
+      theme: { name: "canvas", palette: { seed: "#383da5" } },
+      build: { outputDir: "dist" }
+    }, dir);
+    const html = await readFile(join(dir, "dist/index.html"), "utf8");
+    assert.match(html, /data-ep-font-controls/);
+    assert.match(html, /data-ep-font-dec/);
+    assert.match(html, /data-ep-font-inc/);
+    assert.match(html, /id="ep-sr-announcer"/);
+    assert.match(html, /aria-live="polite"/);
+    assert.match(html, /office-bear-3d\.[a-f0-9]+\.js/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

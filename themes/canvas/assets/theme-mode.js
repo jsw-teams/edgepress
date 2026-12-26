@@ -1,4 +1,6 @@
 (() => {
+  const __epBoot = () => {
+(() => {
   const root = document.documentElement;
   const key = "ep-theme-mode";
   const system = window.matchMedia?.("(prefers-color-scheme: dark)");
@@ -64,4 +66,9 @@
     if (event.key === key || event.key === null) setMode(event.newValue, false);
   });
   reflect();
+})();
+
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', __epBoot, { once: true });
+  else __epBoot();
 })();
