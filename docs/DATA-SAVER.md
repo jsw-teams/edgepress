@@ -1,30 +1,17 @@
 # Data saver
 
-Data saver is an optional, site-level component. It is configured outside the Markdown page and element tree, and writes only static HTML, CSS, and JavaScript. It does not create a page Worker or an edge-rendering function.
+Enable the loading choice in `site.config.js`:
 
 ```js
-export default {
-  components: {
-    dataSaver: {
-      enabled: true,
-      mode: "auto", // auto, low, or normal
-      labels: {
-        "zh-CN": {
-          dataSaverManualLoad: "加载媒体",
-          loadFullVersion: "加载完整版"
-        }
-      }
-    }
-  }
-};
+components: {
+  dataSaver: { enabled: true, slowAfterMs: 2800 }
+}
 ```
 
-Configure data-saving behavior and trusted vendor services in `site.config.js`.
+The lightweight HTML and its critical resources load first. The normal page appears as it arrives. If the browser has not finished its initial load by the configured threshold, a loading screen offers full loading or the text-first version. No choice is made from browser network hints. Escape continues with full loading. The threshold defaults to 3 seconds.
 
-When enabled, the build moves image `src`/`srcset`, video `src`/`poster`, audio `src`, source `src`/`srcset`, and iframe `src` values into inert `data-ep-media-*` attributes. The browser therefore cannot request those resources until the runtime restores them. In `auto` mode, the component checks `navigator.connection.saveData` and the `slow-2g`/`2g` hint where supported. An explicit low-data choice keeps media deferred. Turning Data saver off restores media; the reader can also press `Alt+Shift+D`. Explicit choices are saved locally per site.
+Choosing the text-first version keeps non-essential HTML media behind per-item controls and pauses automatic loading of the 3D stage. The reader can still load a particular scene. The explicit choice lasts for the current tab. The full-version button restores deferred resources in the current page.
 
-The full page has no persistent data saver control. If the browser has not finished loading after the configured delay, a temporary text-first option appears during loading and switches to low-data mode after reload. In low-data mode, image requests are deferred and the reader sees explicit placeholders with per-image load controls. A footer link restores the full version. Pages without JavaScript retain text and navigation and show localized direct links for eligible media URLs.
+The build marks important media with `data-ep-essential` or `fetchpriority="high"`. Keep the loading-stage poster small. Trusted browser modules that fetch their own heavy assets can wait for `window.EdgePressLoading?.ready` and skip automatic work if it resolves to `"low"`. Sites can omit the loading choice by leaving the component disabled.
 
-Media tagged with `data-ep-essential` or `fetchpriority="high"` stays available. The builder can defer media URLs it sees in the generated HTML. It cannot control trusted client modules that create media requests on their own, resources already fetched before the preference is known, or custom CSS backgrounds that a browser downloads before the low-data state applies. Low-data CSS disables non-essential backgrounds after its bootstrap runs; themes that rely on them should be checked for early requests. Measure the network requests on the target site and theme before promising a specific byte reduction.
-
-For Search and Consent, see [Built-in components and privacy limits](COMPONENTS.md).
+Without browser scripts, text and navigation remain available along with direct media links and any essential poster.

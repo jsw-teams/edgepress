@@ -3,12 +3,33 @@ import {
   GridHelper, Group, Line, LineBasicMaterial, Mesh, MeshBasicMaterial, MeshStandardMaterial, OctahedronGeometry, PerspectiveCamera, Points, PointsMaterial, Raycaster, Spherical, Vector2,
   QuadraticBezierCurve3, RingGeometry, Scene, TorusGeometry, Vector3, WebGLRenderer
 } from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const overview = new Vector3(9.6, 9.8, 14.3);
 const centers = [[-3.2, 0, .9], [2.7, .65, -.9], [-.65, .1, -4.45]];
-const palettes = [0x68ead8, 0xced0ff, 0xffc997];
 
-function architecture(scene) {
+function batchStaticMeshes(group) {
+  const materials = new Map();
+  for (const object of [...group.children]) {
+    if (!object.isMesh || object.userData.reactive) continue;
+    object.updateMatrix();
+    object.geometry.applyMatrix4(object.matrix);
+    const geometry = object.geometry.index ? object.geometry.toNonIndexed() : object.geometry;
+    if (geometry !== object.geometry) object.geometry.dispose();
+    const list = materials.get(object.material) ?? [];
+    list.push(geometry);
+    materials.set(object.material, list);
+    group.remove(object);
+  }
+  for (const [material, parts] of materials) {
+    const merged = mergeGeometries(parts);
+    merged.computeBoundingSphere();
+    for (const part of parts) part.dispose();
+    group.add(new Mesh(merged, material));
+  }
+}
+
+function architecture(scene, palettes) {
   const landmarks = [];
   const edge = new MeshStandardMaterial({ color: 0x252d54, roughness: .52, metalness: .38 });
   const soil = new MeshStandardMaterial({ color: 0x5661a0, roughness: .66 });
@@ -40,8 +61,10 @@ function architecture(scene) {
 
     const halo = mesh(deck, new RingGeometry(width * 1.1, width * 1.12, 72), light, 0, .03, 0);
     halo.rotation.x = -Math.PI / 2;
+    halo.userData.reactive = true;
     const beacon = mesh(tower, new OctahedronGeometry(.16), light, 0, 2.15, 0);
     beacon.visible = false;
+    beacon.userData.reactive = true;
     landmarks.push({ position: island.position, halo, island, foundation, tower, light, beacon });
 
     for (let facet = 0; facet < 6; facet++) {
@@ -82,6 +105,7 @@ function architecture(scene) {
       mesh(deck, new CylinderGeometry(.04, .07, .25, 6), structure, Math.cos(angle) * radius, .2, Math.sin(angle) * radius);
       mesh(deck, new BoxGeometry(.105, .06, .105), light, Math.cos(angle) * radius, .35, Math.sin(angle) * radius);
     }
+    for (const layer of [foundation, deck, tower]) batchStaticMeshes(layer);
   });
 
   const routes = [];
@@ -116,8 +140,8 @@ function architecture(scene) {
 export function mountWorld(figure) {
   const viewport = figure.querySelector("[data-world-viewport]");
   const scene = new Scene();
-  const renderer = new WebGLRenderer({ alpha: true, antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.65));
+  const saver = document.documentElement.dataset.epDataSaver === "low";
+  const renderer = new WebGLRenderer({ alpha: true, antialias: !saver, powerPreference: "low-power" });
   renderer.domElement.setAttribute("aria-hidden", "true");
   renderer.domElement.style.display = "block";
   viewport.append(renderer.domElement);
@@ -128,7 +152,9 @@ export function mountWorld(figure) {
   const fill = new DirectionalLight(0x9894ff, 1.55);
   fill.position.set(6, 3, -6);
   scene.add(key, fill, new AmbientLight(0xc2d1ff, .9));
-  const { landmarks, routes } = architecture(scene);
+  const { changed, palette } = JSON.parse(figure.dataset.worldStatus);
+  const palettes = palette.map((color) => Number.parseInt(color.slice(1), 16));
+  const { landmarks, routes } = architecture(scene, palettes);
   const tracer = new Mesh(new OctahedronGeometry(.12), new MeshBasicMaterial());
   tracer.visible = false;
   scene.add(tracer);
@@ -139,7 +165,6 @@ export function mountWorld(figure) {
   const reset = figure.querySelector("[data-world-reset]");
   const explode = figure.querySelector("[data-world-explode]");
   const announcement = figure.querySelector("[role=status]");
-  const { changed } = JSON.parse(figure.dataset.worldStatus);
   const cameraGoal = overview.clone();
   const targetGoal = target.clone();
   camera.position.copy(cameraGoal);
@@ -150,6 +175,9 @@ export function mountWorld(figure) {
   let signalStart = -Infinity;
   let frame = 0;
   let previousTime = 0;
+  let visible = true;
+  const maxPixels = saver ? 470000 : 1100000;
+  let pendingHover = null;
 
   function draw() {
     camera.lookAt(target);
@@ -157,11 +185,16 @@ export function mountWorld(figure) {
   }
 
   function schedule() {
-    if (!frame) frame = requestAnimationFrame(update);
+    if (!frame && visible && !document.hidden) frame = requestAnimationFrame(update);
   }
 
   function update(now) {
     frame = 0;
+    if (!visible || document.hidden) return;
+    if (pendingHover) {
+      highlight(hit(pendingHover), false);
+      pendingHover = null;
+    }
     const still = reducedMotion.matches;
     const elapsed = Math.min(32, now - previousTime || 16);
     previousTime = now;
@@ -199,11 +232,25 @@ export function mountWorld(figure) {
     camera.aspect = width / height;
     camera.fov = camera.aspect < 1 ? 49 : 37;
     camera.updateProjectionMatrix();
+    const ratio = Math.min(devicePixelRatio || 1, saver ? 1 : 1.55, Math.sqrt(maxPixels / (width * height)));
+    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
-    draw();
+    schedule();
   }
   resize();
   new ResizeObserver(resize).observe(viewport);
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    if (visible) schedule();
+    else {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      pendingHover = null;
+    }
+  }).observe(figure);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) schedule();
+  });
 
   function focus(index) {
     selected = index;
@@ -242,14 +289,16 @@ export function mountWorld(figure) {
     return islands.indexOf(object);
   }
 
-  function highlight(index) {
+  function highlight(index, redraw = true) {
     if (hovered === index) return;
     hovered = index;
     stations.forEach((station, i) => station.toggleAttribute("data-world-highlight", index === i));
     viewport.style.cursor = index < 0 ? "" : "pointer";
-    schedule();
+    if (redraw) schedule();
   }
 
+  const orbit = new Spherical();
+  const orbitOffset = new Vector3();
   let gesture;
   viewport.addEventListener("pointerdown", (event) => {
     if (!event.isPrimary || event.button !== 0) return;
@@ -257,7 +306,8 @@ export function mountWorld(figure) {
   });
   viewport.addEventListener("pointermove", (event) => {
     if (!gesture || event.pointerId !== gesture.id) {
-      highlight(hit(event));
+      pendingHover = event;
+      schedule();
       return;
     }
     const dx = event.clientX - gesture.x;
@@ -271,7 +321,7 @@ export function mountWorld(figure) {
       targetGoal.copy(target);
       cameraGoal.copy(camera.position);
     }
-    const orbit = new Spherical().setFromVector3(cameraGoal.clone().sub(targetGoal));
+    orbit.setFromVector3(orbitOffset.copy(cameraGoal).sub(targetGoal));
     orbit.theta -= dx * .009;
     orbit.phi = Math.max(.3, Math.min(1.38, orbit.phi - dy * .009));
     cameraGoal.setFromSpherical(orbit).add(targetGoal);
@@ -288,6 +338,7 @@ export function mountWorld(figure) {
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) viewport.addEventListener(type, finish);
   viewport.addEventListener("pointerleave", () => {
     if (!gesture?.moving) gesture = null;
+    pendingHover = null;
     highlight(-1);
   });
 

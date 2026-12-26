@@ -206,6 +206,7 @@
     reset.addEventListener("click", () => {
       try {
         for (const key of ["ep-theme-mode", "ep-language-choice", "edgepress-data-saver:" + config.siteId, storageKey]) localStorage.removeItem(key);
+        sessionStorage.removeItem("edgepress-data-saver:" + config.siteId);
         location.reload();
       } catch {
         saveStatus.hidden = false;
@@ -216,14 +217,13 @@
   }
   function showSettings() {
     if (!config.noticeOnly) return;
-    const stored = key => { try { return localStorage.getItem(key); } catch { return null; } };
     const mode = document.documentElement.dataset.themeMode;
     const theme = mode === "dark" ? label("Dark","深色","深色") : mode === "light" ? label("Light","亮色","亮色") : label("System","跟随系统","跟隨系統");
     const language = config.displayLanguage;
     const site = values.get("site-settings");
     if (site) site.textContent = language ? language + (zh ? "，" : ", ") + theme : theme;
     const saver = values.get("data-saver");
-    if (saver) saver.textContent = ({low:label("On","开启","開啟"),normal:label("Full","完整加载","完整載入")})[stored("edgepress-data-saver:" + config.siteId)] || label("Auto","自动","自動");
+    if (saver) saver.textContent = ({low:label("On","开启","開啟"),normal:label("Full","完整加载","完整載入")})[document.documentElement.dataset.epDataSaver] || label("Auto","自动","自動");
     const notice = values.get("edgepress-consent-storage");
     if (notice) notice.textContent = decisionMade ? label("Until ","有效至 ","有效至 ") + new Date(record.expiresAt).toLocaleDateString(document.documentElement.lang || undefined) : label("New","首次查看","首次查看");
   }

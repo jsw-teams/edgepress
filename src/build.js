@@ -1455,9 +1455,12 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       componentRuntimeTags.push(tocHtml, `<script defer src="${runtimeUrls.toc}"></script>`);
     }
     if (dataSaverEnabled) {
-      componentHeadTags.push(`<meta name="ep-data-saver-config" content="${pageDataSaver.data}">`);
+      const { loadingFallbackTitle, loadingFallbackMessage, tryDataSaver, loadFullVersion } = dataSaverLabels;
+      const choice = `<dialog class="ep-data-saver-fallback" data-ep-loading-choice aria-label="${escapeHtml(loadingFallbackTitle)}" aria-describedby="ep-loading-description"><div><h2 id="ep-loading-title">${escapeHtml(loadingFallbackTitle)}</h2><p id="ep-loading-description">${escapeHtml(loadingFallbackMessage)}</p></div><div class="ep-loading-actions"><button type="button" data-ep-load-full autofocus>${escapeHtml(loadFullVersion)}</button><button type="button" data-ep-load-low>${escapeHtml(tryDataSaver)}</button></div></dialog>`;
+      html = html.replace(/<body(?:\s[^>]*)?>/i, (body) => body + choice);
+      html = html.replace(/<head(?:\s[^>]*)?>(?:\s*<meta\s+charset=[^>]+>)?/i, (head) => head +
+        `<meta name="ep-data-saver-config" content="${pageDataSaver.data}"><script async src="${runtimeUrls.dataSaverBootstrap}"></script>`);
       componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.dataSaverCss}">`);
-      componentRuntimeTags.push(`<script defer src="${runtimeUrls.dataSaverBootstrap}"></script>`);
       componentRuntimeTags.push(`<script defer src="${runtimeUrls.dataSaver}"></script>`);
     }
     if (componentHeadTags.length) html = html.replace(/<\/head\s*>/i, `${componentHeadTags.join("\n")}\n</head>`);

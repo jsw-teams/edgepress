@@ -15,7 +15,10 @@ const worldLabels = {
 };
 
 function world(settings, { attrs, body, language, html, escapeHtml }) {
-  const { places = [], poster, reset, labels = {} } = settings ?? {};
+  const locale = String(language || "en").toLowerCase();
+  const family = localeFamily(language);
+  const translated = settings?.locales?.[locale] ?? settings?.locales?.[family];
+  const { places = [], poster, reset, palette, activation, labels = {} } = { ...settings, ...translated };
   if (!attrs.label?.trim() || !Array.isArray(places) || places.length !== 3) {
     throw new Error("A scene-3d world requires a label and three destinations");
   }
@@ -25,7 +28,10 @@ function world(settings, { attrs, body, language, html, escapeHtml }) {
     }
     return { label, href, description };
   });
-  const family = localeFamily(language);
+  const colors = palette ?? ["#94fae9", "#d6ccff", "#ffdab1"];
+  if (!Array.isArray(colors) || colors.length !== 3 || !colors.every((color) => /^#[a-f0-9]{6}$/i.test(color))) {
+    throw new Error("Scene palette must contain three six-digit hex colors");
+  }
   const [load, loading, unavailable] = names[family];
   const [navigation, overview, explode, assemble, enter, controlsHint, changed] = worldLabels[family];
   if (poster && !/^\/(?!\/)[\w./%~-]+\.(?:webp|png|jpe?g)$/i.test(poster)) throw new Error("Scene poster must be a site-relative image");
@@ -40,7 +46,8 @@ function world(settings, { attrs, body, language, html, escapeHtml }) {
   const text = (name, fallback) => escapeHtml(labels[name] || fallback);
   return html("figure", {
     class: "ep-world", "data-ep-component": "scene-3d", "data-scene-world": "",
-    "aria-label": attrs.label, "data-world-status": JSON.stringify({ loading, unavailable, changed })
+    "aria-label": attrs.label, "data-world-manual": activation === "manual" ? "" : null, "data-world-status": JSON.stringify({ loading, unavailable, changed, palette: colors }),
+    style: colors.map((color, index) => `--world-station-${index}: ${color}`).join(";")
   }, [
     html("div", { class: "ep-world-viewport", "data-world-viewport": "", "aria-hidden": "true" }, preview),
     html("div", { class: "ep-world-console" }, [

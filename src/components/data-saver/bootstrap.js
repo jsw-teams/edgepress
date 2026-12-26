@@ -1,45 +1,69 @@
 (() => {
   const meta = document.querySelector('meta[name="ep-data-saver-config"]');
   if (!meta) return;
+  let config;
   try {
-    const bytes = Uint8Array.from(atob(meta.content), (char) => char.charCodeAt(0));
-    const config = JSON.parse(new TextDecoder().decode(bytes));
-    const key = `edgepress-data-saver:${String(config.siteId || location.hostname)}`;
-    let preference = config.mode;
-    try {
-      const saved = localStorage.getItem(key);
-      if (saved === "low" || saved === "normal") preference = saved;
-    } catch {}
-    const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-    const low = preference === "low" || (preference === "auto" && (connection?.saveData === true || /^(?:slow-2g|2g)$/i.test(connection?.effectiveType || "")));
-    document.documentElement.dataset.epDataSaver = low ? "low" : "normal";
+    config = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(meta.content), (char) => char.charCodeAt(0))));
+  } catch { return; }
 
-    let settled = document.readyState === "complete";
-    let fallback = null;
-    const removeFallback = () => { settled = true; fallback?.remove(); fallback = null; };
-    window.addEventListener("load", removeFallback, { once: true });
-    const delay = Math.max(1500, Math.min(15000, Number(config.fallbackAfterMs) || 4500));
-    setTimeout(() => {
-      if (settled || !low || document.readyState === "complete" || !document.body || document.querySelector("[data-ep-saving-fallback]")) return;
-      fallback = document.createElement("aside");
-      fallback.className = "ep-data-saver-fallback";
-      fallback.dataset.epSavingFallback = "";
-      fallback.setAttribute("role", "status");
-      const copy = document.createElement("div");
-      const title = document.createElement("strong");
-      title.textContent = config.loadingFallbackTitle;
-      const message = document.createElement("span");
-      message.textContent = config.loadingFallbackMessage;
-      copy.append(title, message);
-      const action = document.createElement("button");
-      action.type = "button";
-      action.textContent = config.tryDataSaver;
-      action.addEventListener("click", () => {
-        try { localStorage.setItem(key, "low"); } catch {}
-        location.reload();
-      });
-      fallback.append(copy, action);
-      document.body.append(fallback);
-    }, delay);
+  const key = `edgepress-data-saver:${config.siteId || location.hostname}`;
+  let release;
+  const ready = new Promise((resolve) => { release = resolve; });
+  const root = document.documentElement;
+  let dialog;
+  let timer;
+  let settled = false;
+
+  function finish(mode) {
+    if (!settled) {
+      settled = true;
+      clearTimeout(timer);
+      if (dialog?.open) dialog.close();
+      release(mode);
+    }
+    if (root.dataset.epDataSaver === mode) return;
+    root.dataset.epDataSaver = mode;
+    try {
+      if (mode === "low") sessionStorage.setItem(key, "low");
+      else sessionStorage.removeItem(key);
+    } catch {}
+    window.dispatchEvent(new CustomEvent("ep:loading-mode", { detail: mode }));
+  }
+  window.EdgePressLoading = { ready, loadFull: () => finish("normal") };
+  try {
+    if (sessionStorage.getItem(key) === "low") {
+      finish("low");
+      return;
+    }
   } catch {}
+
+  function complete() {
+    if (!settled && !dialog?.open) finish("normal");
+  }
+  if (document.readyState === "complete") {
+    complete();
+    return;
+  }
+  root.dataset.epDataSaver = "pending";
+  window.addEventListener("load", complete, { once: true });
+
+  function offer() {
+    if (settled) return;
+    dialog = document.querySelector("[data-ep-loading-choice]");
+    if (!dialog || typeof dialog.showModal !== "function") {
+      if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", offer, { once: true });
+      else finish("normal");
+      return;
+    }
+    dialog.querySelector("[data-ep-load-low]").addEventListener("click", () => finish("low"), { once: true });
+    dialog.querySelector("[data-ep-load-full]").addEventListener("click", () => finish("normal"), { once: true });
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      finish("normal");
+    }, { once: true });
+    dialog.showModal();
+  }
+
+  // Include time spent getting the HTML, even if this bootstrap loaded late.
+  timer = setTimeout(offer, Math.max(0, config.slowAfterMs - performance.now()));
 })();

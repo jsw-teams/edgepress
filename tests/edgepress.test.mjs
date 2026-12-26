@@ -79,38 +79,59 @@ test("tilde code fences are preserved and code is escaped", () => {
   assert.match(html, /&lt;script&gt;/);
 });
 
-test("the slow-load notice waits for an explicit weak-network or data-saving signal", async () => {
+test("the loading screen offers a choice only after a slow load and never selects low automatically", async () => {
   const source = await readFile(new URL("../src/components/data-saver/bootstrap.js", import.meta.url), "utf8");
-  const execute = (saveData, effectiveType) => {
-    const timers = [];
-    const children = [];
-    const config = {
-      siteId: "fixture.example", mode: "auto", fallbackAfterMs: 1,
-      loadingFallbackTitle: "Still loading", loadingFallbackMessage: "Taking longer",
-      tryDataSaver: "Use less data"
+  const run = ({ complete = false, stored = null } = {}) => {
+    const listeners = {};
+    const buttons = {};
+    const writes = [];
+    const meta = { content: Buffer.from(JSON.stringify({ siteId: "fixture", slowAfterMs: 800 })).toString("base64") };
+    const root = { dataset: {} };
+    const dialog = {
+      open: false,
+      showModal() { this.open = true; },
+      close() { this.open = false; },
+      querySelector(selector) { return { addEventListener(_, fn) { buttons[selector] = fn; } }; },
+      addEventListener() {}
     };
-    const meta = { content: Buffer.from(JSON.stringify(config)).toString("base64") };
-    const element = (tag) => ({ tag, children: [], dataset: {}, addEventListener() {}, setAttribute() {}, append(...nodes) { this.children.push(...nodes); }, remove() {} });
-    const body = { append(node) { children.push(node); } };
+    let timer;
+    const window = { addEventListener(name, fn) { listeners[name] = fn; }, dispatchEvent() {} };
     runInNewContext(source, {
-      atob, TextDecoder,
+      atob, TextDecoder, CustomEvent: class {},
       document: {
-        readyState: "loading", body, documentElement: { dataset: {} },
-        querySelector: (selector) => selector === 'meta[name="ep-data-saver-config"]' ? meta : null,
-        createElement: element
+        readyState: complete ? "complete" : "interactive", documentElement: root,
+        querySelector: (selector) => selector.startsWith("meta") ? meta : dialog
       },
-      navigator: { connection: { saveData, effectiveType } },
-      window: { addEventListener() {} },
-      localStorage: { getItem() { return null; }, setItem() {} },
-      location: { hostname: "fixture.example", reload() {} },
-      setTimeout(callback) { timers.push(callback); }
+      window, navigator: { connection: { saveData: true, effectiveType: "2g" } },
+      performance: { now: () => 0 },
+      sessionStorage: { getItem: () => stored, setItem: (_, mode) => writes.push(mode), removeItem() {} },
+      location: { hostname: "fixture" },
+      setTimeout(callback) { timer = callback; }, clearTimeout() { timer = undefined; }
     });
-    for (const timer of timers) timer();
-    return children;
+    return { root, dialog, writes, window, buttons, tick: () => timer?.(), load: () => listeners.load?.() };
   };
-  assert.equal(execute(false, "4g").length, 0);
-  assert.equal(execute(true, "4g").length, 1);
-  assert.equal(execute(false, "2g").length, 1);
+  const fast = run();
+  fast.load();
+  fast.tick();
+  assert.equal(fast.dialog.open, false);
+  assert.equal(await fast.window.EdgePressLoading.ready, "normal");
+  const slow = run();
+  slow.tick();
+  slow.load();
+  assert.equal(slow.dialog.open, true);
+  assert.equal(slow.root.dataset.epDataSaver, "pending");
+  assert.deepEqual(slow.writes, []);
+  slow.buttons["[data-ep-load-low]"]();
+  slow.load();
+  assert.equal(slow.root.dataset.epDataSaver, "low");
+  assert.equal(slow.dialog.open, false);
+  assert.equal(await slow.window.EdgePressLoading.ready, "low");
+  assert.deepEqual(slow.writes, ["low"]);
+  const continueFull = run();
+  continueFull.tick();
+  continueFull.buttons["[data-ep-load-full]"]();
+  assert.equal(await continueFull.window.EdgePressLoading.ready, "normal");
+  assert.equal(await run({ stored: "low" }).window.EdgePressLoading.ready, "low");
 });
 
 test("static build keeps SEO, language alternates, media previews, and no editor payload", async () => {
@@ -136,7 +157,7 @@ test("static build keeps SEO, language alternates, media previews, and no editor
       site: { ...baseConfig.site, title: "Fixture", url: "https://fixture.example", language: "en", description: "A test site" },
       theme: { name: "canvas" },
       i18n: { defaultLanguage: "en", autoDetect: true },
-      components: { search: { enabled: false }, rss: { enabled: false }, sitemap: { enabled: true }, toc: { enabled: false }, consent: false, dataSaver: { enabled: true, mode: "auto" } },
+      components: { search: { enabled: false }, rss: { enabled: false }, sitemap: { enabled: true }, toc: { enabled: false }, consent: false, dataSaver: { enabled: true, slowAfterMs: 800 } },
       build: { ...baseConfig.build, contentDir, pagesDir, themesDir, outputDir, cacheDir, staticDir: null, assetsDir: null, incremental: false }
     };
     await buildSite(config, root);

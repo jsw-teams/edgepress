@@ -1,7 +1,7 @@
 {
   "name": "canvas",
   "displayName": "EdgePress Canvas",
-  "version": "2026.12.39",
+  "version": "2026.12.40",
   "description": "A spatial theme with layered surfaces and a configurable stage for interactive content.",
   "slots": [
     "beforeHeader",

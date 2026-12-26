@@ -28,6 +28,7 @@ export default {
   components: {
     consent: { enabled: true },
     toc: { enabled: true },
+    dataSaver: { enabled: true, slowAfterMs: 2800 },
     scene3d: {
       world: {
         poster: "/canvas-world.webp",

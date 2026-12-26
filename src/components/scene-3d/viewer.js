@@ -16,7 +16,8 @@ async function createObject({ shape, color, model }) {
 
 export async function mountScene(figure, settings) {
   const viewport = figure.querySelector("[data-scene-viewport]");
-  const renderer = new WebGLRenderer({ alpha: true, antialias: true });
+  const saver = document.documentElement.dataset.epDataSaver === "low";
+  const renderer = new WebGLRenderer({ alpha: true, antialias: !saver, powerPreference: "low-power" });
   let object;
   try {
     object = await createObject(settings);
@@ -40,7 +41,6 @@ export async function mountScene(figure, settings) {
   const key = new DirectionalLight(0xffffff, 2.5);
   key.position.set(3, 4, 5);
   scene.add(pivot, key, new AmbientLight(0xffffff, 1.4));
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.domElement.setAttribute("aria-hidden", "true");
   viewport.append(renderer.domElement);
 
@@ -55,6 +55,7 @@ export async function mountScene(figure, settings) {
     if (width <= 0 || height <= 0) return;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, saver ? 1 : 1.55, Math.sqrt(950000 / (width * height))));
     renderer.setSize(width, height, false);
     draw();
   });

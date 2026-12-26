@@ -53,9 +53,9 @@
   pointer-events: auto;
 }
 .ep-world-console-main { display: grid; gap: .6rem; }
-.ep-world[data-world-selection="0"] { --world-accent: #94fae9; }
-.ep-world[data-world-selection="1"] { --world-accent: #d6ccff; }
-.ep-world[data-world-selection="2"] { --world-accent: #ffdab1; }
+.ep-world[data-world-selection="0"] { --world-accent: var(--world-station-0); }
+.ep-world[data-world-selection="1"] { --world-accent: var(--world-station-1); }
+.ep-world[data-world-selection="2"] { --world-accent: var(--world-station-2); }
 .ep-world-hint { margin: 0; font-size: .77rem; color: #c9d1ee; }
 .ep-world-links, .ep-world-stations, .ep-world-tools { display: flex; flex-wrap: wrap; gap: .4rem; }
 .ep-world-console :is(a, button) {
@@ -73,9 +73,9 @@
   text-decoration: none;
 }
 .ep-world-stations button { --station-color: #a7b8ff; }
-.ep-world-stations button:nth-child(1) { --station-color: #94fae9; }
-.ep-world-stations button:nth-child(2) { --station-color: #d6ccff; }
-.ep-world-stations button:nth-child(3) { --station-color: #ffdab1; }
+.ep-world-stations button:nth-child(1) { --station-color: var(--world-station-0); }
+.ep-world-stations button:nth-child(2) { --station-color: var(--world-station-1); }
+.ep-world-stations button:nth-child(3) { --station-color: var(--world-station-2); }
 .ep-world-stations button::before { content: ""; inline-size: .46rem; block-size: .46rem; border: 1px solid var(--station-color); transform: rotate(45deg); }
 .ep-world-console :is(a, button):hover, .ep-world-stations button[data-world-highlight] { background: #293b62; border-color: var(--station-color, #d2dafa); }
 .ep-world-stations button[aria-pressed="true"] { background: var(--station-color); border-color: var(--station-color); color: #151c31; }
@@ -94,4 +94,14 @@
   .ep-world-console { grid-template-columns: minmax(0, 1fr); }
   .ep-world-console :is(a, button) { min-block-size: 2.75rem; }
   .ep-world-detail { grid-row: 1; }
+}
+
+html[data-ep-data-saver="low"] .ep-world:not([data-world-ready]):not(:has(.ep-world-poster)),
+.ep-world[data-world-manual]:not([data-world-ready]):not(:has(.ep-world-poster)) {
+  min-block-size: 0;
+  padding: .3rem;
+  background: #151e39;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ep-world:not([data-world-ready]):not(:has(.ep-world-poster)) { min-block-size: 0; padding: .3rem; background: #151e39; }
 }

@@ -1,146 +1,110 @@
 (() => {
   const meta = document.querySelector('meta[name="ep-data-saver-config"]');
   if (!meta) return;
-  let config;
+  let labels;
   try {
-    const bytes = Uint8Array.from(atob(meta.content), (char) => char.charCodeAt(0));
-    config = JSON.parse(new TextDecoder().decode(bytes));
+    labels = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(meta.content), (char) => char.charCodeAt(0))));
   } catch { return; }
 
-  const labels = config;
-  const key = `edgepress-data-saver:${String(config.siteId || location.hostname)}`;
-  const deferred = [...document.querySelectorAll("[data-ep-media-src], [data-ep-media-srcset], [data-ep-media-poster]")];
-  let preference = ["auto", "low", "normal"].includes(config.mode) ? config.mode : "auto";
-  try {
-    const saved = localStorage.getItem(key);
-    if (saved === "low" || saved === "normal") preference = saved;
-  } catch {}
-  const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-  const shouldSave = () => preference === "low" || (preference === "auto" && (connection?.saveData === true || /^(?:slow-2g|2g)$/i.test(connection?.effectiveType || "")));
-
-  function mediaGroup(element) {
-    if (element.matches("img")) return element.closest("picture") || element;
-    return element;
+  const groups = new Map();
+  const attributes = [["src", "epMediaSrc"], ["srcset", "epMediaSrcset"], ["poster", "epMediaPoster"]];
+  for (const element of document.querySelectorAll("[data-ep-media-src], [data-ep-media-srcset], [data-ep-media-poster]")) {
+    const root = element.closest("picture, video, audio") || element;
+    if (!groups.has(root)) groups.set(root, { root, elements: [] });
+    groups.get(root).elements.push(element);
   }
 
-  function addImagePlaceholder(image) {
-    if (!image.matches("img") || image.dataset.epMediaPlaceholder) return;
-    image.dataset.epMediaPlaceholder = "true";
-    image.classList.add("ep-media-deferred");
+  function restore(group) {
+    const { root, elements } = group;
+    if (group.loaded) return;
+    group.loaded = true;
+    const image = root.matches("picture") ? root.querySelector("img") : root.matches("img") ? root : null;
+    if (image && !group.watching) {
+      group.watching = true;
+      image.addEventListener("error", () => {
+        group.loaded = false;
+        root.removeAttribute("data-ep-media-loaded");
+        root.dataset.epMediaError = "";
+        for (const element of elements) {
+          for (const [attribute, name] of attributes) if (element.dataset[name]) element.removeAttribute(attribute);
+        }
+        offer(group);
+        group.placeholder.hidden = false;
+        group.placeholder.dataset.epMediaError = "";
+        group.label.textContent = labels.mediaFailed;
+        group.load.textContent = labels.mediaRetry;
+      });
+      image.addEventListener("load", () => {
+        delete root.dataset.epMediaError;
+        if (group.placeholder) group.placeholder.hidden = true;
+      });
+    }
+    for (const element of elements) {
+      for (const [attribute, name] of attributes) {
+        if (element.dataset[name] && !element.hasAttribute(attribute)) element.setAttribute(attribute, element.dataset[name]);
+      }
+      element.dataset.epMediaLoaded = "";
+    }
+    root.dataset.epMediaLoaded = "";
+    if (group.placeholder) group.placeholder.hidden = true;
+  }
 
+  function offer(group) {
+    if (group.placeholder || group.loaded) return;
+    const { root } = group;
+    const picture = root.matches("picture") ? root.querySelector("img") : root;
+    const description = picture?.alt || root.title;
     const placeholder = document.createElement("span");
     placeholder.className = "ep-media-placeholder";
-    placeholder.hidden = true;
-    placeholder.setAttribute("role", "group");
-    const description = document.createElement("span");
-    description.className = "ep-media-placeholder-label";
-    description.textContent = image.alt ? `${labels.mediaDeferred}: ${image.alt}` : labels.mediaDeferred;
+    const label = document.createElement("span");
+    label.className = "ep-media-placeholder-label";
+    label.textContent = description ? `${labels.mediaDeferred}: ${description}` : labels.mediaDeferred;
     const load = document.createElement("button");
     load.type = "button";
     load.className = "ep-media-load";
     load.textContent = labels.dataSaverManualLoad;
-    load.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      const group = mediaGroup(image);
-      if (image.classList.contains("ep-media-failed")) {
-        for (const element of deferred) {
-          if (element !== image && !group.contains(element)) continue;
-          for (const attribute of ["src", "srcset"]) element.removeAttribute(attribute);
-        }
-        image.classList.remove("ep-media-failed");
-        delete image.dataset.epMediaLoaded;
-      }
-      restoreMedia(image);
-    });
-    placeholder.append(description, load);
-
-    const width = Number(image.getAttribute("width"));
-    const height = Number(image.getAttribute("height"));
-    const rect = image.getBoundingClientRect();
+    load.addEventListener("click", () => restore(group));
+    placeholder.append(label, load);
+    const width = Number(picture?.getAttribute("width"));
+    const height = Number(picture?.getAttribute("height"));
     if (width > 0 && height > 0) placeholder.style.aspectRatio = `${width} / ${height}`;
-    else if (rect.width > 0 && rect.height > 0) placeholder.style.aspectRatio = `${rect.width} / ${rect.height}`;
     if (width > 0) placeholder.style.setProperty("--ep-media-width", `${width}px`);
-
-    const group = mediaGroup(image);
-    const link = group.parentElement?.closest("a");
-    (link && link.contains(group) ? link : group).insertAdjacentElement("afterend", placeholder);
-    image._epPlaceholder = placeholder;
-    image.addEventListener("load", () => {
-      image.classList.remove("ep-media-failed");
-      placeholder.hidden = true;
-      description.textContent = image.alt ? `${labels.mediaDeferred}: ${image.alt}` : labels.mediaDeferred;
-    });
-    image.addEventListener("error", () => {
-      image.classList.add("ep-media-failed");
-      placeholder.hidden = false;
-      description.textContent = labels.mediaFailed;
-      load.textContent = labels.mediaRetry;
-    });
+    (root.closest("a") || root).insertAdjacentElement("afterend", placeholder);
+    group.placeholder = placeholder;
+    group.label = label;
+    group.load = load;
+    root.dataset.epMediaDeferred = "";
   }
 
-  function showDeferredImages() {
-    for (const element of deferred) {
-      if (!element.matches("img")) continue;
-      addImagePlaceholder(element);
-      if (!element.dataset.epMediaLoaded) element._epPlaceholder.hidden = false;
-    }
-  }
-
-  for (const element of deferred) if (element.matches("img")) addImagePlaceholder(element);
-
-  function restoreMedia(target = null) {
-    const refresh = new Set();
-    const targetGroup = target ? mediaGroup(target) : null;
-    for (const element of deferred) {
-      if (target && element !== target && (!targetGroup || !targetGroup.contains(element))) continue;
-      for (const [attribute, keyName] of [["src", "epMediaSrc"], ["srcset", "epMediaSrcset"], ["poster", "epMediaPoster"]]) {
-        const value = element.dataset[keyName];
-        if (value && !element.hasAttribute(attribute)) element.setAttribute(attribute, value);
-      }
-      if (element.matches("video, audio")) {
-        if (!element.hasAttribute("preload")) element.setAttribute("preload", "none");
-        refresh.add(element);
-      } else if (element.matches("source")) {
-        const parent = element.closest("video, audio");
-        if (parent) refresh.add(parent);
-      } else if (element.matches("img")) {
-        element.dataset.epMediaLoaded = "true";
-      }
-    }
-    for (const media of refresh) media.load();
-  }
-
-  function createFullVersionLink() {
-    const footer = document.querySelector(".ep-footer-inner") || document.querySelector(".ep-footer");
-    if (!footer || footer.querySelector("[data-ep-full-version]")) return;
-    const link = document.createElement("a");
-    link.className = "ep-data-saver-full-version";
-    link.href = location.pathname + location.search + location.hash;
-    link.dataset.epFullVersion = "";
-    link.textContent = labels.loadFullVersion;
-    link.addEventListener("click", (event) => {
-      event.preventDefault();
-      preference = "normal";
-      try { localStorage.setItem(key, preference); } catch {}
-      location.reload();
-    });
-    footer.append(link);
-  }
-
-  function applyMode(low) {
-    document.documentElement.dataset.epDataSaver = low ? "low" : "normal";
-    if (low) {
-      showDeferredImages();
-      createFullVersionLink();
-    } else {
-      restoreMedia();
+  function apply(mode) {
+    if (mode === "normal") {
+      for (const group of groups.values()) restore(group);
       document.querySelector("[data-ep-full-version]")?.remove();
+      return;
     }
+    for (const group of groups.values()) offer(group);
+    const footer = document.querySelector(".ep-footer-inner") || document.querySelector(".ep-footer") || document.querySelector("main");
+    if (!footer || footer.querySelector("[data-ep-full-version]")) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ep-data-saver-full-version";
+    button.dataset.epFullVersion = "";
+    button.textContent = labels.loadFullVersion;
+    button.addEventListener("click", () => window.EdgePressLoading.loadFull());
+    footer.append(button);
   }
 
-  applyMode(shouldSave());
-  connection?.addEventListener?.("change", () => {
-    if (preference === "auto") applyMode(shouldSave());
-  });
+  function start() {
+    const gate = window.EdgePressLoading;
+    if (!gate) {
+      apply("normal");
+      return;
+    }
+    gate.ready.then(apply);
+    window.addEventListener("ep:loading-mode", (event) => {
+      if (document.querySelector("[data-ep-full-version]")) apply(event.detail);
+    });
+  }
+  if (window.EdgePressLoading || document.readyState === "complete") start();
+  else window.addEventListener("load", start, { once: true });
 })();
