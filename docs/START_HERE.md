@@ -8,10 +8,10 @@ Create this structure beside the installed `edgepress` package:
 
 ```text
 site.config.js
-pages/
-  home/
-    en.md
 content/
+  pages/
+    home/
+      en.md
   posts/
   data/
 ```
@@ -28,14 +28,14 @@ export default {
   theme: { name: "canvas" },
   build: {
     contentDir: "content",
-    pagesDir: "pages",
+    pagesDir: "content/pages",
     staticDir: "static",
     outputDir: "dist"
   }
 };
 ```
 
-Write `pages/home/en.md`:
+Write `content/pages/home/en.md`:
 
 ```md
 ---
@@ -63,7 +63,7 @@ It writes the static site to `dist/`. `edgepress g --force` regenerates every pa
 
 ## Where to make changes
 
-- Page text: `pages/<slug>/<language>.md`.
+- Page text: `content/pages/<slug>/<language>.md`.
 - Article text and structured project data: `content/posts/` and `content/data/`.
 - Site settings: `site.config.js`.
 - Site owned files: `static/`.

@@ -4,7 +4,7 @@ EdgePress projects are edited as files. Start with [the manual project guide](ST
 
 ## Write a page
 
-Create `pages/about/en.md` and set `build.pagesDir` to `pages` in `site.config.js`:
+Create `content/pages/about/en.md` and set `build.pagesDir` to `content/pages` in `site.config.js`:
 
 ```md
 ---

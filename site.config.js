@@ -39,7 +39,7 @@ export default {
     }
   },
 
-  build: { pagesDir: "pages" },
+  build: { pagesDir: "content/pages" },
   components: {
     consent: { enabled: true },
     toc: { enabled: true },

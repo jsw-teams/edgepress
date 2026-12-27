@@ -17,7 +17,7 @@ npm test
 ```js
 export default {
   site: { title: "我的站点", language: "zh-CN" },
-  build: { pagesDir: "pages", staticDir: "static" },
+  build: { pagesDir: "content/pages", staticDir: "static" },
   components: {
     search: { enabled: true },
     dataSaver: { enabled: true }

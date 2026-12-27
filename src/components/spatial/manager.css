@@ -427,6 +427,36 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
   box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--ep-color-brand) 52%, transparent);
 }
 
+body:has(.ep-host-chat.at-dock) .ep-listen:has(.ep-listen-panel[hidden]):not(:focus-within) { visibility: hidden; }
+.ep-host-chat {
+  scroll-margin-block: 6rem;
+  position: relative;
+  margin: -1.25rem auto 0;
+  max-width: 34rem;
+  text-align: center;
+  line-height: 1.5;
+  transform: translateZ(18px);
+}
+.ep-host-chat [role=status] {
+  min-height: 3em;
+  font-weight: 600;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.ep-host-chat button {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  min-height: 44px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--ep-tone,var(--ep-color-brand));
+  text-decoration: underline;
+  text-underline-offset: .3em;
+  padding-inline: .65rem;
+}
+.ep-host-chat button:is(:hover,:focus-visible) { text-decoration-thickness: .16em; }
+.ep-host-chat button:active { transform: translateY(2px); }
 /* @end-scene */
 /* @start-widgets */
 /* 8. FlipCard 3D — True Unclipped 3D Flip with Reliable Pointer Switching */

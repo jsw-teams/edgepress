@@ -10,7 +10,7 @@ import { buildSite } from "./build.js";
 const [, , command = "help", ...args] = process.argv;
 const help = `EdgePress — static site generator
 
-Run edgepress init in a new directory. Edit site.md and pages/, then generate:
+Run edgepress init in a new directory. Edit site.md and content/pages/, then generate:
 
   edgepress g [--force]
   edgepress verify railway [output-directory]
@@ -33,7 +33,7 @@ if (command === "help" || command === "--help" || command === "-h") {
   if (args.length || ["site.config.js", "site.md", "pages", "content", "static"].some(path => existsSync(path))) {
     throw new Error("Run edgepress init in a new directory without arguments.");
   }
-  for (const dir of ["pages/home", "pages/about", "content", "static"]) await mkdir(dir, {recursive:true});
+  for (const dir of ["content/pages/home", "content/pages/about", "static"]) await mkdir(dir, {recursive:true});
   await writeFile("site.md", `---
 title: 我的手记
 language: zh-CN
@@ -48,13 +48,13 @@ readingWidth: 70
 ## 编辑提示
 
 上面的链接列表就是导航。把示例域名换成你的网址。
-复制 pages/about 文件夹，修改页面标题和网址，再添加导航链接。
+复制 content/pages/about 文件夹，修改页面标题和网址，再添加导航链接。
 图片放入 static 文件夹，正文写 ![说明](/photo.jpg)。
 palette 可选 forest、ocean、plum。readingWidth 控制正文行宽，范围 45 到 90。
 如需定制，创建 static/site.css 或 static/site.js，构建时自动加载。
 运行 edgepress g，发布 dist/。
 `, {flag:"wx"});
-  await writeFile("pages/home/zh-CN.md", `---
+  await writeFile("content/pages/home/zh-CN.md", `---
 title: 首页
 url: /
 homepage: true
@@ -66,14 +66,14 @@ homepage: true
 
 [认识我](/about/)
 `, {flag:"wx"});
-  await writeFile("pages/about/zh-CN.md", `---
+  await writeFile("content/pages/about/zh-CN.md", `---
 title: 关于
 url: /about/
 ---
 
 你好，欢迎来读我的手记。
 `, {flag:"wx"});
-  console.log("Edit site.md and pages/, then run edgepress g.");
+  console.log("Edit site.md and content/pages/, then run edgepress g.");
 } else if (command !== "g") {
   console.error(`Unknown command: ${command}\n\n${help}`);
   process.exitCode = 1;
@@ -118,7 +118,7 @@ url: /about/
           tokens: {...colors(palette[0], palette[1]), "--ep-prose-width": width + "ch"},
           darkTokens: colors(palette[2], palette[3])
         },
-        build: { pagesDir: "pages", staticDir: "static", themesDir: fileURLToPath(new URL("../themes/", import.meta.url)) }
+        build: { pagesDir: existsSync("content/pages") ? "content/pages" : "pages", staticDir: "static", themesDir: fileURLToPath(new URL("../themes/", import.meta.url)) }
       };
     }
     const buildConfig = args.some((arg) => arg === "--force" || arg === "-f")

@@ -885,6 +885,7 @@
           const q = w * a.q + u * b.q + v * c.q;
           if (q <= this.z[i]) continue;
           this.z[i] = q;
+          if (this.hits) this.hits[i] = this.region;
           const k = i * 4;
           if (flat) {
             pixels[k] = flat[0]; pixels[k + 1] = flat[1]; pixels[k + 2] = flat[2];
@@ -903,9 +904,14 @@
       if (this.image?.width !== width || this.image.height !== height) {
         this.image = ctx.createImageData(width, height);
         this.z = new Float32Array(width * height);
+        this.hits = null;
       }
       this.image.data.fill(0);
       this.z.fill(0);
+      if (scene.pickRegions) {
+        this.hits ??= new Uint8Array(width * height);
+        this.hits.fill(0);
+      } else this.hits = null;
       const focal = Math.min(width, height) * .68 * camera.zoom;
       const lights = scene.lights.length ? scene.lights : lightingRegistry.get("studio")();
       const halves = lights.map(light => Vec3.norm(Vec3.add(light.direction, [0, 0, 1])));
@@ -913,6 +919,7 @@
       for (const mesh of scene.children) {
         if (!mesh.visible || !mesh.geometry || mesh.material.opacity <= 0) continue;
         const { geometry, material, position, rotation, scale } = mesh;
+        this.region = mesh.userData.region || 0;
         const sphere = geometry.kind === "sphere";
         const geo = sphere ? (geometry.radius < .13 || this.interacting ? this.smallBall : this.ball) : geometry;
         const size = sphere ? scale.map(n => n * geometry.radius) : scale;
@@ -1311,7 +1318,7 @@
     hydrateSurfaces(document);
     initScrollDynamics();
     document.querySelectorAll("[data-ep-object3d]").forEach(figure => {
-      const model = sceneRegistry.get(normalizeKey(figure.dataset.epShape))?.(api);
+      const model = sceneRegistry.get(normalizeKey(figure.dataset.epShape))?.(api, { figure });
       if (!model) return;
       const scene = new Scene();
       scene.add(...model.meshes);
@@ -1619,7 +1626,7 @@
     let sceneMeshes = [];
     const sceneBuilder = sceneRegistry.get(shapeName);
     if (sceneBuilder) {
-      const built = sceneBuilder(EdgePress3D, { material: matName, wireframe: wireInit, scale: baseScale });
+      const built = sceneBuilder(EdgePress3D, { figure, material: matName, wireframe: wireInit, scale: baseScale });
       if (built && Array.isArray(built.meshes)) {
         scene.depthTest = built.depthTest !== false;
         interact = built.interact;

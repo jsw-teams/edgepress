@@ -204,11 +204,14 @@ test("solid triangles intersect per pixel and do not depend on submission order"
   const renderer = new SoftwareRenderer(canvas, { groundShadow: false });
   const scene = new Scene();
   scene.depthTest = true;
+  scene.pickRegions = true;
   const camera = new PerspectiveCamera({ distance: 4 });
   camera.rotation = [0, 0, 0];
   for (const sign of [1, -1]) {
     const geo = new Geometry([[-2,-1,sign],[2,-1,-sign],[0,2,0]], [[0,1,2]], { normalize: false });
-    scene.add(new Mesh(geo, new Material({ color: sign > 0 ? [200,0,0] : [0,0,200], type: "clay" })));
+    const mesh = new Mesh(geo, new Material({ color: sign > 0 ? [200,0,0] : [0,0,200], type: "clay" }));
+    mesh.userData.region = sign > 0 ? 1 : 2;
+    scene.add(mesh);
   }
   for (let pass = 0; pass < 2; pass++) {
     renderer.render(scene, camera);
@@ -216,6 +219,9 @@ test("solid triangles intersect per pixel and do not depend on submission order"
     const sample = x => (width * 120 + x) * 4;
     assert.ok(data[sample(98)] > data[sample(98) + 2]);
     assert.ok(data[sample(142)] < data[sample(142) + 2]);
+    assert.equal(renderer.depthPass.hits[sample(98)/4], 1);
+    assert.equal(renderer.depthPass.hits[sample(142)/4], 2);
+    assert.equal(renderer.depthPass.hits[0], 0);
     scene.children.reverse();
   }
 });
@@ -280,6 +286,32 @@ test("page-specific assets keep the renderer off articles and orbit controls off
     const html = await readFile(join(dist, article), "utf8");
     assert.match(html, /ep-surfaces\.\w+\.js/);
     assert.doesNotMatch(html, /ep-(host|spatial|mascot)\.\w+\.(js|css)/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("building twice keeps editable localized pages and mascot copy in content/pages", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ep-edit-"));
+  try {
+    await mkdir(join(dir, "content/pages/home"), { recursive: true });
+    const path = join(dir, "content/pages/home/en.md");
+    const config = { site: { title: "Demo", language: "en", url: "https://example.org" }, theme: { name: "canvas" } };
+    for (const word of ["Hello", "Welcome"]) {
+      const source = `---
+title: Demo
+homepage: true
+url: /
+lang: en
+---
+{% object3d shape="custom:bear-host" habitat="orbit" greeting="${word}" ask="Ready?" reply="A & B" /%}`;
+      await writeFile(path, source);
+      await buildSite(config, dir);
+      assert.equal(await readFile(path, "utf8"), source);
+      const html = await readFile(join(dir, "dist/index.html"), "utf8");
+      assert.ok(html.includes(`data-ep-greeting="${word}"`));
+      assert.ok(html.includes('data-ep-reply="A &amp; B"'));
+    }
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

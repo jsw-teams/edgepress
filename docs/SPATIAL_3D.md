@@ -137,6 +137,12 @@ sprite center. Keep faces in front of the near plane (0.1 camera units).
 
 ## Interactive mascots and page-specific assets
 
-Use \`{% object3d shape="custom:panda-host" spin=false label="Wave to the panda" /%}\` or \`custom:bear-host\`. The mascot follows the pointer and waves on click, tap, Enter or Space. It pauses outside the viewport. Reduced motion uses a color change for greetings.
+Use \`{% object3d shape="custom:panda-host" spin=false label="Wave to the panda" /%}\` or \`custom:bear-host\`. The mascot follows the pointer. Click or tap its head, paw or belly for a reaction. Enter and Space trigger the paw greeting. It pauses outside the viewport. Reduced motion uses a color change for greetings.
 
 Set \`build.spatialByPage\` to \`true\` to select assets from rendered markup. Ordinary Canvas pages get surface effects alone. A single mascot can use the smaller renderer. Other 3D widgets use the complete runtime. Leave this option off for plugins that create scenes dynamically or require the full global API on every page. Set \`build.minifyJs\` to \`false\` for readable script output.
+
+Edit the localized page in `content/pages/home/<language>.md` to write the conversation. Set `habitat` to `bamboo`, `desk`, `orbit` or `forest` for different props and gestures. The two question and answer pairs use plain text. No conversation data leaves the browser.
+
+```md
+{% object3d shape="custom:bear-host" habitat="orbit" label="High five" greeting="Hello, pilot!" head="Helmet checked." paw="Liftoff!" belly="Launch button!" ask="Where to?" reply="The moon." more="How far?" answer="About 384,000 km." /%}
+```

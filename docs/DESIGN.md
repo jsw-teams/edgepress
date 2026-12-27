@@ -6,7 +6,7 @@ EdgePress sites are edited as files. Markdown owns the content; the theme owns s
 
 | Change | File |
 | --- | --- |
-| Page text | `pages/<slug>/<language>.md` through `build.pagesDir` |
+| Page text | `content/pages/<slug>/<language>.md` through `build.pagesDir` |
 | Article text and data | `content/posts/**/*.md`, `content/data/` |
 | Site title, navigation, theme | `site.config.js` |
 | Header avatar and browser icon | `site.logo` and `site.faviconImage` in `site.config.js`; keep both files in `static/` |
