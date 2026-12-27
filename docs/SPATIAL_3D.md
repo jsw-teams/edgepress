@@ -20,6 +20,37 @@ Use registerScene for multi-mesh objects. Its onFrame callback receives
 elapsed seconds, delta seconds, controls and pointer state. The first call
 sets up the pose at time zero even with reduced motion. A mount setup
 function can return a cleanup callback that runs once on handle.dispose().
+## Import a model or animate a shape
+
+Put a self-contained binary model in `static/models/desk.glb`. Add this to a page in `content/pages/`.
+
+```md
+{% object3d src="/models/desk.glb" label="Desk lamp" spin=false /%}
+{% object3d shape="crystal" animate="hover" spin=false speed=70 /%}
+```
+
+The browser loads the GLB near the viewport. The first animation plays by default. Use `clip="Open"` to select a named clip or `clip="none"` for the rest pose. Camera spin and clip playback are independent. On failure the label remains visible and the figure dispatches `edgepress:model-error`.
+
+The loader implements a subset of [glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html). It reads one embedded binary buffer, indexed or sequential triangle lists, float positions, node transforms and opaque base colors. Embedded JPEG and PNG base-color maps use float TEXCOORD_0, repeat sampling and up to 1024 pixels per side. Lighting is approximate. Translation, rotation and scale channels support LINEAR and STEP with quaternion interpolation for rotations. Export without skins, morph targets, required extensions, external files, sparse accessors or cubic splines. Keep files under 16 MiB and scenes within 120,000 vertices and 120,000 triangles. Prefer smaller meshes for mobile.
+
+The build includes the loader only on pages containing a GLB object. On those pages `EdgePress3D.parseGLB(arrayBuffer, { clip, scale })` returns meshes, duration in seconds, `seek(seconds)`, a looping onFrame hook for animated models, and `loadTextures()` for asynchronous image decoding.
+
+For procedural scenes, choose `animate="hover"`, `"sway"`, `"breathe"` or `"bounce"`. The full runtime also exposes scalar and vector keyframes.
+
+```js
+const path = new EdgePress3D.KeyframeTrack(
+  [0, 1, 2], [[0, 0, 0], [0, 0.2, 0], [0, 0, 0]],
+  { easing: "smooth", repeat: true }
+);
+// Inside onFrame(t), assign mesh.position = path.sample(t).
+```
+
+## Compact solid scenes
+
+With `build.spatialByPage: true`, set `build.solidScenes` to an array of registered scene names without the `custom:` prefix. This opts those scenes into a smaller runtime when ambient rendering is disabled and the page contains only eligible custom objects. Use solid clay, metallic or emissive meshes. Keep the full runtime for wireframes, translucent materials, external plugins or programmable mounts. Leave the list empty if unsure.
+
+To animate the pixels of a stationary display, set `liveScreen` on the scene builder result to that box mesh. Keep its size, pose and visibility fixed and leave it out of `movingParts`. Update `userData.frontTexture` on each change. The renderer caches projected texture coordinates while the view is stable. Use `mesh.userData.topTexture = Primitives.wood([150,104,68], [[.5,.5,.25,.2]])` to bake grain and elliptical contact shadows onto a box. Each shadow supplies centre and radii relative to the top face.
+
 ## Optional plugin interoperability
 
 EdgePress never downloads Three.js. For triangle data, call

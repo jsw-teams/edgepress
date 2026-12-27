@@ -264,6 +264,7 @@ test("solid triangles intersect per pixel and do not depend on submission order"
   scene.pickRegions = true;
   scene.children = [panel,ball];
   scene.fixedParts = [panel];
+  scene.liveScreen = panel;
   scene.movingParts = [ball];
   ball.visible = false;
   renderer.render(scene,camera);
@@ -272,6 +273,9 @@ test("solid triangles intersect per pixel and do not depend on submission order"
   assert.equal(ctx.image.data[(center+20)*4+1],210);
   assert.equal(renderer.depthPass.hits[0],0);
   assert.equal(renderer.depthPass.hits[center],1);
+  panel.userData.frontTexture.data[0] = 190;
+  renderer.render(scene,camera);
+  assert.equal(ctx.image.data[(center-20)*4],190);
   ball.visible = true;
   ball.position[2] = .8;
   ball.userData.region = 0;
@@ -282,7 +286,7 @@ test("solid triangles intersect per pixel and do not depend on submission order"
   assert.equal(renderer.depthPass.hits[center],1);
   camera.rotation[1] = Math.PI;
   renderer.render(scene,camera);
-  assert.notEqual(ctx.image.data[(center-20)*4],240);
+  assert.notEqual(ctx.image.data[(center-20)*4],190);
 });
 
 test("orbit controls merge pointer bursts, ignore other pointers and bound release speed", async () => {

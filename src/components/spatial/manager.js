@@ -416,19 +416,25 @@
   const Primitives = {
     // Revolve a radial profile for pottery, rolled lips and tapered bases.
     lathe(profile, segments = 40) {
-      const vertices = [], faces = [];
+      const vertices = [], faces = [], normals = [];
       for (let i = 0; i <= segments; i++) {
         const angle = i * Math.PI * 2 / segments;
         for (const [radius, y] of profile) {
           const k = vertices.length;
           vertices.push([radius * Math.cos(angle), y, radius * Math.sin(angle)]);
+          const index = k % profile.length;
+          const prevPoint = profile[Math.max(0,index-1)], nextPoint = profile[Math.min(profile.length-1,index+1)];
+          const dy = nextPoint[1]-prevPoint[1];
+          normals.push(Vec3.norm([dy*Math.cos(angle),prevPoint[0]-nextPoint[0],dy*Math.sin(angle)]));
           if (i && k % profile.length) {
             const prev = k - profile.length;
             faces.push([prev - 1, prev, k], [prev - 1, k, k - 1]);
           }
         }
       }
-      return new Geometry(vertices, faces, { normalize: false });
+      const result = new Geometry(vertices, faces, { normalize: false });
+      result.normals = normals;
+      return result;
     },
     handle(radius, thickness, segments = 22) {
       const vertices = [], faces = [];
@@ -443,6 +449,38 @@
         }
       }
       return new Geometry(vertices, faces, { normalize: false });
+    },
+    // A reusable, baked tabletop. Shadow centres and radii are fractions
+    // of the local top face, measured from the far left corner.
+    wood(color, shadows = []) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 512; canvas.height = 320;
+      const ctx = canvas.getContext("2d");
+      const stain = ctx.createLinearGradient(0,0,512,320);
+      stain.addColorStop(0,"rgb("+color.map(v=>v+24).join(",")+")");
+      stain.addColorStop(1,"rgb("+color.join(",")+")");
+      ctx.fillStyle=stain;
+      ctx.fillRect(0,0,512,320);
+      for (let i=0;i<156;i++) {
+        const y = i*2.1;
+        ctx.strokeStyle = i%3 ? "rgba(255,228,160,.105)" : "rgba(70,26,13,.13)";
+        ctx.beginPath(); ctx.moveTo(0,y);
+        ctx.bezierCurveTo(160,y+7*Math.sin(i*.44),240,y+10*Math.sin(i*.17),512,y+3*Math.cos(i));
+        ctx.stroke();
+      }
+      for (const [x,y,rx,ry] of shadows) {
+        ctx.save();
+        ctx.translate(x*512,y*320);
+        ctx.scale(rx*512,ry*320);
+        const shade = ctx.createRadialGradient(0,0,0,0,0,1);
+        shade.addColorStop(0,"rgba(42,20,16,.68)");
+        shade.addColorStop(.55,"rgba(42,20,16,.41)");
+        shade.addColorStop(1,"rgba(42,20,16,0)");
+        ctx.fillStyle=shade;
+        ctx.fillRect(-1,-1,2,2);
+        ctx.restore();
+      }
+      return ctx.getImageData(0,0,512,320);
     },
     box(w = 1, h = 1, d = 1) {
       const hw = w * 0.5, hh = h * 0.5, hd = d * 0.5;
@@ -491,7 +529,13 @@
         const t0 = 2 + i * 2, b0 = 3 + i * 2, t1 = 2 + ni * 2, b1 = 3 + ni * 2;
         f.push([t0, b0, b1], [t0, b1, t1], [0, t1, t0], [1, b0, b1]);
       }
-      return new Geometry(v, f, { normalize: false });
+      const result = new Geometry(v, f, { normalize: false });
+      result.normals = v.map((_,i) => {
+        if (i<2) return null;
+        const a = Math.floor((i-2)/2)*2*Math.PI/seg;
+        return Vec3.norm([Math.cos(a),(rb-rt)/h,Math.sin(a)]);
+      });
+      return result;
     },
     // High-precision analytical 3D sphere (zero jagged polygon edges, silky radial specular + Fresnel rim)
     smoothSphere(r = 0.5) {
@@ -586,7 +630,7 @@
     }
   }
 
-  if (typeof EP_MASCOT_ONLY === "undefined" || !EP_MASCOT_ONLY) {
+  if ((typeof EP_MASCOT_ONLY === "undefined" || !EP_MASCOT_ONLY) && (typeof EP_SOLID_ONLY === "undefined" || !EP_SOLID_ONLY)) {
   // ---- 10 Built-in Procedural Geometries ----
   registerGeometry("icosahedron", () => {
     const t = (1 + Math.sqrt(5)) / 2;
@@ -864,6 +908,15 @@
       this.smallBall = Primitives.sphere(1, 9, 14);
     }
 
+    // Bounds of animated pixels, including their previous locations.
+    include(left,top,right,bottom) {
+      if (!this.tracking) return;
+      this.minX = Math.min(this.minX,left);
+      this.minY = Math.min(this.minY,top);
+      this.maxX = Math.max(this.maxX,right);
+      this.maxY = Math.max(this.maxY,bottom);
+    }
+
     // Intersect camera rays with the rotated ellipsoid. The same depth and
     // hit buffers serve the triangle pass (glasses, props) and curved parts.
     ellipsoid(center, size, rotate, camera, focal, base, gloss) {
@@ -880,6 +933,7 @@
       const px = ox + focal*x/depth, py = oy - focal*y/depth;
       const left = Math.max(0,Math.floor(px-rx)), right = Math.min(width-1,Math.ceil(px+rx));
       const top = Math.max(0,Math.floor(py-ry)), bottom = Math.min(height-1,Math.ceil(py+ry));
+      this.include(left,top,right,bottom);
       // Q = R diag(1/r²) Rᵀ, with camera-space centre (x, y, -depth).
       const q = (j,k) => axes.reduce((sum,v,i) => sum + v[j]*v[k]/(size[i]*size[i]), 0);
       const a=q(0,0), b=q(0,1), c=q(0,2), d=q(1,1), e=q(1,2), f=q(2,2);
@@ -926,6 +980,7 @@
       const dx = b.x - a.x, dy = b.y - a.y, ex = c.x - a.x, ey = c.y - a.y;
       const det = dx * ey - dy * ex;
       if (Math.abs(det) < 1e-7 || right < left || bottom < top) return;
+      this.include(left,top,right,bottom);
       const du = ey / det, dv = -dy / det;
       const pixels = this.image.data;
       for (let y = top; y <= bottom; y++) {
@@ -943,12 +998,21 @@
           if (texture) {
             // Perspective-correct UVs share the mesh depth and picking tests.
             const s = w*a.q/q, t = u*b.q/q, r = 1-s-t;
-            const tx = clamp(Math.floor((s*a.u + t*b.u + r*c.u)*texture.width), 0, texture.width-1);
-            const ty = clamp(Math.floor((s*a.v + t*b.v + r*c.v)*texture.height), 0, texture.height-1);
+            const U = s*a.u + t*b.u + r*c.u, V = s*a.v + t*b.v + r*c.v;
+            const tx = clamp(Math.floor((this.diffuse ? U-Math.floor(U) : U)*texture.width), 0, texture.width-1);
+            const ty = clamp(Math.floor((this.diffuse ? V-Math.floor(V) : V)*texture.height), 0, texture.height-1);
             const offset = (ty*texture.width+tx)*4;
+            if (this.screenMap) {
+              const map = this.screenMap;
+              map.target[map.count] = i;
+              map.source[map.count++] = offset >>> 2;
+            }
             pixels[k] = texture.data[offset];
             pixels[k+1] = texture.data[offset+1];
             pixels[k+2] = texture.data[offset+2];
+            if (this.diffuse && flat) {
+              for (let j=0;j<3;j++) pixels[k+j] *= flat[j]/255;
+            }
           } else if (flat) {
             pixels[k] = flat[0]; pixels[k + 1] = flat[1]; pixels[k + 2] = flat[2];
           } else {
@@ -969,11 +1033,9 @@
         this.hits = null;
         this.backplate = null;
       }
-      this.image.data.fill(0);
-      this.z.fill(0);
+
       if (scene.pickRegions) {
         this.hits ??= new Uint8Array(width * height);
-        this.hits.fill(0);
       } else this.hits = null;
       const focal = Math.min(width, height) * .68 * camera.zoom;
       const lights = scene.lights.length ? scene.lights : lightingRegistry.get("studio")();
@@ -982,16 +1044,40 @@
       // A stable view can reuse static geometry, including its depth. Always
       // redraw moving parts against that depth so occluded objects stay hidden.
       const cache = scene.movingParts && !this.interacting;
-      const view = cache && [camera.distance, camera.zoom, ...camera.rotation].join(",");
+      if (!cache) this.backplate = null;
+      const screen = scene.liveScreen?.userData.frontTexture;
+      const view = cache && [camera.distance, camera.zoom, ...camera.rotation, screen?.width, screen?.height].join(",");
       const reuse = cache && this.backplate?.view === view && this.backplate.scene === scene && Boolean(this.hits) === Boolean(this.backplate.hits);
       let parts = scene.children;
+      this.tracking = reuse;
+      this.minX = width; this.minY = height;
+      this.maxX = this.maxY = -1;
+      const previous = this.dirty;
       if (reuse) {
-        this.image.data.set(this.backplate.color);
-        this.z.set(this.backplate.depth);
-        if (this.hits) this.hits.set(this.backplate.hits);
+        // Restore only rows touched by the last moving parts. Static pixels
+        // and depth values elsewhere are already correct.
+        if (previous) {
+          const first = previous[1]*width, end = (previous[3]+1)*width;
+          this.image.data.set(this.backplate.color.subarray(first*4,end*4),first*4);
+          this.z.set(this.backplate.depth.subarray(first,end),first);
+          if (this.hits) this.hits.set(this.backplate.hits.subarray(first,end),first);
+        }
+        // A stationary opaque screen only changes texels. Reuse the projected
+        // pixel coordinates until the camera or viewport changes.
+        const map = this.backplate.screen;
+        if (map) {
+          const tex = scene.liveScreen.userData.frontTexture;
+          const src = new Uint32Array(tex.data.buffer,tex.data.byteOffset,tex.width*tex.height);
+          const dst = new Uint32Array(this.image.data.buffer);
+          for (let n=0;n<map.count;n++) dst[map.target[n]] = src[map.source[n]];
+          this.include(...map.bounds);
+        }
         parts = scene.movingParts;
-      } else if (cache) {
-        parts = [...scene.fixedParts, ...scene.movingParts];
+      } else {
+        this.image.data.fill(0);
+        this.z.fill(0);
+        this.hits?.fill(0);
+        if (cache) parts = [...scene.fixedParts, ...scene.movingParts];
       }
       for (const mesh of parts) {
         if (cache && !reuse && mesh === scene.movingParts[0]) {
@@ -1004,6 +1090,10 @@
           } else this.backplate.hits = null;
           this.backplate.view = view;
           this.backplate.scene = scene;
+          this.backplate.screen = this.screenMap;
+          this.screenMap = null;
+          this.tracking = true;
+          if (this.backplate.screen) this.include(...this.backplate.screen.bounds);
         }
         if (!mesh.visible || !mesh.geometry || mesh.material.opacity <= 0) continue;
         const { geometry, material, position, rotation, scale } = mesh;
@@ -1035,14 +1125,33 @@
           return rgb;
         };
         if (geo.dynamic) geo.updateVertices?.(geo.vertices, geo.baseVertices, time);
-        const points = geo.vertices.map(v => {
+        const points = geo.vertices.map((v,index) => {
           const pos = Vec3.add(center, rotate([v[0] * size[0], v[1] * size[1], v[2] * size[2]]));
           const q = 1 / (camera.distance - pos[2]);
-          const rgb = sphere ? shade(Vec3.norm(rotate(v.map((n, i) => n / Math.max(.0001, size[i]))))) : null;
+          const normal = sphere ? v : geo.normals?.[index];
+          const rgb = normal ? shade(Vec3.norm(rotate(normal.map((n,i)=>n/Math.max(.0001,size[i]))))) : null;
           return { x: width * .5 + pos[0] * focal * q, y: height * .49 - pos[1] * focal * q, pos, q, rgb };
         });
         const texture = mesh.userData.frontTexture;
+        this.diffuse = mesh.userData.diffuseMap;
+        if (this.diffuse) {
+          for (let i=0;i<points.length;i++) [points[i].u,points[i].v] = geo.uv[i];
+        }
+        const topMap = mesh.userData.topTexture;
+        if (topMap) {
+          for (const index of [3,2,6,7]) {
+            points[index].u = index===2 || index===6 ? 1 : 0;
+            points[index].v = index<4 ? 1 : 0;
+          }
+        }
         if (texture) {
+          if (cache && !reuse && mesh === scene.liveScreen) {
+            const front = points.slice(0,4);
+            const xs = front.map(p=>p.x), ys = front.map(p=>p.y);
+            const bounds = [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+            const count = Math.min(width*height, (Math.ceil(bounds[2]-bounds[0])+2)*(Math.ceil(bounds[3]-bounds[1])+2));
+            this.screenMap = { target:new Uint32Array(count), source:new Uint32Array(count), count:0, bounds };
+          }
           // First four vertices of Primitives.box form the front panel.
           for (let i=0; i<4; i++) {
             points[i].u = i === 1 || i === 2 ? 1 : 0;
@@ -1050,6 +1159,9 @@
           }
         }
         if (geometry.kind === "spark") {
+          const {x,y,q} = points[0];
+          const pad = Math.max(14,geometry.size*focal*q/120);
+          this.include(x-pad,y-pad,x+pad,y+pad);
           sparks.push({ point: points[0], geometry, material, base });
           continue;
         }
@@ -1057,15 +1169,34 @@
           const a = points[i], b = points[j], c = points[k];
           if (!a || !b || !c || Math.min(a.q, b.q, c.q) <= 0 || Math.max(a.q, b.q, c.q) > 10) continue;
           let flat = null;
-          if (!sphere) {
+          if (!a.rgb || !b.rgb || !c.rgb) {
             const n = Vec3.norm(Vec3.cross(Vec3.sub(b.pos, a.pos), Vec3.sub(c.pos, a.pos)));
             const facing = n[2] / a.q - n[0] * a.pos[0] - n[1] * a.pos[1];
             flat = shade(facing < 0 ? Vec3.scale(n, -1) : n);
           }
-          this.triangle(a, b, c, flat, i<4 && j<4 && k<4 ? texture : null);
+          const front = texture && i<4 && j<4 && k<4;
+          const top = topMap && i===3 && (k===6 || k===7);
+          if (front && Vec3.dot(rotate([0,0,1]),Vec3.sub([0,0,camera.distance],center))<=0) continue;
+          this.triangle(a,b,c,flat,front ? texture : top ? topMap : this.diffuse);
         }
       }
-      ctx.putImageData(this.image, 0, 0);
+      const bounds = () => this.minX <= this.maxX && this.minY <= this.maxY
+        ? [clamp(Math.floor(this.minX),0,width-1),clamp(Math.floor(this.minY),0,height-1),
+          clamp(Math.ceil(this.maxX),0,width-1),clamp(Math.ceil(this.maxY),0,height-1)] : null;
+      this.dirty = bounds();
+      if (reuse && previous) this.include(...previous);
+      const rect = reuse && bounds();
+      this.clipped = false;
+      if (rect && ctx.clip) {
+        const [x,y,right,bottom] = rect;
+        ctx.putImageData(this.image,0,0,x,y,right-x+1,bottom-y+1);
+        ctx.save();
+        ctx.resetTransform();
+        ctx.beginPath();
+        ctx.rect(x,y,right-x+1,bottom-y+1);
+        ctx.clip();
+        this.clipped = true;
+      } else ctx.putImageData(this.image, 0, 0);
       ctx.save();
       ctx.resetTransform();
       ctx.textAlign = "center";
@@ -1076,7 +1207,16 @@
         ctx.font = "600 " + Math.max(10, geometry.size * focal * q / 145) + "px monospace";
         ctx.globalAlpha = clamp(material.opacity, 0, 1);
         ctx.fillStyle = "rgb(" + base.join(",") + ")";
-        ctx.fillText(geometry.text, x, y);
+        if (geometry.text === "steam") {
+          const r = Math.max(4, geometry.size*focal*q/340);
+          ctx.strokeStyle = ctx.fillStyle;
+          ctx.lineWidth = Math.max(1,r*.24);
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(x,y+r);
+          ctx.bezierCurveTo(x-r,y+r*.28,x+r,y-r*.28,x,y-r);
+          ctx.stroke();
+        } else ctx.fillText(geometry.text, x, y);
       }
       ctx.restore();
     }
@@ -1097,7 +1237,8 @@
       const rect = { width: this.canvas.clientWidth, height: this.canvas.clientHeight };
       const w = Math.max(120, Math.round(rect.width || 320));
       const h = Math.max(120, Math.round(rect.height || 300));
-      const ratio = this.depthPass ? Math.min(this.interacting ? 1.15 : 2, Math.sqrt((this.interacting ? 310000 : 760000) / (w * h))) : Math.min(window.devicePixelRatio || 1, 1.5);
+      const quality = this.interacting ? 1.15 : 2;
+      const ratio = this.depthPass ? Math.min(quality, Math.sqrt((this.interacting ? 310000 : 760000) / (w * h))) : Math.min(window.devicePixelRatio || 1, 1.5);
       if (w !== this.width || h !== this.height || this.dpr !== ratio) {
         this.dpr = ratio;
         this.width = w;
@@ -1117,7 +1258,7 @@
       this.resize();
       const W = this.width, H = this.height;
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      ctx.clearRect(0, 0, W, H);
+      if (!solid) ctx.clearRect(0, 0, W, H);
 
       const tc = themeColors();
       const cx = W * 0.5, cy = H * 0.49;
@@ -1127,6 +1268,7 @@
       if (solid) {
         this.depthPass.interacting = this.interacting;
         this.depthPass.draw(scene, camera, time, tc);
+        if (this.depthPass.clipped) ctx.setTransform(this.dpr,0,0,this.dpr,0,0);
         ctx.globalCompositeOperation = "destination-over";
       }
       // Soft ambient ground shadow ellipse
@@ -1147,9 +1289,10 @@
 
       if (solid) {
         ctx.globalCompositeOperation = "source-over";
+        if (this.depthPass.clipped) ctx.restore();
         return;
       }
-      if (typeof EP_MASCOT_ONLY !== "undefined" && EP_MASCOT_ONLY) return;
+      if ((typeof EP_MASCOT_ONLY !== "undefined" && EP_MASCOT_ONLY) || (typeof EP_SOLID_ONLY !== "undefined" && EP_SOLID_ONLY)) return;
       const lights = scene.lights && scene.lights.length ? scene.lights : lightingRegistry.get("studio")();
       const triangles = [];
 
@@ -1584,6 +1727,38 @@
     }
   }
 
+  /* @full-start */
+  // Reusable scalar/vector animation sampler, independent of frame cadence.
+  class KeyframeTrack {
+    constructor(times, values, { easing = "smooth", repeat = true } = {}) {
+      const size = Array.isArray(values[0]) ? values[0].length : 0;
+      if (times.length < 2 || times.length !== values.length || times[0] !== 0 ||
+          times.some((v,i) => !Number.isFinite(v) || (i && v<=times[i-1])) ||
+          values.some(v => size ? !Array.isArray(v) || v.length !== size || !v.every(Number.isFinite) : !Number.isFinite(v)) ||
+          !["smooth","linear","step"].includes(easing)) throw new TypeError("Invalid keyframe track");
+      this.times = times.slice();
+      this.values = values.map(v=>size ? v.slice() : v);
+      this.duration = times.at(-1);
+      this.repeat = repeat;
+      this.easing = easing;
+    }
+    sample(seconds) {
+      const d = this.duration;
+      const t = this.repeat ? ((seconds%d)+d)%d : clamp(seconds,0,d);
+      let lo=0, hi=this.times.length-1;
+      while (hi-lo>1) {
+        const m=(lo+hi)>>>1;
+        if (this.times[m]<=t) lo=m;
+        else hi=m;
+      }
+      let f=(t-this.times[lo])/(this.times[hi]-this.times[lo]);
+      if (this.easing === "smooth") f=f*f*(3-2*f);
+      if (this.easing === "step" && f<1) f=0;
+      const a=this.values[lo], b=this.values[hi];
+      return Array.isArray(a) ? a.map((v,i)=>v+(b[i]-v)*f) : a+(b-a)*f;
+    }
+  }
+
   // ---- Programmable Mount API (Three.js-like developer experience) ----
   const activeLoops = new Set();
 
@@ -1736,8 +1911,9 @@
     return handle;
   }
 
+  /* @full-end */
   // ---- Hydrate Declarative Markdown `{% object3d %}` Elements ----
-  function hydrateObject3D(figure) {
+  function hydrateObject3D(figure, imported = null) {
     if (figure.dataset.epHydrated) return;
     figure.dataset.epHydrated = "1";
     const viewport = figure.querySelector(".ep-object3d__viewport");
@@ -1753,6 +1929,37 @@
     const scaleAttr = Number(figure.getAttribute("data-ep-scale")) || 100;
     const speedAttr = Number(figure.getAttribute("data-ep-speed") ?? 100);
 
+    /* @full-start */
+    if (objSrc && !imported && /\.glb(?:[?#]|$)/i.test(objSrc)) {
+      figure.setAttribute("aria-busy","true");
+      const load = async () => {
+        try {
+          const response = await fetch(objSrc);
+          if (!response.ok || Number(response.headers.get("content-length")) > 16777216) throw new Error("GLB response");
+          const buffer = await response.arrayBuffer();
+          if (buffer.byteLength > 16777216) throw new Error("GLB size limit");
+          if (!figure.isConnected) return;
+          const model = EdgePress3D.parseGLB(buffer, {clip:figure.dataset.epClip, scale:clamp(scaleAttr/100,.45,2)});
+          await model.loadTextures();
+          if (!figure.isConnected) return;
+          delete figure.dataset.epHydrated;
+          hydrateObject3D(figure, { ...model, onDemand:true, idleFps:model.onFrame ? 24 : 0 });
+        } catch (error) {
+          figure.dataset.epModelError = "true";
+          figure.dispatchEvent(new CustomEvent("edgepress:model-error",{bubbles:true,detail:error}));
+          console.warn("EdgePress model unavailable", error);
+        } finally { figure.removeAttribute("aria-busy"); }
+      };
+      if (typeof IntersectionObserver === "undefined") void load();
+      else {
+        const observer = new IntersectionObserver(([entry]) => {
+          if (entry.isIntersecting) { observer.disconnect(); void load(); }
+        }, {rootMargin:"240px"});
+        observer.observe(figure);
+      }
+      return;
+    }
+    /* @full-end */
     const scene = new Scene();
     const lightFactory = lightingRegistry.get(lightName) || lightingRegistry.get("studio");
     scene.setLights(typeof lightFactory === "function" ? lightFactory() : lightFactory);
@@ -1760,7 +1967,7 @@
     const baseScale = clamp(scaleAttr / 100, 0.45, 2.0);
     let customOnFrame = null, interact = null, onDemand = false, idleFps = 0;
     let sceneMeshes = [], onActivate, onReset;
-    const sceneBuilder = sceneRegistry.get(shapeName);
+    const sceneBuilder = imported ? () => imported : sceneRegistry.get(shapeName);
     if (sceneBuilder) {
       const built = sceneBuilder(EdgePress3D, { material: matName, wireframe: wireInit, scale: baseScale });
       if (built && Array.isArray(built.meshes)) {
@@ -1779,6 +1986,11 @@
         if (idleFps && Array.isArray(built.movingParts) && built.movingParts.length) {
           scene.movingParts = built.movingParts;
           scene.fixedParts = sceneMeshes.filter(mesh => !scene.movingParts.includes(mesh));
+          if (built.liveScreen && scene.fixedParts.includes(built.liveScreen)) {
+            scene.liveScreen = built.liveScreen;
+            scene.fixedParts = scene.fixedParts.filter(mesh=>mesh!==scene.liveScreen);
+            scene.fixedParts.push(scene.liveScreen);
+          }
         }
         for (const m of sceneMeshes) {
           if (wireInit) m.material.wireframe = true;
@@ -1804,11 +2016,42 @@
       scene.add(mesh);
       sceneMeshes = [mesh];
     }
+    /* @full-start */
+    const preset = figure.dataset.epAnimate;
+    if (preset && preset !== "none") {
+      const track = preset === "bounce"
+        ? new KeyframeTrack([0,.25,.5,.64,.78,1.6],[0,.31,0,.085,0,0])
+        : new KeyframeTrack([0,1,2,3,4],[0,1,0,-1,0]);
+      const frame = customOnFrame;
+      const rest = sceneMeshes.map(mesh=>[mesh.position.slice(),mesh.rotation.slice(),mesh.scale.slice()]);
+      scene.movingParts = null;
+      customOnFrame = (t,...args) => {
+        const v = track.sample(t);
+        sceneMeshes.forEach((mesh,i) => {
+          const [p,r,s] = rest[i];
+          mesh.position = p.slice(); mesh.rotation = r.slice(); mesh.scale = s.slice();
+        });
+        frame?.(t,...args);
+        for (const mesh of sceneMeshes) {
+          if (preset === "sway") {
+            mesh.position = rotateEuler(mesh.position,0,0,.18*v);
+            mesh.rotation[2] += .18*v;
+          }
+          else if (preset === "breathe") {
+            mesh.scale = mesh.scale.map(n=>n*(1+.055*v));
+            mesh.position = mesh.position.map(n=>n*(1+.055*v));
+          } else mesh.position[1] += (preset === "bounce" ? v : .115*v);
+        }
+      };
+      onDemand = !spinInit;
+      idleFps = onDemand ? 24 : 0;
+    }
+    /* @full-end */
     const mesh = sceneMeshes[0];
     const material = mesh.material;
 
     // Optional external Wavefront .obj loading
-    if (objSrc) {
+    if ((typeof EP_SOLID_ONLY === "undefined" || !EP_SOLID_ONLY) && objSrc && !imported) {
       fetch(objSrc).then((r) => (r.ok ? r.text() : "")).then((txt) => {
         if (txt) {
           const parsed = parseOBJ(txt);
@@ -1866,9 +2109,10 @@
       onChange: () => { updateReadout(); if (onDemand) invalidate(); }
     });
 
+  /* @full-start */
     // Material Switcher HUD
     const hud = figure.querySelector("[data-ep-3d-hud]");
-    if (hud) {
+    if ((typeof EP_SOLID_ONLY === "undefined" || !EP_SOLID_ONLY) && hud) {
       const matKeys = ["metallic", "glass", "hologram", "clay", "toon", "neon-wire"];
       hud.innerHTML = "";
       for (const mk of matKeys) {
@@ -1929,6 +2173,7 @@
       });
     }
 
+  /* @full-end */
     // Position all parts even when motion is disabled.
     let elapsed = 0;
     customOnFrame?.(0, 0, controls, pointerState);
@@ -1952,7 +2197,12 @@
       if (!figure.isConnected) { io?.disconnect(); return; }
       pendingFrame = false;
       if (!onDemand) requestAnimationFrame(tick);
-      if (!visible || (activeDrags && !controls.dragging)) { last = now; return; }
+      if (!visible || document.hidden) { last = now; return; }
+      if (activeDrags && !controls.dragging) {
+        if (onDemand) idleTimer = setTimeout(invalidate, 150);
+        last = now;
+        return;
+      }
       if (!controls.dragging && now - last < (onDemand ? 24 : 30) && (onDemand || (!hover && !pointerState.pulse))) {
         if (onDemand) invalidate();
         return;
@@ -1985,7 +2235,7 @@
       if (controls.dragging || controls.autoRotate) updateReadout();
       if (onDemand && !controls.dragging && (Math.abs(controls.vx) > .0004 ||
           Math.abs(controls.vy) > .0004 || pointerState.pulse)) invalidate();
-      else if (idleFps && !controls.dragging && !REDUCED_MOTION() && !IS_LOW_MODE())
+      else if (idleFps && speedAttr > 0 && !controls.dragging && !REDUCED_MOTION() && !IS_LOW_MODE())
         idleTimer = setTimeout(invalidate, Math.max(0, 1000 / idleFps - (performance.now()-now)));
     };
     if (onDemand) {
@@ -2012,11 +2262,15 @@
           activate();
         }
       });
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) invalidate(); });
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.addEventListener?.("change", invalidate);
+      window.addEventListener("ep:loading-mode", invalidate);
       new ResizeObserver(invalidate).observe(viewport);
       invalidate();
     } else requestAnimationFrame(tick);
   }
 
+  /* @full-start */
   // ---- Hydrate Interactive FlipCards ----
   function hydrateFlipCard(card) {
     if (card.dataset.epHydrated) return;
@@ -2240,6 +2494,7 @@
   }
 
   // ---- Hydrate 3D Scene Parallax & Pointer Tilt ----
+  /* @full-end */
   function hydrateScene(sceneEl) {
     if (sceneEl.dataset.epHydrated) return;
     sceneEl.dataset.epHydrated = "1";
@@ -2275,6 +2530,7 @@
   }
 
   // ---- Full-Viewport Bold 3D Aurora, Kinetic Ribbon Waves & Depth Field (Zero WebGL2) ----
+  /* @full-start */
   function mountAmbientWorld() {
     if (!CONFIG.ambient || REDUCED_MOTION() || IS_LOW_MODE()) return;
     if (document.querySelector(".ep-world-canvas")) return;
@@ -2457,6 +2713,7 @@
     requestAnimationFrame(tick);
   }
 
+  /* @full-end */
   // ---- Entrance IntersectionObserver ----
   function initMotionReveal() {
     const els = Array.from(document.querySelectorAll('[data-ep-motion]:not([data-ep-motion="none"])'));
@@ -2480,10 +2737,12 @@
 
   // ---- Hydrate Everything in DOM ----
   function hydrateAll(root = document) {
-    root.querySelectorAll("[data-ep-object3d]").forEach(hydrateObject3D);
-    root.querySelectorAll("[data-ep-flipcard]").forEach(hydrateFlipCard);
-    root.querySelectorAll("[data-ep-carousel3d]").forEach(hydrateCarousel3D);
-    root.querySelectorAll("[data-ep-cube3d]").forEach(hydrateCube3D);
+    root.querySelectorAll("[data-ep-object3d]").forEach(figure => hydrateObject3D(figure));
+    if (typeof EP_SOLID_ONLY === "undefined" || !EP_SOLID_ONLY) {
+      root.querySelectorAll("[data-ep-flipcard]").forEach(hydrateFlipCard);
+      root.querySelectorAll("[data-ep-carousel3d]").forEach(hydrateCarousel3D);
+      root.querySelectorAll("[data-ep-cube3d]").forEach(hydrateCube3D);
+    }
     root.querySelectorAll("[data-ep-scene]").forEach(hydrateScene);
     hydrateSurfaces(root);
     root.querySelectorAll("[data-ep-behavior]").forEach((el) => {
@@ -2497,7 +2756,10 @@
   }
 
   // ---- Public Three.js-Style Programmable API ----
-  EdgePress3D = {
+  EdgePress3D = typeof EP_SOLID_ONLY !== "undefined" && EP_SOLID_ONLY ? {
+    Primitives, Mesh, Geometry, Scene, Material, Light, Vec3, registerScene, registerLighting,
+    hydrate: hydrateAll, use(plugin) { plugin(EdgePress3D); return EdgePress3D; }
+  } : {
     version: "2026.12.47",
     rendererType: "software-2d-css3d",
     config: CONFIG,
@@ -2512,6 +2774,7 @@
     SoftwareRenderer,
     OrbitControls,
     parseOBJ,
+    KeyframeTrack,
     registerGeometry,
     registerScene,
     registerMaterial,
@@ -2530,6 +2793,7 @@
     listMaterials() { return ["metallic", "glass", "hologram", "clay", "toon", "neon-wire", ...Array.from(materialRegistry.keys())]; }
   };
 
+  /* @full-start */
   function installFoley(engine) {
     if (engine.foley || !window.AudioContext) return;
     let context;
@@ -2586,7 +2850,8 @@
       });
     });
   }
-  installFoley(EdgePress3D);
+  /* @full-end */
+  if (typeof EP_SOLID_ONLY === "undefined" || !EP_SOLID_ONLY) installFoley(EdgePress3D);
   window.EdgePress3D = EdgePress3D;
   window.EdgePressSpatial = EdgePress3D;
 
@@ -2608,7 +2873,7 @@
     requestAnimationFrame(() => setTimeout(() => {
       hydrateAll(document);
       idle(() => { initScrollDynamics(); initMotionReveal(); }, 800);
-      idle(mountAmbientWorld, 3000);
+      if (typeof EP_SOLID_ONLY === "undefined" || !EP_SOLID_ONLY) idle(mountAmbientWorld, 3000);
       window.dispatchEvent(new CustomEvent("edgepress:3d-ready", { detail: EdgePress3D }));
     }, 0));
   };

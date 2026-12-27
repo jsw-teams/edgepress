@@ -23,11 +23,17 @@ import { localeFamily } from "./components/i18n.js";
 
 function compactScript(source, config, profile = "") {
   if (config.build?.minifyJs === false && !profile) return source;
-  return transformSync(source.toString(), {
+  // Feature blocks contain nested declarations that esbuild retains even
+  // when their call sites are compiled out of the solid-only renderer.
+  const input = profile === "solid"
+    ? source.toString().replace(/\/\* @full-start \*\/[\s\S]*?\/\* @full-end \*\//g, "")
+    : source.toString();
+  return transformSync(input, {
     loader: "js", target: "es2022", minify: config.build?.minifyJs !== false,
     define: profile ? {
       EP_SURFACES_ONLY: String(profile === "surfaces"),
-      EP_MASCOT_ONLY: String(profile === "host")
+      EP_MASCOT_ONLY: String(profile === "host"),
+      EP_SOLID_ONLY: String(profile === "solid")
     } : {},
     treeShaking: Boolean(profile), legalComments: "inline"
   }).code;
@@ -151,7 +157,7 @@ function pageSeo(page, site, canonical, siteBaseUrl) {
 
 async function renderEngineStamp() {
   const digest = createHash("sha256");
-  for (const source of ["./build.js", "./content.js", "./html.js", "./markdown-parser.js", "./markdown.js", "./permalinks.js", "./theme-engine.js", "./accessibility.js", "./tabler-icons.js", "./runtime/language-detect.js", "./color-system.js", "./components/spatial/config.js", "./components/spatial/component.js", "./components/spatial/manager.css", "./components/spatial/manager.js", "./components/spatial/mascot.js"]) {
+  for (const source of ["./build.js", "./content.js", "./html.js", "./markdown-parser.js", "./markdown.js", "./permalinks.js", "./theme-engine.js", "./accessibility.js", "./tabler-icons.js", "./runtime/language-detect.js", "./color-system.js", "./components/spatial/config.js", "./components/spatial/component.js", "./components/spatial/manager.css", "./components/spatial/manager.js", "./components/spatial/mascot.js", "./components/spatial/glb.js"]) {
     digest.update(await readFile(new URL(source, import.meta.url)));
   }
   return digest.digest("hex").slice(0, 16);
@@ -1177,6 +1183,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   }
   const usesTabs = [...posts, ...pages].some((doc) => doc.html.includes("data-ep-tabs="));
   const spatialMarker = /data-ep-(?:scene|layer3d|object3d|flipcard|carousel3d|cube3d|tilt|motion|depth|parallax)=/;
+  const glbMarker = /data-ep-src="[^"]+\.glb(?:[?#][^"]*)?"/i;
   const mascotMarker = /data-ep-shape="custom:(?:panda|bear)-host"/;
   const usesSpatial = Boolean(spatialPlugin?.enabled) && ((spatialPlugin.autoUpgradeTheme && theme.chain.includes("canvas")) || [...posts, ...pages].some((doc) => spatialMarker.test(doc.html)));
   const hasCodeBlocks = [...posts, ...pages].some((doc) => doc.html.includes("ep-code-bar"));
@@ -1196,8 +1203,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const runtimeAssets = [];
   const writeRuntime = async (name, sourceUrl, contentType = "js") => {
     let content = await readFile(sourceUrl);
-    if (contentType === "js") content = compactScript(content, config, ["host", "surfaces"].includes(name) ? name : "");
-    if (contentType === "css" && ["surfaces", "mascot"].includes(name)) {
+    if (contentType === "js") content = compactScript(content, config, ["host", "surfaces", "solid"].includes(name) ? name : "");
+    if (contentType === "css" && ["surfaces", "mascot", "solid"].includes(name)) {
       content = content.toString().replace(/\/\* @start-(scene|widgets) \*\/[\s\S]*?\/\* @end-\1 \*\//g,
         (section, group) => name === "surfaces" || group === "widgets" ? "" : section);
     }
@@ -1228,6 +1235,10 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   if (usesTabs) runtimeUrls.primitives = await writeRuntime("primitives", new URL("./runtime/primitives.js", import.meta.url));
   if (usesSpatial) {
     if (config.build?.spatialByPage) {
+      if (Array.isArray(config.build.solidScenes) && config.build.solidScenes.length) {
+        runtimeUrls.solid = await writeRuntime("solid", spatialPlugin.runtimeScript);
+        runtimeUrls.solidCss = await writeRuntime("solid", spatialPlugin.runtimeStylesheet, "css");
+      }
       runtimeUrls.surfaces = await writeRuntime("surfaces", spatialPlugin.runtimeScript);
       runtimeUrls.surfacesCss = await writeRuntime("surfaces", spatialPlugin.runtimeStylesheet, "css");
     }
@@ -1235,6 +1246,9 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       if (config.build?.spatialByPage) runtimeUrls.host = await writeRuntime("host", spatialPlugin.runtimeScript);
       runtimeUrls.mascot = await writeRuntime("mascot", new URL("./components/spatial/mascot.js", import.meta.url));
       runtimeUrls.mascotCss = await writeRuntime("mascot", spatialPlugin.runtimeStylesheet, "css");
+    }
+    if ([...posts, ...pages].some(doc => glbMarker.test(doc.html))) {
+      runtimeUrls.glb = await writeRuntime("glb", new URL("./components/spatial/glb.js", import.meta.url));
     }
     runtimeUrls.spatial = await writeRuntime("spatial", spatialPlugin.runtimeScript);
     runtimeUrls.spatialCss = await writeRuntime("spatial", spatialPlugin.runtimeStylesheet, "css");
@@ -1497,11 +1511,17 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       const mascot = runtimeUrls.mascot && mascotMarker.test(html);
       const hostOnly = mascot && runtimeUrls.host && (html.match(/data-ep-object3d=/g) || []).length === 1 &&
         !/data-ep-(?:flipcard|carousel3d|cube3d|behavior|motion|hud)=/.test(html);
-      const css = lightweight ? runtimeUrls.surfacesCss :
+      const shapes = Array.from(html.matchAll(/data-ep-shape="custom:([^"]+)"/g), m => m[1]);
+      const compact = runtimeUrls.solid && !mascot && !spatialPageConfig.ambient && shapes.length &&
+        shapes.length === (html.match(/data-ep-object3d=/g) || []).length &&
+        shapes.every(name => config.build.solidScenes.includes(name)) &&
+        !/data-ep-(?:flipcard|carousel3d|cube3d|behavior|hud|wireframe|src|animate)=/.test(html);
+      const css = compact ? runtimeUrls.solidCss : lightweight ? runtimeUrls.surfacesCss :
         mascot && !/data-ep-(?:flipcard|carousel3d|cube3d)=/.test(html) ? runtimeUrls.mascotCss : runtimeUrls.spatialCss;
       componentHeadTags.push(`<link rel="stylesheet" href="${css}">`);
+      if (runtimeUrls.glb && glbMarker.test(html)) componentRuntimeTags.push(`<script defer src="${runtimeUrls.glb}"></script>`);
       if (mascot) componentRuntimeTags.push(`<script defer src="${runtimeUrls.mascot}"></script>`);
-      componentRuntimeTags.push(`<script defer src="${lightweight ? runtimeUrls.surfaces : hostOnly ? runtimeUrls.host : runtimeUrls.spatial}"></script>`);
+      componentRuntimeTags.push(`<script defer src="${compact ? runtimeUrls.solid : lightweight ? runtimeUrls.surfaces : hostOnly ? runtimeUrls.host : runtimeUrls.spatial}"></script>`);
     }
     if (siteSearchEnabled) {
       const searchPageConfig = searchPlugin.pageConfig(language, defaultLanguage);
