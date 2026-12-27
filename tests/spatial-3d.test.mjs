@@ -184,3 +184,75 @@ test("production CSS retains valid math for layered transforms", () => {
   const css = minifyCss(".item { transform: rotateX(calc(var(--rx) + var(--scroll))) }");
   assert.ok(css.includes("var(--rx) + var(--scroll)"));
 });
+
+test("solid triangles intersect per pixel and do not depend on submission order", async () => {
+  const { runInNewContext } = await import("node:vm");
+  const source = await readFile(new URL("../src/components/spatial/manager.js", import.meta.url), "utf8");
+  const window = {};
+  const document = {
+    readyState: "loading", querySelector() { return null; }, addEventListener() {},
+    documentElement: { dataset: {}, style: { setProperty() {} }, getAttribute() {} }
+  };
+  runInNewContext(source, { window, document, getComputedStyle: () => ({ getPropertyValue: () => "" }) });
+  const { Scene, PerspectiveCamera, SoftwareRenderer, Geometry, Mesh, Material } = window.EdgePress3D;
+  const canvas = { clientWidth: 120, clientHeight: 120, getContext: () => ctx };
+  const ctx = {
+    canvas, setTransform() {}, clearRect() {}, save() {}, resetTransform() {}, restore() {},
+    createImageData: (width, height) => ({ width, height, data: new Uint8ClampedArray(4 * width * height) }),
+    putImageData(image) { this.image = image; }
+  };
+  const renderer = new SoftwareRenderer(canvas, { groundShadow: false });
+  const scene = new Scene();
+  scene.depthTest = true;
+  const camera = new PerspectiveCamera({ distance: 4 });
+  camera.rotation = [0, 0, 0];
+  for (const sign of [1, -1]) {
+    const geo = new Geometry([[-2,-1,sign],[2,-1,-sign],[0,2,0]], [[0,1,2]], { normalize: false });
+    scene.add(new Mesh(geo, new Material({ color: sign > 0 ? [200,0,0] : [0,0,200], type: "clay" })));
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    renderer.render(scene, camera);
+    const { data, width } = ctx.image;
+    const sample = x => (width * 120 + x) * 4;
+    assert.ok(data[sample(98)] > data[sample(98) + 2]);
+    assert.ok(data[sample(142)] < data[sample(142) + 2]);
+    scene.children.reverse();
+  }
+});
+
+test("orbit controls merge pointer bursts, ignore other pointers and bound release speed", async () => {
+  const { runInNewContext } = await import("node:vm");
+  const source = await readFile(new URL("../src/components/spatial/manager.js", import.meta.url), "utf8");
+  const window = new EventTarget();
+  const el = new EventTarget();
+  el.classList = { add() {}, remove() {} };
+  el.closest = () => null;
+  const document = {
+    readyState: "loading", querySelector() { return null; }, addEventListener() {},
+    documentElement: { classList: el.classList, style: { setProperty() {} }, getAttribute() {} }
+  };
+  runInNewContext(source, { window, document });
+  const { OrbitControls, PerspectiveCamera } = window.EdgePress3D;
+  const camera = new PerspectiveCamera();
+  const initial = camera.rotation[1];
+  let changes = 0;
+  const controls = new OrbitControls(el, camera, { onChange() { changes++; } });
+  const send = (target, type, clientX, pointerId = 1) => target.dispatchEvent(Object.assign(new Event(type), {
+    pointerId, clientX, clientY: 10, button: 0
+  }));
+  send(el, "pointerdown", 0);
+  for (let i = 0; i <= 1000; i++) send(window, "pointermove", i);
+  send(window, "pointerup", 0, 2);
+  assert.equal(changes, 0);
+  controls.update(1 / 60);
+  assert.equal(changes, 1);
+  assert.equal(camera.rotation[1], initial + 9);
+  send(window, "pointerup", 1010);
+  assert.ok(Math.abs(camera.rotation[1] - initial - 9.09) < 1e-6);
+  assert.equal(controls.dragging, false);
+  assert.ok(Math.abs(controls.vy) <= 4);
+  send(el, "pointerdown", 20);
+  send(window, "pointercancel", 40);
+  assert.equal(controls.dragging, false);
+  assert.equal(controls.vy, 0);
+});

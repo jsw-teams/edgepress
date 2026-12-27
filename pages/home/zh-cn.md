@@ -6,23 +6,22 @@ description: 零 WebGL2 依赖、单主色无障碍配色、支持屏幕阅读�
 
 {% scene class="ep-spatial-hero" layout="split" lighting="studio" depth="deep" %}
 {% layer3d z=32 %}
-# 打破平面网格的 3D 空间构建器
+EdgePress
 
-右侧这只**坐在电脑前敲代码的黑熊**完全由公开的 `EdgePress3D` 代码接口扩展而成——**不依赖 WebGL2**，去掉繁杂参数与按钮堆砌，直接通过鼠标悬停、拖拽旋转、点击与键盘自然互动。
+# 让页面拥有景深
 
-- **丝滑高精度软件 3D**：解析球体高光 + 深度排序多边形 + 浮动 3D 代码火花，彻底告别粗糙锯齿低模。
-- **纯粹输入设备交互**：移动鼠标黑熊会注视光标，点击触发加速敲代码，按住拖动 360° 环绕，双击平滑归位。
-- **零堆砌无障碍体验**：单主色自动派生 WCAG 明暗配色；字体缩放（`A- / 100% / A+`）收纳入顶部“外观”浮层，所有 3D 交互实时播报给屏幕阅读器。
+用 Markdown 排布文字和模型。转动办公桌，看看屏幕后面正在敲键盘的黑熊。
+
 {% /layer3d %}
 
 {% layer3d z=48 %}
-{% object3d shape="custom:office-bear" material="metallic" lighting="studio" height=430 caption="鼠标悬停注视 · 点击加速敲代码 · 拖动 360° 旋转 · 双击归位" /%}
+{% object3d shape="custom:office-bear" material="metallic" lighting="studio" height=430 scale=135 /%}
 {% /layer3d %}
 {% /scene %}
 
 {% collection class="ep-architectural-rail" title="打破常规卡片的空间架构" description="开放景深轨道 · 悬浮编号景深层 · 无 2D 边框裁切" layout="stack" scroll3d=true %}
 {% entry title="高精度零 WebGL2 混合渲染" eyebrow="PRECISION 3D" tilt="subtle" depth="medium" motion="rise" %}
-融合解析球体光滑高光、菲涅尔边缘光、多边形画家排序与 3D 粒子火花，不依赖 WebGL2 也能呈现圆润细腻的立体质感与 60fps 流畅交互。
+桌面、键盘与黑熊共享逐像素深度缓冲。拖动时合并指针输入，松手后恢复精细曲面。
 {% /entry %}
 
 {% entry title="像 Three.js 一样用代码自由扩展" eyebrow="EXTENSIBILITY" tilt="subtle" depth="medium" motion="rise" motionDelay=80 %}
@@ -36,7 +35,7 @@ description: 零 WebGL2 依赖、单主色无障碍配色、支持屏幕阅读�
 
 {% scene layout="split" lighting="neon" scroll3d=true %}
 {% layer3d z=28 %}
-{% object3d shape="custom:kinetic-portal" lighting="neon" height=390 caption="交互式 3D 磁力星环时空门：移动鼠标触发磁力偏转 · 点击释放能量脉冲" /%}
+{% object3d shape="custom:kinetic-portal" lighting="neon" height=390 /%}
 {% /layer3d %}
 
 {% layer3d z=36 %}

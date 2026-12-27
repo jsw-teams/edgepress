@@ -121,3 +121,16 @@ window.EdgePress3DQueue.push((EP3D) => {
 - `{% carousel3d %}` — open 3D ring carousel with drag, click-to-focus, and button navigation
 - `{% cube3d %}` — 6-face 360° draggable 3D cube
 - Universal attributes on any block: `depth`, `tilt`, `motion`, `parallax`, `scroll3d`, `behavior`
+
+## Solid scene depth
+
+Clay, metallic and emissive scenes use the CPU depth buffer by default.
+Return `{ depthTest: false, meshes, onFrame }` to select the vector pass. This path compares reciprocal camera depth at each
+sample. It supports solid triangle meshes and smooth ellipsoids. Use
+`Primitives.lathe([[radius, y], ...], segments)` for shaped rims and vessels.
+Set `mesh.userData.yaw` to rotate a part after its local orientation.
+The caller rotates the part's position around the assembly origin.
+
+Glass, custom paint callbacks and wireframe use the vector pass. Depth mode
+is intended for opaque surfaces, with particle visibility checked at the
+sprite center. Keep faces in front of the near plane (0.1 camera units).

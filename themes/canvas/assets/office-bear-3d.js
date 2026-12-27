@@ -119,6 +119,7 @@
 
       return {
         meshes,
+        depthTest: true,
         lights,
         description: "一只坐在木质办公桌前的高精度 3D 黑熊，双手在笔记本电脑键盘上交替敲击代码，上方飘浮着发光代码符号，右手边放着冒热气的咖啡。支持鼠标拖动 360 度旋转、悬停跟随注视、点击触发加速敲代码，以及键盘方向键操控。",
         onFrame(t, _dt, _controls, ptr = { x: 0, y: 0, hovering: false, pulse: 0 }) {

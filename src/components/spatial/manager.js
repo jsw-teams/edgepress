@@ -228,6 +228,7 @@
     constructor() {
       this.children = [];
       this.lights = [];
+      this.depthTest = true;
     }
     add(...objs) {
       for (const o of objs) if (o && !this.children.includes(o)) this.children.push(o);
@@ -275,6 +276,36 @@
 
   // Three.js-style procedural primitive builders (un-normalized so parts compose in world units)
   const Primitives = {
+    // Revolve a radial profile for pottery, rolled lips and tapered bases.
+    lathe(profile, segments = 40) {
+      const vertices = [], faces = [];
+      for (let i = 0; i <= segments; i++) {
+        const angle = i * Math.PI * 2 / segments;
+        for (const [radius, y] of profile) {
+          const k = vertices.length;
+          vertices.push([radius * Math.cos(angle), y, radius * Math.sin(angle)]);
+          if (i && k % profile.length) {
+            const prev = k - profile.length;
+            faces.push([prev - 1, prev, k], [prev - 1, k, k - 1]);
+          }
+        }
+      }
+      return new Geometry(vertices, faces, { normalize: false });
+    },
+    handle(radius, thickness, segments = 22) {
+      const vertices = [], faces = [];
+      for (let i = 0; i <= segments; i++) {
+        const a = Math.PI * (i / segments - .5);
+        for (let j = 0; j <= 10; j++) {
+          const b = j * Math.PI / 5;
+          const r = radius + thickness * Math.cos(b);
+          const k = vertices.length;
+          vertices.push([r * Math.cos(a), r * Math.sin(a), thickness * Math.sin(b)]);
+          if (i && j) faces.push([k - 12, k - 11, k], [k - 12, k, k - 1]);
+        }
+      }
+      return new Geometry(vertices, faces, { normalize: false });
+    },
     box(w = 1, h = 1, d = 1) {
       const hw = w * 0.5, hh = h * 0.5, hd = d * 0.5;
       const v = [
@@ -682,22 +713,144 @@
   ]);
 
   // ---- Pure Canvas 2D Software 3D Rasterizer (ZERO WebGL2) ----
+  // Depth-buffered pass for solid scenes. Reciprocal camera distance is
+  // linear in screen space, including when two surfaces cross in one face.
+  class DepthPass {
+    constructor(ctx) {
+      this.ctx = ctx;
+      this.ball = Primitives.sphere(1, 16, 24);
+      this.smallBall = Primitives.sphere(1, 9, 14);
+    }
+
+    triangle(a, b, c, flat) {
+      const width = this.image.width;
+      const left = Math.max(0, Math.ceil(Math.min(a.x, b.x, c.x)));
+      const right = Math.min(width - 1, Math.floor(Math.max(a.x, b.x, c.x)));
+      const top = Math.max(0, Math.ceil(Math.min(a.y, b.y, c.y)));
+      const bottom = Math.min(this.image.height - 1, Math.floor(Math.max(a.y, b.y, c.y)));
+      const dx = b.x - a.x, dy = b.y - a.y, ex = c.x - a.x, ey = c.y - a.y;
+      const det = dx * ey - dy * ex;
+      if (Math.abs(det) < 1e-7 || right < left || bottom < top) return;
+      const du = ey / det, dv = -dy / det;
+      const pixels = this.image.data;
+      for (let y = top; y <= bottom; y++) {
+        let u = (left - a.x) * du - (y - a.y) * ex / det;
+        let v = (left - a.x) * dv + (y - a.y) * dx / det;
+        let i = y * width + left;
+        for (let x = left; x <= right; x++, i++, u += du, v += dv) {
+          const w = 1 - u - v;
+          if (u < -1e-6 || v < -1e-6 || w < -1e-6) continue;
+          const q = w * a.q + u * b.q + v * c.q;
+          if (q <= this.z[i]) continue;
+          this.z[i] = q;
+          const k = i * 4;
+          if (flat) {
+            pixels[k] = flat[0]; pixels[k + 1] = flat[1]; pixels[k + 2] = flat[2];
+          } else {
+            const s = w * a.q / q, t = u * b.q / q, r = 1 - s - t;
+            for (let j = 0; j < 3; j++) pixels[k + j] = s * a.rgb[j] + t * b.rgb[j] + r * c.rgb[j];
+          }
+          pixels[k + 3] = this.alpha;
+        }
+      }
+    }
+
+    draw(scene, camera, time, theme) {
+      const ctx = this.ctx;
+      const { width, height } = ctx.canvas;
+      if (this.image?.width !== width || this.image.height !== height) {
+        this.image = ctx.createImageData(width, height);
+        this.z = new Float32Array(width * height);
+      }
+      this.image.data.fill(0);
+      this.z.fill(0);
+      const focal = Math.min(width, height) * .68 * camera.zoom;
+      const lights = scene.lights.length ? scene.lights : lightingRegistry.get("studio")();
+      const halves = lights.map(light => Vec3.norm(Vec3.add(light.direction, [0, 0, 1])));
+      const sparks = [];
+      for (const mesh of scene.children) {
+        if (!mesh.visible || !mesh.geometry || mesh.material.opacity <= 0) continue;
+        const { geometry, material, position, rotation, scale } = mesh;
+        const sphere = geometry.kind === "sphere";
+        const geo = sphere ? (geometry.radius < .13 || this.interacting ? this.smallBall : this.ball) : geometry;
+        const size = sphere ? scale.map(n => n * geometry.radius) : scale;
+        const base = material.color || theme.brand;
+        this.alpha = Math.round(255 * clamp(material.opacity, 0, 1));
+        const rotate = v => rotateEuler(rotateEuler(rotateEuler(v, ...rotation), 0, mesh.userData.yaw || 0, 0), ...camera.rotation);
+        const center = rotateEuler(position, ...camera.rotation);
+        const shade = n => {
+          if (material.type === "emissive") return base;
+          const rgb = base.map(v => .42 * v);
+          for (let l = 0; l < lights.length; l++) {
+            const light = lights[l];
+            const diffuse = Math.max(0, Vec3.dot(n, light.direction));
+            const half = halves[l];
+            const spec = Math.pow(Math.max(0, Vec3.dot(n, half)), 8 + 52 * (1 - material.roughness));
+            for (let j = 0; j < 3; j++) {
+              rgb[j] += light.intensity * ((.74 + .26 * light.color[j] / 255) * base[j] * diffuse * .74 +
+                light.color[j] * spec * (material.type === "metallic" ? .42 : .13));
+            }
+          }
+          return rgb;
+        };
+        if (geo.dynamic) geo.updateVertices?.(geo.vertices, geo.baseVertices, time);
+        const points = geo.vertices.map(v => {
+          const pos = Vec3.add(center, rotate([v[0] * size[0], v[1] * size[1], v[2] * size[2]]));
+          const q = 1 / (camera.distance - pos[2]);
+          const rgb = sphere ? shade(Vec3.norm(rotate(v.map((n, i) => n / Math.max(.0001, size[i]))))) : null;
+          return { x: width * .5 + pos[0] * focal * q, y: height * .49 - pos[1] * focal * q, pos, q, rgb };
+        });
+        if (geometry.kind === "spark") {
+          sparks.push({ point: points[0], geometry, material, base });
+          continue;
+        }
+        for (const [i, j, k] of geo.faces) {
+          const a = points[i], b = points[j], c = points[k];
+          if (!a || !b || !c || Math.min(a.q, b.q, c.q) <= 0 || Math.max(a.q, b.q, c.q) > 10) continue;
+          let flat = null;
+          if (!sphere) {
+            const n = Vec3.norm(Vec3.cross(Vec3.sub(b.pos, a.pos), Vec3.sub(c.pos, a.pos)));
+            const facing = n[2] / a.q - n[0] * a.pos[0] - n[1] * a.pos[1];
+            flat = shade(facing < 0 ? Vec3.scale(n, -1) : n);
+          }
+          this.triangle(a, b, c, flat);
+        }
+      }
+      ctx.putImageData(this.image, 0, 0);
+      ctx.save();
+      ctx.resetTransform();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (const { point, geometry, material, base } of sparks) {
+        const { x, y, q } = point;
+        if (q <= 0 || q < this.z[Math.round(y) * width + Math.round(x)]) continue;
+        ctx.font = "600 " + Math.max(10, geometry.size * focal * q / 145) + "px monospace";
+        ctx.globalAlpha = clamp(material.opacity, 0, 1);
+        ctx.fillStyle = "rgb(" + base.join(",") + ")";
+        ctx.fillText(geometry.text, x, y);
+      }
+      ctx.restore();
+    }
+  }
+
   class SoftwareRenderer {
     constructor(canvas, opts = {}) {
       this.canvas = canvas;
       this.ctx = canvas.getContext("2d");
       this.dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      this.width = 300;
+      this.width = 0;
       this.height = 300;
       this.groundShadow = opts.groundShadow !== false;
       this.resize();
     }
 
     resize() {
-      const rect = this.canvas.getBoundingClientRect();
+      const rect = { width: this.canvas.clientWidth, height: this.canvas.clientHeight };
       const w = Math.max(120, Math.round(rect.width || 320));
       const h = Math.max(120, Math.round(rect.height || 300));
-      if (w !== this.width || h !== this.height) {
+      const ratio = this.depthPass ? Math.min(this.interacting ? 1.15 : 2, Math.sqrt((this.interacting ? 310000 : 760000) / (w * h))) : Math.min(window.devicePixelRatio || 1, 1.5);
+      if (w !== this.width || h !== this.height || this.dpr !== ratio) {
+        this.dpr = ratio;
         this.width = w;
         this.height = h;
         this.canvas.width = Math.round(w * this.dpr);
@@ -708,6 +861,10 @@
     render(scene, camera, time = 0) {
       const ctx = this.ctx;
       if (!ctx) return;
+      const solid = scene.depthTest && scene.children.every(m =>
+        m.geometry?.kind === "spark" || (m.material && !m.material.wireframe && !m.material.shade &&
+          !materialRegistry.has(normalizeKey(m.material.type)) && ["clay", "metallic", "emissive"].includes(m.material.type)));
+      if (solid) this.depthPass ??= new DepthPass(ctx);
       this.resize();
       const W = this.width, H = this.height;
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -718,7 +875,12 @@
       const focal = Math.min(W, H) * 0.68 * (camera.zoom || 1);
       const camDist = camera.distance || 4.2;
 
-      // Soft ambient ground shadow ellipse (no harsh 2D box!)
+      if (solid) {
+        this.depthPass.interacting = this.interacting;
+        this.depthPass.draw(scene, camera, time, tc);
+        ctx.globalCompositeOperation = "destination-over";
+      }
+      // Soft ambient ground shadow ellipse
       if (this.groundShadow) {
         const shY = cy + Math.min(W, H) * 0.34;
         const shRx = Math.min(W, H) * 0.25 * (camera.zoom || 1);
@@ -734,6 +896,10 @@
         ctx.fill();
       }
 
+      if (solid) {
+        ctx.globalCompositeOperation = "source-over";
+        return;
+      }
       const lights = scene.lights && scene.lights.length ? scene.lights : lightingRegistry.get("studio")();
       const triangles = [];
 
@@ -788,7 +954,7 @@
 
         for (let i = 0; i < geo.vertices.length; i++) {
           const v = geo.vertices[i];
-          const local = rotateEuler([v[0] * sx, v[1] * sy, v[2] * sz], mrx, mry, mrz);
+          const local = rotateEuler(rotateEuler([v[0] * sx, v[1] * sy, v[2] * sz], mrx, mry, mrz), 0, mesh.userData.yaw || 0, 0);
           const world = [local[0] + px, local[1] + py, local[2] + pz];
           const cam = rotateEuler(world, crx, cry, crz);
           const wx = cam[0], wy = cam[1], wz = cam[2];
@@ -950,7 +1116,7 @@
           lineWidth = 0.8;
         } else if (matType === "clay") {
           // Blender terracotta/studio clay MatCap feel
-          const clayBase = tcol.isDark ? [196, 152, 134] : [186, 136, 118];
+          const clayBase = mat.color || (tcol.isDark ? [196, 152, 134] : [186, 136, 118]);
           const wrap = clamp((diffMax + 0.38) / 1.38, 0.18, 1);
           const cr = clamp(Math.round(clayBase[0] * (0.45 + wrap * 0.75) + fresnel * 32), 0, 255);
           const cg = clamp(Math.round(clayBase[1] * (0.45 + wrap * 0.75) + fresnel * 28), 0, 255);
@@ -995,6 +1161,7 @@
   }
 
   // ---- Interactive OrbitControls (Pointer Capture + Inertia + Keyboard) ----
+  let activeDrags = 0;
   class OrbitControls {
     constructor(element, camera, opts = {}) {
       this.el = element;
@@ -1013,38 +1180,62 @@
     }
 
     _bind() {
-      const onMove = (e) => {
-        if (!this.dragging) return;
-        const dx = e.clientX - this.lastX;
-        const dy = e.clientY - this.lastY;
-        this.lastX = e.clientX;
-        this.lastY = e.clientY;
-        this.vy = dx * 0.012;
-        this.vx = dy * 0.012;
-        this.camera.rotation[1] += this.vy;
-        this.camera.rotation[0] = clamp(this.camera.rotation[0] + this.vx, -1.45, 1.45);
-        if (this.onChange) this.onChange();
+      // Consume only the newest sample at frame time. Release flushes the last
+      // delta even when a whole drag happened between two animation frames.
+      let pointerId, sample, stamp;
+      this.flushDrag = () => {
+        if (!sample) return;
+        const dx = (sample.clientX - this.lastX) * .009;
+        const dy = (sample.clientY - this.lastY) * .009;
+        const seconds = Math.max(.008, (sample.timeStamp - stamp) / 1000);
+        this.lastX = sample.clientX;
+        this.lastY = sample.clientY;
+        stamp = sample.timeStamp;
+        sample = null;
+        this.vy = clamp(dx / seconds, -4, 4);
+        this.vx = clamp(dy / seconds, -3, 3);
+        this.camera.rotation[1] += dx;
+        this.camera.rotation[0] = clamp(this.camera.rotation[0] + dy, -1.45, 1.45);
+        this.onChange?.();
       };
-      const stop = () => {
-        if (!this.dragging) return;
+      const onMove = e => {
+        if (this.dragging && e.pointerId === pointerId) sample = e;
+      };
+      const stop = e => {
+        if (!this.dragging || (e.pointerId != null && e.pointerId !== pointerId)) return;
+        if (e.type === "pointerup") {
+          if (sample || e.clientX !== this.lastX || e.clientY !== this.lastY) sample = e;
+          this.flushDrag();
+        }
+        if (e.type !== "pointerup" || e.timeStamp - stamp > 70 || REDUCED_MOTION()) this.vx = this.vy = 0;
+        sample = null;
         this.dragging = false;
+        activeDrags--;
+        if (!activeDrags) document.documentElement.classList.remove("ep-orbiting");
         this.el.classList.remove("is-dragging");
         window.removeEventListener("pointermove", onMove);
         window.removeEventListener("pointerup", stop);
         window.removeEventListener("pointercancel", stop);
+        window.removeEventListener("blur", stop);
       };
-      this.el.addEventListener("pointerdown", (e) => {
-        if (e.target.closest("button, a, input")) return;
+      this.el.addEventListener("lostpointercapture", stop);
+      this.el.addEventListener("pointerdown", e => {
+        if (this.dragging || e.button !== 0 || e.target.closest("button, a, input")) return;
         e.stopPropagation();
         this.dragging = true;
+        activeDrags++;
+        document.documentElement.classList.add("ep-orbiting");
+        pointerId = e.pointerId;
+        stamp = e.timeStamp;
         this.lastX = e.clientX;
         this.lastY = e.clientY;
-        this.vx = 0;
-        this.vy = 0;
+        this.vx = this.vy = 0;
         this.el.classList.add("is-dragging");
+        if (e.isTrusted) this.el.setPointerCapture?.(pointerId);
         window.addEventListener("pointermove", onMove);
         window.addEventListener("pointerup", stop);
         window.addEventListener("pointercancel", stop);
+        window.addEventListener("blur", stop);
       });
 
       this.el.addEventListener("dblclick", (e) => {
@@ -1065,12 +1256,15 @@
     }
 
     update(dt) {
-      if (!this.dragging) {
+      if (this.dragging) this.flushDrag();
+      else {
         if (Math.abs(this.vx) > 0.0004 || Math.abs(this.vy) > 0.0004) {
-          this.camera.rotation[1] += this.vy;
-          this.camera.rotation[0] = clamp(this.camera.rotation[0] + this.vx, -1.45, 1.45);
-          this.vx *= 0.92;
-          this.vy *= 0.92;
+          const damping = Math.exp(-9 * dt);
+          const step = (1 - damping) / 9;
+          this.camera.rotation[1] += this.vy * step;
+          this.camera.rotation[0] = clamp(this.camera.rotation[0] + this.vx * step, -1.45, 1.45);
+          this.vx *= damping;
+          this.vy *= damping;
         } else if (this.autoRotate && !REDUCED_MOTION() && !IS_LOW_MODE()) {
           this.camera.rotation[1] += this.autoSpeed * dt;
         }
@@ -1215,7 +1409,7 @@
 
     const tick = (now) => {
       rafId = requestAnimationFrame(tick);
-      if (!visible) { last = now; return; }
+      if (!visible || (activeDrags && !controls.dragging)) { last = now; return; }
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const t = now / 1000;
@@ -1266,6 +1460,7 @@
     if (sceneBuilder) {
       const built = sceneBuilder(EdgePress3D, { material: matName, wireframe: wireInit, scale: baseScale });
       if (built && Array.isArray(built.meshes)) {
+        scene.depthTest = built.depthTest !== false;
         sceneMeshes = built.meshes;
         for (const m of sceneMeshes) {
           if (wireInit) m.material.wireframe = true;
@@ -1309,13 +1504,10 @@
 
     // Track natural pointer hover & click/tap interactions without parameter readout clutter
     const pointerState = { x: 0, y: 0, hovering: false, pulse: 0 };
-    viewport.addEventListener("pointermove", (e) => {
-      const r = viewport.getBoundingClientRect();
-      pointerState.x = ((e.clientX - r.left) / Math.max(1, r.width) - 0.5) * 2;
-      pointerState.y = ((e.clientY - r.top) / Math.max(1, r.height) - 0.5) * 2;
-      pointerState.hovering = true;
-    });
-    viewport.addEventListener("pointerleave", () => { pointerState.hovering = false; });
+    let hover = null;
+    viewport.addEventListener("pointermove", e => { hover = e; }, { passive: true });
+    viewport.addEventListener("pointerleave", () => { hover = null; });
+    viewport.addEventListener("pointercancel", () => { hover = null; });
     viewport.addEventListener("click", (e) => {
       if (e.target.closest("button, a")) return;
       pointerState.pulse = 1.0;
@@ -1410,17 +1602,30 @@
 
     let last = performance.now();
     const tick = (now) => {
+      if (!figure.isConnected) { io?.disconnect(); return; }
       requestAnimationFrame(tick);
-      if (!visible) { last = now; return; }
+      if (!visible || (activeDrags && !controls.dragging)) { last = now; return; }
+      if (!controls.dragging && !hover && !pointerState.pulse && now - last < 30) return;
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       controls.update(dt);
+      pointerState.hovering = Boolean(hover && !controls.dragging);
+      let x = 0, y = 0;
+      if (pointerState.hovering) {
+        const r = viewport.getBoundingClientRect();
+        x = clamp((hover.clientX - r.left) * 2 / Math.max(1, r.width) - 1, -1, 1);
+        y = clamp((hover.clientY - r.top) * 2 / Math.max(1, r.height) - 1, -1, 1);
+      }
+      const follow = 1 - Math.exp(-18 * dt);
+      pointerState.x += (x - pointerState.x) * follow;
+      pointerState.y += (y - pointerState.y) * follow;
       pointerState.pulse = Math.max(0, pointerState.pulse - dt * 1.4);
       if (controls.autoRotate && !REDUCED_MOTION() && !IS_LOW_MODE()) {
-        const step = dt * speedAttr / 100;
+        const step = controls.dragging ? 0 : dt * speedAttr / 100;
         elapsed += step;
         customOnFrame?.(elapsed, step, controls, pointerState);
       }
+      renderer.interacting = controls.dragging;
       renderer.render(scene, camera, elapsed);
       if (controls.dragging || controls.autoRotate) updateReadout();
     };
@@ -1650,6 +1855,21 @@
   }
 
   // ---- Hydrate 3D Scene Parallax & Pointer Tilt ----
+  // One read/write per animation frame, regardless of device polling rate.
+  function trackPointer(el, paint) {
+    let pending = null, frame = 0;
+    el.addEventListener("pointermove", e => {
+      if (activeDrags || e.pointerType === "touch") return;
+      pending = e;
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (!activeDrags && pending && !REDUCED_MOTION() && !IS_LOW_MODE()) paint(pending);
+        pending = null;
+      });
+    }, { passive: true });
+    el.addEventListener("pointerleave", () => { pending = null; });
+  }
+
   function hydrateScene(sceneEl) {
     if (sceneEl.dataset.epHydrated) return;
     sceneEl.dataset.epHydrated = "1";
@@ -1657,7 +1877,7 @@
     const layers = Array.from(sceneEl.querySelectorAll(".ep-layer3d, .ep-block--layer3d"));
     if (!stage || REDUCED_MOTION()) return;
 
-    sceneEl.addEventListener("pointermove", (e) => {
+    trackPointer(sceneEl, (e) => {
       if (IS_LOW_MODE() || e.target.closest("button, a, input")) return;
       const r = sceneEl.getBoundingClientRect();
       const nx = ((e.clientX - r.left) / Math.max(1, r.width) - 0.5) * 2;
@@ -1691,7 +1911,7 @@
     if (!mode || mode === "none" || REDUCED_MOTION()) return;
     const maxDeg = el.matches(".ep-footer-inner") ? 1.3 : mode === "strong" ? CONFIG.tiltMax * 1.35 : mode === "subtle" ? CONFIG.tiltMax * 0.55 : CONFIG.tiltMax;
 
-    el.addEventListener("pointermove", (e) => {
+    trackPointer(el, (e) => {
       if (e.pointerType === "touch" || REDUCED_MOTION() || IS_LOW_MODE()) return;
       const r = el.getBoundingClientRect();
       const px = (e.clientX - r.left) / Math.max(1, r.width);
@@ -1760,7 +1980,7 @@
     let lastPaint = -Infinity;
     const tick = (now) => {
       requestAnimationFrame(tick);
-      if (now - lastPaint < 32 || IS_LOW_MODE() || document.hidden || REDUCED_MOTION()) return;
+      if (activeDrags || now - lastPaint < 32 || IS_LOW_MODE() || document.hidden || REDUCED_MOTION()) return;
       lastPaint = now;
       const t = now * 0.001;
       const curScroll = window.scrollY;
@@ -1919,7 +2139,7 @@
       headerEl.addEventListener("focusin", () => document.documentElement.classList.remove("ep-nav-hidden"));
     }
     window.addEventListener("pointermove", (e) => {
-      if (e.clientY <= 36) document.documentElement.classList.remove("ep-nav-hidden");
+      if (e.clientY <= 36 && document.documentElement.classList.contains("ep-nav-hidden")) document.documentElement.classList.remove("ep-nav-hidden");
     }, { passive: true });
 
     const update = () => {
