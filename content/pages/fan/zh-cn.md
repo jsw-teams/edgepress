@@ -4,7 +4,7 @@ lang: zh-CN
 summary: 转动视角，看黄铜网罩后的扇叶和系在网罩上的红飘带。
 ---
 
-{% object3d src="/models/desk-fan.glb" clip="Breeze" spin=false height=480 scale=196 label="薄荷绿台扇缓慢摇头，四片扇叶转动，红飘带随风起伏" /%}
+{% object3d src="/models/desk-fan.glb" clip="Breeze" spin=false height=480 scale=196 poster="/models/fan-back.svg" foreground="/models/fan-front.svg" label="薄荷绿台扇缓慢摇头，四片扇叶转动，红飘带随风起伏" /%}
 
 从侧面看，红飘带的一端系在黄铜网罩上，另一端随风摆动。拖动台扇或按方向键改变视角，双击恢复初始视角。
 

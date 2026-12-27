@@ -32,7 +32,7 @@ const enumAttributes = {
   depth: ["flat", "subtle", "medium", "deep", "floating"],
   tilt: ["none", "subtle", "medium", "strong"],
   motion: ["none", "rise", "zoom", "flip", "slide-left", "slide-right", "float", "pulse", "orbit"],
-  renderer: ["auto", "canvas"],
+  renderer: ["auto", "canvas", "layers"],
   animate: ["none", "hover", "sway", "breathe", "bounce"],
   motionTrigger: ["view", "scroll", "hover", "always"],
   parallax: ["none", "slow", "medium", "fast"],
@@ -62,7 +62,7 @@ function safeCssToken(value) {
 function safeAttributeValue(value, key) {
   if (typeof value === "string") {
     if (value.length > 2048 || /[\u0000-\u001f]/.test(value)) throw new Error(`Unsafe Markdown attribute: ${key}`);
-    if (/^(?:href|src|url|endpoint|apibase|poster)$/i.test(key) && !isSafeUrl(value, key === "src")) {
+    if (/^(?:href|src|url|endpoint|apibase|poster|foreground)$/i.test(key) && !isSafeUrl(value, key === "src")) {
       throw new Error(`Unsafe URL in Markdown attribute: ${key}`);
     }
     if (key === "id" && !safeIdPattern.test(value)) throw new Error("Invalid Markdown id");
@@ -105,7 +105,7 @@ function typedAttribute(definition, name) {
       ? []
       : [{ id: `${name}-range`, level: "error", message: `${name} must be a whole number from ${minimum} to ${maximum}.` }];
   }
-  if (/^(?:href|src|url|endpoint|apibase|poster)$/i.test(name)) {
+  if (/^(?:href|src|url|endpoint|apibase|poster|foreground)$/i.test(name)) {
     output.validate = (v) => isSafeUrl(String(v), name === "src")
       ? []
       : [{ id: "url-invalid", level: "error", message: `Unsafe URL in Markdown attribute: ${name}` }];
@@ -133,7 +133,7 @@ const integerRanges = {
   size: [160, 520]
 };
 const booleanAttributes = new Set(["open", "ordered", "spotlight", "mediaPriority", "interactive", "wireframe", "spin", "autoRotate", "hud", "scroll3d"]);
-const urlAttributes = new Set(["apiBase", "endpoint", "href", "poster", "src", "url"]);
+const urlAttributes = new Set(["apiBase", "endpoint", "href", "poster", "foreground", "src", "url"]);
 
 const extensibleEnums = new Set(["shape", "material", "lighting"]);
 function attributesFor(names) {
@@ -174,7 +174,7 @@ const layer3dAttributes = attributesFor([
   "id", "class", "z", "align", "parallax", "motion", "motionDelay", "motionDuration"
 ]);
 const object3dAttributes = attributesFor([
-  "renderer", "clip", "animate", "habitat", "greeting", "head", "paw", "belly", "ask", "reply", "more", "answer",
+  "poster", "foreground", "renderer", "clip", "animate", "habitat", "greeting", "head", "paw", "belly", "ask", "reply", "more", "answer",
   "id", "class", "preset", "shape", "src", "material", "lighting", "hud", "label", "caption", "wireframe", "spin", "interactive", "height", "scale", "speed", ...spatialCommon
 ]);
 const flipcardAttributes = attributesFor([
@@ -496,7 +496,11 @@ function renderBuiltinBlock(name, context, options) {
     const hudHtml = object.hud === true
       ? `<div class="ep-object3d__hud" data-ep-3d-hud role="group" aria-label="${escapeHtml(label)}"></div><div class="ep-object3d__controls"><button type="button" class="ep-spatial-btn" data-ep-3d-wire aria-pressed="${object.wireframe === true}">${escapeHtml(ui.wire)}</button><button type="button" class="ep-spatial-btn" data-ep-3d-toggle aria-pressed="false">${escapeHtml(ui.pause)}</button><button type="button" class="ep-spatial-btn" data-ep-3d-reset>${escapeHtml(ui.reset)}</button></div>`
       : "";
-    return `<figure ${attributesHtml(object, name)} data-ep-object3d="true"${shapeAttr}><div class="ep-object3d__viewport" tabindex="0" role="img" aria-label="${escapeHtml(label)}" style="--ep-object3d-height:${height}px"><canvas class="ep-object3d__canvas" aria-hidden="true"></canvas><div class="ep-object3d__fallback"><span>${escapeHtml(label)}</span></div>${hudHtml}</div>${captionHtml}</figure>`;
+    const illustration = object.renderer === "layers" && object.poster;
+    const surface = illustration
+      ? `<div class="ep-planes" aria-hidden="true"><img src="${escapeHtml(object.poster)}" alt="" draggable="false">${object.foreground ? `<img src="${escapeHtml(object.foreground)}" alt="" draggable="false">` : ""}</div>`
+      : `<canvas class="ep-object3d__canvas" aria-hidden="true"></canvas><div class="ep-object3d__fallback"><span>${escapeHtml(label)}</span></div>`;
+    return `<figure ${attributesHtml(object, name)} data-ep-object3d="true"${shapeAttr}><div class="ep-object3d__viewport" tabindex="0" role="img" aria-label="${escapeHtml(label)}" style="--ep-object3d-height:${height}px">${surface}${illustration ? "" : hudHtml}</div>${captionHtml}</figure>`;
   }
   if (name === "flipcard") {
     const frontHtml = slots.front || slots.body || "";

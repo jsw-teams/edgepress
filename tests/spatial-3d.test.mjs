@@ -80,7 +80,7 @@ test("Canvas static build derives accessible tokens from single seed and emits o
   try {
     await mkdir(join(dir, "content"), { recursive: true });
     await mkdir(join(dir, "pages/home"), { recursive: true });
-    await writeFile(join(dir, "pages/home/zh-cn.md"), `---\ntitle: 首页\n---\n{% object3d shape="mobius" material="glass" hud=true /%}\n`, "utf8");
+    await writeFile(join(dir, "pages/home/zh-cn.md"), `---\ntitle: 首页\nhomepage: true\nlang: zh-CN\nurl: /\n---\n{% object3d shape="mobius" material="glass" hud=true /%}\n`, "utf8");
     await writeFile(join(dir, "content/hello.md"), `---\ntitle: Hello\ndate: 2026-12-20\n---\nBody\n`, "utf8");
 
     await buildSite({
@@ -133,8 +133,8 @@ test("Canvas ships Office Bear 3D extension, font-size zoom controls, and screen
 
   const dir = await mkdtemp(join(tmpdir(), "ep-bear-a11y-"));
   try {
-    await mkdir(join(dir, "content"), { recursive: true });
-    await writeFile(join(dir, "content/hello.md"), `---\ntitle: 办公黑熊\ndate: 2026-12-26\n---\n{% object3d shape="custom:office-bear" hud=true /%}\n`, "utf8");
+    await mkdir(join(dir, "content/posts"), { recursive: true });
+    await writeFile(join(dir, "content/posts/hello.md"), `---\ntitle: 办公黑熊\ndate: 2026-12-26\n---\n{% object3d shape="custom:office-bear" hud=true /%}\n`, "utf8");
     await buildSite({
       site: { title: "BearDemo", url: "https://example.org", language: "zh-CN", footer: "© 2026" },
       theme: { name: "canvas", palette: { seed: "#383da5" } },
@@ -146,7 +146,10 @@ test("Canvas ships Office Bear 3D extension, font-size zoom controls, and screen
     assert.match(html, /data-ep-font-inc/);
     assert.match(html, /id="ep-sr-announcer"/);
     assert.match(html, /aria-live="polite"/);
-    assert.match(html, /office-bear-3d\.[a-f0-9]+\.js/);
+    assert.doesNotMatch(html, /office-bear-3d\.[a-f0-9]+\.js/);
+    const viewer = await readFile(join(dir, "dist/posts/hello/index.html"), "utf8");
+    assert.match(viewer, /data-ep-shape="custom:office-bear"/);
+    assert.match(viewer, /office-bear-3d\.[a-f0-9]+\.js/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -390,4 +393,29 @@ lang: en
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("Canvas renders illustration planes in HTML and excludes the model engine by default",async()=>{
+  const dir=await mkdtemp(join(tmpdir(),"ep-planes-"));
+  try {
+    await mkdir(join(dir,"content/pages/home"),{recursive:true});
+    await writeFile(join(dir,"content/pages/home/en.md"),`---
+title: Coast
+lang: en
+homepage: true
+url: /
+---
+{% scene class="ep-spatial-hero" %}
+{% object3d renderer="layers" poster="/back.svg" foreground="/front.svg" label="Fan" /%}
+{% /scene %}`);
+    await buildSite({site:{title:"Coast",language:"en",url:"https://example.org"},theme:{name:"canvas"}},dir);
+    const html=await readFile(join(dir,"dist/index.html"),"utf8");
+    assert.match(html,/data-ep-depth-mode="2\.5d"/);
+    assert.match(html,/class="ep-horizon"/);
+    assert.match(html,/class="ep-planes".*back\.svg.*front\.svg/);
+    assert.doesNotMatch(html,/<canvas|ep-glb\.|ep-spatial\.\w+\.js|office-bear-3d\./);
+    const script=html.match(/ep-planes\.\w+\.js/)?.[0];
+    assert.ok(script);
+    assert.doesNotMatch(await readFile(join(dir,"dist/assets",script),"utf8"),/getContext|WebGL|parseGLB|mountThree/);
+  } finally {await rm(dir,{recursive:true,force:true});}
 });

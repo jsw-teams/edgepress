@@ -1,6 +1,18 @@
 # EdgePress 3D Spatial Engine (`EdgePress3D`)
 
-EdgePress combines a WebGL2 renderer for binary glTF models with a Canvas software renderer and CSS 3D layers. Both renderers run without Three.js.
+Canvas pages use 2.5D artwork, scroll-linked layers and 2D transforms. Only model viewers render 3D geometry. They support CPU rasterization and optional WebGL2 acceleration for binary glTF. Pages need neither Three.js nor WebGPU.
+
+## Drawing with layers
+
+Place two aligned transparent illustrations in `static/models/`. The first image contains the rear assembly. The second contains details that occlude it. Both can include their own motion and reduced-motion styles.
+
+```md
+{% object3d renderer="layers" poster="/models/fan-back.svg" foreground="/models/fan-front.svg" label="Desk fan on the shore" /%}
+```
+
+The build embeds ordinary image tags for the two planes. No canvas is needed. Move the pointer, swipe horizontally or use the arrow keys. Home resets the displacement. Without JavaScript the two registered images still overlap. The sample homepage adds a coastal landscape to a `scene` with class `ep-spatial-hero`. Set `theme.spatial.ambient` to `false` to omit the landscape.
+
+For a model viewer, omit `renderer="layers"`, set `src` and keep the artwork as an optional fallback. WebGL2 failure normally preserves the 3D camera with Canvas. If neither context is available the viewer can display the authored planes. Without artwork it can project triangle meshes to five simplified depth planes. Those sheets preserve limited parallax and omit full orbit, texture maps and joint animation.
 
 ## Quick start
 
@@ -171,11 +183,11 @@ window.EdgePress3DQueue.push((EP3D) => {
 
 ## 3. Declarative Markdown Tags
 
-- `{% scene %}` + `{% layer3d z=32 %}` — borderless multi-layer 3D depth stage
+- `{% scene %}` + `{% layer3d z=32 %}` — 2.5D stage with depth-dependent displacement
 - `{% object3d shape="torus-knot" material="metallic" hud=true /%}` — interactive software-rendered 3D mesh or `.obj` model (`src="/models/..."`, `shape="custom:..."`, `material="custom:..."`)
-- `{% flipcard %}` — unclipped two-sided 3D card with automatic pointer-event switching
-- `{% carousel3d %}` — open 3D ring carousel with drag, click-to-focus, and button navigation
-- `{% cube3d %}` — 6-face 360° draggable 3D cube
+- `{% flipcard %}` — two overlapping faces with a crossfade
+- `{% carousel3d %}` — layered slides with swipe, keyboard and button navigation
+- `{% cube3d %}` — up to six entries in the same layered slide view
 - Universal attributes on any block: `depth`, `tilt`, `motion`, `parallax`, `scroll3d`, `behavior`
 
 ## Solid scene depth
@@ -195,7 +207,7 @@ sprite center. Keep faces in front of the near plane (0.1 camera units).
 
 Use \`{% object3d shape="custom:panda-host" spin=false label="Wave to the panda" /%}\` or \`custom:bear-host\`. The mascot follows the pointer. Click or tap its head, paw or belly for a reaction. Enter and Space trigger the paw greeting. It pauses outside the viewport. Reduced motion uses a color change for greetings.
 
-Set \`build.spatialByPage\` to \`true\` to select assets from rendered markup. Ordinary Canvas pages get surface effects alone. A single mascot can use the smaller renderer. Other 3D widgets use the complete runtime. Leave this option off for plugins that create scenes dynamically or require the full global API on every page. Set \`build.minifyJs\` to \`false\` for readable script output.
+Set \`build.spatialByPage\` to \`true\` to select assets from rendered markup. Ordinary Canvas pages get surface effects alone. A single mascot can use the smaller renderer. Other 3D widgets use the complete runtime. Canvas enables this by default. Set it to false for plugins that create scenes dynamically or require the full global API on every page. Set \`build.minifyJs\` to \`false\` for readable script output.
 
 Edit the localized page in `content/pages/home/<language>.md` to write the conversation. Set `habitat` to `bamboo`, `desk`, `orbit` or `forest` for different props and gestures. The two question and answer pairs use plain text. No conversation data leaves the browser.
 

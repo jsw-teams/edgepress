@@ -52,6 +52,21 @@
   const IS_LOW_MODE = () => document.documentElement.getAttribute("data-ep-loading-mode") === "low" || document.documentElement.getAttribute("data-ep-data-saver") === "low";
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   let activeDrags = 0;
+  const horizon = document.querySelector(".ep-horizon");
+  if (horizon) {
+    const stage = horizon.parentElement;
+    const clear = () => {
+      horizon.style.removeProperty("--look-x");
+      horizon.style.removeProperty("--look-y");
+    };
+    trackPointer(stage, e=>{
+      const r=stage.getBoundingClientRect();
+      horizon.style.setProperty("--look-x", (e.clientX-r.left)/r.width-.5);
+      horizon.style.setProperty("--look-y", (e.clientY-r.top)/r.height-.5);
+    });
+    stage.addEventListener("pointerleave",clear);
+    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.addEventListener?.("change",clear);
+  }
   function hydrateSurfaces(root) {
     if (CONFIG.autoUpgradeTheme !== false) {
       const surfaces = [".ep-main .ep-block--entry", ".ep-main .ep-post[role=listitem]", ".ep-main .ep-card"];
@@ -86,18 +101,18 @@
     el.dataset.epTiltHydrated = "1";
     const mode = el.getAttribute("data-ep-tilt");
     if (!mode || mode === "none" || REDUCED_MOTION()) return;
-    const maxDeg = el.matches(".ep-footer-inner") ? 1.3 : mode === "strong" ? CONFIG.tiltMax * 1.35 : mode === "subtle" ? CONFIG.tiltMax * 0.55 : CONFIG.tiltMax;
+    const distance = el.matches(".ep-footer-inner") ? 1.3 : mode === "strong" ? CONFIG.tiltMax * 1.35 : mode === "subtle" ? CONFIG.tiltMax * 0.55 : CONFIG.tiltMax;
 
     trackPointer(el, (e) => {
       if (e.pointerType === "touch" || REDUCED_MOTION() || IS_LOW_MODE()) return;
       const r = el.getBoundingClientRect();
       const px = (e.clientX - r.left) / Math.max(1, r.width);
       const py = (e.clientY - r.top) / Math.max(1, r.height);
-      const rx = (0.5 - py) * maxDeg * 2;
-      const ry = (px - 0.5) * maxDeg * 2;
+      const rx = (py - .5) * distance * .6;
+      const ry = (px - 0.5) * distance * .7;
       el.classList.add("is-tilting");
-      el.style.setProperty("--ep-rx", `${rx.toFixed(2)}deg`);
-      el.style.setProperty("--ep-ry", `${ry.toFixed(2)}deg`);
+      el.style.setProperty("--ep-float-y", `${rx.toFixed(2)}px`);
+      el.style.setProperty("--ep-float-x", `${ry.toFixed(2)}px`);
       if (CONFIG.glare) {
         el.style.setProperty("--ep-glare-x", `${(px * 100).toFixed(1)}%`);
         el.style.setProperty("--ep-glare-y", `${(py * 100).toFixed(1)}%`);
@@ -107,13 +122,13 @@
 
     el.addEventListener("pointerleave", () => {
       el.classList.remove("is-tilting");
-      el.style.setProperty("--ep-rx", "0deg");
-      el.style.setProperty("--ep-ry", "0deg");
+      el.style.setProperty("--ep-float-y", "0px");
+      el.style.setProperty("--ep-float-x", "0px");
       el.style.setProperty("--ep-glare-opacity", "0");
     });
   }
 
-  // ---- Scroll Depth Beam, Floating Nav 3D & Scroll-Linked Sections ----
+  // ---- Scroll progress, navigation and layer displacement ----
   function initScrollDynamics() {
     if (REDUCED_MOTION()) return;
     if (!document.querySelector(".ep-scroll-depth-bar")) {
@@ -160,10 +175,8 @@
           const r = el.getBoundingClientRect();
           const center = (r.top + r.height * 0.5 - vh * 0.5) / vh;
           const clamped = clamp(center, -1, 1);
-          const rx = clamped * 4.5;
           const ty = clamped * 10;
           const sc = 1 - Math.abs(clamped) * 0.02;
-          el.style.setProperty("--ep-scroll-rx", `${rx.toFixed(2)}deg`);
           el.style.setProperty("--ep-scroll-ty", `${ty.toFixed(1)}px`);
           el.style.setProperty("--ep-scroll-scale", sc.toFixed(4));
         }
@@ -187,7 +200,126 @@
     initScrollDynamics();
     return;
   }
-  // Keep the optional scene API in its own scope so unused declarations disappear.
+  /* @illustration-start */
+  // Existing cube and carousel markup shares a layered, swipeable reading deck.
+  function hydrateDeck(root) {
+    if(root.dataset.epHydrated) return;
+    const viewport=root.querySelector(".ep-cube3d__stage,.ep-carousel3d__viewport");
+    const items=[...root.querySelectorAll(".ep-cube3d__face,.ep-carousel3d__slide")];
+    const buttons=[...root.querySelectorAll("[data-ep-carousel-dot],[data-ep-cube-face]")];
+    if(!viewport || !items.length) return;
+    root.dataset.epHydrated="1";
+    let active=0, start;
+    function select(index) {
+      active=(index+items.length)%items.length;
+      items.forEach((el,i)=>{
+        let offset=(i-active+items.length)%items.length;
+        if(offset>items.length/2) offset-=items.length;
+        el.dataset.epActive=String(i===active);
+        el.inert=i!==active;
+        el.setAttribute("aria-hidden",String(i!==active));
+        el.style.setProperty("--step",Math.sign(offset));
+        el.style.setProperty("--away",Math.abs(offset));
+        buttons[i]?.setAttribute("aria-current",String(i===active));
+      });
+    }
+    buttons.forEach((btn,i)=>btn.addEventListener("click",()=>select(i)));
+    root.querySelector("[data-ep-carousel-prev]")?.addEventListener("click",()=>select(active-1));
+    root.querySelector("[data-ep-carousel-next]")?.addEventListener("click",()=>select(active+1));
+    viewport.addEventListener("keydown",e=>{
+      if(e.key!=="ArrowLeft" && e.key!=="ArrowRight") return;
+      e.preventDefault();
+      select(active+(e.key==="ArrowRight"?1:-1));
+    });
+    viewport.addEventListener("pointerdown",e=>{
+      if(!e.isPrimary || e.button!==0 || e.target.closest("button,a,input,summary")) return;
+      start=e.clientX;
+      viewport.setPointerCapture(e.pointerId);
+    });
+    viewport.addEventListener("pointerup",e=>{
+      if(start==null) return;
+      const dx=e.clientX-start;
+      start=null;
+      if(Math.abs(dx)>24) select(active-Math.sign(dx));
+      else {
+        const r=viewport.getBoundingClientRect(), x=(e.clientX-r.left)/r.width;
+        if(x<.2 || x>.8) select(active+(x<.2?-1:1));
+      }
+    });
+    viewport.addEventListener("pointercancel",()=>{start=null;});
+    select(0);
+  }
+
+  // ---- Scene depth and pointer parallax ----
+  function hydrateScene(sceneEl) {
+    if (sceneEl.dataset.epHydrated) return;
+    sceneEl.dataset.epHydrated = "1";
+    const stage = sceneEl.querySelector(".ep-scene__stage");
+    const layers = Array.from(sceneEl.querySelectorAll(".ep-layer3d, .ep-block--layer3d"));
+    if (!stage || REDUCED_MOTION() || sceneEl.querySelector(".ep-horizon")) return;
+
+    trackPointer(sceneEl, (e) => {
+      if (IS_LOW_MODE() || e.target.closest("button, a, input")) return;
+      const r = sceneEl.getBoundingClientRect();
+      const nx = ((e.clientX - r.left) / Math.max(1, r.width) - 0.5) * 2;
+      const ny = ((e.clientY - r.top) / Math.max(1, r.height) - 0.5) * 2;
+      stage.classList.add("is-tracking");
+      layers.forEach((layer) => {
+        const z = parseFloat(layer.style.getPropertyValue("--ep-layer-z") || "24px");
+        const factor = clamp(z / 48,-2,2) * 8 * CONFIG.depthScale;
+        layer.style.setProperty("--ep-parallax-x", `${(nx * factor).toFixed(1)}px`);
+        layer.style.setProperty("--ep-parallax-y", `${(ny * factor).toFixed(1)}px`);
+      });
+    });
+
+    sceneEl.addEventListener("pointerleave", () => {
+      stage.classList.remove("is-tracking");
+      layers.forEach((layer) => {
+        layer.style.setProperty("--ep-parallax-x", "0px");
+        layer.style.setProperty("--ep-parallax-y", "0px");
+      });
+    });
+  }
+
+  // ---- Entrance IntersectionObserver ----
+  function initMotionReveal() {
+    const els = Array.from(document.querySelectorAll('[data-ep-motion]:not([data-ep-motion="none"])'));
+    if (!els.length) return;
+    if (REDUCED_MOTION() || typeof IntersectionObserver === "undefined") {
+      els.forEach((el) => el.classList.add("is-inview"));
+      return;
+    }
+    const io = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          const delay = Number(entry.target.getAttribute("data-ep-motion-delay")) || 0;
+          if (delay > 0) entry.target.style.transitionDelay = `${delay}ms`;
+          entry.target.classList.add("is-inview");
+          io.unobserve(entry.target);
+        }
+      }
+    }, { threshold: 0.08, rootMargin: "0px 0px -4% 0px" });
+    els.forEach((el) => io.observe(el));
+  }
+
+  if (typeof EP_PLANES_ONLY !== "undefined" && EP_PLANES_ONLY) {
+    hydrateSurfaces(document);
+    initScrollDynamics();
+    initMotionReveal();
+    document.querySelectorAll("[data-ep-scene]").forEach(hydrateScene);
+    document.querySelectorAll("[data-ep-carousel3d],[data-ep-cube3d]").forEach(hydrateDeck);
+    const illustrations = document.querySelectorAll('[data-ep-renderer="layers"]');
+    if (illustrations.length) import(CONFIG.layers).then(({mount})=>{
+      for (const figure of illustrations) {
+        figure.dataset.epBackend="layers";
+        mount(figure,figure.querySelector(".ep-object3d__viewport"),null,null,REDUCED_MOTION,IS_LOW_MODE);
+      }
+    }).catch(error=>console.warn("EdgePress layer interaction unavailable",error));
+    return;
+  }
+
+  /* @illustration-end */
+  /* @model-start */
   (() => {
   function announceSR(message) {
     if (!message) return;
@@ -1918,7 +2050,7 @@
     figure.dataset.epHydrated = "1";
     const viewport = figure.querySelector(".ep-object3d__viewport");
     const canvas = figure.querySelector(".ep-object3d__canvas");
-    if (!viewport || !canvas) return;
+    if (!viewport || (!canvas && figure.dataset.epRenderer!=="layers")) return;
 
     const shapeName = normalizeKey(figure.getAttribute("data-ep-shape") || "torus-knot");
     const matName = normalizeKey(figure.getAttribute("data-ep-material") || "metallic");
@@ -1928,6 +2060,16 @@
     const spinInit = figure.getAttribute("data-ep-spin") !== "false";
     const scaleAttr = Number(figure.getAttribute("data-ep-scale")) || 100;
     const speedAttr = Number(figure.getAttribute("data-ep-speed") ?? 100);
+
+    const useLayers = figure.dataset.epRenderer === "layers";
+    function mountLayers(meshes, camera) {
+      figure.dataset.epBackend = "layers";
+      if (!CONFIG.layers) return;
+      import(CONFIG.layers).then(({mount}) => {
+        if (figure.isConnected) mount(figure,viewport,meshes,camera,REDUCED_MOTION,IS_LOW_MODE);
+      }).catch(error=>figure.dispatchEvent(new CustomEvent("edgepress:model-error",{bubbles:true,detail:error})));
+    }
+    if (useLayers && figure.dataset.epPoster) { mountLayers(); return; }
 
     /* @full-start */
     if (objSrc && !imported && /\.glb(?:[?#]|$)/i.test(objSrc)) {
@@ -1945,6 +2087,7 @@
           delete figure.dataset.epHydrated;
           hydrateObject3D(figure, { ...model, onFrame:model.gpuFrame, onDemand:true, idleFps:model.onFrame ? 24 : 0 });
         } catch (error) {
+          if (figure.dataset.epPoster) mountLayers();
           figure.dataset.epModelError = "true";
           figure.dispatchEvent(new CustomEvent("edgepress:model-error",{bubbles:true,detail:error}));
           console.warn("EdgePress model unavailable", error);
@@ -2061,11 +2204,13 @@
     }
 
     const camera = new PerspectiveCamera({ distance: 4.15, zoom: 1 });
+    if (useLayers) { mountLayers(sceneMeshes,camera); return; }
     let renderer;
     /* @full-start */
     if (imported) renderer = EdgePress3D.createModelRenderer(figure,canvas,imported,invalidate);
     /* @full-end */
     renderer ??= new SoftwareRenderer(canvas);
+    if (renderer.ctx===null || renderer.unavailable) { mountLayers(sceneMeshes,camera); return; }
 
     if (typeof interact === "function") {
       interact({ viewport, scene, camera, renderer, reduced: () => REDUCED_MOTION() || IS_LOW_MODE() });
@@ -2303,7 +2448,7 @@
     });
 
     card.addEventListener("keydown", (e) => {
-      if ((e.key === "Enter" || e.key === " ") && !e.target.closest("a[href]")) {
+      if ((e.key === "Enter" || e.key === " ") && !e.target.closest("a[href],button")) {
         e.preventDefault();
         toggle();
       }
@@ -2315,442 +2460,13 @@
     }
   }
 
-  // ---- Hydrate Interactive 3D Carousel (Buttons + Direct Card Click + Drag) ----
-  function hydrateCarousel3D(root) {
-    if (root.dataset.epHydrated) return;
-    root.dataset.epHydrated = "1";
-    const viewport = root.querySelector(".ep-carousel3d__viewport");
-    const ring = root.querySelector(".ep-carousel3d__ring");
-    const items = Array.from(root.querySelectorAll(".ep-carousel3d__item, .ep-carousel3d__slide"));
-    const dots = Array.from(root.querySelectorAll("[data-ep-carousel-dot]"));
-    const prevBtn = root.querySelector("[data-ep-carousel-prev]");
-    const nextBtn = root.querySelector("[data-ep-carousel-next]");
-    const status = root.querySelector("[data-ep-carousel-status]");
-    if (!ring || !items.length) return;
-
-    const count = items.length;
-    const step = 360 / count;
-    const radius = Number(root.getAttribute("data-ep-radius")) || Math.max(260, Math.round(count * 64));
-    let index = 0;
-
-    items.forEach((item, i) => {
-      item.style.transform = `rotateY(${i * step}deg) translateZ(${radius}px)`;
-      item.addEventListener("click", (e) => {
-        if (e.target.closest("a[href]")) return;
-        const cur = ((index % count) + count) % count;
-        if (i !== cur) {
-          let diff = i - cur;
-          if (diff > count / 2) diff -= count;
-          if (diff < -count / 2) diff += count;
-          go(index + diff);
-        }
-      });
-    });
-
-    const render = () => {
-      const angle = -index * step;
-      ring.style.transform = `translateZ(${-radius}px) rotateY(${angle}deg)`;
-      const active = ((index % count) + count) % count;
-      items.forEach((it, i) => {
-        it.classList.toggle("is-active", i === active);
-        it.setAttribute("data-ep-active", String(i === active));
-      });
-      dots.forEach((d, i) => d.setAttribute("aria-current", String(i === active)));
-      if (status) status.textContent = `${active + 1} / ${count}`;
-    };
-
-    const go = (next) => {
-      index = next;
-      render();
-      const active = ((index % count) + count) % count;
-      announceSR(`${active + 1} / ${count}`);
-    };
-
-    if (prevBtn) prevBtn.addEventListener("click", () => go(index - 1));
-    if (nextBtn) nextBtn.addEventListener("click", () => go(index + 1));
-    dots.forEach((dot, i) => dot.addEventListener("click", () => {
-      const cur = ((index % count) + count) % count;
-      let diff = i - cur;
-      if (diff > count / 2) diff -= count;
-      if (diff < -count / 2) diff += count;
-      go(index + diff);
-    }));
-
-    // Horizontal drag to spin carousel
-    if (viewport) {
-      let dragging = false, startX = 0;
-      viewport.addEventListener("pointerdown", (e) => {
-        if (e.target.closest("button, a")) return;
-        dragging = true;
-        startX = e.clientX;
-        viewport.classList.add("is-dragging");
-        try { viewport.setPointerCapture(e.pointerId); } catch {}
-      });
-      viewport.addEventListener("pointerup", (e) => {
-        if (!dragging) return;
-        dragging = false;
-        viewport.classList.remove("is-dragging");
-        const dx = e.clientX - startX;
-        if (Math.abs(dx) > 36) go(index + (dx < 0 ? 1 : -1));
-      });
-      viewport.addEventListener("pointercancel", () => {
-        dragging = false;
-        viewport.classList.remove("is-dragging");
-      });
-    }
-
-    render();
-  }
-
-  // ---- Hydrate Interactive 3D Cube (Full 360° Drag + Face Buttons) ----
-  function hydrateCube3D(root) {
-    if (root.dataset.epHydrated) return;
-    root.dataset.epHydrated = "1";
-    const stage = root.querySelector(".ep-cube3d__stage");
-    const box = root.querySelector(".ep-cube3d__box");
-    const buttons = Array.from(root.querySelectorAll("[data-ep-cube-face]"));
-    if (!stage || !box) return;
-
-    const faceAngles = [
-      [-10, -14],   // 0 Front
-      [-10, -104],  // 1 Right
-      [-10, -194],  // 2 Back
-      [-10, 76],    // 3 Left
-      [-90, 0],     // 4 Top
-      [90, 0]       // 5 Bottom
-    ];
-
-    let rx = -12, ry = -18;
-    const apply = () => {
-      box.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
-    };
-
-    const selectFace = (idx) => {
-      const target = faceAngles[idx] || faceAngles[0];
-      rx = target[0];
-      ry = target[1];
-      apply();
-      buttons.forEach((b, i) => {
-        b.setAttribute("aria-pressed", String(i === idx));
-        b.setAttribute("aria-current", String(i === idx));
-      });
-    };
-
-    buttons.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const fi = Number(btn.getAttribute("data-ep-cube-face")) || 0;
-        selectFace(fi);
-        announceSR(btn.textContent || `${fi + 1}`);
-      });
-    });
-
-    let dragging = false, hovering = false, lx = 0, ly = 0, vx = 0, vy = 0;
-    const onMove = (e) => {
-      if (!dragging) return;
-      const dx = e.clientX - lx, dy = e.clientY - ly;
-      lx = e.clientX; ly = e.clientY;
-      vy = dx * 0.62;
-      vx = -dy * 0.62;
-      ry += vy;
-      rx = clamp(rx + vx, -85, 85);
-      apply();
-    };
-    const stop = () => {
-      if (!dragging) return;
-      dragging = false;
-      stage.classList.remove("is-dragging");
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", stop);
-      window.removeEventListener("pointercancel", stop);
-    };
-    stage.addEventListener("pointerenter", () => { hovering = true; });
-    stage.addEventListener("pointerleave", () => { hovering = false; });
-    stage.addEventListener("pointerdown", (e) => {
-      if (e.target.closest("button, a")) return;
-      e.preventDefault();
-      e.stopPropagation();
-      dragging = true;
-      lx = e.clientX; ly = e.clientY;
-      vx = 0; vy = 0;
-      stage.classList.add("is-dragging");
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", stop);
-      window.addEventListener("pointercancel", stop);
-    });
-    stage.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowLeft") { e.preventDefault(); ry -= 30; apply(); }
-      else if (e.key === "ArrowRight") { e.preventDefault(); ry += 30; apply(); }
-      else if (e.key === "ArrowUp") { e.preventDefault(); rx = clamp(rx + 25, -85, 85); apply(); }
-      else if (e.key === "ArrowDown") { e.preventDefault(); rx = clamp(rx - 25, -85, 85); apply(); }
-    });
-    const spinTick = () => {
-      requestAnimationFrame(spinTick);
-      if (dragging || REDUCED_MOTION() || IS_LOW_MODE()) return;
-      if (Math.abs(vx) > 0.08 || Math.abs(vy) > 0.08) {
-        ry += vy;
-        rx = clamp(rx + vx, -85, 85);
-        vx *= 0.92;
-        vy *= 0.92;
-        apply();
-      } else if (!hovering) {
-        ry += 0.18;
-        apply();
-      }
-    };
-    requestAnimationFrame(spinTick);
-
-    selectFace(0);
-  }
-
-  // ---- Hydrate 3D Scene Parallax & Pointer Tilt ----
   /* @full-end */
-  function hydrateScene(sceneEl) {
-    if (sceneEl.dataset.epHydrated) return;
-    sceneEl.dataset.epHydrated = "1";
-    const stage = sceneEl.querySelector(".ep-scene__stage");
-    const layers = Array.from(sceneEl.querySelectorAll(".ep-layer3d, .ep-block--layer3d"));
-    if (!stage || REDUCED_MOTION()) return;
-
-    trackPointer(sceneEl, (e) => {
-      if (IS_LOW_MODE() || e.target.closest("button, a, input")) return;
-      const r = sceneEl.getBoundingClientRect();
-      const nx = ((e.clientX - r.left) / Math.max(1, r.width) - 0.5) * 2;
-      const ny = ((e.clientY - r.top) / Math.max(1, r.height) - 0.5) * 2;
-      stage.classList.add("is-tracking");
-      stage.style.setProperty("--ep-scene-ry", `${(nx * 3.8).toFixed(2)}deg`);
-      stage.style.setProperty("--ep-scene-rx", `${(-ny * 2.8).toFixed(2)}deg`);
-      layers.forEach((layer) => {
-        const z = parseFloat(layer.style.getPropertyValue("--ep-layer-z")) || 24;
-        const factor = (z / 48) * 10;
-        layer.style.setProperty("--ep-parallax-x", `${(nx * factor).toFixed(1)}px`);
-        layer.style.setProperty("--ep-parallax-y", `${(ny * factor).toFixed(1)}px`);
-      });
-    });
-
-    sceneEl.addEventListener("pointerleave", () => {
-      stage.classList.remove("is-tracking");
-      stage.style.setProperty("--ep-scene-ry", "0deg");
-      stage.style.setProperty("--ep-scene-rx", "0deg");
-      layers.forEach((layer) => {
-        layer.style.setProperty("--ep-parallax-x", "0px");
-        layer.style.setProperty("--ep-parallax-y", "0px");
-      });
-    });
-  }
-
-  // ---- Full-Viewport Bold 3D Aurora, Kinetic Ribbon Waves & Depth Field (Zero WebGL2) ----
-  /* @full-start */
-  function mountAmbientWorld() {
-    if (!CONFIG.ambient || REDUCED_MOTION() || IS_LOW_MODE()) return;
-    if (document.querySelector(".ep-world-canvas")) return;
-
-    const canvas = document.createElement("canvas");
-    canvas.className = "ep-world-canvas";
-    canvas.setAttribute("aria-hidden", "true");
-    document.body.prepend(canvas);
-
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    const count = clamp(Number(CONFIG.particleCount) || 32, 12, 80);
-    const shards = Array.from({ length: count }, (_, i) => ({
-      x: ((i * 73.13) % 240) - 120,
-      y: ((i * 47.77) % 160) - 80,
-      z: 24 + ((i * 29.3) % 175),
-      size: 2.2 + (i % 4) * 1.4,
-      spin: (i % 2 === 0 ? 1 : -1) * (0.4 + (i % 5) * 0.16),
-      phase: i * 1.13
-    }));
-
-    let mx = 0, my = 0, smx = 0, smy = 0, scrollVel = 0, lastScroll = window.scrollY;
-    window.addEventListener("pointermove", (e) => {
-      mx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;
-      my = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
-    }, { passive: true });
-
-    let W = 0, H = 0, dpr = 1;
-    const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      W = window.innerWidth;
-      H = window.innerHeight;
-      canvas.width = Math.round(W * dpr);
-      canvas.height = Math.round(H * dpr);
-    };
-    resize();
-    window.addEventListener("resize", resize, { passive: true });
-
-    // Keep the background below 30 fps and leave the foreground responsive.
-    let lastPaint = -Infinity;
-    const tick = (now) => {
-      requestAnimationFrame(tick);
-      if (activeDrags || now - lastPaint < 32 || IS_LOW_MODE() || document.hidden || REDUCED_MOTION()) return;
-      lastPaint = now;
-      const t = now * 0.001;
-      const curScroll = window.scrollY;
-      scrollVel = scrollVel * 0.88 + (curScroll - lastScroll) * 0.16;
-      lastScroll = curScroll;
-      smx += (mx - smx) * 0.06;
-      smy += (my - smy) * 0.06;
-
-      const tc = themeColors();
-      const [br, bg, bb] = tc.brand;
-      const [ar, ag, ab] = tc.accent;
-      const dark = tc.isDark;
-
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, W, H);
-
-      // 1. Bold Volumetric Aurora Light Fields (reactive to scroll & pointer)
-      const scrollRatio = clamp(curScroll / Math.max(1, document.documentElement.scrollHeight - H), 0, 1);
-      const orbs = [
-        { x: W * (0.18 + Math.sin(t * 0.28) * 0.08 + smx * 0.05), y: H * (0.22 + scrollRatio * 0.18 + smy * 0.05), r: Math.max(W, H) * 0.48, col: [br, bg, bb], a: dark ? 0.34 : 0.17 },
-        { x: W * (0.84 + Math.cos(t * 0.24) * 0.07 - smx * 0.06), y: H * (0.34 - scrollRatio * 0.14 - smy * 0.05), r: Math.max(W, H) * 0.44, col: [ar, ag, ab], a: dark ? 0.30 : 0.15 },
-        { x: W * (0.52 + Math.sin(t * 0.21 + 1.4) * 0.12), y: H * (0.86 + Math.cos(t * 0.19) * 0.06), r: Math.max(W, H) * 0.46, col: [Math.round((br + ar) * 0.5), Math.round((bg + ag) * 0.5), Math.round((bb + ab) * 0.5)], a: dark ? 0.26 : 0.13 }
-      ];
-      for (const orb of orbs) {
-        const g = ctx.createRadialGradient(orb.x, orb.y, 0, orb.x, orb.y, orb.r);
-        g.addColorStop(0, `rgba(${orb.col[0]},${orb.col[1]},${orb.col[2]},${orb.a})`);
-        g.addColorStop(0.55, `rgba(${orb.col[0]},${orb.col[1]},${orb.col[2]},${(orb.a * 0.35).toFixed(3)})`);
-        g.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, W, H);
-      }
-
-      // 2. Sculpted 3D Perspective Kinetic Ribbon Waves (sweeping topographic contour field)
-      const ribbons = 4;
-      for (let r = 0; r < ribbons; r++) {
-        const depth = (r + 1) / ribbons;
-        const baseY = H * (0.38 + r * 0.15) - (curScroll * (0.04 + depth * 0.03)) % (H * 0.25) + smy * (18 + r * 10);
-        const amp = 26 + r * 14 + Math.min(24, Math.abs(scrollVel) * 0.6);
-        const freq = 0.0028 + r * 0.0007;
-        const phase = t * (0.55 + r * 0.18) + r * 1.3;
-        const col = r % 2 === 0 ? [br, bg, bb] : [ar, ag, ab];
-        const lineA = dark ? (0.16 + depth * 0.22) : (0.10 + depth * 0.14);
-
-        ctx.beginPath();
-        for (let x = -20; x <= W + 20; x += 28) {
-          const y = baseY
-            + Math.sin(x * freq + phase + smx * 1.2) * amp
-            + Math.cos(x * freq * 1.9 - phase * 0.7) * (amp * 0.42);
-          if (x === -20) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.strokeStyle = `rgba(${col[0]},${col[1]},${col[2]},${lineA.toFixed(3)})`;
-        ctx.lineWidth = 1.2 + depth * 1.1;
-        ctx.stroke();
-
-        // Soft volumetric fill below the ribbon crest
-        ctx.lineTo(W + 20, H + 40);
-        ctx.lineTo(-20, H + 40);
-        ctx.closePath();
-        const fillG = ctx.createLinearGradient(0, baseY - amp, 0, baseY + amp * 3.2);
-        fillG.addColorStop(0, `rgba(${col[0]},${col[1]},${col[2]},${(lineA * 0.34).toFixed(3)})`);
-        fillG.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = fillG;
-        ctx.fill();
-      }
-
-      // 3. Perspective Horizon Floor Grid
-      const gridAlpha = dark ? 0.20 : 0.11;
-      const horizon = H * 0.74 + smy * 16;
-      ctx.strokeStyle = `rgba(${br},${bg},${bb},${gridAlpha.toFixed(3)})`;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let i = -7; i <= 7; i++) {
-        ctx.moveTo(W * 0.5 + i * 36 + smx * 28, horizon);
-        ctx.lineTo(W * 0.5 + i * 270 + smx * 78, H + 20);
-      }
-      const offset = ((curScroll * 0.28 + now * 0.016) % 42) / 42;
-      for (let j = 1; j <= 6; j++) {
-        const k = (j + offset) / 7;
-        const y = horizon + k * k * (H - horizon + 20);
-        ctx.moveTo(0, y);
-        ctx.lineTo(W, y);
-      }
-      ctx.stroke();
-
-      // 4. Floating 3D Rotating Geometric Shards & Constellation Links
-      const proj = [];
-      const cx = W * 0.5, cy = H * 0.45;
-      for (let i = 0; i < shards.length; i++) {
-        const sObj = shards[i];
-        sObj.z -= 0.22 + Math.abs(scrollVel) * 0.1;
-        if (sObj.z < 16) sObj.z = 195;
-        const sc = 280 / sObj.z;
-        const sx = cx + (sObj.x + smx * 20) * sc;
-        const sy = cy + (sObj.y + smy * 14 - curScroll * 0.02) * sc;
-        const alpha = clamp((1 - sObj.z / 200) * (dark ? 0.65 : 0.42), 0.05, 0.7);
-        const rad = sObj.size * clamp(sc * 0.45, 0.5, 2.4);
-        proj.push([sx, sy, alpha, rad, sObj.phase + t * sObj.spin, i % 2]);
-      }
-
-      for (let i = 0; i < proj.length; i++) {
-        const [x1, y1, a1, r1, ang, colIdx] = proj[i];
-        const col = colIdx === 0 ? [br, bg, bb] : [ar, ag, ab];
-        ctx.save();
-        ctx.translate(x1, y1);
-        ctx.rotate(ang);
-        ctx.strokeStyle = `rgba(${col[0]},${col[1]},${col[2]},${a1.toFixed(3)})`;
-        ctx.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},${(a1 * 0.32).toFixed(3)})`;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        // Rotating 3D diamond shard
-        ctx.moveTo(0, -r1);
-        ctx.lineTo(r1 * 0.72, 0);
-        ctx.lineTo(0, r1);
-        ctx.lineTo(-r1 * 0.72, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
-
-        for (let j = i + 1; j < proj.length; j++) {
-          const [x2, y2, a2] = proj[j];
-          const d = Math.hypot(x2 - x1, y2 - y1);
-          if (d < 145) {
-            const la = Math.min(a1, a2) * (1 - d / 145) * 0.4;
-            ctx.strokeStyle = `rgba(${ar},${ag},${ab},${la.toFixed(3)})`;
-            ctx.lineWidth = 0.8;
-            ctx.beginPath();
-            ctx.moveTo(x1, y1);
-            ctx.lineTo(x2, y2);
-            ctx.stroke();
-          }
-        }
-      }
-    };
-    requestAnimationFrame(tick);
-  }
-
-  /* @full-end */
-  // ---- Entrance IntersectionObserver ----
-  function initMotionReveal() {
-    const els = Array.from(document.querySelectorAll('[data-ep-motion]:not([data-ep-motion="none"])'));
-    if (!els.length) return;
-    if (REDUCED_MOTION() || typeof IntersectionObserver === "undefined") {
-      els.forEach((el) => el.classList.add("is-inview"));
-      return;
-    }
-    const io = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          const delay = Number(entry.target.getAttribute("data-ep-motion-delay")) || 0;
-          if (delay > 0) entry.target.style.transitionDelay = `${delay}ms`;
-          entry.target.classList.add("is-inview");
-          io.unobserve(entry.target);
-        }
-      }
-    }, { threshold: 0.08, rootMargin: "0px 0px -4% 0px" });
-    els.forEach((el) => io.observe(el));
-  }
-
   // ---- Hydrate Everything in DOM ----
   function hydrateAll(root = document) {
     root.querySelectorAll("[data-ep-object3d]").forEach(figure => hydrateObject3D(figure));
     if (typeof EP_SOLID_ONLY === "undefined" || !EP_SOLID_ONLY) {
       root.querySelectorAll("[data-ep-flipcard]").forEach(hydrateFlipCard);
-      root.querySelectorAll("[data-ep-carousel3d]").forEach(hydrateCarousel3D);
-      root.querySelectorAll("[data-ep-cube3d]").forEach(hydrateCube3D);
+      root.querySelectorAll("[data-ep-carousel3d],[data-ep-cube3d]").forEach(hydrateDeck);
     }
     root.querySelectorAll("[data-ep-scene]").forEach(hydrateScene);
     hydrateSurfaces(root);
@@ -2882,7 +2598,7 @@
     requestAnimationFrame(() => setTimeout(() => {
       hydrateAll(document);
       idle(() => { initScrollDynamics(); initMotionReveal(); }, 800);
-      if (typeof EP_SOLID_ONLY === "undefined" || !EP_SOLID_ONLY) idle(mountAmbientWorld, 3000);
+
       window.dispatchEvent(new CustomEvent("edgepress:3d-ready", { detail: EdgePress3D }));
     }, 0));
   };
@@ -2894,4 +2610,5 @@
   }
   }
   })();
+/* @model-end */
 })();

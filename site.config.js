@@ -7,7 +7,7 @@ export default {
   site: {
     title: "EdgePress",
     tagline: "用 Markdown 展示交互式 3D 模型。",
-    description: "EdgePress 提供通用 Canvas 主题、单主色无障碍自动配色，以及支持 WebGL2、Canvas 和 CSS 3D 的可编程空间引擎。",
+    description: "用 Markdown 编排文字和 2.5D 插画，在模型查看器里观察 3D 动画。",
     url: "https://example.org",
     language: "zh-CN",
     author: "EdgePress Team",
@@ -25,7 +25,7 @@ export default {
   theme: {
     name: "canvas",
     palette: {
-      seed: "#383da5",
+      seed: "#0e5754",
       harmony: "analogous"
     },
     spatial: {
@@ -39,7 +39,7 @@ export default {
     }
   },
 
-  build: { staticDir: "static", pagesDir: "content/pages" },
+  build: { spatialByPage: true, staticDir: "static", pagesDir: "content/pages" },
   components: {
     consent: { enabled: true },
     toc: { enabled: true },

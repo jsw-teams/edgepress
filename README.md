@@ -10,6 +10,16 @@ npm test
 
 用任意静态服务器预览 `dist/`。新项目安装 EdgePress 后，可以运行 `npx edgepress init` 和 `npx edgepress g`。
 
+## Canvas 的 2.5D 页面
+
+[桌面预览](docs/assets/canvas-home.png) · [手机预览](docs/assets/canvas-mobile.png)
+
+页面使用分层插画、视差与投影。首页台扇的网罩和扇叶各用一幅透明插画，首屏无需创建图形上下文。把 [后层](static/models/fan-back.svg) 和 [前层](static/models/fan-front.svg) 放进静态目录即可复用。
+
+```md
+{% object3d renderer="layers" poster="/models/fan-back.svg" foreground="/models/fan-front.svg" label="海边的台扇" /%}
+```
+
 ## 交互式 3D 模型
 
 构建后打开 `/pages/fan/`，可以转动带有骨骼和形态动画的台扇。将 [模型](static/models/desk-fan.glb) 放进站点的 `static/models/`，配置 `build.staticDir` 为 `"static"`，在 Markdown 中写入下面一行。

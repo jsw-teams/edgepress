@@ -1,7 +1,7 @@
 /* ==========================================================================
    EdgePress Spatial 3D — WebGL2 and Canvas, Borderless 3D Stage & Composable Motion
    - Zero `overflow: hidden` on 3D stages so rotated/extruded layers never clip.
-   - Composable CSS custom properties prevent scroll-3D and pointer-tilt fighting.
+   - Scroll and pointer displacement use independent 2D offsets.
    - Clean, general-purpose styling suitable for blogs, docs, portfolios & apps.
    ========================================================================== */
 
@@ -21,18 +21,7 @@ html[data-ep-spatial="true"] body {
   overflow-x: clip;
 }
 
-/* 1. Ambient Full-Viewport 3D World Canvas & Scroll Depth Progress Beam */
-.ep-world-canvas {
-  position: fixed;
-  inset: 0;
-  inline-size: 100vw;
-  block-size: 100vh;
-  pointer-events: none;
-  z-index: 0;
-  opacity: 0.34;
-  transition: opacity 320ms ease;
-}
-
+/* Scroll progress */
 html[data-ep-spatial="true"] .ep-header,
 html[data-ep-spatial="true"] .ep-main,
 html[data-ep-spatial="true"] .ep-footer {
@@ -68,7 +57,7 @@ html[data-ep-nav-3d="true"] .ep-header {
   backdrop-filter: blur(16px) saturate(1.25);
   -webkit-backdrop-filter: blur(16px) saturate(1.25);
   box-shadow: 0 10px 30px -16px color-mix(in srgb, var(--ep-color-text) 16%, transparent);
-  transform: perspective(var(--ep-3d-perspective)) translate3d(0, var(--ep-nav-ty, 0px), 0) rotateX(var(--ep-nav-rx, 0deg));
+  transform: translateY(var(--ep-nav-ty,0px));
   transition: box-shadow 260ms var(--ep-motion-ease), background 260ms ease, transform 240ms var(--ep-motion-ease);
 }
 
@@ -84,7 +73,7 @@ html[data-ep-nav-3d="true"] .ep-nav button {
 
 html[data-ep-nav-3d="true"] .ep-nav a:not([data-ep-tilt]):hover,
 html[data-ep-nav-3d="true"] .ep-nav button:hover {
-  transform: translate3d(0, -1.5px, 0);
+  transform: translateY(-1.5px);
 }
 
 /* 3. Open 3D Horizon Footer (no overflow clipping) */
@@ -97,7 +86,6 @@ html[data-ep-footer-3d="true"] .ep-footer {
   background:
     radial-gradient(65% 110% at 50% 0%, color-mix(in srgb, var(--ep-color-brand) 9%, transparent), transparent 72%),
     linear-gradient(180deg, color-mix(in srgb, var(--ep-color-surface) 58%, transparent), color-mix(in srgb, var(--ep-color-canvas) 92%, transparent));
-  transform-style: preserve-3d;
 }
 
 html[data-ep-footer-3d="true"] .ep-footer::before {
@@ -110,27 +98,19 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ep-color-brand) 50%, transparent), transparent);
 }
 
-/* 4. Composable 3D Transform Pipeline (Zero Fighting Between Scroll & Tilt) */
+/* Pointer lift and scroll drift share one 2D translation. */
 [data-ep-tilt],
 [data-ep-scroll3d="true"],
 [data-ep-depth] {
-  --ep-rx: 0deg;
-  --ep-ry: 0deg;
-  --ep-tz: 0px;
-  --ep-hover-tz: 0px;
-  --ep-scroll-rx: 0deg;
+  --ep-float-x:0px;
+  --ep-float-y:0px;
+  --ep-hover-tz:0px;
   --ep-scroll-ty: 0px;
   --ep-scroll-scale: 1;
   --ep-glare-x: 50%;
   --ep-glare-y: 50%;
   --ep-glare-opacity: 0;
-  transform-style: preserve-3d;
-  will-change: transform;
-  transform:
-    perspective(var(--ep-3d-perspective))
-    translate3d(0, var(--ep-scroll-ty), calc(var(--ep-tz) + var(--ep-hover-tz)))
-    rotateX(calc(var(--ep-rx) + var(--ep-scroll-rx)))
-    rotateY(var(--ep-ry))
+  transform: translate(var(--ep-float-x),calc(var(--ep-scroll-ty) + var(--ep-float-y) - var(--ep-hover-tz) * .16))
     scale(var(--ep-scroll-scale));
   transition: transform 220ms var(--ep-motion-ease), box-shadow 260ms var(--ep-motion-ease);
 }
@@ -188,19 +168,19 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
 }
 
 [data-ep-motion="rise"]:not(.is-inview) {
-  transform: perspective(var(--ep-3d-perspective)) translate3d(0, 28px, -24px) rotateX(6deg);
+  transform: translateY(22px);
 }
 [data-ep-motion="zoom"]:not(.is-inview) {
-  transform: perspective(var(--ep-3d-perspective)) translate3d(0, 12px, -48px) scale(0.94);
+  transform: translateY(12px) scale(.96);
 }
 [data-ep-motion="flip"]:not(.is-inview) {
-  transform: perspective(var(--ep-3d-perspective)) rotateX(-16deg) translate3d(0, 20px, -20px);
+  transform: translateY(16px) skewX(-2deg);
 }
 [data-ep-motion="slide-left"]:not(.is-inview) {
-  transform: perspective(var(--ep-3d-perspective)) translate3d(-32px, 0, -18px) rotateY(8deg);
+  transform: translateX(-28px);
 }
 [data-ep-motion="slide-right"]:not(.is-inview) {
-  transform: perspective(var(--ep-3d-perspective)) translate3d(32px, 0, -18px) rotateY(-8deg);
+  transform: translateX(28px);
 }
 
 [data-ep-motion="float"] {
@@ -228,8 +208,6 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
   margin-block: clamp(1.5rem, 3.5vw, 2.75rem);
   border: 0;
   border-radius: 1.5rem;
-  perspective: var(--ep-scene-perspective, var(--ep-3d-perspective));
-  transform-style: preserve-3d;
 }
 
 /* Soft ambient backdrop halo behind the 3D scene — never clips children */
@@ -255,8 +233,7 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
   display: grid;
   gap: clamp(1.25rem, 2.5vw, 2rem);
   align-items: center;
-  transform-style: preserve-3d;
-  transform: rotateX(var(--ep-scene-rx, 0deg)) rotateY(var(--ep-scene-ry, 0deg));
+
   transition: transform 240ms var(--ep-motion-ease);
 }
 
@@ -273,21 +250,27 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
 .ep-layer3d, .ep-block--layer3d {
   position: relative;
   overflow: visible;
-  transform-style: preserve-3d;
-  transform: translate3d(
-    var(--ep-parallax-x, 0px),
-    var(--ep-parallax-y, 0px),
-    calc(var(--ep-layer-z, 24px) * var(--ep-3d-depth-scale))
-  );
+  transform: translate(var(--ep-parallax-x,0px),var(--ep-parallax-y,0px));
   transition: transform 200ms var(--ep-motion-ease);
 }
 
+/* Perspective-free illustration planes, independent of all rendering contexts. */
+.ep-planes {position:absolute;inset:0;pointer-events:none}
+.ep-planes,.ep-planes img {transition:transform .34s var(--ep-motion-ease)}
+.ep-planes img {
+  position:absolute; inset:0; margin:auto !important; padding:0!important;
+  inline-size:100%; block-size:100%; object-fit:contain; max-inline-size:100%;
+  border:none!important; box-shadow:none!important; background:none!important;
+}
+[data-ep-backend="layers"] :is(canvas,.ep-object3d__controls,.ep-object3d__hud) {display:none}
+@media(prefers-reduced-motion:reduce) {.ep-planes,.ep-planes img {transition:none}}
+/* The outer scene contains a single stage. Its child slot owns the split. */
+.ep-block--scene.ep-layout--split {grid-template-columns:minmax(0,1fr)}
 /* 7. Open Borderless 3D Object Viewport */
 .ep-object3d, .ep-block--object3d {
   margin: 0;
   position: relative;
   overflow: visible;
-  transform-style: preserve-3d;
 }
 
 .ep-object3d__viewport {
@@ -435,7 +418,7 @@ body:has(.ep-host-chat.at-dock) .ep-listen:has(.ep-listen-panel[hidden]):not(:fo
   max-width: 34rem;
   text-align: center;
   line-height: 1.5;
-  transform: translateZ(18px);
+  transform: translateY(-2px);
 }
 .ep-host-chat [role=status] {
   min-height: 3em;
@@ -459,238 +442,44 @@ body:has(.ep-host-chat.at-dock) .ep-listen:has(.ep-listen-panel[hidden]):not(:fo
 .ep-host-chat button:active { transform: translateY(2px); }
 /* @end-scene */
 /* @start-widgets */
-/* 8. FlipCard 3D — True Unclipped 3D Flip with Reliable Pointer Switching */
-.ep-flipcard, .ep-block--flipcard {
-  position: relative;
-  overflow: visible;
-  perspective: 1400px;
-  min-block-size: 14.5rem;
-  cursor: pointer;
-  user-select: none;
-}
-
-.ep-flipcard__inner {
-  position: relative;
-  inline-size: 100%;
-  min-block-size: inherit;
-  display: grid;
-  transform-style: preserve-3d;
-  transition: transform 640ms cubic-bezier(0.22, 1.12, 0.36, 1);
-  transform: rotateY(0deg);
-}
-
-:is(.ep-flipcard, .ep-block--flipcard):is(.is-flipped, [data-ep-flipped="true"]) .ep-flipcard__inner {
-  transform: rotateY(180deg);
-}
-
-:is(.ep-flipcard, .ep-block--flipcard):hover .ep-flipcard__inner {
-  transform: translate3d(0, -4px, 12px) rotateY(4deg);
-}
-
-:is(.ep-flipcard, .ep-block--flipcard):is(.is-flipped, [data-ep-flipped="true"]):hover .ep-flipcard__inner {
-  transform: translate3d(0, -4px, 12px) rotateY(176deg);
-}
-
+/* Ink, shadow and scale separate planes without a perspective context. */
+.ep-flipcard__inner {display:grid;cursor:pointer}
 .ep-flipcard__face {
-  grid-area: 1 / 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  gap: 0.85rem;
-  padding: 1.35rem 1.45rem;
-  border-radius: 1.15rem;
-  background: color-mix(in srgb, var(--ep-color-surface) 92%, transparent);
-  box-shadow: var(--ep-3d-shadow-soft);
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-  transform-style: preserve-3d;
-  transition: box-shadow 280ms var(--ep-motion-ease);
+  grid-area:1/1; padding:1.5rem; border-radius:1rem; background:var(--ep-color-surface);
+  box-shadow:var(--ep-3d-shadow-soft); transition:opacity .25s,transform .32s,visibility .25s;
 }
-
-.ep-flipcard__face--front {
-  transform: rotateY(0deg) translateZ(1px);
-  pointer-events: auto;
+.ep-block--flipcard:not(.is-flipped) .ep-flipcard__face--back,
+.ep-block--flipcard.is-flipped .ep-flipcard__face--front {
+  visibility:hidden; opacity:0; transform:translateY(.8rem) scale(.96);pointer-events:none;
 }
-
-.ep-flipcard__face--back {
-  transform: rotateY(180deg) translateZ(1px);
-  background: linear-gradient(
-    145deg,
-    color-mix(in srgb, var(--ep-color-brand) 10%, var(--ep-color-surface)),
-    var(--ep-color-surface)
-  );
-  pointer-events: none;
+.ep-cube3d__stage,.ep-carousel3d__viewport {
+  width:100%;cursor:grab;touch-action:pan-y;user-select:none;
+  padding:1.5rem 0 2.2rem;position:relative;
 }
-
-:is(.ep-flipcard, .ep-block--flipcard):is(.is-flipped, [data-ep-flipped="true"]) .ep-flipcard__face--front {
-  pointer-events: none;
+.ep-cube3d__box,.ep-carousel3d__ring {
+  display:grid; width:min(68%,34rem); margin:auto; isolation:isolate;
 }
-
-:is(.ep-flipcard, .ep-block--flipcard):is(.is-flipped, [data-ep-flipped="true"]) .ep-flipcard__face--back {
-  pointer-events: auto;
+.ep-cube3d__face,.ep-carousel3d__slide {
+  grid-area:1/1; align-self:stretch; display:grid; align-content:center;
+  min-block-size:13rem; gap:.6rem; padding:clamp(1rem,3vw,2rem);
+  background:var(--ep-color-surface); border-radius:1.4rem;
+  box-shadow:var(--ep-3d-shadow-lift); z-index:calc(4 - var(--away,0));
+  transform:translate(calc(var(--step,0)*30%),calc(var(--away,0)*.7rem)) scale(calc(1 - var(--away,0)*.09));
+  opacity:clamp(0,calc(1 - var(--away,0)*.56),1);
+  transition:transform .4s var(--ep-motion-ease),opacity .3s;
 }
-
-.ep-flipcard__title {
-  margin: 0 0 0.4rem;
-  font-size: 1.12rem;
-}
-
-.ep-flipcard__body {
-  flex: 1 1 auto;
-}
-
-.ep-flipcard__trigger {
-  align-self: flex-start;
-  margin-block-start: 0.4rem;
-}
-
-/* 9. Carousel 3D — Open Ring Stage (NO overflow:hidden clipping!) */
-.ep-carousel3d, .ep-block--carousel3d {
-  position: relative;
-  overflow: visible;
-  padding-block: 1.5rem 0.5rem;
-  perspective: 1500px;
-}
-
-.ep-carousel3d__viewport {
-  position: relative;
-  overflow: visible;
-  min-block-size: 16.5rem;
-  display: grid;
-  place-items: center;
-  transform-style: preserve-3d;
-  cursor: grab;
-  touch-action: pan-y;
-  user-select: none;
-}
-
-.ep-carousel3d__viewport.is-dragging {
-  cursor: grabbing;
-}
-
-.ep-carousel3d__ring {
-  position: relative;
-  inline-size: min(21rem, 84vw);
-  block-size: 14.5rem;
-  transform-style: preserve-3d;
-  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.ep-carousel3d__item, .ep-carousel3d__slide {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.55rem;
-  padding: 1.3rem 1.4rem;
-  border-radius: 1.15rem;
-  background: color-mix(in srgb, var(--ep-color-surface) 94%, transparent);
-  box-shadow: var(--ep-3d-shadow-soft);
-  backface-visibility: visible;
-  cursor: pointer;
-  transition: opacity 360ms ease, box-shadow 360ms ease, filter 360ms ease;
-}
-
-:is(.ep-carousel3d__item, .ep-carousel3d__slide):not(.is-active):not([data-ep-active="true"]) {
-  opacity: 0.62;
-  filter: saturate(0.85);
-}
-
-:is(.ep-carousel3d__item, .ep-carousel3d__slide):is(.is-active, [data-ep-active="true"]) {
-  opacity: 1;
-  box-shadow: var(--ep-3d-shadow-lift);
-}
-
-.ep-carousel3d__controls, .ep-carousel3d__nav {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.65rem;
-  margin-block-start: 1.25rem;
-  position: relative;
-  z-index: 8;
-}
-
-.ep-carousel3d__status {
-  font-size: var(--ep-text-sm);
-  color: var(--ep-color-muted);
-  min-inline-size: 3.5rem;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-/* 10. Interactive 3D Cube (Open Stage, Drag-to-Orbit + Face Buttons) */
-.ep-cube3d, .ep-block--cube3d {
-  display: grid;
-  justify-items: center;
-  gap: 1.35rem;
-  padding-block: 1.5rem 0.5rem;
-  overflow: visible;
-}
-
-.ep-cube3d__stage {
-  position: relative;
-  overflow: visible;
-  inline-size: calc(var(--ep-cube-size, 240px) * 1.32);
-  block-size: calc(var(--ep-cube-size, 240px) * 1.32);
-  display: grid;
-  place-items: center;
-  perspective: 1100px;
-  cursor: grab;
-  touch-action: none;
-  user-select: none;
-}
-
-.ep-cube3d__stage.is-dragging {
-  cursor: grabbing;
-}
-
-.ep-cube3d__box {
-  position: relative;
-  inline-size: var(--ep-cube-size, 240px);
-  block-size: var(--ep-cube-size, 240px);
-  transform-style: preserve-3d;
-  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.ep-cube3d__stage.is-dragging .ep-cube3d__box {
-  transition: none;
-}
-
-.ep-cube3d__face {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.45rem;
-  padding: 1.15rem;
-  border-radius: 0.9rem;
-  background: color-mix(in srgb, var(--ep-color-surface) 92%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ep-color-brand) 22%, var(--ep-color-border)), var(--ep-3d-shadow-soft);
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.ep-cube3d__face--0, .ep-cube3d__face[data-face="0"] { transform: rotateY(0deg) translateZ(calc(var(--ep-cube-size, 240px) / 2)); }
-.ep-cube3d__face--1, .ep-cube3d__face[data-face="1"] { transform: rotateY(90deg) translateZ(calc(var(--ep-cube-size, 240px) / 2)); }
-.ep-cube3d__face--2, .ep-cube3d__face[data-face="2"] { transform: rotateY(180deg) translateZ(calc(var(--ep-cube-size, 240px) / 2)); }
-.ep-cube3d__face--3, .ep-cube3d__face[data-face="3"] { transform: rotateY(-90deg) translateZ(calc(var(--ep-cube-size, 240px) / 2)); }
-.ep-cube3d__face--4, .ep-cube3d__face[data-face="4"] { transform: rotateX(90deg) translateZ(calc(var(--ep-cube-size, 240px) / 2)); }
-.ep-cube3d__face--5, .ep-cube3d__face[data-face="5"] { transform: rotateX(-90deg) translateZ(calc(var(--ep-cube-size, 240px) / 2)); }
-
-.ep-cube3d__controls {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.4rem;
+.ep-cube3d__face[data-ep-active="false"],.ep-carousel3d__slide[data-ep-active="false"] {pointer-events:none}
+:is(.ep-cube3d__face,.ep-carousel3d__slide)[data-ep-active="false"] > * {visibility:hidden}
+:is(.ep-cube3d__face,.ep-carousel3d__slide)[data-ep-active="false"] {background:color-mix(in srgb,var(--ep-color-brand) 22%,var(--ep-color-surface))}
+.ep-cube3d__controls,.ep-carousel3d__nav {display:flex;justify-content:center;gap:.55rem;flex-wrap:wrap}
+:is(.ep-cube3d__controls,.ep-carousel3d__nav) [aria-current="true"] {background:var(--ep-color-brand);color:var(--ep-color-on-brand)}
+@media(prefers-reduced-motion:reduce) {
+  .ep-cube3d__face,.ep-carousel3d__slide,.ep-flipcard__face {transition:none}
 }
 
 /* @end-widgets */
 /* 11. Reduced Motion & Data Saver Graceful Degradation */
 @media (prefers-reduced-motion: reduce) {
-  .ep-world-canvas,
   .ep-scroll-depth-bar {
     display: none;
   }
@@ -707,15 +496,11 @@ body:has(.ep-host-chat.at-dock) .ep-listen:has(.ep-listen-panel[hidden]):not(:fo
   }
 }
 
-html[data-ep-loading-mode="low"] .ep-world-canvas {
-  display: none;
-}
 
 :is(.ep-scene, .ep-block--scene)[data-ep-layout="split"] .ep-scene__stage > .ep-block__slot--body {
   display: grid;
   gap: clamp(1.25rem, 2.5vw, 2.25rem);
   align-items: center;
-  transform-style: preserve-3d;
 }
 @media (min-width: 52rem) {
   :is(.ep-scene, .ep-block--scene)[data-ep-layout="split"] .ep-scene__stage {
@@ -746,38 +531,12 @@ html[data-ep-nav-3d="true"] .ep-header-actions {
   gap: 0.45rem;
 }
 
-/* @start-widgets */
-/* Keep optional controls subtle and unobtrusive */
-.ep-cube3d__controls,
-.ep-carousel3d__nav {
-  opacity: 0.96;
-  transition: opacity 200ms ease;
-}
-.ep-cube3d__controls:hover,
-.ep-carousel3d__nav:hover,
-.ep-cube3d__controls:focus-within,
-.ep-carousel3d__nav:focus-within {
-  opacity: 1;
-}
-.ep-cube3d__stage {
-  cursor: grab;
-  touch-action: none;
-}
-.ep-cube3d__face {
-  pointer-events: none;
-}
-.ep-cube3d__face a,
-.ep-cube3d__face button {
-  pointer-events: auto;
-}
-
-/* @end-widgets */
 /* Editorial auto-hide nav when reading (scroll down hides, scroll up / top-edge / Tab reveals) */
 html[data-ep-nav-3d="true"] .ep-header {
   transition: transform 300ms var(--ep-motion-ease), opacity 240ms ease, box-shadow 260ms var(--ep-motion-ease), background 260ms ease;
 }
 html[data-ep-nav-3d="true"].ep-nav-hidden .ep-header {
-  transform: perspective(var(--ep-3d-perspective)) translate3d(0, -140%, 0) rotateX(-8deg);
+  transform: translateY(-140%);
   opacity: 0;
   pointer-events: none;
 }
@@ -808,12 +567,11 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
   mask-image: linear-gradient(black, transparent);
   opacity: .12;
   transform-origin: top;
-  transform: perspective(60rem) rotateX(52deg) scaleX(.8);
+  transform: scaleY(.6);
   z-index: -1;
 }
 .ep-depth-surface { will-change: auto; }
 .ep-depth-surface::after { opacity: calc(var(--ep-glare-opacity) * .46); }
-.ep-depth-surface > :is(.ep-block__header, h2, h3, img, .ep-brand-name) { transform: translateZ(12px); }
 .ep-main .ep-depth-surface {
   box-shadow: 0 3px 0 color-mix(in srgb,var(--ep-color-brand) 14%,transparent), var(--ep-3d-shadow-soft);
 }
@@ -828,7 +586,7 @@ html[data-ep-nav-3d="true"] .ep-header .ep-depth-surface:is(:focus-visible,.is-t
 @media (prefers-reduced-motion: no-preference) {
   html:not([data-ep-loading-mode="low"]) .ep-depth-surface.is-tilting { transition: transform 95ms ease-out, box-shadow 180ms ease; }
   .ep-footer a { display: inline-block; transition: transform 180ms ease; }
-  .ep-footer a:is(:hover,:focus-visible) { transform: perspective(600px) translate3d(0,-2px,12px); }
+  .ep-footer a:is(:hover,:focus-visible) { transform: translateY(-2px); }
   :is(.ep-header,.ep-main) :is(button:not(:disabled), .ep-depth-surface, summary):active { scale: .975; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -856,7 +614,6 @@ html[data-ep-nav-3d="true"] .ep-header .ep-depth-surface:is(:focus-visible,.is-t
   html[data-ep-nav-3d="true"] .ep-header-menu { max-height: 55dvh; overflow-y: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ep-world-canvas { display: none; }
   html[data-ep-nav-3d="true"].ep-nav-hidden .ep-header { opacity: 1; pointer-events: auto; }
 }
 
@@ -912,7 +669,7 @@ html[data-ep-nav-3d="true"] .ep-header .ep-depth-surface:is(:focus-visible,.is-t
   letter-spacing: -.055em;
   max-inline-size: 12ch;
   text-wrap: balance;
-  transform: perspective(900px) rotateY(7deg);
+  transform: none;
   transform-origin: left center;
   text-shadow: 0 .035em color-mix(in srgb,var(--ep-tone) 22%, transparent), 0 .19em .48em color-mix(in srgb,var(--ep-tone) 17%, transparent);
 }
@@ -921,17 +678,17 @@ html[data-ep-nav-3d="true"] .ep-header .ep-depth-surface:is(:focus-visible,.is-t
 .ep-home-layout .ep-spatial-hero .ep-block--layer3d p:first-child { font: 750 .92rem/1.6 monospace; letter-spacing: .14em; color: var(--ep-tone); }
 .ep-home-layout .ep-spatial-hero ul { display: flex; flex-wrap: wrap; padding: 0; gap: 1.4rem; list-style: none; }
 .ep-home-layout .ep-spatial-hero li a { color: var(--ep-tone); font-weight: 720; display: inline-block; text-underline-offset: .5em; transition: transform .22s; }
-.ep-home-layout .ep-spatial-hero li a:hover { transform: perspective(600px) translate3d(.2rem,-.2rem,30px); }
+.ep-home-layout .ep-spatial-hero li a:hover { transform: translate(.2rem,-.2rem); }
 .ep-home-layout .ep-spatial-hero figure { position: relative; margin: 0; }
 .ep-home-layout .ep-spatial-hero .ep-object3d__viewport { block-size: clamp(22rem,43vw,42rem); touch-action: pan-y; }
 .ep-home-layout .ep-spatial-hero .ep-object3d__viewport::before {
   content: "";
   position: absolute;
-  inset: 34% 8% -7%;
+  inset: 74% 8% 3%;
   border-radius: 50%;
   background: radial-gradient(ellipse, color-mix(in srgb,var(--ep-tone) 24%,transparent), transparent 65%);
   box-shadow: 0 0 0 1px color-mix(in srgb,var(--ep-tone) 24%, transparent), 0 0 0 1.3rem color-mix(in srgb,var(--ep-tone) 4%,transparent);
-  transform: perspective(780px) rotateX(67deg) rotateZ(-18deg) translate3d(var(--ep-parallax-x,0px),var(--ep-parallax-y,0px),0);
+  transform: translate(var(--ep-parallax-x,0px),var(--ep-parallax-y,0px));
   pointer-events: none;
 }
 .ep-home-layout .ep-spatial-hero .ep-foley { position: absolute; inset: 6% 1% auto auto; min-height: 44px; z-index: 3; }
@@ -954,7 +711,6 @@ html[data-ep-nav-3d="true"] .ep-header .ep-depth-surface:is(:focus-visible,.is-t
   position: relative;
   padding: 1.75rem .75rem;
   counter-increment: path;
-  transform-style: preserve-3d;
 }
 .ep-home-layout :is(.personal-projects,.fieldbook-topics,.team-core-projects) .ep-block--entry::before {
   content: counter(path,decimal-leading-zero);
@@ -962,7 +718,7 @@ html[data-ep-nav-3d="true"] .ep-header .ep-depth-surface:is(:focus-visible,.is-t
   inset: -.08em auto auto -.08em;
   font: 900 clamp(5rem,8vw,9rem)/1 system-ui;
   color: color-mix(in srgb,var(--ep-color-brand) 12%, transparent);
-  transform: perspective(440px) rotateY(-26deg) translateZ(-24px);
+  transform: skewY(-4deg);
   pointer-events: none;
 }
 .ep-home-layout .ep-block--entry .ep-block__slot p { margin: 0; }
@@ -998,7 +754,6 @@ html[data-ep-nav-3d="true"] .ep-header .ep-depth-surface:is(:focus-visible,.is-t
   .ep-home-layout .ep-block--scene::before { inset-inline: 0; }
 }
 
-.ep-home-layout .ep-object3d__canvas { transform: translateZ(0); }
 .ep-orbiting .ep-object3d__viewport { cursor: grabbing; }
 .ep-orbiting .ep-header { backdrop-filter: none !important; }
 
@@ -1025,17 +780,13 @@ html[data-ep-spatial="true"] .ep-main :is(.ep-post,.ep-block--entry).ep-depth-su
   background: transparent;
 }
 html[data-ep-spatial="true"] .ep-main :is(.ep-post,.ep-block--entry).ep-depth-surface::after { display: none; }
-.ep-main .ep-depth-surface :is(.ep-post-title,.ep-block__header) { transform: translateZ(16px); }
-.ep-main .ep-depth-surface .ep-post-content { transform-style: preserve-3d; }
-.ep-main .ep-depth-surface .ep-post-head { transform-style: preserve-3d; }
-.ep-main .ep-depth-surface .ep-post-summary { transform: translateZ(5px); }
 @media (prefers-reduced-motion: no-preference) {
   html[data-ep-spatial="true"]:not([data-ep-loading-mode="low"]) .ep-main :is(.ep-button,.ep-btn,[role="tab"],summary,.ep-article-layout .ep-prose > figure) {
     transition: transform .22s var(--ep-motion-ease), filter .22s ease;
     transform-origin: left center;
   }
   html[data-ep-spatial="true"]:not([data-ep-loading-mode="low"]) .ep-main :is(.ep-button,.ep-btn,[role="tab"],summary,.ep-article-layout .ep-prose > figure):is(:hover,:focus-visible,[aria-selected="true"]) {
-    transform: perspective(950px) translate3d(0,-2px,8px) rotateY(-2deg);
+    transform: translateY(-2px);
     filter: drop-shadow(0 .4rem .45rem color-mix(in srgb,var(--ep-color-brand) 16%,transparent));
   }
 }

@@ -389,6 +389,7 @@ void main() {
       invalidate();
     }
     init();
+    if (!gpu && !document.createElement("canvas").getContext("2d")) return {unavailable:true};
     canvas.addEventListener("webglcontextlost",loss);
     canvas.addEventListener("webglcontextrestored",restore);
     return {

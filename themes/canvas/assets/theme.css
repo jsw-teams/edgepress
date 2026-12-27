@@ -75,7 +75,7 @@ figcaption, .ep-post-meta, .ep-post-summary { color: var(--ep-color-muted); }
 .ep-home-introduction, .ep-home-content { min-inline-size: 0; }
 .ep-home-content > .ep-block + .ep-block { margin-block-start: clamp(1.3rem, 4vw, 3rem); }
 .ep-home-content > :first-child { margin-block-start: 0; }
-.ep-post-list { display: grid; gap: 0.9rem; perspective: var(--ep-3d-perspective, 1200px); }
+.ep-post-list { display: grid; gap: 0.9rem;  }
 .ep-post {
   padding: 1.15rem 1.3rem;
   border-radius: var(--ep-radius-lg);
@@ -86,7 +86,7 @@ figcaption, .ep-post-meta, .ep-post-summary { color: var(--ep-color-muted); }
   transition: transform 280ms var(--ep-motion-ease, ease), box-shadow 280ms var(--ep-motion-ease, ease), border-color 220ms ease;
 }
 .ep-post:hover {
-  transform: translate3d(0, -4px, 14px);
+  transform: translateY(-4px);
   box-shadow: var(--ep-3d-shadow-lift, var(--ep-shadow-raised));
   box-shadow: var(--ep-3d-shadow-depth, var(--ep-shadow-raised));
 }
@@ -146,7 +146,7 @@ figcaption, .ep-post-meta, .ep-post-summary { color: var(--ep-color-muted); }
 .ep-gap--large { --ep-layout-gap: clamp(1.35rem, 4vw, 3rem); }
 :is(.ep-layout--grid, .ep-layout--masonry) > :is(.ep-block__slot--items, .ep-block__slot--body) {
   display: grid; gap: var(--ep-layout-gap, 1.15rem); grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  perspective: var(--ep-3d-perspective, 1200px);
+
 }
 :is(.ep-layout--grid, .ep-layout--masonry) > .ep-block__slot--body > :not(.ep-block--entry):not(.ep-block--flipcard) { grid-column: 1 / -1; }
 .ep-block--entry { min-inline-size: 0; }
@@ -318,7 +318,7 @@ figcaption, .ep-post-meta, .ep-post-summary { color: var(--ep-color-muted); }
   position: absolute;
   inset-inline-start: 0.25rem;
   inset-block-start: 50%;
-  transform: translate3d(0, -50%, 16px);
+  transform: translateY(-50%);
   font: 800 clamp(2.2rem, 5vw, 4.2rem)/1 var(--ep-font-heading, system-ui);
   letter-spacing: -0.05em;
   color: color-mix(in srgb, var(--ep-color-brand) 22%, transparent);
@@ -336,7 +336,7 @@ figcaption, .ep-post-meta, .ep-post-summary { color: var(--ep-color-muted); }
 
 .ep-architectural-rail .ep-block--entry:hover::before {
   color: color-mix(in srgb, var(--ep-color-brand) 58%, transparent);
-  transform: translate3d(6px, -52%, 34px) scale(1.06);
+  transform: translate(6px,-52%) scale(1.06);
 }
 
 @media (min-width: 52rem) {

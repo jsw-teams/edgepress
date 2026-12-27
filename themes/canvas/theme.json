@@ -1,8 +1,8 @@
 {
   "name": "canvas",
   "displayName": "EdgePress Canvas",
-  "version": "2026.12.47",
-  "description": "A clean, general-purpose theme with single-seed WCAG accessible colors and a code-extensible zero-WebGL2 3D engine.",
+  "version": "2026.12.49",
+  "description": "A clean, general-purpose theme with single-seed WCAG accessible colors and layered 2.5D scenes and interactive 3D model viewers.",
   "slots": [
     "beforeHeader",
     "afterHeader",

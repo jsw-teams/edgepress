@@ -16,8 +16,38 @@ try {
     if(!path.startsWith(resolve("dist")+sep)) return route.abort();
     return route.fulfill({path}).catch(()=>route.abort());
   });
-  await page.goto("http://localhost/pages/fan/");
   const backend=name=>page.waitForSelector('[data-ep-backend="'+name+'"]',{timeout:10000});
+  // A plain Canvas homepage must be usable even with every graphics context disabled.
+  await page.addInitScript(()=>{
+    window.contextAttempts=[];
+    const get=HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext=function(type,...args) {
+      window.contextAttempts.push(type);
+      const disable=location.search;
+      if(disable==="?none" || (disable==="?cpu" && type!=="2d")) return null;
+      return get.call(this,type,...args);
+    };
+  });
+  await page.goto("http://localhost/?none");
+  await backend("layers");
+  assert.deepEqual(await page.evaluate(()=>window.contextAttempts),[]);
+  assert.equal(await page.locator(".ep-planes img").count(),2);
+  assert.equal(await page.locator("canvas").count(),0);
+  await page.mouse.move(810,320);
+  await page.waitForFunction(()=>document.querySelector(".ep-planes").style.transform.includes("skewY"));
+  await page.locator(".ep-carousel3d__viewport").press("ArrowRight");
+  assert.equal(await page.locator(".ep-carousel3d__slide").nth(1).getAttribute("data-ep-active"),"true");
+  await page.goto("http://localhost/pages/fan/?none");
+  await backend("layers");
+  await page.waitForSelector(".ep-planes img");
+  await page.goto("http://localhost/pages/fan/?cpu");
+  await backend("canvas");
+  await page.locator(".ep-object3d__viewport").press("ArrowRight");
+  assert.ok(await page.evaluate(()=>document.querySelector(".ep-object3d__canvas").getContext("2d").getImageData(0,0,600,480).data.some(x=>x)));
+  console.log("Layered home, deck navigation, no-context illustration and CPU renderer passed");
+  assert.deepEqual(errors.filter(m=>!m.includes("using Canvas")),[]);
+  errors.length=0;
+  await page.goto("http://localhost/pages/fan/");
   await backend("webgl2");
   const result=await page.evaluate(async()=>{
     const {parseGLB,WebGLRenderer,PerspectiveCamera,Scene,Light}=window.EdgePress3D;
