@@ -1089,6 +1089,101 @@
   // ---- Programmable Mount API (Three.js-like developer experience) ----
   const activeLoops = new Set();
 
+  // Read the public BufferGeometry protocol without importing a renderer.
+  function fromBufferGeometry(source) {
+    const position = source?.attributes?.position;
+    const index = source?.index;
+    const count = index?.count ?? position?.count;
+    if (!position || position.itemSize < 3 || !Number.isInteger(count) || count % 3) {
+      throw new TypeError("Expected triangle positions or a triangle index");
+    }
+    const vertices = Array.from({ length: position.count }, (_, i) => {
+      const v = [position.getX(i), position.getY(i), position.getZ(i)];
+      if (!v.every(Number.isFinite)) throw new TypeError("Invalid vertex");
+      return v;
+    });
+    const faces = [];
+    for (let i = 0; i < count; i += 3) {
+      const face = [i, i + 1, i + 2].map(n => index ? index.getX(n) : n);
+      if (face.some(n => !Number.isInteger(n) || n < 0 || n >= vertices.length)) {
+        throw new RangeError("Invalid triangle index");
+      }
+      faces.push(face);
+    }
+    return new Geometry(vertices, faces, { normalize: false });
+  }
+
+  // Host-provided constructors keep addons on the host's exact engine version.
+  function mountThree(target, { THREE, Controls, Renderer, setup } = {}) {
+    const element = typeof target === "string" ? document.querySelector(target) : target;
+    if (!element || !THREE) throw new TypeError("Provide a container and THREE namespace");
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
+    camera.position.z = 4;
+    const renderer = new (Renderer || THREE.WebGLRenderer)({ alpha: true, antialias: true });
+    const canvas = renderer.domElement;
+    element.append(canvas);
+    let controls, cleanup, frame, disposed = false, visible = true, last, elapsed = 0;
+    const hooks = new Set();
+    function resize() {
+      const w = Math.max(1, element.clientWidth);
+      const h = Math.max(1, element.clientHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio?.(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(w, h);
+    }
+    const sizes = new ResizeObserver(resize);
+    const visibility = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      last = undefined;
+      schedule();
+    });
+    function schedule() {
+      if (!disposed && visible && frame == null) frame = requestAnimationFrame(draw);
+    }
+    function draw(now) {
+      frame = null;
+      if (disposed || !visible) return;
+      const dt = last == null || REDUCED_MOTION() || IS_LOW_MODE() ? 0 : Math.min(.05, (now - last) / 1000);
+      last = now;
+      elapsed += dt;
+      controls?.update?.(dt);
+      for (const fn of hooks) fn(elapsed, dt);
+      if (!disposed) renderer.render(scene, camera);
+      schedule();
+    }
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      cancelAnimationFrame(frame);
+      sizes.disconnect();
+      visibility.disconnect();
+      hooks.clear();
+      try { if (typeof cleanup === "function") cleanup(); }
+      finally {
+        controls?.dispose?.();
+        renderer.dispose?.();
+        canvas.remove();
+      }
+    }
+    try {
+      resize();
+      controls = Controls ? new Controls(camera, canvas) : null;
+      const api = { THREE, element, scene, camera, renderer, canvas, controls, dispose,
+        onFrame(fn) { hooks.add(fn); return () => hooks.delete(fn); }
+      };
+      cleanup = setup?.(api);
+      sizes.observe(element);
+      visibility.observe(element);
+      schedule();
+      return api;
+    } catch (error) {
+      dispose();
+      throw error;
+    }
+  }
+
   function mount(target, setupFn) {
     const el = typeof target === "string" ? document.querySelector(target) : target;
     if (!el || typeof setupFn !== "function") return null;
@@ -1108,7 +1203,7 @@
       EP3D: EdgePress3D,
       onFrame(fn) { if (typeof fn === "function") frameHooks.push(fn); }
     };
-    setupFn(api);
+    const cleanup = setupFn(api);
 
     let rafId = 0;
     let last = performance.now();
@@ -1132,9 +1227,11 @@
     const handle = {
       ...api,
       dispose() {
+        if (!activeLoops.has(handle)) return;
         cancelAnimationFrame(rafId);
         if (io) io.disconnect();
         activeLoops.delete(handle);
+        if (typeof cleanup === "function") cleanup();
       }
     };
     activeLoops.add(handle);
@@ -1156,7 +1253,7 @@
     const wireInit = figure.getAttribute("data-ep-wireframe") === "true";
     const spinInit = figure.getAttribute("data-ep-spin") !== "false";
     const scaleAttr = Number(figure.getAttribute("data-ep-scale")) || 100;
-    const speedAttr = Number(figure.getAttribute("data-ep-speed")) || 100;
+    const speedAttr = Number(figure.getAttribute("data-ep-speed") ?? 100);
 
     const scene = new Scene();
     const lightFactory = lightingRegistry.get(lightName) || lightingRegistry.get("studio");
@@ -1299,6 +1396,9 @@
       });
     }
 
+    // Position all parts even when motion is disabled.
+    let elapsed = 0;
+    customOnFrame?.(0, 0, controls, pointerState);
     figure.classList.add("is-ready");
     updateReadout();
 
@@ -1316,8 +1416,12 @@
       last = now;
       controls.update(dt);
       pointerState.pulse = Math.max(0, pointerState.pulse - dt * 1.4);
-      if (customOnFrame && !REDUCED_MOTION() && !IS_LOW_MODE()) customOnFrame(now / 1000, dt, controls, pointerState);
-      renderer.render(scene, camera, now / 1000);
+      if (controls.autoRotate && !REDUCED_MOTION() && !IS_LOW_MODE()) {
+        const step = dt * speedAttr / 100;
+        elapsed += step;
+        customOnFrame?.(elapsed, step, controls, pointerState);
+      }
+      renderer.render(scene, camera, elapsed);
       if (controls.dragging || controls.autoRotate) updateReadout();
     };
     requestAnimationFrame(tick);
@@ -1554,7 +1658,7 @@
     if (!stage || REDUCED_MOTION()) return;
 
     sceneEl.addEventListener("pointermove", (e) => {
-      if (IS_LOW_MODE()) return;
+      if (IS_LOW_MODE() || e.target.closest("button, a, input")) return;
       const r = sceneEl.getBoundingClientRect();
       const nx = ((e.clientX - r.left) / Math.max(1, r.width) - 0.5) * 2;
       const ny = ((e.clientY - r.top) / Math.max(1, r.height) - 0.5) * 2;
@@ -1922,6 +2026,8 @@
     registerLighting,
     registerBehavior,
     mount,
+    mountThree,
+    fromBufferGeometry,
     hydrate: hydrateAll,
     use(plugin) {
       if (typeof plugin === "function") plugin(EdgePress3D);
@@ -1931,6 +2037,63 @@
     listMaterials() { return ["metallic", "glass", "hologram", "clay", "toon", "neon-wire", ...Array.from(materialRegistry.keys())]; }
   };
 
+  function installFoley(engine) {
+    if (engine.foley || !window.AudioContext) return;
+    let context;
+    engine.foley = true;
+    engine.registerBehavior("foley", (figure) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "ep-spatial-btn ep-foley";
+      const lang = document.documentElement.lang.toLowerCase();
+      button.textContent = lang.startsWith("zh") ? "音效" : lang.startsWith("ja") ? "効果音" : "Sound";
+      button.setAttribute("aria-pressed", "false");
+      figure.append(button);
+      let enabled = false;
+      let last = -Infinity;
+      function tap(base) {
+        if (!enabled || context.state !== "running" || context.currentTime - last < 0.08) return;
+        last = context.currentTime;
+        // A soft impact with a short, inharmonic ceramic overtone.
+        for (const [ratio, level, decay] of [[1, .052, .14], [2.73, .014, .063]]) {
+          const osc = context.createOscillator();
+          const gain = context.createGain();
+          osc.frequency.setValueAtTime(base * ratio, last);
+          osc.frequency.exponentialRampToValueAtTime(base * ratio * .88, last + .035);
+          gain.gain.setValueAtTime(0, last);
+          gain.gain.linearRampToValueAtTime(level, last + .004);
+          gain.gain.exponentialRampToValueAtTime(.00001, last + decay);
+          osc.connect(gain).connect(context.destination);
+          osc.start(last);
+          osc.stop(last + decay);
+        }
+      }
+      button.addEventListener("click", async () => {
+        enabled = !enabled;
+        button.setAttribute("aria-pressed", String(enabled));
+        if (!enabled) return;
+        try {
+          context ??= new AudioContext();
+          await context.resume();
+          tap(620);
+        } catch {
+          enabled = false;
+          button.setAttribute("aria-pressed", "false");
+          button.disabled = true;
+        }
+      });
+      figure.addEventListener("pointerdown", e => {
+        if (e.isPrimary && !e.target.closest("button")) tap(235);
+      });
+      figure.addEventListener("click", e => {
+        if (e.target !== button && e.target.closest("button")) tap(480);
+      }, true);
+      figure.addEventListener("keydown", e => {
+        if (!e.repeat && e.key.startsWith("Arrow")) tap(310);
+      });
+    });
+  }
+  installFoley(EdgePress3D);
   window.EdgePress3D = EdgePress3D;
   window.EdgePressSpatial = EdgePress3D;
 
@@ -1943,6 +2106,8 @@
     }
     window.EdgePress3DQueue.length = 0;
   }
+
+  window.EdgePress3DQueue = { push: (plugin) => EdgePress3D.use(plugin) };
 
   const boot = () => {
     const idle = (fn, timeout) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout }) : setTimeout(fn, Math.min(timeout, 200)));

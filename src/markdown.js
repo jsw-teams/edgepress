@@ -38,6 +38,7 @@ const enumAttributes = {
   backdrop: ["none", "grid", "aurora", "stars", "mesh"],
   lighting: ["studio", "neon", "sunset", "arctic", "dramatic", "rim", "ambient"],
   material: ["metallic", "glass", "hologram", "clay", "toon", "neon-wire"],
+  preset: ["showcase", "prism", "orbit"],
   shape: ["torus-knot", "mobius", "icosahedron", "torus", "cube", "sphere", "crystal", "helix", "grid-wave", "orbit-rings"],
   trigger: ["click", "hover"]
 };
@@ -171,7 +172,7 @@ const layer3dAttributes = attributesFor([
   "id", "class", "z", "align", "parallax", "motion", "motionDelay", "motionDuration"
 ]);
 const object3dAttributes = attributesFor([
-  "id", "class", "shape", "src", "material", "lighting", "hud", "label", "caption", "wireframe", "spin", "interactive", "height", "scale", "speed", ...spatialCommon
+  "id", "class", "preset", "shape", "src", "material", "lighting", "hud", "label", "caption", "wireframe", "spin", "interactive", "height", "scale", "speed", ...spatialCommon
 ]);
 const flipcardAttributes = attributesFor([
   "id", "class", "title", "backTitle", "label", "eyebrow", "icon", "surface", "trigger", ...spatialCommon
@@ -478,15 +479,21 @@ function renderBuiltinBlock(name, context, options) {
     return `<div ${attributesHtml(attrs, name)} data-ep-layer3d="true" style="--ep-layer-z:${zVal}px">${Object.values(slots).join("")}</div>`;
   }
   if (name === "object3d") {
-    const shape = attrs.shape || "icosahedron";
-    const label = attrs.label || attrs.caption || `${ui.fallback} (${shape})`;
-    const height = Number(attrs.height) || 300;
-    const captionHtml = attrs.caption ? `<figcaption class="ep-object3d__caption">${escapeHtml(attrs.caption)}</figcaption>` : "";
-    const shapeAttr = attrs.shape ? "" : ` data-ep-shape="${escapeHtml(shape)}"`;
-    const hudHtml = attrs.hud === true
-      ? `<div class="ep-object3d__hud" data-ep-3d-hud role="group" aria-label="${escapeHtml(label)}"></div><div class="ep-object3d__controls"><button type="button" class="ep-spatial-btn" data-ep-3d-wire aria-pressed="${attrs.wireframe === true}">${escapeHtml(ui.wire)}</button><button type="button" class="ep-spatial-btn" data-ep-3d-toggle aria-pressed="false">${escapeHtml(ui.pause)}</button><button type="button" class="ep-spatial-btn" data-ep-3d-reset>${escapeHtml(ui.reset)}</button></div>`
+    const presets = {
+      showcase: { shape: "torus-knot", material: "clay", lighting: "studio", speed: 45, hud: true },
+      prism: { shape: "crystal", material: "glass", lighting: "arctic", speed: 60 },
+      orbit: { shape: "orbit-rings", material: "metallic", lighting: "sunset", speed: 75 }
+    };
+    const object = { ...presets[attrs.preset], ...attrs };
+    const shape = object.shape || "icosahedron";
+    const label = object.label || object.caption || `${ui.fallback} (${shape})`;
+    const height = Number(object.height) || 300;
+    const captionHtml = object.caption ? `<figcaption class="ep-object3d__caption">${escapeHtml(object.caption)}</figcaption>` : "";
+    const shapeAttr = object.shape ? "" : ` data-ep-shape="${escapeHtml(shape)}"`;
+    const hudHtml = object.hud === true
+      ? `<div class="ep-object3d__hud" data-ep-3d-hud role="group" aria-label="${escapeHtml(label)}"></div><div class="ep-object3d__controls"><button type="button" class="ep-spatial-btn" data-ep-3d-wire aria-pressed="${object.wireframe === true}">${escapeHtml(ui.wire)}</button><button type="button" class="ep-spatial-btn" data-ep-3d-toggle aria-pressed="false">${escapeHtml(ui.pause)}</button><button type="button" class="ep-spatial-btn" data-ep-3d-reset>${escapeHtml(ui.reset)}</button></div>`
       : "";
-    return `<figure ${attributesHtml(attrs, name)} data-ep-object3d="true"${shapeAttr}><div class="ep-object3d__viewport" tabindex="0" role="img" aria-label="${escapeHtml(label)}" style="--ep-object3d-height:${height}px"><canvas class="ep-object3d__canvas" aria-hidden="true"></canvas><div class="ep-object3d__fallback"><span>${escapeHtml(label)}</span></div>${hudHtml}</div>${captionHtml}</figure>`;
+    return `<figure ${attributesHtml(object, name)} data-ep-object3d="true"${shapeAttr}><div class="ep-object3d__viewport" tabindex="0" role="img" aria-label="${escapeHtml(label)}" style="--ep-object3d-height:${height}px"><canvas class="ep-object3d__canvas" aria-hidden="true"></canvas><div class="ep-object3d__fallback"><span>${escapeHtml(label)}</span></div>${hudHtml}</div>${captionHtml}</figure>`;
   }
   if (name === "flipcard") {
     const frontHtml = slots.front || slots.body || "";

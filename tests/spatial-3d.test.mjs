@@ -151,3 +151,31 @@ test("Canvas ships Office Bear 3D extension, font-size zoom controls, and screen
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("object presets allow explicit overrides and reject unknown names", () => {
+  const { html } = renderMarkdown('{% object3d preset="showcase" shape="cube" hud=false speed=0 /%}');
+  assert.match(html, /data-ep-shape="cube"/);
+  assert.match(html, /data-ep-material="clay"/);
+  assert.match(html, /data-ep-speed="0"/);
+  assert.doesNotMatch(html, /data-ep-3d-hud/);
+  assert.throws(() => renderMarkdown('{% object3d preset="missing" /%}'));
+});
+
+test("software renderer imports indexed and non-indexed triangle buffers without Three.js", async () => {
+  const { runInNewContext } = await import("node:vm");
+  const source = await readFile(new URL("../src/components/spatial/manager.js", import.meta.url), "utf8");
+  const window = {};
+  const document = {
+    readyState: "loading", querySelector() { return null; }, addEventListener() {},
+    documentElement: { style: { setProperty() {} }, getAttribute() {} }
+  };
+  runInNewContext(source, { window, document });
+  const { fromBufferGeometry } = window.EdgePress3D;
+  const attributes = { position: {
+    itemSize: 3, count: 3, getX: i => i, getY: i => i === 1 ? 1 : 0, getZ: () => 2
+  } };
+  assert.equal(fromBufferGeometry({ attributes }).vertices[2][2], 2);
+  const index = { count: 3, getX: i => 2 - i };
+  assert.equal(fromBufferGeometry({ attributes, index }).faces[0].join(), "2,1,0");
+  assert.throws(() => fromBufferGeometry({ attributes, index: { count: 3, getX: () => 9 } }), /Invalid triangle/);
+});

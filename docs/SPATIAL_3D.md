@@ -2,6 +2,55 @@
 
 EdgePress ships a **zero-WebGL2**, **code-extensible** 3D engine combining a pure Canvas 2D software 3D rasterizer with unclipped CSS 3D spatial layers.
 
+## Quick start
+
+```md
+{% object3d preset="showcase" behavior="foley" /%}
+{% object3d preset="prism" motion="rise" speed=35 /%}
+{% object3d preset="orbit" material="glass" hud=true /%}
+```
+
+Choose showcase for a studio model with controls, prism for glass, or orbit
+for metallic rings. Explicit attributes override the defaults. Speed is a
+percentage. At zero the scene keeps its initial pose. The optional foley
+button enables short Web Audio effects for the current figure only. It starts
+muted and leaves music playback alone.
+
+Use registerScene for multi-mesh objects. Its onFrame callback receives
+elapsed seconds, delta seconds, controls and pointer state. The first call
+sets up the pose at time zero even with reduced motion. A mount setup
+function can return a cleanup callback that runs once on handle.dispose().
+## Optional plugin interoperability
+
+EdgePress never downloads Three.js. For triangle data, call
+`EP.fromBufferGeometry(geometry)` to copy indexed or non-indexed positions
+into the software renderer. Materials, skinning and textures stay with the host.
+
+For native addons, pass the THREE namespace and addon constructors from
+your own application. Give the container an explicit height. The following
+example uses the host's OrbitControls and WebGLRenderer. Pass Renderer
+to use another renderer such as SVGRenderer.
+
+```js
+const handle = window.EdgePress3D.mountThree("#stage", {
+  THREE, Controls: OrbitControls,
+  setup({ scene, onFrame }) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshNormalMaterial());
+    scene.add(mesh);
+    onFrame((time, dt) => { mesh.rotation.y += dt * 0.3; });
+    return () => {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    };
+  }
+});
+// Call handle.dispose() when removing the stage.
+```
+
+Use a synchronous setup callback. It owns the resources it creates.
+EdgePress manages the renderer, controls, resize and visibility observers.
+The built-in Markdown scenes require neither Three.js nor WebGL.
+
 ## 1. Open Configuration (No Rigid Presets)
 
 Configure one primary seed color for automatic WCAG AA/AAA light & dark derivation, plus open physical 3D parameters in `themes/canvas/theme.json` or `site.config.js`:

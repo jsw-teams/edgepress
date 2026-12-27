@@ -742,3 +742,8 @@ html[data-ep-nav-3d="true"].ep-nav-hidden .ep-header {
   opacity: 0;
   pointer-events: none;
 }
+
+.ep-foley[aria-pressed="true"] {
+  background: var(--ep-color-brand);
+  color: var(--ep-color-on-brand);
+}
