@@ -207,6 +207,26 @@ document.addEventListener("DOMContentLoaded", () => {
       else playback();
     }
 
+    // Leave native video controls reachable when they pass behind the mini player.
+    const videos = document.querySelectorAll("video[controls]");
+    if (videos.length) {
+      const conflicts = new Set();
+      let observer;
+      const watchVideos = () => {
+        observer?.disconnect();
+        conflicts.clear();
+        observer = new IntersectionObserver(entries => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) conflicts.add(entry.target);
+            else conflicts.delete(entry.target);
+          }
+          dock.classList.toggle("over-video", conflicts.size > 0);
+        }, { rootMargin: "-" + Math.max(0, innerHeight-100) + "px 0px 0px -" + Math.max(0, innerWidth-300) + "px" });
+        videos.forEach(video => observer.observe(video));
+      };
+      watchVideos();
+      window.addEventListener("resize", watchVideos);
+    }
     tracks.addEventListener("change", changeTrack);
     for (const [control, delta] of [[back, -1], [forward, 1]]) control.addEventListener("click", () => {
       tracks.selectedIndex = (tracks.selectedIndex + delta + entries.length) % entries.length;

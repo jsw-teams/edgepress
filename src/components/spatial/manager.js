@@ -917,7 +917,7 @@
       }
     }
 
-    triangle(a, b, c, flat) {
+    triangle(a, b, c, flat, texture) {
       const width = this.image.width;
       const left = Math.max(0, Math.ceil(Math.min(a.x, b.x, c.x)));
       const right = Math.min(width - 1, Math.floor(Math.max(a.x, b.x, c.x)));
@@ -940,7 +940,16 @@
           this.z[i] = q;
           if (this.hits) this.hits[i] = this.region;
           const k = i * 4;
-          if (flat) {
+          if (texture) {
+            // Perspective-correct UVs share the mesh depth and picking tests.
+            const s = w*a.q/q, t = u*b.q/q, r = 1-s-t;
+            const tx = clamp(Math.floor((s*a.u + t*b.u + r*c.u)*texture.width), 0, texture.width-1);
+            const ty = clamp(Math.floor((s*a.v + t*b.v + r*c.v)*texture.height), 0, texture.height-1);
+            const offset = (ty*texture.width+tx)*4;
+            pixels[k] = texture.data[offset];
+            pixels[k+1] = texture.data[offset+1];
+            pixels[k+2] = texture.data[offset+2];
+          } else if (flat) {
             pixels[k] = flat[0]; pixels[k + 1] = flat[1]; pixels[k + 2] = flat[2];
           } else {
             const s = w * a.q / q, t = u * b.q / q, r = 1 - s - t;
@@ -972,13 +981,14 @@
       const sparks = [];
       // A stable view can reuse static geometry, including its depth. Always
       // redraw moving parts against that depth so occluded objects stay hidden.
-      const cache = scene.movingParts && !this.interacting && !this.hits;
+      const cache = scene.movingParts && !this.interacting;
       const view = cache && [camera.distance, camera.zoom, ...camera.rotation].join(",");
-      const reuse = cache && this.backplate?.view === view && this.backplate.scene === scene;
+      const reuse = cache && this.backplate?.view === view && this.backplate.scene === scene && Boolean(this.hits) === Boolean(this.backplate.hits);
       let parts = scene.children;
       if (reuse) {
         this.image.data.set(this.backplate.color);
         this.z.set(this.backplate.depth);
+        if (this.hits) this.hits.set(this.backplate.hits);
         parts = scene.movingParts;
       } else if (cache) {
         parts = [...scene.fixedParts, ...scene.movingParts];
@@ -988,6 +998,10 @@
           this.backplate ??= { color: new Uint8ClampedArray(this.image.data.length), depth: new Float32Array(this.z.length) };
           this.backplate.color.set(this.image.data);
           this.backplate.depth.set(this.z);
+          if (this.hits) {
+            this.backplate.hits ??= new Uint8Array(this.hits.length);
+            this.backplate.hits.set(this.hits);
+          } else this.backplate.hits = null;
           this.backplate.view = view;
           this.backplate.scene = scene;
         }
@@ -1027,6 +1041,14 @@
           const rgb = sphere ? shade(Vec3.norm(rotate(v.map((n, i) => n / Math.max(.0001, size[i]))))) : null;
           return { x: width * .5 + pos[0] * focal * q, y: height * .49 - pos[1] * focal * q, pos, q, rgb };
         });
+        const texture = mesh.userData.frontTexture;
+        if (texture) {
+          // First four vertices of Primitives.box form the front panel.
+          for (let i=0; i<4; i++) {
+            points[i].u = i === 1 || i === 2 ? 1 : 0;
+            points[i].v = i < 2 ? 1 : 0;
+          }
+        }
         if (geometry.kind === "spark") {
           sparks.push({ point: points[0], geometry, material, base });
           continue;
@@ -1040,7 +1062,7 @@
             const facing = n[2] / a.q - n[0] * a.pos[0] - n[1] * a.pos[1];
             flat = shade(facing < 0 ? Vec3.scale(n, -1) : n);
           }
-          this.triangle(a, b, c, flat);
+          this.triangle(a, b, c, flat, i<4 && j<4 && k<4 ? texture : null);
         }
       }
       ctx.putImageData(this.image, 0, 0);
@@ -1479,7 +1501,7 @@
         if (!fingers.has(e.pointerId)) return;
         fingers.set(e.pointerId,e);
         if (pinch && fingers.size === 2) {
-          this.camera.zoom = clamp(pinch.zoom * distance()/pinch.distance, .55, 2.5);
+          this.camera.zoom = clamp(pinch.zoom * distance()/pinch.distance, .55, 3.6);
           this.onChange?.();
         }
       });
@@ -1530,8 +1552,8 @@
         else if (e.key === "ArrowRight") { e.preventDefault(); this.camera.rotation[1] += 0.16; }
         else if (e.key === "ArrowUp") { e.preventDefault(); this.camera.rotation[0] = clamp(this.camera.rotation[0] - 0.14, -1.45, 1.45); }
         else if (e.key === "ArrowDown") { e.preventDefault(); this.camera.rotation[0] = clamp(this.camera.rotation[0] + 0.14, -1.45, 1.45); }
-        else if (e.key === "+" || e.key === "=") { e.preventDefault(); this.camera.zoom = clamp(this.camera.zoom + 0.12, 0.55, 2.0); }
-        else if (e.key === "-") { e.preventDefault(); this.camera.zoom = clamp(this.camera.zoom - 0.12, 0.55, 2.0); }
+        else if (e.key === "+" || e.key === "=") { e.preventDefault(); this.camera.zoom = clamp(this.camera.zoom + 0.12, 0.55, 3.6); }
+        else if (e.key === "-") { e.preventDefault(); this.camera.zoom = clamp(this.camera.zoom - 0.12, 0.55, 3.6); }
         else return;
         if (this.onChange) this.onChange();
       });
@@ -1737,7 +1759,7 @@
 
     const baseScale = clamp(scaleAttr / 100, 0.45, 2.0);
     let customOnFrame = null, interact = null, onDemand = false, idleFps = 0;
-    let sceneMeshes = [];
+    let sceneMeshes = [], onActivate, onReset;
     const sceneBuilder = sceneRegistry.get(shapeName);
     if (sceneBuilder) {
       const built = sceneBuilder(EdgePress3D, { material: matName, wireframe: wireInit, scale: baseScale });
@@ -1748,6 +1770,12 @@
         if (onDemand && Number.isFinite(built.idleFps)) idleFps = clamp(built.idleFps, 0, 24);
         interact = built.interact;
         sceneMeshes = built.meshes;
+        if (Array.isArray(built.targets)) {
+          scene.pickRegions = true;
+          for (const mesh of built.targets) mesh.userData.region = 1;
+        }
+        onActivate = built.onActivate;
+        onReset = built.onReset;
         if (idleFps && Array.isArray(built.movingParts) && built.movingParts.length) {
           scene.movingParts = built.movingParts;
           scene.fixedParts = sceneMeshes.filter(mesh => !scene.movingParts.includes(mesh));
@@ -1804,14 +1832,31 @@
     viewport.addEventListener("pointermove", e => { hover = e; }, { passive: true });
     viewport.addEventListener("pointerleave", () => { hover = null; });
     viewport.addEventListener("pointercancel", () => { hover = null; });
-    viewport.addEventListener("click", (e) => {
+    function hitTarget(e) {
+      if (!scene.pickRegions) return true;
+      const rect = canvas.getBoundingClientRect();
+      const x = Math.floor((e.clientX-rect.left)*canvas.width/rect.width);
+      const y = Math.floor((e.clientY-rect.top)*canvas.height/rect.height);
+      return x>=0 && x<canvas.width && y>=0 && y<canvas.height &&
+        renderer.depthPass?.hits?.[y*canvas.width+x] === 1;
+    }
+    function activate() {
+      pointerState.pulse = 1;
+      onActivate?.(controls, REDUCED_MOTION() || IS_LOW_MODE());
+    }
+    let pressedTarget = false;
+    viewport.addEventListener("pointerdown", e => { pressedTarget = hitTarget(e); });
+    viewport.addEventListener("pointercancel", () => { pressedTarget = false; });
+    viewport.addEventListener("click", e => {
       if (e.target.closest("button, a") || controls.moved || e.detail > 1) return;
-      pointerState.pulse = 1.0;
+      if (scene.pickRegions && (!pressedTarget || !hitTarget(e))) return;
+      pressedTarget = false;
+      activate();
     });
     viewport.addEventListener("wheel", (e) => {
       if (!e.shiftKey && !e.ctrlKey && !(onDemand && document.activeElement === viewport)) return;
       e.preventDefault();
-      camera.zoom = clamp(camera.zoom - Math.sign(e.deltaY) * 0.08, 0.6, onDemand ? 2.5 : 1.85);
+      camera.zoom = clamp(camera.zoom - Math.sign(e.deltaY) * 0.08, 0.6, onActivate ? 3.6 : onDemand ? 2.5 : 1.85);
     }, { passive: false });
     const updateReadout = () => {};
 
@@ -1929,6 +1974,7 @@
       pointerState.pulse = Math.max(0, pointerState.pulse - dt * 1.4);
       if (onDemand && (REDUCED_MOTION() || IS_LOW_MODE())) {
         pointerState.x = pointerState.y = pointerState.pulse = 0;
+        customOnFrame?.(elapsed, 0, controls, pointerState);
       } else if (onDemand || (controls.autoRotate && !REDUCED_MOTION() && !IS_LOW_MODE())) {
         const step = controls.dragging ? 0 : (onDemand ? elapsedSeconds : dt) * speedAttr / 100;
         elapsed += step;
@@ -1944,19 +1990,26 @@
     };
     if (onDemand) {
       viewport.style.touchAction = "none";
-      viewport.addEventListener("dblclick", () => { pointerState.pulse = 0; });
-      viewport.addEventListener("pointermove", () => {
-        if (controls.dragging) invalidate();
+      function resetScene() { pointerState.pulse = 0; onReset?.(); }
+      viewport.addEventListener("dblclick", resetScene);
+      let cursorFrame;
+      viewport.addEventListener("pointermove", event => {
+        if (controls.dragging) { invalidate(); return; }
+        if (!scene.pickRegions || event.pointerType === "touch" || cursorFrame) return;
+        cursorFrame = requestAnimationFrame(() => {
+          cursorFrame = 0;
+          viewport.style.cursor = hover && hitTarget(hover) ? "pointer" : "";
+        });
       }, { passive: true });
       for (const event of ["pointerdown","pointerup","pointercancel","wheel","click","keydown","dblclick","lostpointercapture"])
         viewport.addEventListener(event, invalidate, { passive: true });
       viewport.setAttribute("role", "button");
       viewport.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space Home");
       viewport.addEventListener("keydown", e => {
-        if (e.key === "Home") { e.preventDefault(); controls.reset(); pointerState.pulse = 0; }
+        if (e.key === "Home") { e.preventDefault(); controls.reset(); resetScene(); }
         if ((e.key === "Enter" || e.key === " ") && !e.repeat) {
           e.preventDefault();
-          pointerState.pulse = 1;
+          activate();
         }
       });
       new ResizeObserver(invalidate).observe(viewport);

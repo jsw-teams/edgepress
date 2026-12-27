@@ -154,3 +154,5 @@ body:has(.ep-consent-banner:not([hidden])) .ep-listen { visibility: hidden; }
   .ep-listen-preferences { grid-template-columns: 1fr; }
   .ep-listen-controls { padding: .5rem; }
 }
+
+.ep-listen.over-video:not(:focus-within) .ep-listen-mini { visibility: hidden; }

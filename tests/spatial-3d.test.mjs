@@ -256,6 +256,33 @@ test("solid triangles intersect per pixel and do not depend on submission order"
   scene.movingParts = null;
   renderer.render(scene, camera);
   assert.deepEqual(frame(), behind);
+
+  // A moving panel and its cached surround must agree about the visible target.
+  const panel = new Mesh(window.EdgePress3D.Primitives.box(2,1,.1), new Material({type:"clay"}));
+  panel.userData.region = 1;
+  panel.userData.frontTexture = { width:2, height:1, data:new Uint8ClampedArray([240,0,0,255,0,210,0,255]) };
+  scene.pickRegions = true;
+  scene.children = [panel,ball];
+  scene.fixedParts = [panel];
+  scene.movingParts = [ball];
+  ball.visible = false;
+  renderer.render(scene,camera);
+  const center = 118*ctx.image.width+120;
+  assert.equal(ctx.image.data[(center-20)*4],240);
+  assert.equal(ctx.image.data[(center+20)*4+1],210);
+  assert.equal(renderer.depthPass.hits[0],0);
+  assert.equal(renderer.depthPass.hits[center],1);
+  ball.visible = true;
+  ball.position[2] = .8;
+  ball.userData.region = 0;
+  renderer.render(scene,camera);
+  assert.equal(renderer.depthPass.hits[center],0);
+  ball.visible = false;
+  renderer.render(scene,camera);
+  assert.equal(renderer.depthPass.hits[center],1);
+  camera.rotation[1] = Math.PI;
+  renderer.render(scene,camera);
+  assert.notEqual(ctx.image.data[(center-20)*4],240);
 });
 
 test("orbit controls merge pointer bursts, ignore other pointers and bound release speed", async () => {
