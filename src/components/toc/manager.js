@@ -10,11 +10,22 @@
   }).filter(Boolean);
   if (!links.length) return;
 
-  // Keep the outline in reading order, outside the fixed player and privacy UI.
-  const intro = content.querySelector(".ep-page-header, h1");
-  if (intro) intro.after(toc);
-  else links[0].heading.before(toc);
+  document.body.append(toc);
   const summary = toc.querySelector("summary");
+  const nav = toc.querySelector("nav");
+  const header = document.querySelector(".ep-header");
+  const position = () => {
+    const top = (header?.offsetHeight || 0) + 20;
+    toc.style.setProperty("--toc-top", top + "px");
+  };
+  position();
+  if (header) new ResizeObserver(position).observe(header);
+  document.addEventListener("pointerdown", event => {
+    if (toc.open && !toc.contains(event.target)) toc.open = false;
+  }, { passive: true });
+  document.addEventListener("focusin", event => {
+    if (toc.open && !toc.contains(event.target)) toc.open = false;
+  });
   let active = null;
   function select(item) {
     if (item === active) return;
@@ -23,8 +34,15 @@
     item?.link.setAttribute("aria-current", "location");
     item?.link.classList.add("is-active");
     active = item;
+    if (toc.open) reveal();
   }
-  const header = document.querySelector(".ep-header");
+  function reveal() {
+    if (!active) return;
+    const rect = active.link.getBoundingClientRect();
+    const panel = nav.getBoundingClientRect();
+    if (rect.top < panel.top || rect.bottom > panel.bottom)
+      nav.scrollTop += rect.top - panel.top - (panel.height - rect.height) / 2;
+  }
   let requested = false;
   function update() {
     requested = false;
@@ -63,6 +81,7 @@
   toc.addEventListener("toggle", () => {
     if (toc.open) {
       update();
+      reveal();
       window.addEventListener("scroll", schedule, { passive: true });
     } else window.removeEventListener("scroll", schedule);
   });

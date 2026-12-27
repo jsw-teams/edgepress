@@ -224,6 +224,38 @@ test("solid triangles intersect per pixel and do not depend on submission order"
     assert.equal(renderer.depthPass.hits[0], 0);
     scene.children.reverse();
   }
+
+  // The curved surface pass must share triangle depth and hit testing.
+  scene.analyticCurves = true;
+  const ball = new Mesh(window.EdgePress3D.Primitives.smoothSphere(.7), new Material({color:[0,180,0], type:"clay"}));
+  ball.userData.region = 3;
+  ball.scale = [1,.6,1];
+  ball.rotation[2] = Math.PI / 4;
+  ball.position = [0,0,.6];
+  scene.add(ball);
+  for (let pass=0; pass<2; pass++) {
+    renderer.depthPass.interacting = !!pass;
+    renderer.render(scene, camera);
+    const { width } = ctx.image;
+    const pixel = width * Math.round(ctx.image.height*.49) + Math.round(width*.5);
+    assert.equal(renderer.depthPass.hits[pixel], 3);
+    assert.ok(ctx.image.data[pixel*4+1] > ctx.image.data[pixel*4]);
+    assert.ok(Math.abs(renderer.depthPass.z[pixel] - 1/(4-.6-.7)) < .001);
+    scene.children.reverse();
+  }
+  scene.pickRegions = false;
+  scene.fixedParts = scene.children.filter(mesh => mesh !== ball);
+  scene.movingParts = [ball];
+  renderer.render(scene, camera);
+  const frame = () => ctx.image.data.slice();
+  const front = frame();
+  ball.position[2] = -2;
+  renderer.render(scene, camera);
+  const behind = frame();
+  assert.notDeepEqual(behind, front);
+  scene.movingParts = null;
+  renderer.render(scene, camera);
+  assert.deepEqual(frame(), behind);
 });
 
 test("orbit controls merge pointer bursts, ignore other pointers and bound release speed", async () => {
@@ -261,6 +293,18 @@ test("orbit controls merge pointer bursts, ignore other pointers and bound relea
   send(window, "pointercancel", 40);
   assert.equal(controls.dragging, false);
   assert.equal(controls.vy, 0);
+  const finger = (type, pointerId, clientX) => el.dispatchEvent(Object.assign(new Event(type), {
+    pointerType: "touch", pointerId, clientX, clientY: 40, button: 0
+  }));
+  finger("pointerdown", 1, 10);
+  finger("pointerdown", 2, 90);
+  finger("pointermove", 2, 130);
+  assert.equal(camera.zoom, 1.5);
+  assert.equal(controls.dragging, false);
+  finger("pointerup", 1, 10);
+  finger("pointerup", 2, 130);
+  controls.reset();
+  assert.equal(camera.zoom, 1);
 });
 
 test("page-specific assets keep the renderer off articles and orbit controls off mascot pages", async () => {

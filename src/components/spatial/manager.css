@@ -829,7 +829,7 @@ html[data-ep-nav-3d="true"] .ep-header .ep-depth-surface:is(:focus-visible,.is-t
   html:not([data-ep-loading-mode="low"]) .ep-depth-surface.is-tilting { transition: transform 95ms ease-out, box-shadow 180ms ease; }
   .ep-footer a { display: inline-block; transition: transform 180ms ease; }
   .ep-footer a:is(:hover,:focus-visible) { transform: perspective(600px) translate3d(0,-2px,12px); }
-  :is(.ep-header,.ep-main,.ep-footer) :is(button:not(:disabled), .ep-depth-surface, summary):active { scale: .975; }
+  :is(.ep-header,.ep-main) :is(button:not(:disabled), .ep-depth-surface, summary):active { scale: .975; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ep-depth-surface, .ep-depth-surface > *, html[data-ep-nav-3d="true"] .ep-header { transform: none !important; transition: none !important; }
@@ -1038,4 +1038,18 @@ html[data-ep-spatial="true"] .ep-main :is(.ep-post,.ep-block--entry).ep-depth-su
     transform: perspective(950px) translate3d(0,-2px,8px) rotateY(-2deg);
     filter: drop-shadow(0 .4rem .45rem color-mix(in srgb,var(--ep-color-brand) 16%,transparent));
   }
+}
+
+/* Keep interactive descendants on one hit plane during footer tilt. */
+html[data-ep-footer-3d="true"] .ep-footer nav {
+  transform-style: flat;
+  isolation: isolate;
+}
+html[data-ep-footer-3d="true"] .ep-footer .ep-consent-manage {
+  position: relative;
+  z-index: 1;
+  transform: none;
+  scale: none;
+  min-block-size: 44px;
+  touch-action: manipulation;
 }

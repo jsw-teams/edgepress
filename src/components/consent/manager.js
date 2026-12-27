@@ -240,7 +240,7 @@
 
   const footerNav = document.querySelector(".ep-footer nav");
   const footer = footerNav || document.querySelector(".ep-footer-inner") || document.querySelector(".ep-footer");
-  const existingPrivacyButtons = footer ? [...footer.querySelectorAll("[data-privacy-settings], [data-consent-open]")] : [];
+  const existingPrivacyButtons = [...document.querySelectorAll(".ep-footer [data-privacy-settings], .ep-footer [data-consent-open]")];
   const privacyButton = existingPrivacyButtons.shift() || make("button", "ep-consent-manage", ui.manage);
   for (const duplicate of existingPrivacyButtons) duplicate.remove();
   privacyButton.classList.add("ep-consent-manage");
@@ -471,9 +471,11 @@
     else if (action === "save") saveChoice();
     else if (event.target.closest("[data-consent-close]")) closePanel();
   });
-  privacyButton.addEventListener("click", (event) => {
-    if (privacyButton.localName === "a") event.preventDefault();
-    openPanel(event);
+  document.addEventListener("click", event => {
+    const trigger = event.target.closest?.("[data-privacy-settings], [data-consent-open]");
+    if (!trigger || trigger.matches(":disabled")) return;
+    event.preventDefault();
+    openPanel({ currentTarget: trigger });
   });
   window.addEventListener("edgepress:privacy-settings", () => openPanel({ currentTarget: privacyButton }));
   document.addEventListener("keydown", (event) => {

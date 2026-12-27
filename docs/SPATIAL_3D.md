@@ -146,3 +146,9 @@ Edit the localized page in `content/pages/home/<language>.md` to write the conve
 ```md
 {% object3d shape="custom:bear-host" habitat="orbit" label="High five" greeting="Hello, pilot!" head="Helmet checked." paw="Liftoff!" belly="Launch button!" ask="Where to?" reply="The moon." more="How far?" answer="About 384,000 km." /%}
 ```
+
+## Free camera with ambient motion
+
+For a custom scene with `spin=false`, return `onDemand: true` from the scene builder to keep the chosen camera angle. Drag to orbit, pinch to zoom, or use the arrow and plus/minus keys. Double-click or press Home to restore the view. Enter and Space trigger the scene action.
+
+Set `idleFps` (up to 24) for ambient movement. The renderer pauses idle animation off screen, in reduced motion and in data saver mode. For scenes with fixed lighting and colors, optionally list every animated mesh and spark in `movingParts` to cache static color and depth between frames. Omit the list when all geometry or lighting can change.

@@ -864,6 +864,59 @@
       this.smallBall = Primitives.sphere(1, 9, 14);
     }
 
+    // Intersect camera rays with the rotated ellipsoid. The same depth and
+    // hit buffers serve the triangle pass (glasses, props) and curved parts.
+    ellipsoid(center, size, rotate, camera, focal, base, gloss) {
+      const { width, height, data } = this.image;
+      const [x,y,z] = center;
+      const depth = camera.distance - z;
+      const axes = [[1,0,0],[0,1,0],[0,0,1]].map(rotate);
+      const extent = j => Math.sqrt(axes.reduce((sum, v, i) => sum + (v[j]*size[i])**2, 0));
+      const ez = extent(2);
+      if (depth <= ez || Math.min(...size) <= 0) return;
+      const rx = (extent(0) + Math.abs(x)*ez/depth)*focal/(depth-ez);
+      const ry = (extent(1) + Math.abs(y)*ez/depth)*focal/(depth-ez);
+      const ox = width*.5, oy = height*.49;
+      const px = ox + focal*x/depth, py = oy - focal*y/depth;
+      const left = Math.max(0,Math.floor(px-rx)), right = Math.min(width-1,Math.ceil(px+rx));
+      const top = Math.max(0,Math.floor(py-ry)), bottom = Math.min(height-1,Math.ceil(py+ry));
+      // Q = R diag(1/r²) Rᵀ, with camera-space centre (x, y, -depth).
+      const q = (j,k) => axes.reduce((sum,v,i) => sum + v[j]*v[k]/(size[i]*size[i]), 0);
+      const a=q(0,0), b=q(0,1), c=q(0,2), d=q(1,1), e=q(1,2), f=q(2,2);
+      const u=a*x+b*y-c*depth, v=b*x+d*y-e*depth, w=c*x+e*y-f*depth;
+      const C=x*u+y*v-depth*w-1;
+      for (let row=top; row<=bottom; row++) {
+        const Y=(oy-row)/focal;
+        let i=row*width+left;
+        for (let col=left; col<=right; col++,i++) {
+          const X=(col-ox)/focal;
+          const h=a*X+b*Y-c, j=b*X+d*Y-e, k=c*X+e*Y-f;
+          const B=X*u+Y*v-w, delta=B*B-C*(X*h+Y*j-k);
+          if (delta < 0) continue;
+          const inv=(B+Math.sqrt(delta))/C;
+          if (inv <= this.z[i]) continue;
+          this.z[i]=inv;
+          if (this.hits) this.hits[i]=this.region;
+          let nx=h-u*inv, ny=j-v*inv, nz=k-w*inv;
+          const len=1/Math.sqrt(nx*nx+ny*ny+nz*nz);
+          nx*=len; ny*=len; nz*=len;
+          const key=Math.max(0,-.48*nx+.68*ny+.55*nz);
+          const fill=Math.max(0,.81*nx+.25*ny+.52*nz);
+          const rim=1-Math.max(0,nz);
+          const light=.49+.51*key+.17*fill+.08*ny;
+          let highlight=Math.max(0,-.28*nx+.39*ny+.876*nz);
+          highlight*=highlight; highlight*=highlight; highlight*=highlight; highlight*=highlight;
+          const shine=gloss ? 95*highlight*highlight*highlight : 13*highlight;
+          const edge=rim*rim*(22+17*ny);
+          const o=i*4;
+          data[o]=base[0]*light+shine+edge;
+          data[o+1]=base[1]*light+shine+edge*.9;
+          data[o+2]=base[2]*light+shine+edge*.85+6*fill;
+          data[o+3]=this.alpha;
+        }
+      }
+    }
+
     triangle(a, b, c, flat) {
       const width = this.image.width;
       const left = Math.max(0, Math.ceil(Math.min(a.x, b.x, c.x)));
@@ -905,6 +958,7 @@
         this.image = ctx.createImageData(width, height);
         this.z = new Float32Array(width * height);
         this.hits = null;
+        this.backplate = null;
       }
       this.image.data.fill(0);
       this.z.fill(0);
@@ -916,7 +970,27 @@
       const lights = scene.lights.length ? scene.lights : lightingRegistry.get("studio")();
       const halves = lights.map(light => Vec3.norm(Vec3.add(light.direction, [0, 0, 1])));
       const sparks = [];
-      for (const mesh of scene.children) {
+      // A stable view can reuse static geometry, including its depth. Always
+      // redraw moving parts against that depth so occluded objects stay hidden.
+      const cache = scene.movingParts && !this.interacting && !this.hits;
+      const view = cache && [camera.distance, camera.zoom, ...camera.rotation].join(",");
+      const reuse = cache && this.backplate?.view === view && this.backplate.scene === scene;
+      let parts = scene.children;
+      if (reuse) {
+        this.image.data.set(this.backplate.color);
+        this.z.set(this.backplate.depth);
+        parts = scene.movingParts;
+      } else if (cache) {
+        parts = [...scene.fixedParts, ...scene.movingParts];
+      }
+      for (const mesh of parts) {
+        if (cache && !reuse && mesh === scene.movingParts[0]) {
+          this.backplate ??= { color: new Uint8ClampedArray(this.image.data.length), depth: new Float32Array(this.z.length) };
+          this.backplate.color.set(this.image.data);
+          this.backplate.depth.set(this.z);
+          this.backplate.view = view;
+          this.backplate.scene = scene;
+        }
         if (!mesh.visible || !mesh.geometry || mesh.material.opacity <= 0) continue;
         const { geometry, material, position, rotation, scale } = mesh;
         this.region = mesh.userData.region || 0;
@@ -927,6 +1001,10 @@
         this.alpha = Math.round(255 * clamp(material.opacity, 0, 1));
         const rotate = v => rotateEuler(rotateEuler(rotateEuler(v, ...rotation), 0, mesh.userData.yaw || 0, 0), ...camera.rotation);
         const center = rotateEuler(position, ...camera.rotation);
+        if (sphere && scene.analyticCurves && material.type !== "emissive") {
+          this.ellipsoid(center, size, rotate, camera, focal, base, material.roughness < .35);
+          continue;
+        }
         const shade = n => {
           if (material.type === "emissive") return base;
           const rgb = base.map(v => .42 * v);
@@ -1318,7 +1396,7 @@
     hydrateSurfaces(document);
     initScrollDynamics();
     document.querySelectorAll("[data-ep-object3d]").forEach(figure => {
-      const model = sceneRegistry.get(normalizeKey(figure.dataset.epShape))?.(api, { figure });
+      const model = sceneRegistry.get(normalizeKey(figure.dataset.epShape))?.(api);
       if (!model) return;
       const scene = new Scene();
       scene.add(...model.meshes);
@@ -1350,9 +1428,16 @@
     _bind() {
       // Consume only the newest sample at frame time. Release flushes the last
       // delta even when a whole drag happened between two animation frames.
-      let pointerId, sample, stamp;
+      let pointerId, sample, stamp, startX, startY;
+      const fingers = new Map();
+      let pinch;
+      const distance = () => {
+        const [a,b] = fingers.values();
+        return Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY));
+      };
       this.flushDrag = () => {
         if (!sample) return;
+        if (Math.hypot(sample.clientX-startX,sample.clientY-startY) > 5) this.moved = true;
         const dx = (sample.clientX - this.lastX) * .009;
         const dy = (sample.clientY - this.lastY) * .009;
         const seconds = Math.max(.008, (sample.timeStamp - stamp) / 1000);
@@ -1367,7 +1452,10 @@
         this.onChange?.();
       };
       const onMove = e => {
-        if (this.dragging && e.pointerId === pointerId) sample = e;
+        if (this.dragging && e.pointerId === pointerId) {
+          if (Math.hypot(e.clientX-startX,e.clientY-startY) > 5) this.moved = true;
+          sample = e;
+        }
       };
       const stop = e => {
         if (!this.dragging || (e.pointerId != null && e.pointerId !== pointerId)) return;
@@ -1387,16 +1475,42 @@
         window.removeEventListener("blur", stop);
       };
       this.el.addEventListener("lostpointercapture", stop);
+      this.el.addEventListener("pointermove", e => {
+        if (!fingers.has(e.pointerId)) return;
+        fingers.set(e.pointerId,e);
+        if (pinch && fingers.size === 2) {
+          this.camera.zoom = clamp(pinch.zoom * distance()/pinch.distance, .55, 2.5);
+          this.onChange?.();
+        }
+      });
+      const releaseFinger = e => {
+        fingers.delete(e.pointerId);
+        if (fingers.size < 2) pinch = null;
+      };
+      for (const event of ["pointerup","pointercancel","lostpointercapture"]) this.el.addEventListener(event, releaseFinger);
       this.el.addEventListener("pointerdown", e => {
-        if (this.dragging || e.button !== 0 || e.target.closest("button, a, input")) return;
+        if (e.button !== 0 || e.target.closest("button, a, input")) return;
+        if (e.pointerType === "touch") {
+          if (fingers.size >= 2) return;
+          fingers.set(e.pointerId,e);
+          if (fingers.size === 2) {
+            stop({ type: "pinch" });
+            this.moved = true;
+            pinch = { distance: distance(), zoom: this.camera.zoom };
+            if (e.isTrusted) this.el.setPointerCapture?.(e.pointerId);
+            return;
+          }
+        }
+        if (this.dragging) return;
         e.stopPropagation();
         this.dragging = true;
         activeDrags++;
         document.documentElement.classList.add("ep-orbiting");
         pointerId = e.pointerId;
         stamp = e.timeStamp;
-        this.lastX = e.clientX;
-        this.lastY = e.clientY;
+        this.moved = false;
+        this.lastX = startX = e.clientX;
+        this.lastY = startY = e.clientY;
         this.vx = this.vy = 0;
         this.el.classList.add("is-dragging");
         if (e.isTrusted) this.el.setPointerCapture?.(pointerId);
@@ -1622,15 +1736,22 @@
     scene.setLights(typeof lightFactory === "function" ? lightFactory() : lightFactory);
 
     const baseScale = clamp(scaleAttr / 100, 0.45, 2.0);
-    let customOnFrame = null, interact = null;
+    let customOnFrame = null, interact = null, onDemand = false, idleFps = 0;
     let sceneMeshes = [];
     const sceneBuilder = sceneRegistry.get(shapeName);
     if (sceneBuilder) {
-      const built = sceneBuilder(EdgePress3D, { figure, material: matName, wireframe: wireInit, scale: baseScale });
+      const built = sceneBuilder(EdgePress3D, { material: matName, wireframe: wireInit, scale: baseScale });
       if (built && Array.isArray(built.meshes)) {
         scene.depthTest = built.depthTest !== false;
+        onDemand = built.onDemand === true && !spinInit;
+        scene.analyticCurves = onDemand;
+        if (onDemand && Number.isFinite(built.idleFps)) idleFps = clamp(built.idleFps, 0, 24);
         interact = built.interact;
         sceneMeshes = built.meshes;
+        if (idleFps && Array.isArray(built.movingParts) && built.movingParts.length) {
+          scene.movingParts = built.movingParts;
+          scene.fixedParts = sceneMeshes.filter(mesh => !scene.movingParts.includes(mesh));
+        }
         for (const m of sceneMeshes) {
           if (wireInit) m.material.wireframe = true;
           scene.add(m);
@@ -1684,20 +1805,20 @@
     viewport.addEventListener("pointerleave", () => { hover = null; });
     viewport.addEventListener("pointercancel", () => { hover = null; });
     viewport.addEventListener("click", (e) => {
-      if (e.target.closest("button, a")) return;
+      if (e.target.closest("button, a") || controls.moved || e.detail > 1) return;
       pointerState.pulse = 1.0;
     });
     viewport.addEventListener("wheel", (e) => {
-      if (!e.shiftKey && !e.ctrlKey) return;
+      if (!e.shiftKey && !e.ctrlKey && !(onDemand && document.activeElement === viewport)) return;
       e.preventDefault();
-      camera.zoom = clamp(camera.zoom - Math.sign(e.deltaY) * 0.08, 0.6, 1.85);
+      camera.zoom = clamp(camera.zoom - Math.sign(e.deltaY) * 0.08, 0.6, onDemand ? 2.5 : 1.85);
     }, { passive: false });
     const updateReadout = () => {};
 
     const controls = new OrbitControls(viewport, camera, {
       autoRotate: spinInit,
       autoSpeed: 0.48 * (speedAttr / 100),
-      onChange: updateReadout
+      onChange: () => { updateReadout(); if (onDemand) invalidate(); }
     });
 
     // Material Switcher HUD
@@ -1769,22 +1890,33 @@
     figure.classList.add("is-ready");
     updateReadout();
 
-    let visible = true;
+    let visible = true, pendingFrame = false, idleTimer;
+    function invalidate() {
+      if (pendingFrame || !visible || !figure.isConnected) return;
+      clearTimeout(idleTimer);
+      pendingFrame = true;
+      requestAnimationFrame(tick);
+    }
     const io = typeof IntersectionObserver !== "undefined"
-      ? new IntersectionObserver((entries) => { visible = entries[0]?.isIntersecting ?? true; }, { threshold: 0.01 })
+      ? new IntersectionObserver((entries) => { visible = entries[0]?.isIntersecting ?? true; if (onDemand) invalidate(); }, { threshold: 0.01 })
       : null;
     if (io) io.observe(viewport);
 
     let last = performance.now();
     const tick = (now) => {
       if (!figure.isConnected) { io?.disconnect(); return; }
-      requestAnimationFrame(tick);
+      pendingFrame = false;
+      if (!onDemand) requestAnimationFrame(tick);
       if (!visible || (activeDrags && !controls.dragging)) { last = now; return; }
-      if (!controls.dragging && !hover && !pointerState.pulse && now - last < 30) return;
-      const dt = Math.min(0.05, (now - last) / 1000);
+      if (!controls.dragging && now - last < (onDemand ? 24 : 30) && (onDemand || (!hover && !pointerState.pulse))) {
+        if (onDemand) invalidate();
+        return;
+      }
+      const elapsedSeconds = Math.min(.2, (now-last)/1000);
+      const dt = Math.min(.05, elapsedSeconds);
       last = now;
       controls.update(dt);
-      pointerState.hovering = Boolean(hover && !controls.dragging);
+      pointerState.hovering = Boolean(!onDemand && hover && !controls.dragging);
       let x = 0, y = 0;
       if (pointerState.hovering) {
         const r = viewport.getBoundingClientRect();
@@ -1795,16 +1927,41 @@
       pointerState.x += (x - pointerState.x) * follow;
       pointerState.y += (y - pointerState.y) * follow;
       pointerState.pulse = Math.max(0, pointerState.pulse - dt * 1.4);
-      if (controls.autoRotate && !REDUCED_MOTION() && !IS_LOW_MODE()) {
-        const step = controls.dragging ? 0 : dt * speedAttr / 100;
+      if (onDemand && (REDUCED_MOTION() || IS_LOW_MODE())) {
+        pointerState.x = pointerState.y = pointerState.pulse = 0;
+      } else if (onDemand || (controls.autoRotate && !REDUCED_MOTION() && !IS_LOW_MODE())) {
+        const step = controls.dragging ? 0 : (onDemand ? elapsedSeconds : dt) * speedAttr / 100;
         elapsed += step;
         customOnFrame?.(elapsed, step, controls, pointerState);
       }
-      renderer.interacting = controls.dragging;
+      renderer.interacting = controls.dragging || (onDemand && Math.max(Math.abs(controls.vx), Math.abs(controls.vy)) > .05);
       renderer.render(scene, camera, elapsed);
       if (controls.dragging || controls.autoRotate) updateReadout();
+      if (onDemand && !controls.dragging && (Math.abs(controls.vx) > .0004 ||
+          Math.abs(controls.vy) > .0004 || pointerState.pulse)) invalidate();
+      else if (idleFps && !controls.dragging && !REDUCED_MOTION() && !IS_LOW_MODE())
+        idleTimer = setTimeout(invalidate, Math.max(0, 1000 / idleFps - (performance.now()-now)));
     };
-    requestAnimationFrame(tick);
+    if (onDemand) {
+      viewport.style.touchAction = "none";
+      viewport.addEventListener("dblclick", () => { pointerState.pulse = 0; });
+      viewport.addEventListener("pointermove", () => {
+        if (controls.dragging) invalidate();
+      }, { passive: true });
+      for (const event of ["pointerdown","pointerup","pointercancel","wheel","click","keydown","dblclick","lostpointercapture"])
+        viewport.addEventListener(event, invalidate, { passive: true });
+      viewport.setAttribute("role", "button");
+      viewport.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space Home");
+      viewport.addEventListener("keydown", e => {
+        if (e.key === "Home") { e.preventDefault(); controls.reset(); pointerState.pulse = 0; }
+        if ((e.key === "Enter" || e.key === " ") && !e.repeat) {
+          e.preventDefault();
+          pointerState.pulse = 1;
+        }
+      });
+      new ResizeObserver(invalidate).observe(viewport);
+      invalidate();
+    } else requestAnimationFrame(tick);
   }
 
   // ---- Hydrate Interactive FlipCards ----
