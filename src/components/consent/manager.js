@@ -74,6 +74,7 @@
 
   const root = make("div", "ep-consent-root");
   const banner = make("aside", "ep-consent-banner");
+  root.toggleAttribute("data-notice-only", Boolean(config.noticeOnly));
   banner.setAttribute("aria-labelledby", "ep-consent-banner-title");
   const bannerCopy = make("div", "ep-consent-banner-copy");
   const bannerTitle = make("h2", "", ui.title);
@@ -188,7 +189,7 @@
   if (config.noticeOnly) {
     const headingText = label("Saved on this device", "这台设备记住了什么", "這台裝置記住了什麼");
     title.textContent = headingText;
-    bannerTitle.textContent = label("Your settings", "记住我的设置", "記住我的設定");
+    bannerTitle.textContent = label("Privacy & preferences", "隐私与偏好设置", "隱私與偏好設定");
     close.setAttribute("aria-label", ui.close);
     close.textContent = "×";
     save.textContent = label("Done", "完成", "完成");
@@ -205,7 +206,7 @@
     reset.type = "button";
     reset.addEventListener("click", () => {
       try {
-        for (const key of ["ep-theme-mode", "ep-language-choice", "edgepress-data-saver:" + config.siteId, storageKey]) localStorage.removeItem(key);
+        for (const key of ["ep-theme-mode", "ep-font-scale", "ep-language-choice", "edgepress-data-saver:" + config.siteId, storageKey]) localStorage.removeItem(key);
         sessionStorage.removeItem("edgepress-data-saver:" + config.siteId);
         location.reload();
       } catch {
@@ -221,7 +222,10 @@
     const theme = mode === "dark" ? label("Dark","深色","深色") : mode === "light" ? label("Light","亮色","亮色") : label("System","跟随系统","跟隨系統");
     const language = config.displayLanguage;
     const site = values.get("site-settings");
-    if (site) site.textContent = language ? language + (zh ? "，" : ", ") + theme : theme;
+    if (site) {
+      const scale = document.documentElement.dataset.fontScale;
+      site.textContent = [language, theme, scale && scale + "%"].filter(Boolean).join(zh ? "，" : ", ");
+    }
     const saver = values.get("data-saver");
     if (saver) saver.textContent = ({low:label("On","开启","開啟"),normal:label("Full","完整加载","完整載入")})[document.documentElement.dataset.epDataSaver] || label("Auto","自动","自動");
     const notice = values.get("edgepress-consent-storage");
@@ -424,7 +428,7 @@
     banner.hidden = true;
     previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    inertState = [...document.body.children].filter((node) => node !== root && node !== privacyButton).map((node) => [node, node.inert]);
+    inertState = [...document.body.children].filter((node) => node !== root).map((node) => [node, node.inert]);
     for (const [node] of inertState) node.inert = true;
     panelBody.scrollTop = 0;
     title.focus();
@@ -437,7 +441,7 @@
     inertState = [];
     banner.hidden = decisionMade || config.showBanner === false;
     const target = opener && opener.isConnected && opener !== document.body && !opener.closest?.("[hidden]") ? opener : privacyButton;
-    target?.focus?.();
+    target?.focus?.({ preventScroll: true });
   }
   function acceptAll() {
     choice = allConfiguredCategories();

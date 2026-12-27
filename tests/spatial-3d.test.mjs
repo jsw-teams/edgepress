@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildSite } from "../src/build.js";
@@ -255,4 +255,32 @@ test("orbit controls merge pointer bursts, ignore other pointers and bound relea
   send(window, "pointercancel", 40);
   assert.equal(controls.dragging, false);
   assert.equal(controls.vy, 0);
+});
+
+test("page-specific assets keep the renderer off articles and orbit controls off mascot pages", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ep-host-"));
+  try {
+    await mkdir(join(dir, "content/posts"), { recursive: true });
+    await mkdir(join(dir, "pages/home"), { recursive: true });
+    await writeFile(join(dir, "pages/home/en.md"), '---\ntitle: Home\nhomepage: true\nurl: /\nlang: en\n---\n{% object3d shape="custom:panda-host" spin=false /%}');
+    await writeFile(join(dir, "content/posts/hello.md"), "---\ntitle: Hello\nurl: /hello/\nlang: en\ndate: 2026-12-20\n---\nBody");
+    await buildSite({
+      site: { title: "Demo", url: "https://example.org", language: "en" },
+      theme: { name: "canvas", spatial: { nav3d: true } },
+      build: { pagesDir: "pages", outputDir: "dist", spatialByPage: true }
+    }, dir);
+    const dist = join(dir, "dist");
+    const home = await readFile(join(dist, "index.html"), "utf8");
+    assert.match(home, /ep-mascot\.\w+\.js/);
+    const host = home.match(/ep-host\.\w+\.js/)?.[0];
+    assert.ok(host);
+    assert.doesNotMatch(await readFile(join(dist, "assets", host), "utf8"), /ep-orbiting/);
+    const article = (await readdir(dist, { recursive: true })).find(path => /hello.*html$/.test(path));
+    assert.ok(article);
+    const html = await readFile(join(dist, article), "utf8");
+    assert.match(html, /ep-surfaces\.\w+\.js/);
+    assert.doesNotMatch(html, /ep-(host|spatial|mascot)\.\w+\.(js|css)/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

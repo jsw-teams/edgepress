@@ -10,6 +10,10 @@
   }).filter(Boolean);
   if (!links.length) return;
 
+  // Keep the outline in reading order, outside the fixed player and privacy UI.
+  const intro = content.querySelector(".ep-page-header, h1");
+  if (intro) intro.after(toc);
+  else links[0].heading.before(toc);
   const summary = toc.querySelector("summary");
   let active = null;
   function select(item) {
@@ -35,7 +39,7 @@
     select(documentEnd ? links.at(-1) : links[Math.max(0, first - 1)]);
   }
   function schedule() {
-    if (requested) return;
+    if (requested || !toc.open) return;
     requested = true;
     requestAnimationFrame(update);
   }
@@ -55,10 +59,13 @@
     toc.open = false;
     summary.focus();
   });
-  document.addEventListener("pointerdown", (event) => {
-    if (toc.open && !toc.contains(event.target)) toc.open = false;
+
+  toc.addEventListener("toggle", () => {
+    if (toc.open) {
+      update();
+      window.addEventListener("scroll", schedule, { passive: true });
+    } else window.removeEventListener("scroll", schedule);
   });
-  window.addEventListener("scroll", schedule, { passive: true });
   window.addEventListener("resize", schedule, { passive: true });
   window.addEventListener("hashchange", schedule);
   window.addEventListener("load", schedule, { once: true });

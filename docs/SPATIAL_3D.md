@@ -134,3 +134,9 @@ The caller rotates the part's position around the assembly origin.
 Glass, custom paint callbacks and wireframe use the vector pass. Depth mode
 is intended for opaque surfaces, with particle visibility checked at the
 sprite center. Keep faces in front of the near plane (0.1 camera units).
+
+## Interactive mascots and page-specific assets
+
+Use \`{% object3d shape="custom:panda-host" spin=false label="Wave to the panda" /%}\` or \`custom:bear-host\`. The mascot follows the pointer and waves on click, tap, Enter or Space. It pauses outside the viewport. Reduced motion uses a color change for greetings.
+
+Set \`build.spatialByPage\` to \`true\` to select assets from rendered markup. Ordinary Canvas pages get surface effects alone. A single mascot can use the smaller renderer. Other 3D widgets use the complete runtime. Leave this option off for plugins that create scenes dynamically or require the full global API on every page. Set \`build.minifyJs\` to \`false\` for readable script output.

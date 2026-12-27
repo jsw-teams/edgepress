@@ -171,6 +171,7 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
 [data-ep-depth="deep"] { --ep-tz: calc(30px * var(--ep-3d-depth-scale)); }
 [data-ep-depth="hero"] { --ep-tz: calc(42px * var(--ep-3d-depth-scale)); }
 
+/* @start-scene */
 /* 5. Entrance & Continuous Kinetic Motion (applied cleanly without clipping) */
 [data-ep-motion]:not([data-ep-motion="none"]) {
   transition-property: opacity, transform, box-shadow;
@@ -426,6 +427,8 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
   box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--ep-color-brand) 52%, transparent);
 }
 
+/* @end-scene */
+/* @start-widgets */
 /* 8. FlipCard 3D — True Unclipped 3D Flip with Reliable Pointer Switching */
 .ep-flipcard, .ep-block--flipcard {
   position: relative;
@@ -654,6 +657,7 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
   gap: 0.4rem;
 }
 
+/* @end-widgets */
 /* 11. Reduced Motion & Data Saver Graceful Degradation */
 @media (prefers-reduced-motion: reduce) {
   .ep-world-canvas,
@@ -712,6 +716,7 @@ html[data-ep-nav-3d="true"] .ep-header-actions {
   gap: 0.45rem;
 }
 
+/* @start-widgets */
 /* Keep optional controls subtle and unobtrusive */
 .ep-cube3d__controls,
 .ep-carousel3d__nav {
@@ -736,6 +741,7 @@ html[data-ep-nav-3d="true"] .ep-header-actions {
   pointer-events: auto;
 }
 
+/* @end-widgets */
 /* Editorial auto-hide nav when reading (scroll down hides, scroll up / top-edge / Tab reveals) */
 html[data-ep-nav-3d="true"] .ep-header {
   transition: transform 300ms var(--ep-motion-ease), opacity 240ms ease, box-shadow 260ms var(--ep-motion-ease), background 260ms ease;
@@ -824,6 +830,7 @@ html[data-ep-nav-3d="true"] .ep-header .ep-depth-surface:is(:focus-visible,.is-t
   html[data-ep-nav-3d="true"].ep-nav-hidden .ep-header { opacity: 1; pointer-events: auto; }
 }
 
+/* @start-scene */
 /* A continuous canvas for spatial homepages. Leave controls and focus rings intact. */
 .ep-main .ep-home-layout:has(.ep-spatial-hero) :is(.ep-home-introduction,.ep-home-content,.ep-home-feed,.ep-post-list,.ep-post,.ep-block--entry,.ep-block--collection,.ep-spatial-hero,.ep-object3d,.ep-object3d__viewport,.ep-block--layer3d,.ep-section-heading) {
   background: transparent !important;
@@ -965,6 +972,7 @@ html[data-ep-nav-3d="true"] .ep-header .ep-depth-surface:is(:focus-visible,.is-t
 .ep-orbiting .ep-object3d__viewport { cursor: grabbing; }
 .ep-orbiting .ep-header { backdrop-filter: none !important; }
 
+/* @end-scene */
 /* Keep the page surface continuous beyond the hero. */
 html[data-ep-nav-3d="true"]:has(.ep-spatial-hero) .ep-header {
   border: none;

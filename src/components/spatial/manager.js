@@ -49,8 +49,146 @@
   }, CONFIG.labels || {});
 
   const REDUCED_MOTION = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const IS_LOW_MODE = () => document.documentElement.getAttribute("data-ep-loading-mode") === "low";
+  const IS_LOW_MODE = () => document.documentElement.getAttribute("data-ep-loading-mode") === "low" || document.documentElement.getAttribute("data-ep-data-saver") === "low";
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  let activeDrags = 0;
+  function hydrateSurfaces(root) {
+    if (CONFIG.autoUpgradeTheme !== false) {
+      const surfaces = [".ep-main .ep-block--entry", ".ep-main .ep-post[role=listitem]", ".ep-main .ep-card"];
+      if (CONFIG.nav3d) surfaces.push(".ep-nav a", ".ep-header .ep-brand");
+      if (CONFIG.footer3d) surfaces.push(".ep-footer-inner");
+      root.querySelectorAll(surfaces.join(",")).forEach(el => {
+        if (el.hasAttribute("data-ep-tilt") || el.closest("[data-ep-scene], [data-ep-carousel3d], [data-ep-cube3d]")) return;
+        el.dataset.epTilt = "subtle";
+        el.classList.add("ep-depth-surface");
+      });
+    }
+    root.querySelectorAll("[data-ep-tilt]").forEach(hydrateTilt);
+  }
+
+  // One read/write per animation frame, regardless of device polling rate.
+  function trackPointer(el, paint) {
+    let pending = null, frame = 0;
+    el.addEventListener("pointermove", e => {
+      if (activeDrags || e.pointerType === "touch") return;
+      pending = e;
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (!activeDrags && pending && !REDUCED_MOTION() && !IS_LOW_MODE()) paint(pending);
+        pending = null;
+      });
+    }, { passive: true });
+    el.addEventListener("pointerleave", () => { pending = null; });
+  }
+
+  function hydrateTilt(el) {
+    if (el.dataset.epTiltHydrated) return;
+    el.dataset.epTiltHydrated = "1";
+    const mode = el.getAttribute("data-ep-tilt");
+    if (!mode || mode === "none" || REDUCED_MOTION()) return;
+    const maxDeg = el.matches(".ep-footer-inner") ? 1.3 : mode === "strong" ? CONFIG.tiltMax * 1.35 : mode === "subtle" ? CONFIG.tiltMax * 0.55 : CONFIG.tiltMax;
+
+    trackPointer(el, (e) => {
+      if (e.pointerType === "touch" || REDUCED_MOTION() || IS_LOW_MODE()) return;
+      const r = el.getBoundingClientRect();
+      const px = (e.clientX - r.left) / Math.max(1, r.width);
+      const py = (e.clientY - r.top) / Math.max(1, r.height);
+      const rx = (0.5 - py) * maxDeg * 2;
+      const ry = (px - 0.5) * maxDeg * 2;
+      el.classList.add("is-tilting");
+      el.style.setProperty("--ep-rx", `${rx.toFixed(2)}deg`);
+      el.style.setProperty("--ep-ry", `${ry.toFixed(2)}deg`);
+      if (CONFIG.glare) {
+        el.style.setProperty("--ep-glare-x", `${(px * 100).toFixed(1)}%`);
+        el.style.setProperty("--ep-glare-y", `${(py * 100).toFixed(1)}%`);
+        el.style.setProperty("--ep-glare-opacity", "1");
+      }
+    });
+
+    el.addEventListener("pointerleave", () => {
+      el.classList.remove("is-tilting");
+      el.style.setProperty("--ep-rx", "0deg");
+      el.style.setProperty("--ep-ry", "0deg");
+      el.style.setProperty("--ep-glare-opacity", "0");
+    });
+  }
+
+  // ---- Scroll Depth Beam, Floating Nav 3D & Scroll-Linked Sections ----
+  function initScrollDynamics() {
+    if (REDUCED_MOTION()) return;
+    if (!document.querySelector(".ep-scroll-depth-bar")) {
+      const bar = document.createElement("div");
+      bar.className = "ep-scroll-depth-bar";
+      bar.setAttribute("aria-hidden", "true");
+      document.body.prepend(bar);
+    }
+
+    const scrollEls = Array.from(document.querySelectorAll('[data-ep-scroll3d="true"]'));
+    const headerEl = document.querySelector(".ep-header");
+    let ticking = false;
+    let prevY = window.scrollY;
+
+    // Always reveal nav when user tabs into header or hovers near top edge
+    if (headerEl) {
+      headerEl.addEventListener("focusin", () => document.documentElement.classList.remove("ep-nav-hidden"));
+    }
+    window.addEventListener("pointermove", (e) => {
+      if (e.clientY <= 36 && document.documentElement.classList.contains("ep-nav-hidden")) document.documentElement.classList.remove("ep-nav-hidden");
+    }, { passive: true });
+
+    const update = () => {
+      ticking = false;
+      const y = window.scrollY;
+      const dy = y - prevY;
+      prevY = y;
+      const maxY = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      document.documentElement.style.setProperty("--ep-scroll-progress", clamp(y / maxY, 0, 1).toFixed(4));
+      document.documentElement.classList.toggle("ep-scrolled", y > 24);
+
+      const menuOpen = headerEl && (headerEl.dataset.menuOpen === "true" || headerEl.querySelector("details[open]"));
+      if (y <= 72 || menuOpen || headerEl?.matches(":focus-within") || REDUCED_MOTION() || IS_LOW_MODE()) {
+        document.documentElement.classList.remove("ep-nav-hidden");
+      } else if (dy > 8 && y > 110) {
+        document.documentElement.classList.add("ep-nav-hidden");
+      } else if (dy < -6) {
+        document.documentElement.classList.remove("ep-nav-hidden");
+      }
+
+      if (CONFIG.scroll3d && !IS_LOW_MODE()) {
+        const vh = window.innerHeight || 800;
+        for (const el of scrollEls) {
+          const r = el.getBoundingClientRect();
+          const center = (r.top + r.height * 0.5 - vh * 0.5) / vh;
+          const clamped = clamp(center, -1, 1);
+          const rx = clamped * 4.5;
+          const ty = clamped * 10;
+          const sc = 1 - Math.abs(clamped) * 0.02;
+          el.style.setProperty("--ep-scroll-rx", `${rx.toFixed(2)}deg`);
+          el.style.setProperty("--ep-scroll-ty", `${ty.toFixed(1)}px`);
+          el.style.setProperty("--ep-scroll-scale", sc.toFixed(4));
+        }
+      }
+    };
+
+    const onScroll = () => {
+      if (!ticking) {
+        ticking = true;
+        requestAnimationFrame(update);
+      }
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    update();
+  }
+
+  // A build-time constant lets esbuild drop the scene engine on text-only routes.
+  if (typeof EP_SURFACES_ONLY !== "undefined" && EP_SURFACES_ONLY) {
+    hydrateSurfaces(document);
+    initScrollDynamics();
+    return;
+  }
+  // Keep the optional scene API in its own scope so unused declarations disappear.
+  (() => {
   function announceSR(message) {
     if (!message) return;
     if (typeof window.EdgePressAnnounce === "function") {
@@ -433,6 +571,7 @@
     if (k) lightingRegistry.set(k, lightsOrFn);
   }
 
+  let EdgePress3D;
   function registerBehavior(name, attachFn) {
     const k = normalizeKey(name);
     if (k && typeof attachFn === "function") {
@@ -447,6 +586,7 @@
     }
   }
 
+  if (typeof EP_MASCOT_ONLY === "undefined" || !EP_MASCOT_ONLY) {
   // ---- 10 Built-in Procedural Geometries ----
   registerGeometry("icosahedron", () => {
     const t = (1 + Math.sqrt(5)) / 2;
@@ -686,6 +826,8 @@
     return new Geometry(v, f);
   });
 
+  }
+
   // ---- Built-in Light Rigs ----
   registerLighting("studio", () => [
     new Light({ type: "directional", direction: [0.65, 0.78, 0.85], color: [255, 252, 248], intensity: 1.05 }),
@@ -900,6 +1042,7 @@
         ctx.globalCompositeOperation = "source-over";
         return;
       }
+      if (typeof EP_MASCOT_ONLY !== "undefined" && EP_MASCOT_ONLY) return;
       const lights = scene.lights && scene.lights.length ? scene.lights : lightingRegistry.get("studio")();
       const triangles = [];
 
@@ -1160,8 +1303,26 @@
     }
   }
 
+  if (typeof EP_MASCOT_ONLY !== "undefined" && EP_MASCOT_ONLY) {
+    // Only used on opted-in pages with a single type of interactive scene.
+    const api = { registerScene, Primitives, Mesh, Material };
+    for (const plugin of window.EdgePress3DQueue || []) plugin(api);
+    window.EdgePress3DQueue = [];
+    hydrateSurfaces(document);
+    initScrollDynamics();
+    document.querySelectorAll("[data-ep-object3d]").forEach(figure => {
+      const model = sceneRegistry.get(normalizeKey(figure.dataset.epShape))?.(api);
+      if (!model) return;
+      const scene = new Scene();
+      scene.add(...model.meshes);
+      const viewport = figure.querySelector(".ep-object3d__viewport");
+      const renderer = new SoftwareRenderer(viewport.querySelector("canvas"));
+      model.interact({ viewport, scene, renderer, camera: new PerspectiveCamera(),
+        reduced: () => REDUCED_MOTION() || IS_LOW_MODE() });
+      figure.classList.add("is-ready");
+    });
+  } else {
   // ---- Interactive OrbitControls (Pointer Capture + Inertia + Keyboard) ----
-  let activeDrags = 0;
   class OrbitControls {
     constructor(element, camera, opts = {}) {
       this.el = element;
@@ -1454,13 +1615,14 @@
     scene.setLights(typeof lightFactory === "function" ? lightFactory() : lightFactory);
 
     const baseScale = clamp(scaleAttr / 100, 0.45, 2.0);
-    let customOnFrame = null;
+    let customOnFrame = null, interact = null;
     let sceneMeshes = [];
     const sceneBuilder = sceneRegistry.get(shapeName);
     if (sceneBuilder) {
       const built = sceneBuilder(EdgePress3D, { material: matName, wireframe: wireInit, scale: baseScale });
       if (built && Array.isArray(built.meshes)) {
         scene.depthTest = built.depthTest !== false;
+        interact = built.interact;
         sceneMeshes = built.meshes;
         for (const m of sceneMeshes) {
           if (wireInit) m.material.wireframe = true;
@@ -1501,6 +1663,12 @@
 
     const camera = new PerspectiveCamera({ distance: 4.15, zoom: 1 });
     const renderer = new SoftwareRenderer(canvas);
+
+    if (typeof interact === "function") {
+      interact({ viewport, scene, camera, renderer, reduced: () => REDUCED_MOTION() || IS_LOW_MODE() });
+      figure.classList.add("is-ready");
+      return;
+    }
 
     // Track natural pointer hover & click/tap interactions without parameter readout clutter
     const pointerState = { x: 0, y: 0, hovering: false, pulse: 0 };
@@ -1855,21 +2023,6 @@
   }
 
   // ---- Hydrate 3D Scene Parallax & Pointer Tilt ----
-  // One read/write per animation frame, regardless of device polling rate.
-  function trackPointer(el, paint) {
-    let pending = null, frame = 0;
-    el.addEventListener("pointermove", e => {
-      if (activeDrags || e.pointerType === "touch") return;
-      pending = e;
-      if (!frame) frame = requestAnimationFrame(() => {
-        frame = 0;
-        if (!activeDrags && pending && !REDUCED_MOTION() && !IS_LOW_MODE()) paint(pending);
-        pending = null;
-      });
-    }, { passive: true });
-    el.addEventListener("pointerleave", () => { pending = null; });
-  }
-
   function hydrateScene(sceneEl) {
     if (sceneEl.dataset.epHydrated) return;
     sceneEl.dataset.epHydrated = "1";
@@ -1901,38 +2054,6 @@
         layer.style.setProperty("--ep-parallax-x", "0px");
         layer.style.setProperty("--ep-parallax-y", "0px");
       });
-    });
-  }
-
-  function hydrateTilt(el) {
-    if (el.dataset.epTiltHydrated) return;
-    el.dataset.epTiltHydrated = "1";
-    const mode = el.getAttribute("data-ep-tilt");
-    if (!mode || mode === "none" || REDUCED_MOTION()) return;
-    const maxDeg = el.matches(".ep-footer-inner") ? 1.3 : mode === "strong" ? CONFIG.tiltMax * 1.35 : mode === "subtle" ? CONFIG.tiltMax * 0.55 : CONFIG.tiltMax;
-
-    trackPointer(el, (e) => {
-      if (e.pointerType === "touch" || REDUCED_MOTION() || IS_LOW_MODE()) return;
-      const r = el.getBoundingClientRect();
-      const px = (e.clientX - r.left) / Math.max(1, r.width);
-      const py = (e.clientY - r.top) / Math.max(1, r.height);
-      const rx = (0.5 - py) * maxDeg * 2;
-      const ry = (px - 0.5) * maxDeg * 2;
-      el.classList.add("is-tilting");
-      el.style.setProperty("--ep-rx", `${rx.toFixed(2)}deg`);
-      el.style.setProperty("--ep-ry", `${ry.toFixed(2)}deg`);
-      if (CONFIG.glare) {
-        el.style.setProperty("--ep-glare-x", `${(px * 100).toFixed(1)}%`);
-        el.style.setProperty("--ep-glare-y", `${(py * 100).toFixed(1)}%`);
-        el.style.setProperty("--ep-glare-opacity", "1");
-      }
-    });
-
-    el.addEventListener("pointerleave", () => {
-      el.classList.remove("is-tilting");
-      el.style.setProperty("--ep-rx", "0deg");
-      el.style.setProperty("--ep-ry", "0deg");
-      el.style.setProperty("--ep-glare-opacity", "0");
     });
   }
 
@@ -2119,74 +2240,6 @@
     requestAnimationFrame(tick);
   }
 
-  // ---- Scroll Depth Beam, Floating Nav 3D & Scroll-Linked Sections ----
-  function initScrollDynamics() {
-    if (REDUCED_MOTION()) return;
-    if (!document.querySelector(".ep-scroll-depth-bar")) {
-      const bar = document.createElement("div");
-      bar.className = "ep-scroll-depth-bar";
-      bar.setAttribute("aria-hidden", "true");
-      document.body.prepend(bar);
-    }
-
-    const scrollEls = Array.from(document.querySelectorAll('[data-ep-scroll3d="true"]'));
-    const headerEl = document.querySelector(".ep-header");
-    let ticking = false;
-    let prevY = window.scrollY;
-
-    // Always reveal nav when user tabs into header or hovers near top edge
-    if (headerEl) {
-      headerEl.addEventListener("focusin", () => document.documentElement.classList.remove("ep-nav-hidden"));
-    }
-    window.addEventListener("pointermove", (e) => {
-      if (e.clientY <= 36 && document.documentElement.classList.contains("ep-nav-hidden")) document.documentElement.classList.remove("ep-nav-hidden");
-    }, { passive: true });
-
-    const update = () => {
-      ticking = false;
-      const y = window.scrollY;
-      const dy = y - prevY;
-      prevY = y;
-      const maxY = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      document.documentElement.style.setProperty("--ep-scroll-progress", clamp(y / maxY, 0, 1).toFixed(4));
-      document.documentElement.classList.toggle("ep-scrolled", y > 24);
-
-      const menuOpen = headerEl && (headerEl.dataset.menuOpen === "true" || headerEl.querySelector("details[open]"));
-      if (y <= 72 || menuOpen || headerEl?.matches(":focus-within") || REDUCED_MOTION() || IS_LOW_MODE()) {
-        document.documentElement.classList.remove("ep-nav-hidden");
-      } else if (dy > 8 && y > 110) {
-        document.documentElement.classList.add("ep-nav-hidden");
-      } else if (dy < -6) {
-        document.documentElement.classList.remove("ep-nav-hidden");
-      }
-
-      if (CONFIG.scroll3d && !IS_LOW_MODE()) {
-        const vh = window.innerHeight || 800;
-        for (const el of scrollEls) {
-          const r = el.getBoundingClientRect();
-          const center = (r.top + r.height * 0.5 - vh * 0.5) / vh;
-          const clamped = clamp(center, -1, 1);
-          const rx = clamped * 4.5;
-          const ty = clamped * 10;
-          const sc = 1 - Math.abs(clamped) * 0.02;
-          el.style.setProperty("--ep-scroll-rx", `${rx.toFixed(2)}deg`);
-          el.style.setProperty("--ep-scroll-ty", `${ty.toFixed(1)}px`);
-          el.style.setProperty("--ep-scroll-scale", sc.toFixed(4));
-        }
-      }
-    };
-
-    const onScroll = () => {
-      if (!ticking) {
-        ticking = true;
-        requestAnimationFrame(update);
-      }
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll, { passive: true });
-    update();
-  }
-
   // ---- Entrance IntersectionObserver ----
   function initMotionReveal() {
     const els = Array.from(document.querySelectorAll('[data-ep-motion]:not([data-ep-motion="none"])'));
@@ -2215,17 +2268,7 @@
     root.querySelectorAll("[data-ep-carousel3d]").forEach(hydrateCarousel3D);
     root.querySelectorAll("[data-ep-cube3d]").forEach(hydrateCube3D);
     root.querySelectorAll("[data-ep-scene]").forEach(hydrateScene);
-    if (CONFIG.autoUpgradeTheme !== false) {
-      const surfaces = [".ep-main .ep-block--entry", ".ep-main .ep-post[role=listitem]", ".ep-main .ep-card"];
-      if (CONFIG.nav3d) surfaces.push(".ep-nav a", ".ep-header .ep-brand");
-      if (CONFIG.footer3d) surfaces.push(".ep-footer-inner");
-      root.querySelectorAll(surfaces.join(",")).forEach(el => {
-        if (el.hasAttribute("data-ep-tilt") || el.closest("[data-ep-scene], [data-ep-carousel3d], [data-ep-cube3d]")) return;
-        el.dataset.epTilt = "subtle";
-        el.classList.add("ep-depth-surface");
-      });
-    }
-    root.querySelectorAll("[data-ep-tilt]").forEach(hydrateTilt);
+    hydrateSurfaces(root);
     root.querySelectorAll("[data-ep-behavior]").forEach((el) => {
       const name = normalizeKey(el.getAttribute("data-ep-behavior"));
       const fn = behaviorRegistry.get(name);
@@ -2237,7 +2280,7 @@
   }
 
   // ---- Public Three.js-Style Programmable API ----
-  const EdgePress3D = {
+  EdgePress3D = {
     version: "2026.12.47",
     rendererType: "software-2d-css3d",
     config: CONFIG,
@@ -2358,4 +2401,6 @@
   } else {
     boot();
   }
+  }
+  })();
 })();

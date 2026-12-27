@@ -25,7 +25,6 @@
   pointer-events: auto;
   box-sizing: border-box;
 }
-body:has(.ep-toc) .ep-listen { inset-block-end: max(4.25rem, calc(.75rem + env(safe-area-inset-bottom))); }
 body:has(.ep-consent-banner:not([hidden])) .ep-listen { visibility: hidden; }
 .ep-listen [hidden] { display: none !important; }
 .ep-listen :is(button, select, input) { font: inherit; }
