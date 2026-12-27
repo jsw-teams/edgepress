@@ -145,16 +145,18 @@ test("static build keeps SEO, language alternates, media previews, and no editor
     await mkdir(join(pagesDir, "home"), { recursive: true });
     await cp(resolve("themes/canvas"), join(themesDir, "canvas"), { recursive: true });
     await writeFile(join(pagesDir, "home", "en.md"), [
-      "---", "title: Field notes", "lang: en", "url: /", "homepage: true", "translationKey: home", "description: A site made of Markdown.", "---", "",
+      "---", "title: Field notes", "lang: en", "url: /", "homepage: true", "translationKey: home", "description: A site made of Markdown.",
+      "image: /cover.jpg", "imageAlt: Pencil & paper", "cover: /other.jpg", "---", "",
       "# Field notes", "", "![A clear mountain path](/trail.webp)", "", "{% mount widget=\"map\" label=\"Map\" endpoint=\"https://maps.example.test\" /%}"
     ].join("\n"));
     await writeFile(join(pagesDir, "home", "zh-tw.md"), [
-      "---", "title: 田野筆記", "lang: zh-TW", "url: /zh-tw/", "homepage: true", "translationKey: home", "description: 以 Markdown 編寫的網站。", "---", "",
+      "---", "title: 田野筆記", "lang: zh-TW", "url: /zh-tw/", "homepage: true", "translationKey: home", "description: 以 Markdown 編寫的網站。",
+      "ogImage: javascript:alert(1)", "ogImageAlt: Unsafe", "---", "",
       "# 田野筆記", "", "內容持續更新。"
     ].join("\n"));
     const config = {
       ...baseConfig,
-      site: { ...baseConfig.site, title: "Fixture", url: "https://fixture.example", language: "en", description: "A test site" },
+      site: { title: "Fixture", url: "https://fixture.example", language: "en", description: "A test site", ogImage: "/site.png", ogImageAlt: "Default" },
       theme: { name: "canvas" },
       i18n: { defaultLanguage: "en", autoDetect: true },
       components: { search: { enabled: false }, rss: { enabled: false }, sitemap: { enabled: true }, toc: { enabled: false }, consent: false, dataSaver: { enabled: true, slowAfterMs: 800 } },
@@ -166,6 +168,14 @@ test("static build keeps SEO, language alternates, media previews, and no editor
     assert.match(await readFile(join(outputDir, "zh-tw", "index.html"), "utf8"), /跳至正文/);
     assert.match(home, /<link rel="canonical" href="https:\/\/fixture\.example\//);
     assert.match(home, /property="og:title" content="Field notes"/);
+    assert.ok(home.includes('property="og:image" content="https://fixture.example/cover.jpg"'));
+    assert.ok(home.includes('name="twitter:image:alt" content="Pencil &amp; paper"'));
+    assert.ok(home.includes('property="og:locale" content="en_US"'));
+    assert.ok(home.includes('property="og:locale:alternate" content="zh_TW"'));
+    const translated = await readFile(join(outputDir, "zh-tw", "index.html"), "utf8");
+    assert.ok(translated.includes('property="og:image" content="https://fixture.example/site.png"'));
+    assert.ok(translated.includes('property="og:image:alt" content="Default"'));
+    assert.doesNotMatch(translated, /javascript:alert|Unsafe/);
     assert.match(home, /application\/ld\+json/);
     assert.match(home, /hreflang="zh-TW"/);
     assert.match(home, /data-ep-mount="map"/);

@@ -1,0 +1,50 @@
+/* Demo site only. Keep the Canvas motion layers independent of the type. */
+.ep-header .ep-brand-mark {
+  width: 2.65rem;
+  height: 2.65rem;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 50%;
+}
+.ep-header .ep-brand-name { font: 700 1.24rem Georgia, serif; }
+html[data-ep-horizon][data-theme-mode="light"], html[data-ep-horizon]:not([data-theme-mode]) {
+  --coast-paper: light-dark(#fffaf1, #101b27);
+  --coast-start: light-dark(#a7cde7, #102040);
+  --coast-sky: light-dark(#fff2d7, #725573);
+  --coast-mid: light-dark(#86aec8, #3c4a6e);
+  --coast-far: light-dark(#c3d6d5, #646480);
+  --coast-sea: light-dark(#65aace, #285774);
+  --coast-ink: light-dark(#427ca0, #1d334e);
+  --coast-dark: light-dark(#163c60, #101f38);
+}
+html[data-ep-horizon] .ep-home-layout .ep-spatial-hero h1 {
+  font-family: Georgia, "Songti SC", SimSun, serif;
+  letter-spacing: -.025em;
+  line-height: 1.15;
+}
+html[data-ep-horizon] .ep-home-layout .ep-spatial-hero li:first-child a {
+  background: var(--ep-color-brand);
+  color: var(--ep-color-on-brand);
+  border-radius: .4rem;
+  box-shadow: none;
+}
+.ep-home-content .ep-architectural-rail > .ep-block__header :is(h2,h3) {
+  font-size: clamp(1.75rem,3.2vw,2.6rem);
+}
+@media (min-width: 56rem) {
+  .ep-home-content .ep-architectural-rail > .ep-block__slot {
+    grid-template-columns: repeat(3,minmax(0,1fr)) !important;
+    gap: 2.5rem;
+  }
+  .ep-home-content .ep-architectural-rail .ep-block--entry {
+    display: block;
+    padding: 1.5rem 0;
+  }
+  .ep-home-content .ep-architectural-rail .ep-block--entry::before {
+    position: static;
+    display: block;
+    font: italic 3rem/1.5 Georgia,serif;
+    transform: none;
+    color: var(--ep-color-brand);
+  }
+}

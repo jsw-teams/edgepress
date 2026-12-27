@@ -52,7 +52,7 @@ test("theme helper, highlight, and lifecycle hooks run during a static build", a
     ].join("\n"));
     const config = {
       ...baseConfig,
-      site: { ...baseConfig.site, title: "Theme build", url: "https://theme-build.example", language: "en", tagline: "Before hook" },
+      site: { title: "Theme build", url: "https://theme-build.example", language: "en", tagline: "Before hook" },
       theme: { name: "custom" },
       i18n: { defaultLanguage: "en" },
       components: { search: { enabled: false }, rss: { enabled: false }, sitemap: { enabled: false } },

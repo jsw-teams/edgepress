@@ -9,6 +9,11 @@ export default {
     tagline: "用 Markdown 展示交互式 3D 模型。",
     description: "用 Markdown 编排文字和 2.5D 插画，在模型查看器里观察 3D 动画。",
     url: "https://example.org",
+    logo: "/edgepress.webp",
+    faviconImage: "/edgepress-icon.png",
+    stylesheets: ["/studio.css"],
+    ogImage: "/share.png",
+    ogImageAlt: "EdgePress Canvas · 海边的台扇",
     language: "zh-CN",
     author: "EdgePress Team",
     footer: "© 2026 EdgePress"
@@ -25,7 +30,7 @@ export default {
   theme: {
     name: "canvas",
     palette: {
-      seed: "#0e5754",
+      seed: "#183e6b",
       harmony: "analogous"
     },
     spatial: {

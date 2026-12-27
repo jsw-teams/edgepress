@@ -129,10 +129,24 @@ function absoluteAssetUrl(value, siteBaseUrl) {
   } catch { return ""; }
 }
 
-function pageSeo(page, site, canonical, siteBaseUrl) {
+function graphLocale(language) {
+  try {
+    const { language: code, region } = new Intl.Locale(language).maximize();
+    return region ? `${code}_${region}` : "";
+  } catch { return ""; }
+}
+
+function pageSeo(page, site, canonical, siteBaseUrl, translations) {
   const title = String(page.title || site.title || "");
   const description = String(page.description || page.summary || site.description || "");
-  const image = absoluteAssetUrl(page.image || page.cover || site.ogImage || "", siteBaseUrl);
+  const locale = graphLocale(page.lang || site.language);
+  const alternates = new Set(translations.map(doc => graphLocale(doc.lang)).filter(value => value && value !== locale));
+  const [image, alt] = [
+    [page.ogImage, page.ogImageAlt],
+    [page.image, page.imageAlt],
+    [page.cover, page.coverAlt],
+    [site.ogImage, site.ogImageAlt]
+  ].map(([src, label]) => [absoluteAssetUrl(src, siteBaseUrl), label]).find(([url]) => url) || [];
   const type = page.kind === "post" ? "article" : "website";
   const tags = [
     `<meta property="og:site_name" content="${escapeHtml(site.title || "")}">`,
@@ -140,7 +154,14 @@ function pageSeo(page, site, canonical, siteBaseUrl) {
     `<meta property="og:title" content="${escapeHtml(title)}">`,
     description ? `<meta property="og:description" content="${escapeHtml(description)}">` : "",
     canonical ? `<meta property="og:url" content="${escapeHtml(canonical)}">` : "",
+    locale ? `<meta property="og:locale" content="${escapeHtml(locale)}">` : "",
+    ...Array.from(alternates, value => `<meta property="og:locale:alternate" content="${escapeHtml(value)}">`),
     image ? `<meta property="og:image" content="${escapeHtml(image)}">` : "",
+    image && alt ? `<meta property="og:image:alt" content="${escapeHtml(alt)}">` : "",
+    `<meta name="twitter:title" content="${escapeHtml(title)}">`,
+    description ? `<meta name="twitter:description" content="${escapeHtml(description)}">` : "",
+    image ? `<meta name="twitter:image" content="${escapeHtml(image)}">` : "",
+    image && alt ? `<meta name="twitter:image:alt" content="${escapeHtml(alt)}">` : "",
     `<meta name="twitter:card" content="${image ? "summary_large_image" : "summary"}">`
   ].filter(Boolean).join("\n");
   const schema = {
@@ -367,7 +388,7 @@ function prioritizeMainContentImage(html) {
   const main = html.match(/<main\b[^>]*>[\s\S]*?<\/main\s*>/i);
   if (!main) return html;
   let prioritized = false;
-  const content = main[0].replace(/<img\b[^>]*>/gi, (tag) => {
+  let content = main[0].replace(/<img\b[^>]*>/gi, (tag) => {
     if (prioritized || /\sdata-ep-essential(?:\s|=|\/?>)/i.test(tag)) return tag;
     const deferredSrc = imageAttribute(tag, "data-ep-media-src");
     const deferredSrcset = imageAttribute(tag, "data-ep-media-srcset");
@@ -385,6 +406,8 @@ function prioritizeMainContentImage(html) {
     output = output.replace(/\sdata-ep-media-src(?:set)?\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
     return set("fetchpriority", "high", set("loading", "eager", output));
   });
+  // Both planes form a single illustration, including when scripts are disabled.
+  content = content.replace(/(<div class="ep-planes"[^>]*><img\b[^>]*fetchpriority="high"[^>]*><img\b)(?![^>]*data-ep-essential)/i, "$1 data-ep-essential");
   return html.slice(0, main.index) + content + html.slice(main.index + main[0].length);
 }
 
@@ -1154,6 +1177,12 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       tags,
       tagsHtml: displayTags.map((t) => `<span class="ep-badge ep-badge--neutral">${escapeHtml(t)}</span>`).join(""),
       summary: parsed.excerpt,
+      ogImage: parsed.data.ogImage,
+      ogImageAlt: parsed.data.ogImageAlt,
+      image: parsed.data.image,
+      imageAlt: parsed.data.imageAlt,
+      cover: parsed.data.cover,
+      coverAlt: parsed.data.coverAlt,
       authoredDescription: [parsed.data.summary, parsed.data.description].find((value) => typeof value === "string" && value.trim()) || "",
       lang: language,
       canonical,
@@ -1408,7 +1437,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       ? canonicalDocs.map((doc) => `<link rel="alternate" hreflang="${escapeHtml(doc.lang)}" href="${escapeHtml(doc.canonical)}">`).join("")
       : "";
     const canonical = pageData.canonical || canonicalUrl(relUrl, siteBaseUrl);
-    const seo = pageSeo(pageData, config.site || {}, canonical, siteBaseUrl);
+    const seo = pageSeo(pageData, config.site || {}, canonical, siteBaseUrl, canonicalDocs);
     const routeStylesheets = routeAssetTags(siteAssets.stylesheets, "stylesheet", relUrl);
     const routeModules = routeAssetTags(siteAssets.clientModules, "module", relUrl);
     const localizedSiteData = { ...siteDataFiles.default, ...(siteDataFiles.languages[language.toLowerCase()] || {}) };

@@ -408,11 +408,12 @@ url: /
 {% scene class="ep-spatial-hero" %}
 {% object3d renderer="layers" poster="/back.svg" foreground="/front.svg" label="Fan" /%}
 {% /scene %}`);
-    await buildSite({site:{title:"Coast",language:"en",url:"https://example.org"},theme:{name:"canvas"}},dir);
+    await buildSite({site:{title:"Coast",language:"en",url:"https://example.org"},theme:{name:"canvas"},components:{dataSaver:{enabled:true}}},dir);
     const html=await readFile(join(dir,"dist/index.html"),"utf8");
     assert.match(html,/data-ep-depth-mode="2\.5d"/);
     assert.match(html,/class="ep-horizon"/);
     assert.match(html,/class="ep-planes".*back\.svg.*front\.svg/);
+    assert.match(html,/<img\b[^>]*\ssrc="\/front\.svg"/);
     assert.doesNotMatch(html,/<canvas|ep-glb\.|ep-spatial\.\w+\.js|office-bear-3d\./);
     const script=html.match(/ep-planes\.\w+\.js/)?.[0];
     assert.ok(script);

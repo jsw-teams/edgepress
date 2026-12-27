@@ -10,6 +10,22 @@ npm test
 
 用任意静态服务器预览 `dist/`。新项目安装 EdgePress 后，可以运行 `npx edgepress init` 和 `npx edgepress g`。
 
+## Open Graph 分享卡片
+
+在 `site.config.js` 的 `site` 内设置 `url` 为站点的公开来源（如 `https://example.org`），设置 `ogImage: "/share.png"` 和 `ogImageAlt`。把默认分享图放在静态目录，如 `static/share.png`。示例站使用 1200 × 630 的 PNG。
+
+单篇文章可以在 Markdown 文件开头指定独立的图片和说明。
+
+```yaml
+---
+title: 海边的台扇
+ogImage: /images/fan.png
+ogImageAlt: 海边桌上转动的绿色台扇
+---
+```
+
+构建时按页面的 `ogImage`、`image`、`cover`、站点的 `ogImage` 顺序选取可解析的 HTTP(S) 地址，分别使用对应的 `ogImageAlt`、`imageAlt` 或 `coverAlt`。本地路径从站点根目录解析。Canvas 在静态 HTML 中输出 Open Graph、Twitter Card 和 JSON-LD，翻译页面还会列出可用的其他语言。自定义页面的 `<head>` 也可以通过 `{{> head}}` 复用这些标签。
+
 ## Canvas 的 2.5D 页面
 
 [桌面预览](docs/assets/canvas-home.png) · [手机预览](docs/assets/canvas-mobile.png)
