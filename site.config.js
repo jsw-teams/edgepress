@@ -6,8 +6,8 @@
 export default {
   site: {
     title: "EdgePress",
-    tagline: "Markdown 驱动、零 WebGL2 依赖的可扩展 3D 静态站点构建器。",
-    description: "EdgePress 提供通用 Canvas 主题、单主色无障碍自动配色，以及类似 Three.js 的纯软件渲染 + CSS 3D 可编程空间引擎。",
+    tagline: "用 Markdown 展示交互式 3D 模型。",
+    description: "EdgePress 提供通用 Canvas 主题、单主色无障碍自动配色，以及支持 WebGL2、Canvas 和 CSS 3D 的可编程空间引擎。",
     url: "https://example.org",
     language: "zh-CN",
     author: "EdgePress Team",
@@ -39,7 +39,7 @@ export default {
     }
   },
 
-  build: { pagesDir: "content/pages" },
+  build: { staticDir: "static", pagesDir: "content/pages" },
   components: {
     consent: { enabled: true },
     toc: { enabled: true },

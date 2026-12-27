@@ -100,3 +100,78 @@ url: /${name}/
     assert.doesNotMatch(await readFile(join(dir,"dist/assets",script),"utf8"),/ep-world-canvas|ep-foley|mountThree/);
   } finally { await rm(dir,{recursive:true,force:true}); }
 });
+
+function riggedTriangle(change=()=>{}) {
+  const doc={asset:{version:"2.0"},scenes:[{nodes:[0,1]}],
+    nodes:[{mesh:0,skin:0,translation:[9,0,0],weights:[0]},{children:[2]},{translation:[1,0,0]}],
+    meshes:[{weights:[1],primitives:[{attributes:{POSITION:0,JOINTS_0:1,WEIGHTS_0:2},targets:[{POSITION:3}]}]}],
+    skins:[{joints:[1,2],inverseBindMatrices:4}],
+    animations:[{samplers:[{input:5,output:6,interpolation:"CUBICSPLINE"},{input:5,output:7}],
+      channels:[{sampler:0,target:{node:0,path:"weights"}},{sampler:1,target:{node:2,path:"scale"}}]}],
+    buffers:[{}],bufferViews:[],accessors:[]};
+  let size=0;
+  const chunks=[];
+  function view(typed) {
+    const offset=size;
+    const data=Buffer.from(typed.buffer);
+    chunks.push(data,Buffer.alloc((-data.length)&3));
+    size+=(data.length+3)&~3;
+    return doc.bufferViews.push({buffer:0,byteOffset:offset,byteLength:data.length})-1;
+  }
+  function add(type,count,typed,componentType=5126,normalized=false) {
+    doc.accessors.push({type,count,componentType,normalized,bufferView:view(typed)});
+  }
+  add("VEC3",3,new Float32Array([0,0,0,1,0,0,0,1,0]));
+  add("VEC4",3,new Uint8Array([0,0,0,0,1,0,0,0,0,1,0,0]),5121);
+  add("VEC4",3,new Uint8Array([255,0,0,0,255,0,0,0,128,127,0,0]),5121,true);
+  doc.accessors.push({type:"VEC3",count:3,componentType:5126,sparse:{count:1,
+    indices:{bufferView:view(new Uint8Array([2])),componentType:5121},values:{bufferView:view(new Float32Array([0,1,0]))}}});
+  const identity=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
+  const inverse=identity.slice();
+  inverse[12]=-1;
+  add("MAT4",2,new Float32Array([...identity,...inverse]));
+  add("SCALAR",2,new Float32Array([0,1]));
+  add("SCALAR",6,new Float32Array([0,0,2,0,1,0]));
+  add("VEC3",2,new Float32Array([1,1,1,1,3,1]));
+  doc.buffers[0].byteLength=size;
+  change(doc);
+  const json=JSON.stringify(doc), len=(json.length+3)&~3;
+  return Uint8Array.from(Buffer.concat([Buffer.from(new Uint32Array([0x46546c67,2,28+len+size,len,0x4e4f534a]).buffer),
+    Buffer.from(json.padEnd(len)),Buffer.from(new Uint32Array([size,0x004e4942]).buffer),...chunks])).buffer;
+}
+
+test("sparse cubic morph precedes skinning, inverse binds and normalized joint weights",async()=>{
+  const {parseGLB}=await engine();
+  const model=parseGLB(riggedTriangle());
+  const v=model.meshes[0].geometry.vertices;
+  const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-5,actual+" vs "+expected);
+  near(v[1][0],1.025);
+  near(v[2][1],1.025);
+  model.seek(.5);
+  // Hermite weights give .75, then joint 1 scales Y by 2.
+  near(v[2][1],(1.75*(128+127*2)/255-.5)*2.05);
+  model.seek(0);
+  near(v[2][1],1.025);
+  model.gpuFrame(.5);
+  near(v[2][1],1.025);
+  model.deform();
+  near(v[2][1],(1.75*(128+127*2)/255-.5)*2.05);
+  assert.throws(()=>parseGLB(riggedTriangle(d=>d.skins[0].joints.pop())),/skin attributes/);
+  assert.throws(()=>parseGLB(riggedTriangle(d=>d.accessors[3].sparse.count=4)),/sparse format/);
+  assert.throws(()=>parseGLB(riggedTriangle(d=>d.accessors[4].count=1)),/skin joints/);
+});
+
+test("the shipped fan matches the generator and animates its rig independently of the base",async()=>{
+  const {deskFan}=await import("../scripts/desk-fan.mjs");
+  const bytes=await readFile(new URL("../static/models/desk-fan.glb",import.meta.url));
+  assert.ok(bytes.equals(deskFan()),"Regenerate the sample with node scripts/desk-fan.mjs");
+  const {parseGLB}=await engine();
+  const model=parseGLB(Uint8Array.from(bytes).buffer,{clip:"Breeze"});
+  const cloth=model.bindings.find(p=>p.skin);
+  const tip=cloth.geo.vertices.at(-1).slice(), base=model.meshes[0].geometry.vertices[0].slice();
+  model.seek(.125);
+  assert.notDeepEqual(cloth.geo.vertices.at(-1),tip);
+  assert.deepEqual(model.meshes[0].geometry.vertices[0],base);
+  assert.equal(model.duration,6);
+  assert.equal(model.meshes[0].material.pbr.doubleSided,true);
+});

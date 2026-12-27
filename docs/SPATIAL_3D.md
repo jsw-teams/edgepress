@@ -1,6 +1,6 @@
 # EdgePress 3D Spatial Engine (`EdgePress3D`)
 
-EdgePress ships a **zero-WebGL2**, **code-extensible** 3D engine combining a pure Canvas 2D software 3D rasterizer with unclipped CSS 3D spatial layers.
+EdgePress combines a WebGL2 renderer for binary glTF models with a Canvas software renderer and CSS 3D layers. Both renderers run without Three.js.
 
 ## Quick start
 
@@ -31,9 +31,34 @@ Put a self-contained binary model in `static/models/desk.glb`. Add this to a pag
 
 The browser loads the GLB near the viewport. The first animation plays by default. Use `clip="Open"` to select a named clip or `clip="none"` for the rest pose. Camera spin and clip playback are independent. On failure the label remains visible and the figure dispatches `edgepress:model-error`.
 
-The loader implements a subset of [glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html). It reads one embedded binary buffer, indexed or sequential triangle lists, float positions, node transforms and opaque base colors. Embedded JPEG and PNG base-color maps use float TEXCOORD_0, repeat sampling and up to 1024 pixels per side. Lighting is approximate. Translation, rotation and scale channels support LINEAR and STEP with quaternion interpolation for rotations. Export without skins, morph targets, required extensions, external files, sparse accessors or cubic splines. Keep files under 16 MiB and scenes within 120,000 vertices and 120,000 triangles. Prefer smaller meshes for mobile.
+### Animated models and materials
 
-The build includes the loader only on pages containing a GLB object. On those pages `EdgePress3D.parseGLB(arrayBuffer, { clip, scale })` returns meshes, duration in seconds, `seek(seconds)`, a looping onFrame hook for animated models, and `loadTextures()` for asynchronous image decoding.
+The [desk fan](../static/models/desk-fan.glb) uses joint animation for the ribbon, morph targets for the folds and separate rotation tracks for the rotor and housing. Run `node scripts/desk-fan.mjs` to rebuild the asset. With `build.staticDir` set to `"static"`, use the following markup.
+
+```md
+{% object3d src="/models/desk-fan.glb" clip="Breeze" spin=false height=440 scale=192 /%}
+```
+
+Only pages containing GLB figures load the model plugin. The renderer keeps mesh attributes and morph deltas in GPU memory. During animation, JavaScript samples keyframes and uploads joint matrices and target weights. The vertex shader applies morph deltas before linear blend skinning. It transforms normals with the inverse transpose and preserves tangent handedness.
+
+| [glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html) feature | Supported input |
+| --- | --- |
+| Geometry | Indexed or sequential triangle lists, float positions, normals, tangents, vertex colors, sparse and interleaved accessors |
+| Skins | Up to 512 joints per skin, inverse bind matrices, up to eight influences per vertex, float or normalized unsigned byte and short weights |
+| Morphs | Position, normal and tangent deltas, mesh defaults, per-node overrides, animated weights, up to 32 targets per primitive |
+| Animation | Translation, rotation, scale and weights with STEP, LINEAR and CUBICSPLINE interpolation. Linear quaternion tracks use shortest-path spherical interpolation |
+| PBR | Metallic-roughness, base color, tangent-space normal, occlusion and emissive maps with factors. Color maps use sRGB decoding. Data maps stay linear. Lighting uses GGX, Smith visibility, Schlick Fresnel and an analytic studio environment |
+| Textures | Embedded JPEG or PNG, TEXCOORD_0 and TEXCOORD_1, glTF filtering, wrapping and mipmaps |
+| Alpha | OPAQUE, MASK with cutoff, premultiplied BLEND with back-to-front primitive sorting, double-sided surfaces |
+| Extensions | KHR_texture_transform, KHR_materials_emissive_strength and KHR_materials_unlit |
+
+Use one embedded buffer. Keep files at or below 16 MiB, with up to 120,000 vertices and 120,000 triangles. The loader limits decoded textures to 1024 pixels per side and 4,194,304 total texels. It also bounds accessor components and the total number of morph vertices. Export compressed geometry as standard triangles and bake unsupported required extensions before publishing.
+
+Inspect `data-ep-backend` on the figure to see `webgl2` or `canvas`. A lost context switches to Canvas while preserving camera and playback time. Restoring it rebuilds the GPU resources. Use `renderer="canvas"` to preview the fallback. Canvas uses the same vertex poses with simpler lighting and base color textures. The material and wireframe controls can also switch to Canvas. Choose PBR to return to the authored materials.
+
+On a model page, `EdgePress3D.parseGLB(arrayBuffer, { clip, scale })` returns meshes, duration in seconds, `seek(seconds)`, a looping `onFrame` hook and `loadTextures()`. To render a model directly, await texture decoding before constructing `new EdgePress3D.WebGLRenderer(canvas, model)`. Call `model.gpuFrame?.(seconds)` to update just the GPU pose, then call `renderer.render(scene, camera)`. Supply lights through the scene. Call `renderer.dispose()` on teardown. Use `model.seek(seconds)` when CPU code needs current vertex positions.
+
+For browser verification with a local Playwright installation and Chromium, run `npm run build` and `node scripts/check-webgl.mjs`. The test compares captured shader positions against the CPU reference, exercises each map and alpha mode, and simulates a context loss and restoration.
 
 For procedural scenes, choose `animate="hover"`, `"sway"`, `"breathe"` or `"bounce"`. The full runtime also exposes scalar and vector keyframes.
 

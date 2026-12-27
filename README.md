@@ -10,6 +10,16 @@ npm test
 
 用任意静态服务器预览 `dist/`。新项目安装 EdgePress 后，可以运行 `npx edgepress init` 和 `npx edgepress g`。
 
+## 交互式 3D 模型
+
+构建后打开 `/pages/fan/`，可以转动带有骨骼和形态动画的台扇。将 [模型](static/models/desk-fan.glb) 放进站点的 `static/models/`，配置 `build.staticDir` 为 `"static"`，在 Markdown 中写入下面一行。
+
+```md
+{% object3d src="/models/desk-fan.glb" clip="Breeze" spin=false height=440 scale=192 /%}
+```
+
+浏览器优先用 WebGL2 绘制 GLB 模型，失去上下文时切换到 Canvas。详见 [3D 引擎与模型格式](docs/SPATIAL_3D.md)。
+
 ## 组件开发 · 优先
 
 先在 Markdown 中使用已有组件。站点功能需要开关或参数时，在 `site.config.js` 的 `components` 中配置。配置较长时，可以把组件设置放到根目录的 `components.json`，同名对象的字段会覆盖站点配置。组件可提供 Markdown 标签、浏览器交互、静态页面生成和构建钩子。

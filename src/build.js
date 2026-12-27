@@ -157,7 +157,7 @@ function pageSeo(page, site, canonical, siteBaseUrl) {
 
 async function renderEngineStamp() {
   const digest = createHash("sha256");
-  for (const source of ["./build.js", "./content.js", "./html.js", "./markdown-parser.js", "./markdown.js", "./permalinks.js", "./theme-engine.js", "./accessibility.js", "./tabler-icons.js", "./runtime/language-detect.js", "./color-system.js", "./components/spatial/config.js", "./components/spatial/component.js", "./components/spatial/manager.css", "./components/spatial/manager.js", "./components/spatial/mascot.js", "./components/spatial/glb.js"]) {
+  for (const source of ["./build.js", "./content.js", "./html.js", "./markdown-parser.js", "./markdown.js", "./permalinks.js", "./theme-engine.js", "./accessibility.js", "./tabler-icons.js", "./runtime/language-detect.js", "./color-system.js", "./components/spatial/config.js", "./components/spatial/component.js", "./components/spatial/manager.css", "./components/spatial/manager.js", "./components/spatial/mascot.js", "./components/spatial/glb.js", "./components/spatial/webgl.js"]) {
     digest.update(await readFile(new URL(source, import.meta.url)));
   }
   return digest.digest("hex").slice(0, 16);
@@ -1203,6 +1203,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const runtimeAssets = [];
   const writeRuntime = async (name, sourceUrl, contentType = "js") => {
     let content = await readFile(sourceUrl);
+    if (name === "glb") content = content.toString() + "\n" + await readFile(new URL("./components/spatial/webgl.js",import.meta.url),"utf8");
     if (contentType === "js") content = compactScript(content, config, ["host", "surfaces", "solid"].includes(name) ? name : "");
     if (contentType === "css" && ["surfaces", "mascot", "solid"].includes(name)) {
       content = content.toString().replace(/\/\* @start-(scene|widgets) \*\/[\s\S]*?\/\* @end-\1 \*\//g,

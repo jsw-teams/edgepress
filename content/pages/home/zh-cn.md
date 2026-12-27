@@ -1,7 +1,7 @@
 ---
 title: EdgePress
 homepage: true
-description: 零 WebGL2 依赖、单主色无障碍配色、支持屏幕阅读器与字体缩放，以及 Three.js 风格代码扩展的 3D 空间静态构建器。
+description: 支持 WebGL2 与 Canvas 渲染、单主色无障碍配色、支持屏幕阅读器与字体缩放，以及 Three.js 风格代码扩展的 3D 空间静态构建器。
 ---
 
 {% scene class="ep-spatial-hero" layout="split" lighting="studio" depth="deep" %}
@@ -20,8 +20,8 @@ EdgePress
 {% /scene %}
 
 {% collection class="ep-architectural-rail" title="打破常规卡片的空间架构" description="开放景深轨道 · 悬浮编号景深层 · 无 2D 边框裁切" layout="stack" scroll3d=true %}
-{% entry title="高精度零 WebGL2 混合渲染" eyebrow="PRECISION 3D" tilt="subtle" depth="medium" motion="rise" %}
-桌面、键盘与黑熊共享逐像素深度缓冲。拖动时合并指针输入，松手后恢复精细曲面。
+{% entry title="让模型动起来" eyebrow="PRECISION 3D" tilt="subtle" depth="medium" motion="rise" %}
+[转动桌上的台扇](/pages/fan/)，观察黄铜网罩下的扇叶和迎风起伏的飘带。用一行 Markdown 加载带有骨骼、形态动画和 PBR 材质的 GLB 模型。
 {% /entry %}
 
 {% entry title="像 Three.js 一样用代码自由扩展" eyebrow="EXTENSIBILITY" tilt="subtle" depth="medium" motion="rise" motionDelay=80 %}
@@ -97,7 +97,7 @@ window.EdgePress3DQueue.push((EP3D) => {
 {% /entry %}
 
 {% entry title="高精度软件光栅" eyebrow="03 · 品质" %}
-零 WebGL2 依赖却拥有圆润高光与动态光影，跨平台零上下文丢失。
+WebGL2 不可用时，Canvas 接手模型展示和动画播放。
 {% /entry %}
 
 {% entry title="包容性无障碍" eyebrow="04 · 体验" %}

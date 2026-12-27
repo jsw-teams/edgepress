@@ -1,5 +1,5 @@
 /* ==========================================================================
-   EdgePress3D — Zero-WebGL2, Three.js-Style Code-Extensible 3D Spatial Engine
+   EdgePress3D — WebGL2 and Canvas, Three.js-Style Code-Extensible 3D Spatial Engine
    - Pure Canvas 2D software 3D rasterizer (Blinn-Phong, Fresnel, Glass, Clay,
      Toon, Hologram, Wireframe) + CSS 3D hardware-accelerated DOM motion.
    - Open programmable API on `window.EdgePress3D`:
@@ -1943,7 +1943,7 @@
           await model.loadTextures();
           if (!figure.isConnected) return;
           delete figure.dataset.epHydrated;
-          hydrateObject3D(figure, { ...model, onDemand:true, idleFps:model.onFrame ? 24 : 0 });
+          hydrateObject3D(figure, { ...model, onFrame:model.gpuFrame, onDemand:true, idleFps:model.onFrame ? 24 : 0 });
         } catch (error) {
           figure.dataset.epModelError = "true";
           figure.dispatchEvent(new CustomEvent("edgepress:model-error",{bubbles:true,detail:error}));
@@ -1972,7 +1972,7 @@
       const built = sceneBuilder(EdgePress3D, { material: matName, wireframe: wireInit, scale: baseScale });
       if (built && Array.isArray(built.meshes)) {
         scene.depthTest = built.depthTest !== false;
-        onDemand = built.onDemand === true && !spinInit;
+        onDemand = built.onDemand === true && (!spinInit || !!imported);
         scene.analyticCurves = onDemand;
         if (onDemand && Number.isFinite(built.idleFps)) idleFps = clamp(built.idleFps, 0, 24);
         interact = built.interact;
@@ -2043,7 +2043,7 @@
           } else mesh.position[1] += (preset === "bounce" ? v : .115*v);
         }
       };
-      onDemand = !spinInit;
+      onDemand = !spinInit || !!imported;
       idleFps = onDemand ? 24 : 0;
     }
     /* @full-end */
@@ -2061,7 +2061,11 @@
     }
 
     const camera = new PerspectiveCamera({ distance: 4.15, zoom: 1 });
-    const renderer = new SoftwareRenderer(canvas);
+    let renderer;
+    /* @full-start */
+    if (imported) renderer = EdgePress3D.createModelRenderer(figure,canvas,imported,invalidate);
+    /* @full-end */
+    renderer ??= new SoftwareRenderer(canvas);
 
     if (typeof interact === "function") {
       interact({ viewport, scene, camera, renderer, reduced: () => REDUCED_MOTION() || IS_LOW_MODE() });
@@ -2114,17 +2118,20 @@
     const hud = figure.querySelector("[data-ep-3d-hud]");
     if ((typeof EP_SOLID_ONLY === "undefined" || !EP_SOLID_ONLY) && hud) {
       const matKeys = ["metallic", "glass", "hologram", "clay", "toon", "neon-wire"];
+      const originalTypes = sceneMeshes.map(m=>m.material.type);
+      if (imported) matKeys.unshift("PBR");
       hud.innerHTML = "";
       for (const mk of matKeys) {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "ep-spatial-btn";
         btn.textContent = (LABELS.materials && LABELS.materials[mk]) || mk;
-        btn.setAttribute("aria-pressed", String(material.type === mk));
+        btn.setAttribute("aria-pressed", String(imported ? mk === "PBR" : material.type === mk));
         btn.addEventListener("click", (e) => {
           e.stopPropagation();
-          for (const m of sceneMeshes) {
-            m.material.type = mk;
+          for (const [i,m] of sceneMeshes.entries()) {
+            m.material.type = mk === "PBR" ? originalTypes[i] : mk;
+            m.userData.overridePBR = mk !== "PBR";
             m.material.wireframe = mk === "neon-wire";
           }
           hud.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
@@ -2161,6 +2168,7 @@
       toggleBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         controls.autoRotate = !controls.autoRotate;
+        if (onDemand) invalidate();
         syncToggle();
       });
     }
@@ -2194,7 +2202,7 @@
 
     let last = performance.now();
     const tick = (now) => {
-      if (!figure.isConnected) { io?.disconnect(); return; }
+      if (!figure.isConnected) { io?.disconnect(); renderer.dispose?.(); return; }
       pendingFrame = false;
       if (!onDemand) requestAnimationFrame(tick);
       if (!visible || document.hidden) { last = now; return; }
@@ -2233,7 +2241,8 @@
       renderer.interacting = controls.dragging || (onDemand && Math.max(Math.abs(controls.vx), Math.abs(controls.vy)) > .05);
       renderer.render(scene, camera, elapsed);
       if (controls.dragging || controls.autoRotate) updateReadout();
-      if (onDemand && !controls.dragging && (Math.abs(controls.vx) > .0004 ||
+      const spinning = controls.autoRotate && speedAttr>0 && !REDUCED_MOTION() && !IS_LOW_MODE();
+      if (onDemand && !controls.dragging && (spinning || Math.abs(controls.vx) > .0004 ||
           Math.abs(controls.vy) > .0004 || pointerState.pulse)) invalidate();
       else if (idleFps && speedAttr > 0 && !controls.dragging && !REDUCED_MOTION() && !IS_LOW_MODE())
         idleTimer = setTimeout(invalidate, Math.max(0, 1000 / idleFps - (performance.now()-now)));
@@ -2760,7 +2769,7 @@
     Primitives, Mesh, Geometry, Scene, Material, Light, Vec3, registerScene, registerLighting,
     hydrate: hydrateAll, use(plugin) { plugin(EdgePress3D); return EdgePress3D; }
   } : {
-    version: "2026.12.47",
+    version: "2026.12.48",
     rendererType: "software-2d-css3d",
     config: CONFIG,
     Vec3,

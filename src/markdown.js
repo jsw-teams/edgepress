@@ -32,6 +32,7 @@ const enumAttributes = {
   depth: ["flat", "subtle", "medium", "deep", "floating"],
   tilt: ["none", "subtle", "medium", "strong"],
   motion: ["none", "rise", "zoom", "flip", "slide-left", "slide-right", "float", "pulse", "orbit"],
+  renderer: ["auto", "canvas"],
   animate: ["none", "hover", "sway", "breathe", "bounce"],
   motionTrigger: ["view", "scroll", "hover", "always"],
   parallax: ["none", "slow", "medium", "fast"],
@@ -173,7 +174,7 @@ const layer3dAttributes = attributesFor([
   "id", "class", "z", "align", "parallax", "motion", "motionDelay", "motionDuration"
 ]);
 const object3dAttributes = attributesFor([
-  "clip", "animate", "habitat", "greeting", "head", "paw", "belly", "ask", "reply", "more", "answer",
+  "renderer", "clip", "animate", "habitat", "greeting", "head", "paw", "belly", "ask", "reply", "more", "answer",
   "id", "class", "preset", "shape", "src", "material", "lighting", "hud", "label", "caption", "wireframe", "spin", "interactive", "height", "scale", "speed", ...spatialCommon
 ]);
 const flipcardAttributes = attributesFor([

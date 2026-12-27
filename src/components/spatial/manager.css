@@ -1,5 +1,5 @@
 /* ==========================================================================
-   EdgePress Spatial 3D — Zero-WebGL2, Borderless 3D Stage & Composable Motion
+   EdgePress Spatial 3D — WebGL2 and Canvas, Borderless 3D Stage & Composable Motion
    - Zero `overflow: hidden` on 3D stages so rotated/extruded layers never clip.
    - Composable CSS custom properties prevent scroll-3D and pointer-tilt fighting.
    - Clean, general-purpose styling suitable for blogs, docs, portfolios & apps.
@@ -282,7 +282,7 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
   transition: transform 200ms var(--ep-motion-ease);
 }
 
-/* 7. Open Borderless 3D Object Viewport (Software 3D Canvas — Zero WebGL2) */
+/* 7. Open Borderless 3D Object Viewport */
 .ep-object3d, .ep-block--object3d {
   margin: 0;
   position: relative;
