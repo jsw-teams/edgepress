@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildSite } from "../src/build.js";
-import { renderMarkdown } from "../src/content.js";
+import { renderMarkdown, minifyCss } from "../src/content.js";
 import { deriveAccessibleThemeTokens } from "../src/color-system.js";
 import { validateDesignTokens } from "../src/accessibility.js";
 
@@ -178,4 +178,9 @@ test("software renderer imports indexed and non-indexed triangle buffers without
   const index = { count: 3, getX: i => 2 - i };
   assert.equal(fromBufferGeometry({ attributes, index }).faces[0].join(), "2,1,0");
   assert.throws(() => fromBufferGeometry({ attributes, index: { count: 3, getX: () => 9 } }), /Invalid triangle/);
+});
+
+test("production CSS retains valid math for layered transforms", () => {
+  const css = minifyCss(".item { transform: rotateX(calc(var(--rx) + var(--scroll))) }");
+  assert.ok(css.includes("var(--rx) + var(--scroll)"));
 });

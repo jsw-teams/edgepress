@@ -1689,10 +1689,10 @@
     el.dataset.epTiltHydrated = "1";
     const mode = el.getAttribute("data-ep-tilt");
     if (!mode || mode === "none" || REDUCED_MOTION()) return;
-    const maxDeg = mode === "strong" ? CONFIG.tiltMax * 1.35 : mode === "subtle" ? CONFIG.tiltMax * 0.55 : CONFIG.tiltMax;
+    const maxDeg = el.matches(".ep-footer-inner") ? 1.3 : mode === "strong" ? CONFIG.tiltMax * 1.35 : mode === "subtle" ? CONFIG.tiltMax * 0.55 : CONFIG.tiltMax;
 
     el.addEventListener("pointermove", (e) => {
-      if (IS_LOW_MODE()) return;
+      if (e.pointerType === "touch" || REDUCED_MOTION() || IS_LOW_MODE()) return;
       const r = el.getBoundingClientRect();
       const px = (e.clientX - r.left) / Math.max(1, r.width);
       const py = (e.clientY - r.top) / Math.max(1, r.height);
@@ -1756,9 +1756,12 @@
     resize();
     window.addEventListener("resize", resize, { passive: true });
 
+    // Keep the background below 30 fps and leave the foreground responsive.
+    let lastPaint = -Infinity;
     const tick = (now) => {
       requestAnimationFrame(tick);
-      if (IS_LOW_MODE() || document.hidden) return;
+      if (now - lastPaint < 32 || IS_LOW_MODE() || document.hidden || REDUCED_MOTION()) return;
+      lastPaint = now;
       const t = now * 0.001;
       const curScroll = window.scrollY;
       scrollVel = scrollVel * 0.88 + (curScroll - lastScroll) * 0.16;
@@ -1929,7 +1932,7 @@
       document.documentElement.classList.toggle("ep-scrolled", y > 24);
 
       const menuOpen = headerEl && (headerEl.dataset.menuOpen === "true" || headerEl.querySelector("details[open]"));
-      if (y <= 72 || menuOpen) {
+      if (y <= 72 || menuOpen || headerEl?.matches(":focus-within") || REDUCED_MOTION() || IS_LOW_MODE()) {
         document.documentElement.classList.remove("ep-nav-hidden");
       } else if (dy > 8 && y > 110) {
         document.documentElement.classList.add("ep-nav-hidden");
@@ -1992,6 +1995,16 @@
     root.querySelectorAll("[data-ep-carousel3d]").forEach(hydrateCarousel3D);
     root.querySelectorAll("[data-ep-cube3d]").forEach(hydrateCube3D);
     root.querySelectorAll("[data-ep-scene]").forEach(hydrateScene);
+    if (CONFIG.autoUpgradeTheme !== false) {
+      const surfaces = [".ep-main .ep-block--entry", ".ep-main .ep-post[role=listitem]", ".ep-main .ep-card"];
+      if (CONFIG.nav3d) surfaces.push(".ep-nav a", ".ep-header .ep-brand");
+      if (CONFIG.footer3d) surfaces.push(".ep-footer-inner");
+      root.querySelectorAll(surfaces.join(",")).forEach(el => {
+        if (el.hasAttribute("data-ep-tilt") || el.closest("[data-ep-scene], [data-ep-carousel3d], [data-ep-cube3d]")) return;
+        el.dataset.epTilt = "subtle";
+        el.classList.add("ep-depth-surface");
+      });
+    }
     root.querySelectorAll("[data-ep-tilt]").forEach(hydrateTilt);
     root.querySelectorAll("[data-ep-behavior]").forEach((el) => {
       const name = normalizeKey(el.getAttribute("data-ep-behavior"));

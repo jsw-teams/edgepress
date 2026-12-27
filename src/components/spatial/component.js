@@ -89,6 +89,7 @@ export function createSpatialComponent(config = {}) {
       const resolved = resolveSpatialConfig(themeSpatial, siteSpatial);
       return {
         ...resolved,
+        autoUpgradeTheme,
         labels
       };
     }

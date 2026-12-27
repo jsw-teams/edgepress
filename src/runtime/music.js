@@ -22,17 +22,26 @@ document.addEventListener("DOMContentLoaded", () => {
       return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
     };
 
+    const svg = (d) => `<svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true" focusable="false">${d}</svg>`;
+    const ICON = {
+      note: svg('<path d="M9 3v11.3A3.5 3.5 0 1 0 11 17.5V8h6V3H9z"/>'),
+      close: svg('<path d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.6z"/>'),
+      prev: svg('<path d="M6 5h2v14H6zM20 5v14L9.5 12z"/>'),
+      next: svg('<path d="M16 5h2v14h-2zM4 5l10.5 7L4 19z"/>'),
+      play: svg('<path d="M7 4.5v15l13-7.5z"/>'),
+      pause: svg('<path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/>')
+    };
     const dock = make("aside", "ep-listen");
     dock.setAttribute("aria-label", text("Music player", "音乐播放器", "音樂播放器"));
     const panel = make("div", "ep-listen-panel");
     panel.id = "ep-listen-panel";
     panel.hidden = true;
     const launch = button(text("Open music player", "打开音乐播放器", "開啟音樂播放器"), text("Music", "音乐", "音樂"));
-    launch.className = "ep-listen-launch";
+    launch.className = "ep-listen-launch"; launch.innerHTML = ICON.note;
     launch.setAttribute("aria-expanded", "false");
     launch.setAttribute("aria-controls", panel.id);
     const close = button(text("Close music player", "关闭音乐播放器", "關閉音樂播放器"), "×");
-    close.className = "ep-listen-close";
+    close.className = "ep-listen-close"; close.innerHTML = ICON.close;
     const heading = make("h2", "", text("Now playing", "正在播放", "正在播放"));
     const header = make("div", "ep-listen-header");
     header.append(heading, close);
@@ -58,8 +67,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const back = button(text("Previous track", "上一首"), "‹");
     const forward = button(text("Next track", "下一首"), "›");
     const play = button(text("Play", "播放"));
-    play.className = "ep-listen-play";
-    transport.append(back, play, forward);
+    play.className = "ep-listen-play"; play.innerHTML = ICON.play;
+    back.innerHTML = ICON.prev; forward.innerHTML = ICON.next; transport.append(back, play, forward);
     back.disabled = forward.disabled = entries.length < 2;
     const timeline = make("div", "ep-listen-timeline");
     const current = make("span", "", "0:00");
@@ -95,7 +104,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const controls = make("div", "ep-listen-controls");
     controls.append(transport, timeline, preferences);
     panel.append(header, listening, trackLabel, controls, live);
-    dock.append(panel, launch);
+    const mini = make("div", "ep-listen-mini");
+    const quick = button(text("Play", "播放"));
+    const trackName = make("span", "ep-listen-mini-title");
+    launch.append(trackName);
+    mini.append(launch, quick);
+    dock.append(panel, mini);
     document.body.append(dock);
 
     let audio;
@@ -105,7 +119,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function describe() {
       const track = trackInfo();
-      title.textContent = track.title;
+      title.textContent = trackName.textContent = track.title;
+      launch.title = track.title;
+      launch.setAttribute("aria-label", text("Open player", "打开播放器", "開啟播放器") + " · " + track.title);
       description.textContent = track.concept || "";
       description.hidden = !description.textContent;
       artist.textContent = track.artist || "";
@@ -126,8 +142,11 @@ document.addEventListener("DOMContentLoaded", () => {
       const playing = Boolean(audio && !audio.paused && !audio.ended);
       dock.toggleAttribute("data-playing", playing);
       const state = requested ? text("Cancel", "取消") : playing ? text("Pause", "暂停", "暫停") : text("Play", "播放");
-      play.textContent = state;
-      play.setAttribute("aria-label", state);
+      for (const control of [play, quick]) {
+        control.innerHTML = requested ? ICON.close : playing ? ICON.pause : ICON.play;
+        control.setAttribute("aria-label", state);
+        control.title = state;
+      }
     }
     function initialize() {
       if (audio) return audio;
@@ -137,6 +156,13 @@ document.addEventListener("DOMContentLoaded", () => {
       audio.volume = Number(volume.value) / 100;
       for (const event of ["loadedmetadata", "durationchange", "timeupdate"]) audio.addEventListener(event, progress);
       for (const event of ["play", "pause", "ended", "playing"]) audio.addEventListener(event, playback);
+      audio.addEventListener("ended", () => {
+        if (!repeat.checked && entries.length > 1) {
+          tracks.selectedIndex = (tracks.selectedIndex + 1) % entries.length;
+          describe();
+          void start();
+        }
+      });
       audio.addEventListener("error", () => {
         if (!audio.getAttribute("src")) return;
         requested = false;
@@ -186,7 +212,7 @@ document.addEventListener("DOMContentLoaded", () => {
       tracks.selectedIndex = (tracks.selectedIndex + delta + entries.length) % entries.length;
       changeTrack();
     });
-    play.addEventListener("click", () => {
+    for (const control of [quick, play]) control.addEventListener("click", () => {
       if (requested || (audio && !audio.paused)) {
         const cancelling = requested;
         generation++;
@@ -207,8 +233,9 @@ document.addEventListener("DOMContentLoaded", () => {
     repeat.addEventListener("change", () => { if (audio) audio.loop = repeat.checked; });
     function toggle(open) {
       panel.hidden = !open;
+      mini.hidden = open;
       launch.setAttribute("aria-expanded", String(open));
-      if (open) tracks.focus();
+      if (open) play.focus();
       else launch.focus();
     }
     launch.addEventListener("click", () => toggle(panel.hidden));
@@ -218,6 +245,14 @@ document.addEventListener("DOMContentLoaded", () => {
       event.preventDefault();
       toggle(false);
     });
+    document.addEventListener("pointerdown", event => {
+      if (!panel.hidden && !dock.contains(event.target)) {
+        panel.hidden = true;
+        mini.hidden = false;
+        launch.setAttribute("aria-expanded", "false");
+      }
+    });
     describe();
+    playback();
   }
 }, { once: true });
