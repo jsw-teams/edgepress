@@ -1,4 +1,4 @@
-import { escapeHtml } from "./html.js";
+import { escapeHtml, isSafeObjectKey, parseSafeJson } from "./html.js";
 import { renderMarkdown } from "./markdown.js";
 
 export { escapeHtml, renderMarkdown };
@@ -21,7 +21,7 @@ export async function mapPool(items, concurrency, worker) {
 }
 
 function safeObjectKey(key) {
-  return !["__proto__", "prototype", "constructor"].includes(String(key).toLowerCase());
+  return isSafeObjectKey(key);
 }
 
 export function parseFrontmatter(raw) {
@@ -78,12 +78,12 @@ function parseYamlScalar(source, lineNumber) {
   if (!value) return "";
   if (/^[&*!]|^(?:<<\s*:|\|$|>$)/.test(value)) throw new Error(`Unsupported YAML feature on line ${lineNumber}`);
   if (value.startsWith('"') && value.endsWith('"')) {
-    try { return JSON.parse(value); } catch { throw new Error(`Invalid quoted YAML string on line ${lineNumber}`); }
+    try { return parseSafeJson(value, `YAML line ${lineNumber}`); } catch { throw new Error(`Invalid quoted YAML string on line ${lineNumber}`); }
   }
   if (value.startsWith("'") && value.endsWith("'")) return value.slice(1, -1).replace(/''/g, "'");
   if (value.startsWith("[") && value.endsWith("]")) return splitYamlFlow(value.slice(1, -1)).map((item) => parseYamlScalar(item, lineNumber));
   if (value.startsWith("{") && value.endsWith("}")) {
-    try { return JSON.parse(value); } catch {
+    try { return parseSafeJson(value, `YAML line ${lineNumber}`); } catch {
       const object = {};
       for (const entry of splitYamlFlow(value.slice(1, -1))) {
         const pair = /^([^:]+):\s*(.*)$/.exec(entry);

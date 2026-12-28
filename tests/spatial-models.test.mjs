@@ -152,8 +152,8 @@ test("sparse cubic morph precedes skinning, inverse binds and normalized joint w
   near(v[2][1],(1.75*(128+127*2)/255-.5)*2.05);
   model.seek(0);
   near(v[2][1],1.025);
-  model.gpuFrame(.5);
-  near(v[2][1],1.025);
+  model.onFrame(.5);
+  near(v[2][1],(1.75*(128+127*2)/255-.5)*2.05);
   model.deform();
   near(v[2][1],(1.75*(128+127*2)/255-.5)*2.05);
   assert.throws(()=>parseGLB(riggedTriangle(d=>d.skins[0].joints.pop())),/skin attributes/);

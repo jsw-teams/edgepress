@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import baseConfig from "../site.config.js";
 import { buildSite } from "../src/build.js";
-import { renderTemplate } from "../src/theme-engine.js";
+import { loadTheme, renderTemplate } from "../src/theme-engine.js";
 
 test("theme templates render nested data arrays and item-specific fields", () => {
   const html = renderTemplate("{{#each projects}}<article>{{title}}<ul>{{#each tags}}<li>{{this}}</li>{{/each}}</ul>{{#if featured}}<b>{{label}}</b>{{/if}}</article>{{/each}}", {
@@ -79,6 +79,24 @@ test("theme helper, highlight, and lifecycle hooks run during a static build", a
     assert.match(html, /class="ep-appearance-icon"/);
     assert.equal(await readFile(join(outputDir, "theme-hook.txt"), "utf8"), "after");
   } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("theme inheritance, CSS tokens, and JSON helpers reject active content and path escape", async () => {
+  const root = await mkdtemp(join(tmpdir(), "edgepress-theme-boundary-"));
+  try {
+    const themes = join(root, "themes");
+    await mkdir(join(themes, "escape"), { recursive: true });
+    await writeFile(join(themes, "escape", "theme.json"), JSON.stringify({ name: "escape", extends: "../../outside" }));
+    await assert.rejects(loadTheme(themes, "escape"), /escapes its configured directory/);
+    await assert.rejects(loadTheme(resolve(process.cwd(), "themes"), "canvas", { "--ep-user-color": "red; color: blue" }), /Unsafe CSS token value/);
+
+    const theme = await loadTheme(resolve(process.cwd(), "themes"), "canvas");
+    const encoded = theme.helpers.json({ payload: "</script><script>alert(1)</script>" });
+    assert.equal(encoded.includes("</script>"), false);
+    assert.match(encoded, /\\u003c\/script\\u003e/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("theme block templates, site data, section slots, defaults, and per-page layouts compose", async () => {

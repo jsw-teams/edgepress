@@ -349,7 +349,6 @@
       images.clear();
     }
     return {meshes,bindings,duration,seek,loadTextures,deform,
-      onFrame:duration ? t=>seek(t%duration) : null,
-      gpuFrame:duration ? t=>seek(t%duration,false) : null};
+      onFrame:duration ? t=>seek(t%duration) : null};
   };
 });

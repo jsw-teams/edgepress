@@ -4,8 +4,6 @@
  * - SHA-256 增量哈希缓存：未修改文章跳过 Markdown 解析
  * - 输出：静态 HTML、指纹化/压缩 CSS & JS、搜索/RSS、robots.txt 与 sitemap.xml
  */
-import { transformSync } from "esbuild";
-
 import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile, rm, stat, lstat } from "node:fs/promises";
 import { resolve, join, basename, extname, dirname, relative, sep, isAbsolute } from "node:path";
@@ -20,11 +18,12 @@ import { languageName } from "./components/i18n.js";
 import { writeTablerIconAssets } from "./tabler-icons.js";
 import { formatDocumentUrl } from "./permalinks.js";
 import { localeFamily } from "./components/i18n.js";
+import { minifyJavaScript } from "./javascript-minifier.js";
+import { isSafeObjectKey, parseSafeJson } from "./html.js";
 
 function compactScript(source, config, profile = "") {
   if (config.build?.minifyJs === false && !profile) return source;
-  // Feature blocks contain nested declarations that esbuild retains even
-  // when their call sites are compiled out of the solid-only renderer.
+  // Named runtime profiles strip feature blocks before lightweight compaction.
   let input = profile === "solid"
     ? source.toString().replace(/\/\* @full-start \*\/[\s\S]*?\/\* @full-end \*\//g, "")
     : source.toString();
@@ -32,16 +31,11 @@ function compactScript(source, config, profile = "") {
     input = input.replace(/\/\* @model-start \*\/[\s\S]*?\/\* @model-end \*\//, "");
     if (profile==="surfaces") input = input.replace(/\/\* @illustration-start \*\/[\s\S]*?\/\* @illustration-end \*\//, "");
   }
-  return transformSync(input, {
-    loader: "js", target: "es2022", minify: config.build?.minifyJs !== false,
-    define: profile ? {
-      EP_PLANES_ONLY: String(profile === "planes"),
-      EP_SURFACES_ONLY: String(profile === "surfaces"),
-      EP_MASCOT_ONLY: String(profile === "host"),
-      EP_SOLID_ONLY: String(profile === "solid")
-    } : {},
-    treeShaking: Boolean(profile), legalComments: "inline"
-  }).code;
+  if (profile === "host") input = input.replace(/\/\* @orbit-start \*\/[\s\S]*?\/\* @orbit-end \*\//g, "");
+  if (profile) {
+    input = `(() => { const EP_PLANES_ONLY = ${profile === "planes"}; const EP_SURFACES_ONLY = ${profile === "surfaces"}; const EP_MASCOT_ONLY = ${profile === "host"}; const EP_SOLID_ONLY = ${profile === "solid"};\n${input}\n})();`;
+  }
+  return config.build?.minifyJs === false ? input : minifyJavaScript(input);
 }
 
 function sha256(str) {
@@ -183,7 +177,7 @@ function pageSeo(page, site, canonical, siteBaseUrl, translations) {
 
 async function renderEngineStamp() {
   const digest = createHash("sha256");
-  for (const source of ["./build.js", "./content.js", "./html.js", "./markdown-parser.js", "./markdown.js", "./permalinks.js", "./theme-engine.js", "./accessibility.js", "./tabler-icons.js", "./runtime/language-detect.js", "./color-system.js", "./components/spatial/config.js", "./components/spatial/component.js", "./components/spatial/manager.css", "./components/spatial/manager.js", "./components/spatial/mascot.js", "./components/spatial/glb.js", "./components/spatial/webgl.js", "./components/spatial/layers.js", "./components/spatial/horizon.css", "./components/spatial/horizon.html"]) {
+  for (const source of ["./build.js", "./content.js", "./html.js", "./markdown-parser.js", "./markdown.js", "./permalinks.js", "./theme-engine.js", "./accessibility.js", "./tabler-icons.js", "./runtime/language-detect.js", "./color-system.js", "./javascript-minifier.js", "./components/spatial/config.js", "./components/spatial/component.js", "./components/spatial/manager.css", "./components/spatial/manager.js", "./components/spatial/mascot.js", "./components/spatial/glb.js", "./components/spatial/layers.js", "./components/spatial/horizon.css", "./components/spatial/horizon.html"]) {
     digest.update(await readFile(new URL(source, import.meta.url)));
   }
   return digest.digest("hex").slice(0, 16);
@@ -228,13 +222,15 @@ async function loadSiteData(contentDir) {
     const segments = relativePath.split("/");
     let target = result.default;
     if (segments.length > 1 && /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(segments[0])) {
+      if (!isSafeObjectKey(segments[0])) throw new Error(`Unsafe EdgePress data language: ${segments[0]}`);
       const language = segments.shift().toLowerCase();
       target = result.languages[language] ||= {};
     }
     const leaf = segments.pop().replace(/\.(?:json|ya?ml)$/i, "");
     const keyPath = [...segments, leaf];
     const source = await readFile(file, "utf8");
-    const value = ext === ".json" ? JSON.parse(source) : parseYaml(source);
+    if (!keyPath.every(isSafeObjectKey)) throw new Error(`Unsafe EdgePress data path: ${relativePath}`);
+    const value = ext === ".json" ? parseSafeJson(source, `site data ${relativePath}`) : parseYaml(source);
     let cursor = target;
     for (const part of keyPath.slice(0, -1)) cursor = cursor[part] ||= {};
     cursor[keyPath.at(-1)] = value;
@@ -527,11 +523,34 @@ function estimateReadMinutes(text) {
 }
 
 function buildNavHtml(navItems, currentPath) {
-  return (navItems || [])
-    .map((item) => {
-      const isCurrent = item.url === currentPath || (item.url !== "/" && currentPath.startsWith(item.url));
+  const routeOrigin = "https://edgepress.invalid";
+  const normalizeRoute = (value) => {
+    try {
+      const url = new URL(String(value || ""), routeOrigin);
+      if (url.origin !== routeOrigin || url.hash) return null;
+      const path = url.pathname.replace(/\/{2,}/g, "/");
+      return path === "/" ? "/" : `${path.replace(/\/+$/, "")}/`;
+    } catch { return null; }
+  };
+  const current = normalizeRoute(currentPath);
+  const items = (navItems || []).map((item) => ({ item, path: normalizeRoute(item?.url) }));
+  let currentIndex = -1;
+  let currentPathLength = -1;
+  if (current) for (const [index, candidate] of items.entries()) {
+    if (!candidate.path || candidate.path === "/") {
+      if (candidate.path === current && currentPathLength < 1) { currentIndex = index; currentPathLength = 1; }
+      continue;
+    }
+    if ((candidate.path === current || current.startsWith(candidate.path)) && candidate.path.length > currentPathLength) {
+      currentIndex = index;
+      currentPathLength = candidate.path.length;
+    }
+  }
+  return items
+    .map(({ item }, index) => {
+      const isCurrent = index === currentIndex;
       const aria = isCurrent ? ' aria-current="page"' : "";
-      const isExt = /^https?:\/\//i.test(item.url);
+      const isExt = /^https?:\/\//i.test(String(item.url || ""));
       const ext = isExt ? ' target="_blank" rel="noopener noreferrer"' : "";
       return `<a class="ep-nav-link" href="${escapeHtml(item.url)}"${aria}${ext}>${escapeHtml(item.label)}</a>`;
     })
@@ -1062,6 +1081,12 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   }
   const dataDigest = sha256(JSON.stringify(siteDataFiles));
   const docIndexDigest = sha256(JSON.stringify(docIndex));
+  const renderConfigDigest = sha256(JSON.stringify({
+    site: config.site,
+    i18n: config.i18n,
+    navigation: config.navigation,
+    homeFeed: config.homeFeed,
+  }));
   const resolveBlockItems = (name, attrs, source, language) => {
     const from = String(attrs.from || "");
     let items = [];
@@ -1100,7 +1125,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const override = getOverride(file);
     const raw = override?.raw ?? rawDocs.get(resolve(file))?.raw ?? await readFile(file, "utf8");
     const { data, body } = parseFrontmatter(raw);
-    const hash = sha256(`${engineStamp}\0${theme.stamp}\0${siteComponents.stamp}\0${dataDigest}\0${raw}`);
+    const hash = sha256(`${engineStamp}\0${theme.stamp}\0${siteComponents.stamp}\0${dataDigest}\0${renderConfigDigest}\0${raw}`);
     let parsed = renderCache[hash];
     if (!parsed || (parsed.docIndexDigest && parsed.docIndexDigest !== docIndexDigest)) {
       let usesDocumentIndex = false;
@@ -1238,7 +1263,6 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const runtimeAssets = [];
   const writeRuntime = async (name, sourceUrl, contentType = "js") => {
     let content = await readFile(sourceUrl);
-    if (name === "glb") content = content.toString() + "\n" + await readFile(new URL("./components/spatial/webgl.js",import.meta.url),"utf8");
     if (contentType === "js") content = compactScript(content, config, ["host", "surfaces", "planes", "solid"].includes(name) ? name : "");
     if (contentType === "css" && ["surfaces", "mascot", "solid"].includes(name)) {
       content = content.toString().replace(/\/\* @start-(scene|widgets) \*\/[\s\S]*?\/\* @end-\1 \*\//g,
@@ -1434,7 +1458,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const languageDocs = languageDocuments(pageData);
     const canonicalDocs = languageDocs.filter((doc) => doc.canonical);
     const hreflangHtml = languageDocs.length > 1 && canonicalDocs.length === languageDocs.length
-      ? canonicalDocs.map((doc) => `<link rel="alternate" hreflang="${escapeHtml(doc.lang)}" href="${escapeHtml(doc.canonical)}">`).join("")
+      ? canonicalDocs.map((doc) => `<link rel="alternate" hreflang="${escapeHtml(doc.lang)}" href="${escapeHtml(doc.canonical)}">`).join("") +
+        `<link rel="alternate" hreflang="x-default" href="${escapeHtml((canonicalDocs.find((doc) => doc.lang === defaultLanguage) || canonicalDocs[0]).canonical)}">`
       : "";
     const canonical = pageData.canonical || canonicalUrl(relUrl, siteBaseUrl);
     const seo = pageSeo(pageData, config.site || {}, canonical, siteBaseUrl, canonicalDocs);

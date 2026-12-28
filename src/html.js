@@ -16,6 +16,37 @@ export function rawHtml(html) {
 const voidElements = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
 const safeTagName = /^[a-z][a-z0-9-]*$/i;
 const safeAttributeName = /^[a-z][a-z0-9_:.-]*$/i;
+const unsafeObjectKeys = new Set(["__proto__", "prototype", "constructor"]);
+
+export function isSafeObjectKey(key) {
+  return !unsafeObjectKeys.has(String(key).toLowerCase());
+}
+
+export function assertSafeObjectKeys(value, label = "JSON") {
+  if (!value || typeof value !== "object") return value;
+  for (const [key, child] of Object.entries(value)) {
+    if (!isSafeObjectKey(key)) throw new Error(`Unsafe object key in ${label}: ${key}`);
+    assertSafeObjectKeys(child, label);
+  }
+  return value;
+}
+
+export function parseSafeJson(source, label = "JSON") {
+  return assertSafeObjectKeys(JSON.parse(source), label);
+}
+
+function assertSafeUrl(tag, attribute, value) {
+  const compact = String(value).replace(/[\u0000-\u0020\u007f-\u009f]/g, "");
+  if (!compact) return;
+  if (/^[\\/]{2}/.test(compact))
+    throw new Error(`Unsafe protocol-relative URL in ${attribute}`);
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(compact)?.[1]?.toLowerCase();
+  if (!scheme) return;
+  const allowed = attribute.toLowerCase() === "href"
+    ? new Set(["http", "https", "mailto", "tel"])
+    : new Set(["http", "https"]);
+  if (!allowed.has(scheme)) throw new Error(`Unsafe URL protocol in ${tag}[${attribute}]`);
+}
 
 export function renderHtmlTree(node) {
   if (node == null || typeof node === "boolean") return "";
@@ -31,8 +62,13 @@ export function renderHtmlTree(node) {
     if (raw == null) continue;
     if (!safeAttributeName.test(key) || /^on/i.test(key)) throw new Error(`Unsafe HTML attribute: ${key}`);
     const value = String(raw);
-    if (/^(?:href|src|action|formaction|poster|xlink:href)$/i.test(key) && /^\s*javascript\s*:/i.test(value)) {
-      throw new Error(`Unsafe URL in HTML attribute: ${key}`);
+    if (/^(?:href|src|action|formaction|poster|xlink:href|cite|data|manifest|longdesc|usemap)$/i.test(key)) {
+      assertSafeUrl(name, key, value);
+    } else if (/^(?:srcset|imagesrcset)$/i.test(key)) {
+      for (const candidate of value.split(",")) {
+        const url = candidate.trim().split(/\s+/, 1)[0];
+        if (url) assertSafeUrl(name, "src", url);
+      }
     }
     attributes.push(`${key.toLowerCase()}="${escapeHtml(value)}"`);
   }

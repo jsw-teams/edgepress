@@ -9,13 +9,14 @@
  *      {{#if expr}}...{{else}}...{{/if}}, {{#each list}}...{{/each}}
  *    - 生命周期 Hooks (theme.hooks.js)：beforeBuild / transformHtml / provideSlots / afterBuild
  */
-import { readFile, stat, readdir } from "node:fs/promises";
-import { resolve, join, dirname } from "node:path";
+import { readFile, stat, readdir, realpath } from "node:fs/promises";
+import { resolve, join, dirname, relative, isAbsolute, sep } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { deriveAccessibleThemeTokens } from "./color-system.js";
 import { resolveSpatialConfig } from "./components/spatial/config.js";
 import { escapeHtml } from "./content.js";
+import { parseSafeJson } from "./html.js";
 
 const builtInThemeRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../themes");
 
@@ -25,6 +26,29 @@ async function exists(p) {
     return true;
   } catch {
     return false;
+  }
+}
+
+function resolveThemeDir(root, name) {
+  if (typeof name !== "string" || !name || name.length > 200) throw new Error("Invalid theme name");
+  const base = resolve(root);
+  const directory = resolve(base, name);
+  const fromRoot = relative(base, directory);
+  if (fromRoot === ".." || fromRoot.startsWith(`..${sep}`) || isAbsolute(fromRoot))
+    throw new Error(`Theme path escapes its configured directory: ${name}`);
+  return directory;
+}
+
+function assertThemeTokens(tokens, label) {
+  if (!tokens || typeof tokens !== "object" || Array.isArray(tokens)) throw new Error(`Invalid ${label} token map`);
+  for (const [name, raw] of Object.entries(tokens)) {
+    if (!/^--[A-Za-z0-9_-]{1,120}$/.test(name)) throw new Error(`Invalid CSS token name: ${name}`);
+    if (typeof raw !== "string" && !(typeof raw === "number" && Number.isFinite(raw)))
+      throw new Error(`Invalid CSS token value: ${name}`);
+    const value = String(raw);
+    if (!value || value.length > 512 || /[;{}<>\\\u0000-\u001f\u007f]/.test(value) ||
+        /(?:url|expression)\s*\(|@import|javascript\s*:/i.test(value))
+      throw new Error(`Unsafe CSS token value: ${name}`);
   }
 }
 
@@ -192,14 +216,29 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
       throw new Error(`Circular theme inheritance detected: ${currentName}`);
     }
     visited.add(currentName);
-    let dir = resolve(themesRoot, currentName);
-    if (!(await exists(join(dir, "theme.json"))) && currentName === "canvas") dir = resolve(builtInThemeRoot, "canvas");
+    let root = resolve(themesRoot);
+    let dir = resolveThemeDir(root, currentName);
+    if (!(await exists(join(dir, "theme.json"))) && currentName === "canvas") {
+      root = builtInThemeRoot;
+      dir = resolveThemeDir(root, currentName);
+    }
     const resolvedManifestPath = join(dir, "theme.json");
     if (!(await exists(resolvedManifestPath))) {
       throw new Error(`Theme "${currentName}" missing theme.json at ${resolvedManifestPath}`);
     }
+    const canonicalRoot = await realpath(root);
+    const canonicalDir = await realpath(dir);
+    const canonicalRelative = relative(canonicalRoot, canonicalDir);
+    if (canonicalRelative === ".." || canonicalRelative.startsWith(`..${sep}`) || isAbsolute(canonicalRelative))
+      throw new Error(`Theme directory escapes its configured root: ${currentName}`);
+    root = canonicalRoot;
+    dir = canonicalDir;
     const manifestSource = await readFile(resolvedManifestPath, "utf8");
-    const manifest = JSON.parse(manifestSource);
+    const manifest = parseSafeJson(manifestSource, `theme ${currentName}`);
+    if (manifest.extends !== undefined && manifest.extends !== null) {
+      if (typeof manifest.extends !== "string" || !manifest.extends.trim()) throw new Error(`Invalid extends value in theme ${currentName}`);
+      resolveThemeDir(root, manifest.extends);
+    }
     let hooks = {};
     let hooksSource = "";
     let themeRegister = null;
@@ -284,6 +323,8 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
     }
   }
   Object.assign(mergedTokens, userTokenOverrides || {});
+  assertThemeTokens(mergedTokens, "light theme");
+  assertThemeTokens(mergedDarkTokens, "dark theme");
 
   const partialCache = new Map();
   const layoutCache = new Map();
@@ -292,9 +333,24 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
   const blockStamp = createHash("sha256");
 
   async function resolveThemeFile(relPath) {
+    const portablePath = typeof relPath === "string" && sep === "\\" ? relPath.replace(/\\/g, "/") : relPath;
+    if (typeof portablePath !== "string" || !portablePath || isAbsolute(portablePath) || portablePath.includes("\\") ||
+        portablePath.split("/").some((part) => !part || part === "." || part === "..")) {
+      throw new Error(`Invalid theme-relative path: ${relPath}`);
+    }
     for (const layer of chain) {
-      const full = join(layer.dir, relPath);
-      if (await exists(full)) return full;
+      const full = resolve(layer.dir, ...portablePath.split("/"));
+      const lexicalRelative = relative(layer.dir, full);
+      if (lexicalRelative === ".." || lexicalRelative.startsWith(`..${sep}`) || isAbsolute(lexicalRelative)) {
+        throw new Error(`Theme file escapes its directory: ${portablePath}`);
+      }
+      if (!(await exists(full))) continue;
+      const canonical = await realpath(full);
+      const canonicalRelative = relative(layer.dir, canonical);
+      if (canonicalRelative === ".." || canonicalRelative.startsWith(`..${sep}`) || isAbsolute(canonicalRelative)) {
+        throw new Error(`Theme file escapes its directory through a symlink: ${portablePath}`);
+      }
+      return canonical;
     }
     return null;
   }
@@ -315,11 +371,12 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
 
   async function loadLocale(language) {
     const key = String(language || "en").toLowerCase();
+    if (!/^[a-z0-9]{2,8}(?:-[a-z0-9]{2,8}){0,5}$/.test(key)) throw new Error(`Invalid theme locale: ${key}`);
     if (localeCache.has(key)) return localeCache.get(key);
     const merged = {};
     for (let i = chain.length - 1; i >= 0; i--) {
       const file = join(chain[i].dir, "locales", `${key}.json`);
-      if (await exists(file)) Object.assign(merged, JSON.parse(await readFile(file, "utf8")));
+      if (await exists(file)) Object.assign(merged, parseSafeJson(await readFile(file, "utf8"), `theme locale ${key}`));
     }
     localeCache.set(key, merged);
     return merged;
@@ -392,7 +449,9 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
     const value = options.context?.themeLocale?.[String(key)] ?? String(key);
     return String(value);
   };
-  helpers.json = (value) => JSON.stringify(value ?? null);
+  helpers.json = (value) => JSON.stringify(value ?? null).replace(/[<>&\u2028\u2029]/g, (char) => ({
+    "<": "\\u003c", ">": "\\u003e", "&": "\\u0026", "\u2028": "\\u2028", "\u2029": "\\u2029",
+  })[char]);
 
   async function runHook(name, context) {
     for (let i = activeHooks.length - 1; i >= 0; i--) {

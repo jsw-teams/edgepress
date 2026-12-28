@@ -7,6 +7,7 @@ import { runInNewContext } from "node:vm";
 import baseConfig from "../site.config.js";
 import { parseFrontmatter, parseYaml, renderMarkdown } from "../src/content.js";
 import { buildSite } from "../src/build.js";
+import { renderHtmlTree, parseSafeJson } from "../src/html.js";
 
 test("frontmatter, standard Markdown, and EdgePress components render safely", () => {
   const parsed = parseFrontmatter('---\ntitle: "A title"\ntags:\n  - one\n  - two\n---\n\n# Hello');
@@ -24,6 +25,10 @@ test("frontmatter, standard Markdown, and EdgePress components render safely", (
   assert.match(rendered.slots.hero, /<h1 id="welcome">Welcome<\/h1>/);
   assert.throws(() => renderMarkdown('{% entry onclick="run" %}\nContent\n{% /entry %}'), /entry|attribute/i);
   assert.throws(() => renderMarkdown('{% button label="Open" href="javascript:alert(1)" /%}'), /Unsafe URL|href/i);
+  assert.throws(() => renderMarkdown('{% button label="Open" href="data:text/html,alert(1)" /%}'), /Unsafe URL/i);
+  assert.throws(() => renderHtmlTree({ $$mdtype: "Tag", name: "a", attributes: { href: "java\tscript:alert(1)" }, children: [] }), /Unsafe URL protocol/i);
+  assert.throws(() => parseSafeJson('{"nested":{"__proto__":{"polluted":true}}}'), /Unsafe object key/i);
+  assert.throws(() => parseYaml('payload: {"__proto__":{"polluted":true}}'), /Unsafe YAML key/i);
 });
 
 test("nested EdgePress components render named slots and theme blocks", () => {

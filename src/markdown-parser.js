@@ -1,3 +1,5 @@
+import { parseSafeJson } from "./html.js";
+
 const tagSyntax = /^\s*\{%\s*(\/)?([a-z][a-z0-9-]*)((?:(?!%\})[\s\S])*)%\}\s*$/i;
 const fenceSyntax = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 
@@ -67,10 +69,10 @@ export function makeTag(name, attributes = {}, children = []) {
 function parseValue(value) {
   const source = String(value);
   if ((source.startsWith("[") && source.endsWith("]")) || (source.startsWith("{") && source.endsWith("}"))) {
-    try { return JSON.parse(source); } catch { throw new Error("Array and object component attributes must use JSON syntax."); }
+    try { return parseSafeJson(source, "Markdown component attributes"); } catch { throw new Error("Array and object component attributes must use safe JSON syntax."); }
   }
   if (source.startsWith('"') && source.endsWith('"')) {
-    try { return JSON.parse(source); } catch { throw new Error("Invalid quoted component attribute."); }
+    try { return parseSafeJson(source, "Markdown component attributes"); } catch { throw new Error("Invalid quoted component attribute."); }
   }
   if (source.startsWith("'") && source.endsWith("'")) return source.slice(1, -1).replace(/''/g, "'");
   if (/^(?:true|false)$/i.test(source)) return source.toLowerCase() === "true";

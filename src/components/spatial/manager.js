@@ -1,5 +1,5 @@
 /* ==========================================================================
-   EdgePress3D — WebGL2 and Canvas, Three.js-Style Code-Extensible 3D Spatial Engine
+   EdgePress3D — Canvas 2D and CSS, Code-Extensible 3D Spatial Engine
    - Pure Canvas 2D software 3D rasterizer (Blinn-Phong, Fresnel, Glass, Clay,
      Toon, Hologram, Wireframe) + CSS 3D hardware-accelerated DOM motion.
    - Open programmable API on `window.EdgePress3D`:
@@ -49,9 +49,32 @@
   }, CONFIG.labels || {});
 
   const REDUCED_MOTION = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const IS_LOW_MODE = () => document.documentElement.getAttribute("data-ep-loading-mode") === "low" || document.documentElement.getAttribute("data-ep-data-saver") === "low";
+  const IS_LOW_MODE = () => document.documentElement.getAttribute("data-ep-data-saver") === "low";
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   let activeDrags = 0;
+  const mountedCleanups = new WeakMap();
+  function registerMountedCleanup(element, cleanup) {
+    disposeMounted(element);
+    element.dataset.epSpatialMounted = "true";
+    mountedCleanups.set(element, cleanup);
+  }
+  function disposeMounted(element) {
+    const cleanup = mountedCleanups.get(element);
+    if (!cleanup) return;
+    mountedCleanups.delete(element);
+    try { cleanup(); } catch (error) { console.warn("EdgePress spatial cleanup failed", error); }
+    delete element.dataset.epSpatialMounted;
+    delete element.dataset.epHydrated;
+  }
+  if (typeof MutationObserver !== "undefined" && document.documentElement) {
+    new MutationObserver((records) => {
+      for (const record of records) for (const removed of record.removedNodes) {
+        if (removed.nodeType !== 1 || removed.isConnected) continue;
+        if (removed.matches?.("[data-ep-spatial-mounted]")) disposeMounted(removed);
+        for (const element of removed.querySelectorAll?.("[data-ep-spatial-mounted]") || []) disposeMounted(element);
+      }
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  }
   const horizon = document.querySelector(".ep-horizon");
   if (horizon) {
     const stage = horizon.parentElement;
@@ -1704,6 +1727,7 @@
       figure.classList.add("is-ready");
     });
   } else {
+  /* @orbit-start */
   // ---- Interactive OrbitControls (Pointer Capture + Inertia + Keyboard) ----
   class OrbitControls {
     constructor(element, camera, opts = {}) {
@@ -1858,6 +1882,7 @@
       if (this.onChange) this.onChange();
     }
   }
+  /* @orbit-end */
 
   /* @full-start */
   // Reusable scalar/vector animation sampler, independent of frame cadence.
@@ -1918,77 +1943,6 @@
     return new Geometry(vertices, faces, { normalize: false });
   }
 
-  // Host-provided constructors keep addons on the host's exact engine version.
-  function mountThree(target, { THREE, Controls, Renderer, setup } = {}) {
-    const element = typeof target === "string" ? document.querySelector(target) : target;
-    if (!element || !THREE) throw new TypeError("Provide a container and THREE namespace");
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
-    camera.position.z = 4;
-    const renderer = new (Renderer || THREE.WebGLRenderer)({ alpha: true, antialias: true });
-    const canvas = renderer.domElement;
-    element.append(canvas);
-    let controls, cleanup, frame, disposed = false, visible = true, last, elapsed = 0;
-    const hooks = new Set();
-    function resize() {
-      const w = Math.max(1, element.clientWidth);
-      const h = Math.max(1, element.clientHeight);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setPixelRatio?.(Math.min(window.devicePixelRatio || 1, 2));
-      renderer.setSize(w, h);
-    }
-    const sizes = new ResizeObserver(resize);
-    const visibility = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
-      last = undefined;
-      schedule();
-    });
-    function schedule() {
-      if (!disposed && visible && frame == null) frame = requestAnimationFrame(draw);
-    }
-    function draw(now) {
-      frame = null;
-      if (disposed || !visible) return;
-      const dt = last == null || REDUCED_MOTION() || IS_LOW_MODE() ? 0 : Math.min(.05, (now - last) / 1000);
-      last = now;
-      elapsed += dt;
-      controls?.update?.(dt);
-      for (const fn of hooks) fn(elapsed, dt);
-      if (!disposed) renderer.render(scene, camera);
-      schedule();
-    }
-    function dispose() {
-      if (disposed) return;
-      disposed = true;
-      cancelAnimationFrame(frame);
-      sizes.disconnect();
-      visibility.disconnect();
-      hooks.clear();
-      try { if (typeof cleanup === "function") cleanup(); }
-      finally {
-        controls?.dispose?.();
-        renderer.dispose?.();
-        canvas.remove();
-      }
-    }
-    try {
-      resize();
-      controls = Controls ? new Controls(camera, canvas) : null;
-      const api = { THREE, element, scene, camera, renderer, canvas, controls, dispose,
-        onFrame(fn) { hooks.add(fn); return () => hooks.delete(fn); }
-      };
-      cleanup = setup?.(api);
-      sizes.observe(element);
-      visibility.observe(element);
-      schedule();
-      return api;
-    } catch (error) {
-      dispose();
-      throw error;
-    }
-  }
-
   function mount(target, setupFn) {
     const el = typeof target === "string" ? document.querySelector(target) : target;
     if (!el || typeof setupFn !== "function") return null;
@@ -2010,36 +1964,56 @@
     };
     const cleanup = setupFn(api);
 
-    let rafId = 0;
+    let rafId = 0, resumeTimer = 0;
     let last = performance.now();
-    let visible = true;
+    let visible = typeof IntersectionObserver === "undefined";
+    const schedule = () => {
+      if (!rafId && visible && !document.hidden) rafId = requestAnimationFrame(tick);
+    };
     const io = typeof IntersectionObserver !== "undefined"
-      ? new IntersectionObserver((entries) => { visible = entries[0]?.isIntersecting ?? true; }, { threshold: 0.01 })
+      ? new IntersectionObserver((entries) => {
+        visible = entries[0]?.isIntersecting ?? false;
+        if (visible) schedule();
+        else if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      }, { threshold: 0.01 })
       : null;
     if (io) io.observe(el);
 
     const tick = (now) => {
-      rafId = requestAnimationFrame(tick);
-      if (!visible || (activeDrags && !controls.dragging)) { last = now; return; }
+      rafId = 0;
+      if (!visible || document.hidden) { last = now; return; }
+      if (activeDrags && !controls.dragging) {
+        last = now;
+        resumeTimer = setTimeout(() => { resumeTimer = 0; schedule(); }, 150);
+        return;
+      }
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const t = now / 1000;
       controls.update(dt);
       for (const fn of frameHooks) fn(t, dt);
       renderer.render(scene, camera, t);
+      schedule();
     };
-    rafId = requestAnimationFrame(tick);
+    const onVisibility = () => { if (!document.hidden) schedule(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    schedule();
     const handle = {
       ...api,
       dispose() {
         if (!activeLoops.has(handle)) return;
         cancelAnimationFrame(rafId);
+        if (resumeTimer) clearTimeout(resumeTimer);
+        resumeTimer = 0;
         if (io) io.disconnect();
+        document.removeEventListener("visibilitychange", onVisibility);
         activeLoops.delete(handle);
+        renderer.dispose?.();
         if (typeof cleanup === "function") cleanup();
       }
     };
     activeLoops.add(handle);
+    registerMountedCleanup(el, () => handle.dispose());
     return handle;
   }
 
@@ -2047,10 +2021,25 @@
   // ---- Hydrate Declarative Markdown `{% object3d %}` Elements ----
   function hydrateObject3D(figure, imported = null) {
     if (figure.dataset.epHydrated) return;
-    figure.dataset.epHydrated = "1";
     const viewport = figure.querySelector(".ep-object3d__viewport");
     const canvas = figure.querySelector(".ep-object3d__canvas");
     if (!viewport || (!canvas && figure.dataset.epRenderer!=="layers")) return;
+
+    let disposed = false;
+    const cleanupTasks = new Set();
+    const addCleanup = (cleanup) => {
+      if (typeof cleanup !== "function") return;
+      if (disposed) { cleanup(); return; }
+      cleanupTasks.add(cleanup);
+    };
+    registerMountedCleanup(figure, () => {
+      disposed = true;
+      for (const cleanup of cleanupTasks) {
+        try { cleanup(); } catch {}
+      }
+      cleanupTasks.clear();
+    });
+    figure.dataset.epHydrated = "1";
 
     const shapeName = normalizeKey(figure.getAttribute("data-ep-shape") || "torus-knot");
     const matName = normalizeKey(figure.getAttribute("data-ep-material") || "metallic");
@@ -2066,7 +2055,7 @@
       figure.dataset.epBackend = "layers";
       if (!CONFIG.layers) return;
       import(CONFIG.layers).then(({mount}) => {
-        if (figure.isConnected) mount(figure,viewport,meshes,camera,REDUCED_MOTION,IS_LOW_MODE);
+        if (figure.isConnected && !disposed) mount(figure,viewport,meshes,camera,REDUCED_MOTION,IS_LOW_MODE);
       }).catch(error=>figure.dispatchEvent(new CustomEvent("edgepress:model-error",{bubbles:true,detail:error})));
     }
     if (useLayers && figure.dataset.epPoster) { mountLayers(); return; }
@@ -2074,19 +2063,23 @@
     /* @full-start */
     if (objSrc && !imported && /\.glb(?:[?#]|$)/i.test(objSrc)) {
       figure.setAttribute("aria-busy","true");
+      const controller = new AbortController();
+      let loadObserver = null;
+      addCleanup(() => { controller.abort(); loadObserver?.disconnect(); figure.removeAttribute("aria-busy"); });
       const load = async () => {
         try {
-          const response = await fetch(objSrc);
+          const response = await fetch(objSrc, { signal: controller.signal });
           if (!response.ok || Number(response.headers.get("content-length")) > 16777216) throw new Error("GLB response");
           const buffer = await response.arrayBuffer();
           if (buffer.byteLength > 16777216) throw new Error("GLB size limit");
-          if (!figure.isConnected) return;
+          if (!figure.isConnected || disposed) return;
           const model = EdgePress3D.parseGLB(buffer, {clip:figure.dataset.epClip, scale:clamp(scaleAttr/100,.45,2)});
           await model.loadTextures();
-          if (!figure.isConnected) return;
-          delete figure.dataset.epHydrated;
-          hydrateObject3D(figure, { ...model, onFrame:model.gpuFrame, onDemand:true, idleFps:model.onFrame ? 24 : 0 });
+          if (!figure.isConnected || disposed) return;
+          disposeMounted(figure);
+          hydrateObject3D(figure, { ...model, onFrame:model.onFrame, onDemand:true, idleFps:model.onFrame ? 24 : 0 });
         } catch (error) {
+          if (controller.signal.aborted) return;
           if (figure.dataset.epPoster) mountLayers();
           figure.dataset.epModelError = "true";
           figure.dispatchEvent(new CustomEvent("edgepress:model-error",{bubbles:true,detail:error}));
@@ -2095,10 +2088,10 @@
       };
       if (typeof IntersectionObserver === "undefined") void load();
       else {
-        const observer = new IntersectionObserver(([entry]) => {
-          if (entry.isIntersecting) { observer.disconnect(); void load(); }
+        loadObserver = new IntersectionObserver(([entry]) => {
+          if (entry.isIntersecting) { loadObserver.disconnect(); loadObserver = null; void load(); }
         }, {rootMargin:"240px"});
-        observer.observe(figure);
+        loadObserver.observe(figure);
       }
       return;
     }
@@ -2195,8 +2188,10 @@
 
     // Optional external Wavefront .obj loading
     if ((typeof EP_SOLID_ONLY === "undefined" || !EP_SOLID_ONLY) && objSrc && !imported) {
-      fetch(objSrc).then((r) => (r.ok ? r.text() : "")).then((txt) => {
-        if (txt) {
+      const controller = new AbortController();
+      addCleanup(() => controller.abort());
+      fetch(objSrc, { signal: controller.signal }).then((r) => (r.ok ? r.text() : "")).then((txt) => {
+        if (txt && !disposed && figure.isConnected) {
           const parsed = parseOBJ(txt);
           if (parsed.vertices.length && parsed.faces.length) mesh.geometry = parsed;
         }
@@ -2213,7 +2208,9 @@
     if (renderer.ctx===null || renderer.unavailable) { mountLayers(sceneMeshes,camera); return; }
 
     if (typeof interact === "function") {
-      interact({ viewport, scene, camera, renderer, reduced: () => REDUCED_MOTION() || IS_LOW_MODE() });
+      const interactionCleanup = interact({ viewport, scene, camera, renderer, reduced: () => REDUCED_MOTION() || IS_LOW_MODE() });
+      addCleanup(interactionCleanup);
+      addCleanup(() => renderer.dispose?.());
       figure.classList.add("is-ready");
       return;
     }
@@ -2221,9 +2218,9 @@
     // Track natural pointer hover & click/tap interactions without parameter readout clutter
     const pointerState = { x: 0, y: 0, hovering: false, pulse: 0 };
     let hover = null;
-    viewport.addEventListener("pointermove", e => { hover = e; }, { passive: true });
-    viewport.addEventListener("pointerleave", () => { hover = null; });
-    viewport.addEventListener("pointercancel", () => { hover = null; });
+    viewport.addEventListener("pointermove", e => { hover = e; if (!onDemand) invalidate(); }, { passive: true });
+    viewport.addEventListener("pointerleave", () => { hover = null; if (!onDemand) invalidate(); });
+    viewport.addEventListener("pointercancel", () => { hover = null; if (!onDemand) invalidate(); });
     function hitTarget(e) {
       if (!scene.pickRegions) return true;
       const rect = canvas.getBoundingClientRect();
@@ -2333,31 +2330,54 @@
     figure.classList.add("is-ready");
     updateReadout();
 
-    let visible = true, pendingFrame = false, idleTimer;
+    let visible = typeof IntersectionObserver === "undefined";
+    let rafId = 0, frameTimer = 0, idleTimer = 0, cursorFrame = 0;
+    let intersectionObserver = null, resizeObserver = null;
+    const cancelScheduledFrame = () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = 0;
+      if (frameTimer) clearTimeout(frameTimer);
+      frameTimer = 0;
+    };
+    const schedule = (delay = 0) => {
+      if (disposed || rafId || frameTimer || !visible || document.hidden || !figure.isConnected) return;
+      if (delay > 0) {
+        frameTimer = setTimeout(() => { frameTimer = 0; schedule(); }, delay);
+      } else rafId = requestAnimationFrame(tick);
+    };
     function invalidate() {
-      if (pendingFrame || !visible || !figure.isConnected) return;
-      clearTimeout(idleTimer);
-      pendingFrame = true;
-      requestAnimationFrame(tick);
+      if (disposed || !visible || !figure.isConnected) return;
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = 0;
+      cancelScheduledFrame();
+      schedule();
     }
-    const io = typeof IntersectionObserver !== "undefined"
-      ? new IntersectionObserver((entries) => { visible = entries[0]?.isIntersecting ?? true; if (onDemand) invalidate(); }, { threshold: 0.01 })
+    intersectionObserver = typeof IntersectionObserver !== "undefined"
+      ? new IntersectionObserver((entries) => {
+        visible = entries[0]?.isIntersecting ?? false;
+        if (!visible) {
+          cancelScheduledFrame();
+          if (idleTimer) clearTimeout(idleTimer);
+          idleTimer = 0;
+        } else invalidate();
+      }, { threshold: 0.01 })
       : null;
-    if (io) io.observe(viewport);
+    if (intersectionObserver) intersectionObserver.observe(viewport);
 
     let last = performance.now();
     const tick = (now) => {
-      if (!figure.isConnected) { io?.disconnect(); renderer.dispose?.(); return; }
-      pendingFrame = false;
-      if (!onDemand) requestAnimationFrame(tick);
+      rafId = 0;
+      if (disposed) return;
+      if (!figure.isConnected) { disposeMounted(figure); return; }
       if (!visible || document.hidden) { last = now; return; }
       if (activeDrags && !controls.dragging) {
-        if (onDemand) idleTimer = setTimeout(invalidate, 150);
         last = now;
+        schedule(150);
         return;
       }
-      if (!controls.dragging && now - last < (onDemand ? 24 : 30) && (onDemand || (!hover && !pointerState.pulse))) {
-        if (onDemand) invalidate();
+      const minimumFrameMs = onDemand ? 24 : 30;
+      if (!controls.dragging && now - last < minimumFrameMs) {
+        schedule(minimumFrameMs - (now - last));
         return;
       }
       const elapsedSeconds = Math.min(.2, (now-last)/1000);
@@ -2387,16 +2407,19 @@
       renderer.render(scene, camera, elapsed);
       if (controls.dragging || controls.autoRotate) updateReadout();
       const spinning = controls.autoRotate && speedAttr>0 && !REDUCED_MOTION() && !IS_LOW_MODE();
-      if (onDemand && !controls.dragging && (spinning || Math.abs(controls.vx) > .0004 ||
-          Math.abs(controls.vy) > .0004 || pointerState.pulse)) invalidate();
-      else if (idleFps && speedAttr > 0 && !controls.dragging && !REDUCED_MOTION() && !IS_LOW_MODE())
-        idleTimer = setTimeout(invalidate, Math.max(0, 1000 / idleFps - (performance.now()-now)));
+      const inertia = Math.abs(controls.vx) > .0004 || Math.abs(controls.vy) > .0004;
+      if (onDemand) {
+        if (controls.dragging || spinning || inertia || pointerState.pulse) schedule(24);
+        else if (idleFps && speedAttr > 0 && !REDUCED_MOTION() && !IS_LOW_MODE()) schedule(1000 / idleFps);
+      } else {
+        const pointerSettling = Math.abs(pointerState.x - x) > .004 || Math.abs(pointerState.y - y) > .004;
+        if (controls.dragging || spinning || pointerSettling || pointerState.pulse) schedule(30);
+      }
     };
     if (onDemand) {
       viewport.style.touchAction = "none";
       function resetScene() { pointerState.pulse = 0; onReset?.(); }
       viewport.addEventListener("dblclick", resetScene);
-      let cursorFrame;
       viewport.addEventListener("pointermove", event => {
         if (controls.dragging) { invalidate(); return; }
         if (!scene.pickRegions || event.pointerType === "touch" || cursorFrame) return;
@@ -2416,12 +2439,36 @@
           activate();
         }
       });
-      document.addEventListener("visibilitychange", () => { if (!document.hidden) invalidate(); });
-      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.addEventListener?.("change", invalidate);
-      window.addEventListener("ep:loading-mode", invalidate);
-      new ResizeObserver(invalidate).observe(viewport);
-      invalidate();
-    } else requestAnimationFrame(tick);
+    }
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        cancelScheduledFrame();
+        if (idleTimer) clearTimeout(idleTimer);
+        idleTimer = 0;
+      } else invalidate();
+    };
+    const motionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    const onMotionChange = () => invalidate();
+    const onLoadingMode = () => invalidate();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    motionQuery?.addEventListener?.("change", onMotionChange);
+    window.addEventListener("ep:loading-mode", onLoadingMode);
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(invalidate);
+      resizeObserver.observe(viewport);
+    }
+    addCleanup(() => {
+      cancelScheduledFrame();
+      if (idleTimer) clearTimeout(idleTimer);
+      if (cursorFrame) cancelAnimationFrame(cursorFrame);
+      intersectionObserver?.disconnect();
+      resizeObserver?.disconnect();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      motionQuery?.removeEventListener?.("change", onMotionChange);
+      window.removeEventListener("ep:loading-mode", onLoadingMode);
+      renderer.dispose?.();
+    });
+    invalidate();
   }
 
   /* @full-start */
@@ -2485,7 +2532,7 @@
     Primitives, Mesh, Geometry, Scene, Material, Light, Vec3, registerScene, registerLighting,
     hydrate: hydrateAll, use(plugin) { plugin(EdgePress3D); return EdgePress3D; }
   } : {
-    version: "2026.12.48",
+    version: "2026.12.50",
     rendererType: "software-2d-css3d",
     config: CONFIG,
     Vec3,
@@ -2497,7 +2544,7 @@
     PerspectiveCamera,
     Scene,
     SoftwareRenderer,
-    OrbitControls,
+    /* @orbit-start */ OrbitControls, /* @orbit-end */
     parseOBJ,
     KeyframeTrack,
     registerGeometry,
@@ -2507,7 +2554,6 @@
     registerLighting,
     registerBehavior,
     mount,
-    mountThree,
     fromBufferGeometry,
     hydrate: hydrateAll,
     use(plugin) {
