@@ -3,12 +3,13 @@ import { resolve, join, basename, extname } from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
+import { createProjectFilmBlocks } from "./project-film.js";
 
 const validName = /^[a-z][A-Za-z0-9-]{0,47}$/;
 const supportedHooks = new Set(["beforeBuild", "afterParse", "beforeRender", "afterRenderHtml", "afterBuild"]);
 
 export async function loadSiteComponents(config, cwd, theme) {
-  const state = { generators: new Map(), blocks: Object.create(null), filters: new Map(), injections: [], assets: [], stamp: createHash("sha256") };
+  const state = { generators: new Map(), blocks: Object.assign(Object.create(null), createProjectFilmBlocks()), filters: new Map(), injections: [], assets: [], stamp: createHash("sha256") };
   const api = Object.freeze({
     addGenerator(name, fn) { if (!/^[a-z][a-z0-9-]{0,47}$/.test(name) || typeof fn !== "function") throw new Error(`Invalid site generator: ${name}`); state.generators.set(name, fn); },
     addComponent(name, definition) {
