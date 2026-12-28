@@ -217,7 +217,7 @@
     update();
   }
 
-  // A build-time constant lets esbuild drop the scene engine on text-only routes.
+  // The build-time spatial profile keeps text-only routes free of the scene engine.
   if (typeof EP_SURFACES_ONLY !== "undefined" && EP_SURFACES_ONLY) {
     hydrateSurfaces(document);
     initScrollDynamics();

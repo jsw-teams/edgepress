@@ -51,7 +51,7 @@ Site-local `components/*.js` and `components/*.mjs` register automatically. The 
 
 ## Interactive assets
 
-Use a native button, disclosure, or form in the static HTML. Register browser code with `api.addAsset({ path, type: "js", component: "notice" })`, and include `data-ep-component="notice"` on the component root. EdgePress links the asset only on pages that render that marker. The same option works for CSS. Use `new URL("./client.js", import.meta.url)` for a module-relative path, or a project-relative string. Set `bundle: true` when the browser entry imports other modules or npm dependencies. Dynamic imports are emitted as separate chunks.
+Use a native button, disclosure, or form in the static HTML. Register browser code with `api.addAsset({ path, type: "js", component: "notice" })`, and include `data-ep-component="notice"` on the component root. EdgePress links the asset only on pages that render that marker. The same option works for CSS. Use `new URL("./client.js", import.meta.url)` for a module-relative build-time path, or a project-relative string. Browser scripts are native ES modules. Put local dependencies in `static/` and import them with a site-rooted URL such as `/status-model.js`.
 
 Read JSON from a component configuration or data file with `await api.readData(path)`. EdgePress includes the loaded data in the rendering cache key.
 

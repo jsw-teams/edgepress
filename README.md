@@ -61,7 +61,7 @@ export default {
 };
 ```
 
-把本地组件放进 `components/`，用 `register(api, options)` 注册。把交互入口与组件渲染放在同一个组件目录，按组件标记加载页面资源。通过 `bundle: true` 打包带依赖的浏览器入口，并在交互时动态导入较大的资源。配置示例和注册接口见[组件开发](docs/COMPONENTS.md)。
+把本地组件放进 `components/`，用 `register(api, options)` 注册。把交互入口与组件渲染放在同一个组件目录，按组件标记加载页面资源。浏览器代码使用原生 ES modules，模块依赖放进 `static/` 并以站点路径引用。配置示例和注册接口见[组件开发](docs/COMPONENTS.md)。
 
 ## 主题开发
 

@@ -26,4 +26,6 @@ test("EdgePress build has no runtime package dependency", async () => {
   const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   assert.deepEqual(manifest.dependencies, {});
   assert.equal("esbuild" in manifest.dependencies, false);
+  const assetEmitter = await readFile(new URL("../src/components/assets.js", import.meta.url), "utf8");
+  assert.doesNotMatch(assetEmitter, /esbuild/);
 });

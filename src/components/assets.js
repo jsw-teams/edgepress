@@ -17,29 +17,12 @@ export async function emitComponentAssets(assets, cwd, outputDir) {
     }
     let filename;
     if (asset.bundle) {
-      if (asset.type !== "js") throw new Error("Only JavaScript component entries support bundling");
-      const { build } = await import("esbuild");
-      const result = await build({
-        entryPoints: [{ in: source, out: `ep-site-${basename(source, extension)}` }],
-        outdir: outputDir,
-        entryNames: "[name].[hash]",
-        chunkNames: "ep-chunk.[hash]",
-        bundle: true,
-        format: "esm",
-        splitting: true,
-        minify: true,
-        legalComments: "inline",
-        write: false
-      });
-      for (const file of result.outputFiles) await writeFile(file.path, file.contents);
-      const entry = result.outputFiles.find((file) => basename(file.path).startsWith("ep-site-"));
-      filename = basename(entry.path);
-    } else {
-      const bytes = await readFile(source);
-      const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 12);
-      filename = `ep-site-${basename(source, extension)}.${hash}${extension}`;
-      await writeFile(join(outputDir, filename), bytes);
+      throw new Error("Bundled component assets are not supported; use native browser modules and local static imports");
     }
+    const bytes = await readFile(source);
+    const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 12);
+    filename = `ep-site-${basename(source, extension)}.${hash}${extension}`;
+    await writeFile(join(outputDir, filename), bytes);
     emitted.push({ ...asset, url: `/assets/${encodeURIComponent(filename)}` });
   }
   return emitted;
