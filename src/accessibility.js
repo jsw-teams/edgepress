@@ -127,14 +127,10 @@ function hasAccessibleName(attributes, inner = "", source = "") {
   return Boolean(textContent(inner));
 }
 
-function hasExplicitControlLabel(attributes, source, matchIndex, elementHtml) {
+function hasExplicitControlLabel(attributes, source, matchIndex, elementHtml, labelledIds) {
   if (hasAccessibleName(attributes, elementHtml, source)) return true;
   const id = attribute(attributes, "id");
-  if (id) {
-    for (const label of source.matchAll(/<label\b([^>]*)>([\s\S]*?)<\/label\s*>/gi)) {
-      if (attribute(label[1], "for") === id && textContent(label[2])) return true;
-    }
-  }
+  if (id && labelledIds.has(id)) return true;
   const before = source.slice(0, matchIndex);
   const openingLabel = before.lastIndexOf("<label");
   const closingLabel = before.lastIndexOf("</label>");
@@ -160,6 +156,10 @@ export function assertAccessibleHtml(html, route = "/") {
   if (!mainId) failures.push("the main landmark needs a stable id");
   const h1Count = [...source.matchAll(/<h1\b/gi)].length;
   if (h1Count < 1) failures.push("the page needs a page-level h1");
+  const labelledIds = new Set([...source.matchAll(/<label\b([^>]*)>([\s\S]*?)<\/label\s*>/gi)]
+    .filter((match) => textContent(match[2]))
+    .map((match) => attribute(match[1], "for"))
+    .filter(Boolean));
 
   for (const match of source.matchAll(/<img\b([^>]*)>/gi)) {
     if (attribute(match[1], "alt") === null) failures.push("an image is missing its alt attribute");
@@ -180,10 +180,13 @@ export function assertAccessibleHtml(html, route = "/") {
   for (const match of source.matchAll(/<(input|select|textarea)\b([^>]*)>/gi)) {
     const attributes = match[2];
     if (String(attribute(attributes, "type") || "").toLowerCase() === "hidden") continue;
-    if (!hasExplicitControlLabel(attributes, source, match.index, match[0])) failures.push("a form control has no associated label or accessible name");
+    if (!hasExplicitControlLabel(attributes, source, match.index, match[0], labelledIds)) failures.push("a form control has no associated label or accessible name");
   }
   for (const match of source.matchAll(/<iframe\b([^>]*)>/gi)) {
-    if (!hasAccessibleName(match[1], "", source)) failures.push("an iframe is missing a title or accessible name");
+    if (!attribute(match[1], "title")?.trim()) failures.push("an iframe needs a non-empty title");
+  }
+  for (const match of source.matchAll(/<iframe\b([^>]*)>/gi)) {
+    if (!attribute(match[1], "title")?.trim() && !hasAccessibleName(match[1], "", source)) failures.push("an iframe is missing a title or accessible name");
   }
   for (const tag of ["video", "audio"]) {
     for (const match of source.matchAll(new RegExp(`<${tag}\\b([^>]*)>([\\s\\S]*?)<\\/${tag}\\s*>`, "gi"))) {

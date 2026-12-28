@@ -1,5 +1,5 @@
 /**
- * EdgePress3D Creative Extensions (Zero WebGL2, 100% Code-Extensible):
+ * EdgePress3D Creative Extensions (Canvas 2D, 100% Code-Extensible):
  * 1. `custom:office-bear` — 零穿模高精度 3D 坐在电脑前办公的黑熊
  *    - 使用细分桌面（boxGrid）+ 精确几何间距 + 面部法线遮挡剔除（faceNormal/depthBias）彻底杜绝 360° 旋转穿模
  *    - 鼠标悬停注视、点击加速敲代码并迸发 3D 发光代码火花

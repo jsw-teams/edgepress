@@ -31,17 +31,15 @@ const enumAttributes = {
   variant: ["featured", "line", "spotlight"],
   depth: ["flat", "subtle", "medium", "deep", "floating"],
   tilt: ["none", "subtle", "medium", "strong"],
-  motion: ["none", "rise", "zoom", "flip", "slide-left", "slide-right", "float", "pulse", "orbit"],
+  motion: ["none", "fade", "rise", "zoom", "flip", "slide-left", "slide-right", "clip-curtain", "blur-focus", "unfold-3d", "float", "pulse", "orbit"],
   renderer: ["auto", "canvas", "layers"],
   animate: ["none", "hover", "sway", "breathe", "bounce"],
   motionTrigger: ["view", "scroll", "hover", "always"],
   parallax: ["none", "slow", "medium", "fast"],
-  preset: ["editorial-depth", "studio-showcase", "kinetic-grid", "minimal-3d", "glass-stage"],
   backdrop: ["none", "grid", "aurora", "stars", "mesh"],
   lighting: ["studio", "neon", "sunset", "arctic", "dramatic", "rim", "ambient"],
-  material: ["metallic", "glass", "hologram", "clay", "toon", "neon-wire"],
-  preset: ["showcase", "prism", "orbit"],
-  shape: ["torus-knot", "mobius", "icosahedron", "torus", "cube", "sphere", "crystal", "helix", "grid-wave", "orbit-rings"],
+  material: ["metallic", "glass", "hologram", "clay", "toon", "neon-wire", "liquid-chrome", "ceramic", "jade-sss", "iridescent", "frosted-glass", "wire-glow"],
+  shape: ["torus-knot", "mobius", "icosahedron", "torus", "cube", "sphere", "crystal", "helix", "grid-wave", "orbit-rings", "extrude", "lathe", "tube", "ribbon", "point-cloud"],
   trigger: ["click", "hover"]
 };
 const voidElements = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
@@ -171,11 +169,11 @@ const sceneAttributes = attributesFor([
   "id", "class", "title", "label", "description", "eyebrow", "layout", "align", "gap", "surface", "perspective", "height", "backdrop", "lighting", "interactive", ...spatialCommon
 ]);
 const layer3dAttributes = attributesFor([
-  "id", "class", "z", "align", "parallax", "motion", "motionDelay", "motionDuration"
+  "id", "class", "z", "align", "parallax", "scroll3d", "motion", "motionDelay", "motionDuration"
 ]);
 const object3dAttributes = attributesFor([
   "poster", "foreground", "renderer", "clip", "animate", "habitat", "greeting", "head", "paw", "belly", "ask", "reply", "more", "answer",
-  "id", "class", "preset", "shape", "src", "material", "lighting", "hud", "label", "caption", "wireframe", "spin", "interactive", "height", "scale", "speed", ...spatialCommon
+  "id", "class", "shape", "src", "material", "lighting", "hud", "label", "caption", "wireframe", "spin", "interactive", "height", "scale", "speed", ...spatialCommon
 ]);
 const flipcardAttributes = attributesFor([
   "id", "class", "title", "backTitle", "label", "eyebrow", "icon", "surface", "trigger", ...spatialCommon
@@ -482,12 +480,7 @@ function renderBuiltinBlock(name, context, options) {
     return `<div ${attributesHtml(attrs, name)} data-ep-layer3d="true" style="--ep-layer-z:${zVal}px">${Object.values(slots).join("")}</div>`;
   }
   if (name === "object3d") {
-    const presets = {
-      showcase: { shape: "torus-knot", material: "clay", lighting: "studio", speed: 45, hud: true },
-      prism: { shape: "crystal", material: "glass", lighting: "arctic", speed: 60 },
-      orbit: { shape: "orbit-rings", material: "metallic", lighting: "sunset", speed: 75 }
-    };
-    const object = { ...presets[attrs.preset], ...attrs };
+    const object = { ...attrs };
     const shape = object.shape || "icosahedron";
     const label = object.label || object.caption || `${ui.fallback} (${shape})`;
     const height = Number(object.height) || 300;

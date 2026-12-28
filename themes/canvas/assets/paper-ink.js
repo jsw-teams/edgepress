@@ -13,6 +13,21 @@ const action = (label, className) => Object.assign(document.createElement("butto
 });
 
 if (main) {
+  const article = main.querySelector(".ep-reading-column:has(.ep-post-meta), article:has(time[datetime])");
+  const articleTitle = article?.querySelector("h1");
+  if (articleTitle) articleTitle.style.viewTransitionName = "paper-article-title";
+
+  main.addEventListener("click", (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest?.("a[href]");
+    if (!link || !main.contains(link)) return;
+    let destination;
+    try { destination = new URL(link.href, location.href); } catch { return; }
+    if (destination.origin !== location.origin || (destination.pathname === location.pathname && destination.search === location.search)) return;
+    if (articleTitle) articleTitle.style.viewTransitionName = "none";
+    link.style.viewTransitionName = "paper-article-title";
+  });
+
   for (const index of main.querySelectorAll("#topics, #project-directory, #reading-paths")) {
     [...index.querySelectorAll(".ep-block--entry")].forEach((entry, i) => {
       const label = entry.querySelector(".ep-block__slot--eyebrow, .ep-entry-eyebrow") || entry.querySelector("h3");
@@ -41,7 +56,6 @@ if (main) {
   }
 
   let progress;
-  const article = main.querySelector(".ep-reading-column:has(.ep-post-meta), article:has(time[datetime])");
   if (article) {
     progress = document.createElement("progress");
     Object.assign(progress, { max: 100, value: 0, className: "paper-reading-progress" });
@@ -62,7 +76,7 @@ if (main) {
   top.addEventListener("click", () => {
     if (!main.hasAttribute("tabindex")) main.tabIndex = -1;
     main.focus({ preventScroll: true });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   });
   main.append(top);
 
@@ -81,6 +95,10 @@ if (main) {
   }
   let frame = 0;
   const requestSync = () => {
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.epDataSaver === "low") {
+      sync();
+      return;
+    }
     if (!frame) frame = requestAnimationFrame(() => { frame = 0; sync(); });
   };
   addEventListener("scroll", requestSync, { passive: true });

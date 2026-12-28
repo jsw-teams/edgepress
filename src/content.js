@@ -176,13 +176,49 @@ export function parseYaml(source) {
 }
 
 export function minifyCss(css) {
-  return String(css || "")
-    .replace(/\/\*(?!\!)[\s\S]*?\*\//g, "")
-    .replace(/\s+/g, " ")
-    // Binary + in CSS math requires whitespace on both sides.
-    .replace(/\s*([{};,>~])\s*/g, "$1")
-    // A space before :is(), :where(), :focus, etc. can be a descendant combinator.
-    .replace(/:\s+/g, ":")
-    .replace(/;}/g, "}")
-    .trim();
+  const source = String(css || "");
+  let output = "";
+  let pendingSpace = false;
+  for (let index = 0; index < source.length; index++) {
+    const char = source[index];
+    if (char === "'" || char === '"') {
+      if (pendingSpace && output && !/[{;,>~:]$/.test(output)) output += " ";
+      pendingSpace = false;
+      output += char;
+      const quote = char;
+      for (index++; index < source.length; index++) {
+        const quoted = source[index];
+        output += quoted;
+        if (quoted === "\\" && index + 1 < source.length) output += source[++index];
+        else if (quoted === quote) break;
+      }
+      continue;
+    }
+    if (char === "/" && source[index + 1] === "*") {
+      const end = source.indexOf("*/", index + 2);
+      const commentEnd = end < 0 ? source.length : end + 2;
+      const comment = source.slice(index, commentEnd);
+      if (comment.startsWith("/*!")) {
+        if (pendingSpace && output && !/[{;,>~:]$/.test(output)) output += " ";
+        output += comment;
+        pendingSpace = false;
+      } else pendingSpace = true;
+      index = commentEnd - 1;
+      continue;
+    }
+    if (/\s/.test(char)) {
+      pendingSpace = true;
+      continue;
+    }
+    if (/[{};,>~]/.test(char)) {
+      if (char === "}") output = output.replace(/;\s*$/, "");
+      output = output.replace(/\s+$/, "") + char;
+      pendingSpace = false;
+      continue;
+    }
+    if (pendingSpace && output && !/[{;,>~:]$/.test(output)) output += " ";
+    pendingSpace = false;
+    output += char;
+  }
+  return output.trim();
 }

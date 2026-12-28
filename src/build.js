@@ -834,11 +834,12 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     if (error.code !== "ENOENT") throw error;
     return "{}";
   });
-  const settings = JSON.parse(rawSettings.replace(/^\uFEFF/, ""));
+  const settings = parseSafeJson(rawSettings.replace(/^\uFEFF/, ""), "components.json");
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) throw new Error("Invalid components.json root object");
   if (settings.consentFile) {
-    if (!/^[a-z0-9_-]+\.json$/i.test(settings.consentFile)) throw new Error("Invalid consent file name");
+    if (typeof settings.consentFile !== "string" || !isSafeObjectKey(settings.consentFile) || !/^[a-z0-9_-]+\.json$/i.test(settings.consentFile)) throw new Error("Invalid consent file name");
     const consentSource = await readFile(join(cwd, settings.consentFile), "utf8");
-    settings.consent = JSON.parse(consentSource.replace(/^\uFEFF/, ""));
+    settings.consent = parseSafeJson(consentSource.replace(/^\uFEFF/, ""), "consent settings");
     delete settings.consentFile;
   }
   const merged = { ...config.components };
@@ -930,7 +931,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   let renderCache = {};
   if (config.build?.incremental !== false) {
     try {
-      renderCache = JSON.parse(await readFile(cacheFile, "utf8"));
+      renderCache = parseSafeJson(await readFile(cacheFile, "utf8"), "render cache");
     } catch {
       renderCache = {};
     }
@@ -963,7 +964,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
 
   const themeAssetManifestFile = join(cacheDir, "theme-assets.json");
   try {
-    const previous = JSON.parse(await readFile(themeAssetManifestFile, "utf8"));
+    const previous = parseSafeJson(await readFile(themeAssetManifestFile, "utf8"), "theme asset manifest");
     for (const name of Array.isArray(previous) ? previous : []) {
       if (typeof name === "string" && !name.split(/[\\/]/).some((part) => !part || part === "." || part === "..")) {
         const stale = resolve(assetsOutDir, name);
@@ -1125,7 +1126,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const override = getOverride(file);
     const raw = override?.raw ?? rawDocs.get(resolve(file))?.raw ?? await readFile(file, "utf8");
     const { data, body } = parseFrontmatter(raw);
-    const hash = sha256(`${engineStamp}\0${theme.stamp}\0${siteComponents.stamp}\0${dataDigest}\0${renderConfigDigest}\0${raw}`);
+    const cacheLanguage = String(data.lang || config.site.language || "en");
+    const hash = sha256(`${engineStamp}\0${theme.stamp}\0${siteComponents.stamp}\0${dataDigest}\0${renderConfigDigest}\0${kind}\0${cacheLanguage}\0${config.build?.minifyCss !== false}\0${raw}`);
     let parsed = renderCache[hash];
     if (!parsed || (parsed.docIndexDigest && parsed.docIndexDigest !== docIndexDigest)) {
       let usesDocumentIndex = false;
@@ -1197,8 +1199,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       title: parsed.data.title || slug,
       date,
       dateLabel: formatDate(date, language),
-      category: parsed.data.category || "技术",
-      status: parsed.data.status || "已发布",
+      category: parsed.data.category || "General",
+      status: parsed.data.status || "Published",
       tags,
       tagsHtml: displayTags.map((t) => `<span class="ep-badge ep-badge--neutral">${escapeHtml(t)}</span>`).join(""),
       summary: parsed.excerpt,
@@ -1255,7 +1257,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const runtimeOut = assetsOutDir;
   const runtimeManifestFile = join(cacheDir, "runtime-assets.json");
   try {
-    const previous = JSON.parse(await readFile(runtimeManifestFile, "utf8"));
+    const previous = parseSafeJson(await readFile(runtimeManifestFile, "utf8"), "runtime asset manifest");
     for (const name of Array.isArray(previous) ? previous : []) {
       if (typeof name === "string" && basename(name) === name) await rm(join(runtimeOut, name), { force: true });
     }
@@ -1333,6 +1335,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     }
     runtimeUrls.spatial = await writeRuntime("spatial", spatialPlugin.runtimeScript);
     runtimeUrls.spatialCss = await writeRuntime("spatial", spatialPlugin.runtimeStylesheet, "css");
+    runtimeUrls.motion = await writeRuntime("motion", new URL("./components/motion/motion.js", import.meta.url));
   }
   if (consentEnabled) {
     runtimeUrls.consent = await writeRuntime("consent", consentPlugin.runtimeScript);
@@ -1352,7 +1355,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     runtimeUrls.dataSaverCss = await writeRuntime("data-saver", dataSaverPlugin.runtimeStylesheet, "css");
   }
   const activeRuntimeAssets = new Set(runtimeAssets);
-  const builtInComponentAsset = /^(?:ep-icons\.[a-f0-9]{12}\.svg|ep-(?:tabler-icons\.[a-f0-9]{64}|search|consent|toc|sound|data-saver|data-saver-bootstrap|primitives|spatial)\.[a-f0-9]{12,64}\.(?:js|css))$/;
+  const builtInComponentAsset = /^(?:ep-icons\.[a-f0-9]{12}\.svg|ep-(?:tabler-icons\.[a-f0-9]{64}|search|consent|toc|sound|data-saver|data-saver-bootstrap|primitives|spatial|motion)\.[a-f0-9]{12,64}\.(?:js|css))$/;
   try {
     for (const entry of await readdir(runtimeOut, { withFileTypes: true })) {
       if (entry.isFile() && builtInComponentAsset.test(entry.name) && !activeRuntimeAssets.has(entry.name)) {
@@ -1617,6 +1620,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       if (runtimeUrls.glb && glbMarker.test(html)) componentRuntimeTags.push(`<script defer src="${runtimeUrls.glb}"></script>`);
       if (mascot) componentRuntimeTags.push(`<script defer src="${runtimeUrls.mascot}"></script>`);
       componentRuntimeTags.push(`<script defer src="${compact ? runtimeUrls.solid : planes ? runtimeUrls.planes : lightweight ? runtimeUrls.surfaces : hostOnly ? runtimeUrls.host : runtimeUrls.spatial}"></script>`);
+      componentRuntimeTags.push(`<script defer src="${runtimeUrls.motion}"></script>`);
     }
     if (siteSearchEnabled) {
       const searchPageConfig = searchPlugin.pageConfig(language, defaultLanguage);
@@ -1830,7 +1834,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const indexFor = (docs) => docs.map((doc) => ({ title: doc.title, url: doc.url, date: doc.date, category: doc.category, tags: doc.tags, summary: doc.summary }));
   const writeFeed = async (language, localizedPosts, target) => {
     const rssItems = localizedPosts.slice(0, 20).map((post) =>
-      `<item><title>${escapeHtml(post.title)}</title><link>${escapeHtml(absoluteSiteUrl(post.url))}</link><guid>${escapeHtml(absoluteSiteUrl(post.url))}</guid><description>${escapeHtml(post.summary)}</description><pubDate>${new Date(post.date).toUTCString()}</pubDate></item>`
+      `<item><title>${escapeHtml(post.title)}</title><link>${escapeHtml(absoluteSiteUrl(post.url))}</link><guid>${escapeHtml(absoluteSiteUrl(post.url))}</guid><description>${escapeHtml(post.summary)}</description>${Number.isFinite(new Date(post.date).getTime()) ? `<pubDate>${new Date(post.date).toUTCString()}</pubDate>` : ""}</item>`
     ).join("");
     const rss = `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>${escapeHtml(config.site.title)}</title><link>${escapeHtml(absoluteSiteUrl("/"))}</link><description>${escapeHtml(config.site.description)}</description><language>${escapeHtml(language)}</language>${rssItems}</channel></rss>`;
     await mkdir(dirname(target), { recursive: true });
@@ -1906,7 +1910,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   }
 
   if (llmsEnabled) {
-    const summarize = (doc) => `- [${String(doc.title || "Page").replace(/[\r\n\[\]]/g, " ").trim()}](${escapeHtml(absoluteSiteUrl(doc.url) || doc.url)})${doc.summary ? `: ${String(doc.summary).replace(/[\r\n]+/g, " ").trim()}` : ""}`;
+    const summarize = (doc) => `- [${String(doc.title || "Page").replace(/[\r\n\[\]]/g, " ").trim()}](${absoluteSiteUrl(doc.url) || doc.url})${doc.summary ? `: ${String(doc.summary).replace(/[\r\n]+/g, " ").trim()}` : ""}`;
     const llmsPages = [...pages.filter((page) => !page.archive), ...posts, ...generatedPages];
     const llms = [
       `# ${String(config.site?.title || "Site").replace(/[\r\n]+/g, " ").trim()}`,

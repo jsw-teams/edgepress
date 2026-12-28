@@ -8,6 +8,7 @@ import { buildSite } from "../src/build.js";
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), "edgepress-compose-"));
   t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "package.json"), '{"type":"module"}');
   const contentDir = join(root, "content");
   const outputDir = join(root, "dist");
   const themesDir = join(root, "themes");

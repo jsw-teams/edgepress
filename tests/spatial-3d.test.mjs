@@ -155,13 +155,13 @@ test("Canvas ships Office Bear 3D extension, font-size zoom controls, and screen
   }
 });
 
-test("object presets allow explicit overrides and reject unknown names", () => {
-  const { html } = renderMarkdown('{% object3d preset="showcase" shape="cube" hud=false speed=0 /%}');
+test("object illustrations have no built-in presets or default HUD controls", () => {
+  const { html } = renderMarkdown('{% object3d shape="cube" material="clay" speed=0 /%}');
   assert.match(html, /data-ep-shape="cube"/);
   assert.match(html, /data-ep-material="clay"/);
   assert.match(html, /data-ep-speed="0"/);
   assert.doesNotMatch(html, /data-ep-3d-hud/);
-  assert.throws(() => renderMarkdown('{% object3d preset="missing" /%}'));
+  assert.doesNotMatch(html, /data-ep-preset/);
 });
 
 test("software renderer imports indexed and non-indexed triangle buffers without Three.js", async () => {
@@ -183,6 +183,66 @@ test("software renderer imports indexed and non-indexed triangle buffers without
   assert.throws(() => fromBufferGeometry({ attributes, index: { count: 3, getX: () => 9 } }), /Invalid triangle/);
 });
 
+test("Canvas spatial API exposes procedural MatCaps, swept geometry, point morphs, and scene groups", async () => {
+  const { runInNewContext } = await import("node:vm");
+  const source = await readFile(new URL("../src/components/spatial/manager.js", import.meta.url), "utf8");
+  const window = {};
+  const document = {
+    readyState: "loading", querySelector() { return null; }, addEventListener() {},
+    documentElement: { dataset: {}, style: { setProperty() {} }, getAttribute() {} }
+  };
+  runInNewContext(source, { window, document, getComputedStyle: () => ({ getPropertyValue: () => "" }) });
+  const api = window.EdgePress3D;
+  const names = Array.from(api.listMatCaps());
+  assert.deepEqual(names, ["liquid-chrome", "ceramic", "jade-sss", "iridescent", "frosted-glass", "toon", "wire-glow"]);
+  for (const name of names) {
+    const matcap = api.getMatCap(name);
+    assert.equal(matcap.width, 128);
+    assert.equal(matcap.height, 128);
+    assert.equal(matcap.data.length, 128 * 128 * 4);
+  }
+  for (const geometry of [api.Primitives.extrude(), api.Primitives.lathe([[.2,-.5],[.4,.5]],12), api.Primitives.tube(), api.Primitives.ribbon()]) {
+    assert.ok(geometry.vertices.length >= 6);
+    assert.ok(geometry.faces.length > 0);
+    assert.ok(geometry.vertices.flat().every(Number.isFinite));
+  }
+  assert.throws(() => api.Primitives.extrude([[0,0],[1,1],[2,2]]), /enclose an area/);
+  const cloud = api.Primitives.pointCloud([[0,0,0],[1,0,0]], [[1,1,0],[0,1,0]], 0.1);
+  assert.equal(cloud.autoMorph, true);
+  const before = cloud.vertices[0].slice();
+  cloud.morphProgress = 1;
+  cloud.updateVertices(cloud.vertices, cloud.baseVertices, 0.2);
+  assert.equal(cloud.kind, "point-cloud");
+  assert.notDeepEqual(Array.from(cloud.vertices[0]), before);
+  assert.ok(api.curlNoise3(.2,.4,.6,.8).every(Number.isFinite));
+  const ribbon = new api.VerletRibbon();
+  const ribbonBefore = ribbon.geometry.vertices.map(point => point.slice());
+  ribbon.step(1 / 60);
+  assert.equal(ribbon.mesh.geometry, ribbon.geometry);
+  assert.notDeepEqual(Array.from(ribbon.geometry.vertices[3]), ribbonBefore[3]);
+
+  const ctx = {
+    canvas: { width: 120, height: 120 }, setTransform() {}, clearRect() {}, save() {}, resetTransform() {}, restore() {},
+    createImageData: (width,height) => ({width,height,data:new Uint8ClampedArray(width*height*4)}),
+    putImageData(image) { this.image=image; }
+  };
+  const renderer = new api.SoftwareRenderer({clientWidth:120,clientHeight:120,getContext:()=>ctx},{groundShadow:false});
+  const scene = new api.Scene(); scene.pickRegions=true;
+  const group = new api.Group(); group.position=[.45,0,0];
+  const mesh = new api.Mesh(api.Primitives.box(.8,.8,.8),new api.Material({type:"clay",color:[30,160,90]}));
+  mesh.userData.region=9; group.add(mesh); scene.add(group);
+  renderer.render(scene,new api.PerspectiveCamera({distance:4}));
+  const hits=renderer.depthPass.hits, positions=[];
+  for(let i=0;i<hits.length;i++) if(hits[i]===9) positions.push(i%renderer.width);
+  assert.ok(positions.length>0);
+  assert.ok(positions.reduce((sum,value)=>sum+value,0)/positions.length>renderer.width*.52);
+  const shadowRenderer = new api.SoftwareRenderer({clientWidth:120,clientHeight:120,getContext:()=>ctx});
+  shadowRenderer.render(scene,new api.PerspectiveCamera({distance:4}));
+  assert.equal(Object.prototype.toString.call(shadowRenderer.depthPass.shadowMask), "[object Float32Array]");
+  assert.ok(shadowRenderer.depthPass.shadowIndices.length>0);
+  assert.equal(shadowRenderer.depthPass.frameBuffer.length, 120*120);
+});
+
 test("production CSS retains valid math for layered transforms", () => {
   const css = minifyCss(".item { transform: rotateX(calc(var(--rx) + var(--scroll))) }");
   assert.ok(css.includes("var(--rx) + var(--scroll)"));
@@ -191,7 +251,7 @@ test("production CSS retains valid math for layered transforms", () => {
 test("solid triangles intersect per pixel and do not depend on submission order", async () => {
   const { runInNewContext } = await import("node:vm");
   const source = await readFile(new URL("../src/components/spatial/manager.js", import.meta.url), "utf8");
-  const window = {};
+  const window = { devicePixelRatio: 1.5 };
   const document = {
     readyState: "loading", querySelector() { return null; }, addEventListener() {},
     documentElement: { dataset: {}, style: { setProperty() {} }, getAttribute() {} }

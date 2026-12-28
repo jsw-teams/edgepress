@@ -26,6 +26,7 @@ test("theme helper, highlight, and lifecycle hooks run during a static build", a
   const outputDir = join(root, "dist");
   const cacheDir = join(root, ".edgepress");
   try {
+    await writeFile(join(root, "package.json"), '{"type":"module"}');
     await mkdir(join(pagesDir, "home"), { recursive: true });
     await cp(resolve(process.cwd(), "themes/canvas"), join(themesDir, "canvas"), { recursive: true });
     await mkdir(join(customDir, "layouts"), { recursive: true });
@@ -107,6 +108,7 @@ test("theme block templates, site data, section slots, defaults, and per-page la
   const customDir = join(themesDir, "custom");
   const outputDir = join(root, "dist");
   try {
+    await writeFile(join(root, "package.json"), '{"type":"module"}');
     await mkdir(join(pagesDir, "showcase"), { recursive: true });
     await mkdir(join(pagesDir, "archive"), { recursive: true });
     await mkdir(join(contentDir, "data"), { recursive: true });
@@ -141,6 +143,7 @@ test("site components register EdgePress tags, helpers, filters, generators, rou
   const themesDir = join(root, "themes");
   const outputDir = join(root, "dist");
   try {
+    await writeFile(join(root, "package.json"), '{"type":"module"}');
     await mkdir(join(pagesDir, "home"), { recursive: true });
     await mkdir(join(root, "components"), { recursive: true });
     await cp(resolve(process.cwd(), "themes/canvas"), join(themesDir, "canvas"), { recursive: true });

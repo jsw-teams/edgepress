@@ -1,5 +1,5 @@
 /* ==========================================================================
-   EdgePress Spatial 3D — WebGL2 and Canvas, Borderless 3D Stage & Composable Motion
+   EdgePress Spatial 3D — Canvas, Borderless 3D Stage & Composable Motion
    - Zero `overflow: hidden` on 3D stages so rotated/extruded layers never clip.
    - Scroll and pointer displacement use independent 2D offsets.
    - Clean, general-purpose styling suitable for blogs, docs, portfolios & apps.
@@ -154,18 +154,26 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
 /* @start-scene */
 /* 5. Entrance & Continuous Kinetic Motion (applied cleanly without clipping) */
 [data-ep-motion]:not([data-ep-motion="none"]) {
-  transition-property: opacity, transform, box-shadow;
+  transition-property: opacity, transform, box-shadow, filter, clip-path;
   transition-duration: var(--ep-motion-duration);
   transition-timing-function: var(--ep-motion-ease);
 }
 
+[data-ep-motion="fade"]:not(.is-inview),
 [data-ep-motion="rise"]:not(.is-inview),
 [data-ep-motion="zoom"]:not(.is-inview),
 [data-ep-motion="flip"]:not(.is-inview),
 [data-ep-motion="slide-left"]:not(.is-inview),
-[data-ep-motion="slide-right"]:not(.is-inview) {
+[data-ep-motion="slide-right"]:not(.is-inview),
+[data-ep-motion="clip-curtain"]:not(.is-inview),
+[data-ep-motion="blur-focus"]:not(.is-inview),
+[data-ep-motion="unfold-3d"]:not(.is-inview) {
   opacity: 0;
 }
+
+[data-ep-motion="clip-curtain"]:not(.is-inview) { clip-path: inset(0 0 100%); }
+[data-ep-motion="blur-focus"]:not(.is-inview) { filter: blur(12px); transform: translateY(12px) scale(.985); }
+[data-ep-motion="unfold-3d"]:not(.is-inview) { transform: perspective(1200px) rotateX(-12deg) translateY(16px); transform-origin: top center; }
 
 [data-ep-motion="rise"]:not(.is-inview) {
   transform: translateY(22px);
@@ -198,6 +206,16 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
 @keyframes ep-spatial-pulse {
   0%, 100% { filter: drop-shadow(0 8px 18px color-mix(in srgb, var(--ep-color-brand) 16%, transparent)); }
   50% { filter: drop-shadow(0 16px 32px color-mix(in srgb, var(--ep-color-brand) 34%, transparent)); }
+}
+
+@property --ep-scroll-p { syntax: "<number>"; inherits: false; initial-value: 0; }
+@keyframes ep-motion-scroll-progress { from { --ep-scroll-p: 0; } to { --ep-scroll-p: 1; } }
+@supports (animation-timeline: view()) {
+  [data-ep-scroll-linked="true"] {
+    animation: ep-motion-scroll-progress linear both;
+    animation-timeline: view();
+    animation-range: entry 0% exit 100%;
+  }
 }
 
 /* 6. Open Borderless 3D Scene Stage (ZERO overflow:hidden, ZERO rigid 2D border) */
@@ -648,6 +666,8 @@ html[data-ep-nav-3d="true"] .ep-header .ep-depth-surface:is(:focus-visible,.is-t
 }
 .ep-home-layout .ep-spatial-hero .ep-scene__stage {
   transform: none;
+  perspective: var(--ep-3d-perspective, 1200px);
+  transform-style: preserve-3d;
   align-items: center;
   gap: 0;
   padding-block: .5rem;
@@ -669,8 +689,9 @@ html[data-ep-nav-3d="true"] .ep-header .ep-depth-surface:is(:focus-visible,.is-t
   letter-spacing: -.055em;
   max-inline-size: 12ch;
   text-wrap: balance;
-  transform: none;
+  transform: translateZ(30px) scale(var(--ep-scroll-scale, 1));
   transform-origin: left center;
+  will-change: transform;
   text-shadow: 0 .035em color-mix(in srgb,var(--ep-tone) 22%, transparent), 0 .19em .48em color-mix(in srgb,var(--ep-tone) 17%, transparent);
 }
 .ep-home-layout .ep-spatial-hero :lang(zh) h1 { line-height: 1.15; letter-spacing: -.035em; }
@@ -733,7 +754,7 @@ html[data-ep-nav-3d="true"] .ep-header .ep-depth-surface:is(:focus-visible,.is-t
 }
 @media (max-width: 51.99rem) {
   .ep-home-layout .ep-spatial-hero .ep-object3d__viewport { block-size: min(84vw,24rem); }
-  .ep-home-layout .ep-spatial-hero .ep-block--layer3d h1 { font-size: clamp(2.5rem,10vw,4rem); transform: none; }
+  .ep-home-layout .ep-spatial-hero .ep-block--layer3d h1 { font-size: clamp(2.5rem,10vw,4rem); }
   .ep-home-layout .ep-spatial-hero .ep-scene__stage { grid-template-columns: minmax(0,1fr); }
   .ep-home-layout .ep-spatial-hero::before { inset: 0; }
 }
@@ -748,6 +769,9 @@ html[data-ep-nav-3d="true"] .ep-header .ep-depth-surface:is(:focus-visible,.is-t
 .ep-home-layout .ep-scene__stage > .ep-block__slot--body,
 .ep-home-layout .ep-block--layer3d, .ep-home-layout .ep-block__slot { min-inline-size: 0; }
 .ep-home-layout .ep-block--layer3d pre { max-inline-size: 100%; overflow-x: auto; }
+@media (prefers-reduced-motion: reduce) {
+  .ep-home-layout .ep-spatial-hero .ep-block--layer3d h1 { transform: none; will-change: auto; }
+}
 @media (max-width: 51.99rem) {
   .ep-home-layout .ep-scene__stage > .ep-block__slot--body { grid-template-columns: minmax(0,1fr); }
   .ep-home-layout .ep-block--layer3d { transform: none; }

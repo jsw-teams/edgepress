@@ -12,6 +12,12 @@ test("the static page accessibility gate reports missing language, landmarks, al
   assert.throws(() => assertAccessibleHtml(html, "/broken/"), /lang attribute[\s\S]*main landmark[\s\S]*image is missing its alt[\s\S]*unnamed <a>[\s\S]*unnamed <button>[\s\S]*form control/);
 });
 
+test("the static page accessibility gate requires iframe titles", () => {
+  const html = `<!doctype html><html lang="en"><body><main id="main-content"><h1>Page</h1><label for="query">Search</label><input id="query"><iframe title="Map" src="/map/"></iframe></main></body></html>`;
+  assert.doesNotThrow(() => assertAccessibleHtml(html));
+  assert.throws(() => assertAccessibleHtml(html.replace('title="Map" ', "")), /iframe needs a non-empty title/);
+});
+
 test("the design token gate checks readable foreground, code, and focus colors", () => {
   const tokens = {
     "--ep-color-brand": "#315f4a",

@@ -37,10 +37,10 @@ jobs:
       integrity: ${{ steps.pack.outputs.integrity }}
       version: ${{ steps.pack.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -69,7 +69,7 @@ jobs:
           await writeFile(join(root, 'publication.json'), JSON.stringify({ name: pkg.name, version: pkg.version, filename: archive.filename, integrity, commit: process.env.GITHUB_SHA }));
           await appendFile(process.env.GITHUB_OUTPUT, `filename=${archive.filename}\nintegrity=${integrity}\nversion=${pkg.version}\n`);
           NODE
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: edgepress-verified-package-${{ github.sha }}
           path: |
@@ -86,17 +86,17 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - name: Install npm with trusted publishing support
         run: npm install --global 'npm@^11.15.0' --ignore-scripts --no-audit --no-fund
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: edgepress-verified-package-${{ github.sha }}
           path: ${{ runner.temp }}/verified-package
@@ -170,10 +170,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: edgepress-verified-package-${{ github.sha }}
           path: ${{ runner.temp }}/verified-package

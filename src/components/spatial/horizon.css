@@ -11,6 +11,12 @@ html[data-ep-horizon][data-theme-mode="dark"] {
   --coast-sea:#285774; --coast-far:#646480; --coast-mid:#3c4a6e;
   --coast-ink:#1d334e; --coast-dark:#101f38;
 }
+html[data-ep-horizon][data-theme-mode="light"] {
+  color-scheme:light; --coast-paper:#fdf9f0; --coast-sand:#f5e2be; --coast-start:#a5dcd9;
+  --coast-sky:#fff5d8; --coast-sun:#ffac60; --coast-glow:#ffe8a0;
+  --coast-sea:#67bdb7; --coast-far:#bed6c2; --coast-mid:#8abbb0;
+  --coast-ink:#42898a; --coast-dark:#1f595e;
+}
 @media(prefers-color-scheme:dark) {
   html[data-ep-horizon]:not([data-theme-mode="light"]) {
     color-scheme:dark; --coast-paper:#101b27; --coast-sand:#1b303a; --coast-start:#102040;

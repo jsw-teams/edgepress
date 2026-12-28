@@ -8,3 +8,8 @@ test("CSS compaction preserves whitespace before a descendant pseudo-class", () 
   assert.equal(minifyCss(".toolbar:hover > summary { color: green; }"), ".toolbar:hover>summary{color:green}");
   assert.equal(minifyCss(".toolbar :where(.icon)::before { content: ''; }"), ".toolbar :where(.icon)::before{content:''}");
 });
+
+test("CSS compaction preserves string contents and escaped quotes", () => {
+  const input = `.badge::before { content: "a  b \\"c\\" /* text */"; }`;
+  assert.equal(minifyCss(input), `.badge::before{content:"a  b \\"c\\" /* text */"}`);
+});
