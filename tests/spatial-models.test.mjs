@@ -88,6 +88,17 @@ url: /${name}/
 ---
 {% object3d ${attrs} spin=false /%}`);
     }
+    await mkdir(join(dir,"content/pages/choreographed"),{recursive:true});
+    await writeFile(join(dir,"content/pages/choreographed/en.md"),`---
+title: Choreographed
+lang: en
+url: /choreographed/
+---
+{% scene id="hero" layout="split" %}
+{% layer3d z=32 scroll3d=true motion="rise" %}
+{% object3d shape="custom:desk" spin=false /%}
+{% /layer3d %}
+{% /scene %}`);
     await buildSite({site:{title:"Sample",language:"en",url:"https://example.org"},
       theme:{name:"canvas",spatial:{ambient:false}},
       build:{staticDir:"static",spatialByPage:true,solidScenes:["desk"]}},dir);
@@ -98,6 +109,8 @@ url: /${name}/
     const script = (await page("desk")).match(/ep-solid[.]\w+[.]js/)?.[0];
     assert.ok(script);
     assert.doesNotMatch(await readFile(join(dir,"dist/assets",script),"utf8"),/ep-world-canvas|ep-foley|mountThree/);
+    assert.match(await page("choreographed"),/ep-spatial[.]\w+[.]js/);
+    assert.doesNotMatch(await page("choreographed"),/ep-solid[.]\w+[.]js/);
   } finally { await rm(dir,{recursive:true,force:true}); }
 });
 

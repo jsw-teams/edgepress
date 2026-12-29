@@ -354,3 +354,29 @@ figcaption, .ep-post-meta, .ep-post-summary { color: var(--ep-color-muted); }
   inline-size: 100%;
   justify-content: space-between;
 }
+
+/* Kinetic editorial headings use a shared name for same-origin navigation. */
+@view-transition { navigation: auto; }
+.ep-kinetic-header { perspective: 1200px; perspective-origin: 12% 50%; transform-style: preserve-3d; }
+.ep-kinetic-header h1 {
+  translate: 0 0 34px;
+  transform-style: preserve-3d;
+  text-shadow: 0 1px 0 color-mix(in srgb, var(--ep-color-text) 12%, transparent), 0 14px 34px color-mix(in srgb, var(--ep-color-brand) 12%, transparent);
+  view-transition-name: ep-page-title;
+}
+@supports (animation-timeline: view()) {
+  .ep-kinetic-header h1 {
+    animation: ep-kinetic-title-depth linear both;
+    animation-timeline: view(block);
+    animation-range: entry 5% exit 55%;
+  }
+  @keyframes ep-kinetic-title-depth {
+    from { translate: 0 0 48px; scale: .985; }
+    to { translate: 0 0 -20px; scale: 1; }
+  }
+}
+::view-transition-old(ep-page-title), ::view-transition-new(ep-page-title) { animation-duration: 420ms; }
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+  .ep-kinetic-header h1 { animation: none; translate: none; scale: 1; text-shadow: none; }
+}

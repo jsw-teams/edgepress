@@ -1613,7 +1613,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       const compact = runtimeUrls.solid && !mascot && !spatialPageConfig.ambient && shapes.length &&
         shapes.length === (html.match(/data-ep-object3d=/g) || []).length &&
         shapes.every(name => config.build.solidScenes.includes(name)) &&
-        !/data-ep-(?:flipcard|carousel3d|cube3d|behavior|hud|wireframe|src|animate)=/.test(html);
+        !/data-ep-(?:flipcard|carousel3d|cube3d|behavior|hud|wireframe|src|animate|motion|layer3d|scroll3d)=/.test(html);
       const css = compact ? runtimeUrls.solidCss : lightweight ? runtimeUrls.surfacesCss :
         mascot && !/data-ep-(?:flipcard|carousel3d|cube3d)=/.test(html) ? runtimeUrls.mascotCss : runtimeUrls.spatialCss;
       componentHeadTags.push(`<link rel="stylesheet" href="${css}">`);
