@@ -331,7 +331,7 @@ test("solid triangles intersect per pixel and do not depend on submission order"
   scene.movingParts = [ball];
   ball.visible = false;
   renderer.render(scene,camera);
-  const center = 118*ctx.image.width+120;
+  const center = Math.floor(ctx.image.height/2)*ctx.image.width+Math.floor(ctx.image.width/2);
   assert.equal(ctx.image.data[(center-20)*4],240);
   assert.equal(ctx.image.data[(center+20)*4+1],210);
   assert.equal(renderer.depthPass.hits[0],0);
