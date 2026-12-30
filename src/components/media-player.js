@@ -114,24 +114,41 @@
       if (media.muted) volume.value = "0";
       else volume.value = String(media.volume);
     };
+    const activateDeferredMedia = (target = media) => {
+      let changed = false;
+      for (const element of [target, ...target.querySelectorAll("source")]) {
+        for (const [attribute, name] of [["src", "epMediaSrc"], ["poster", "epMediaPoster"]]) {
+          if (element.dataset[name] && !element.hasAttribute(attribute)) {
+            element.setAttribute(attribute, element.dataset[name]);
+            changed = true;
+          }
+        }
+      }
+      if (!changed) return;
+      target.dataset.epMediaLoaded = "";
+      delete target.dataset.epMediaDeferred;
+      delete target.dataset.epMediaError;
+      if (target.nextElementSibling?.matches?.(".ep-media-placeholder")) target.nextElementSibling.remove();
+      target.load();
+    };
     const onPlay = () => {
       if (activeMedia && activeMedia !== media) activeMedia.pause();
       activeMedia = media; status.textContent = ""; retry.hidden = true; sync();
     };
     const onError = () => { status.textContent = labels.failed; retry.hidden = false; sync(); };
     play.addEventListener("click", () => {
-      if (media.paused) { status.textContent = labels.loading; void media.play().catch(() => { status.textContent = labels.failed; retry.hidden = false; }); }
+      if (media.paused) { activateDeferredMedia(); status.textContent = labels.loading; void media.play().catch(() => { status.textContent = labels.failed; retry.hidden = false; }); }
       else media.pause();
     });
     const selectTrack = (delta) => {
       const index = playlist.indexOf(media);
       const destination = playlist[index + delta];
-      if (destination) void destination.play().catch(() => {});
+      if (destination) { activateDeferredMedia(destination); void destination.play().catch(() => {}); }
     };
     previous.addEventListener("click", () => selectTrack(-1));
     next.addEventListener("click", () => selectTrack(1));
     repeat.addEventListener("click", () => { media.loop = !media.loop; sync(); });
-    retry.addEventListener("click", () => { status.textContent = labels.retrying; retry.hidden = true; media.load(); void media.play().catch(() => { status.textContent = labels.failed; retry.hidden = false; }); });
+    retry.addEventListener("click", () => { status.textContent = labels.retrying; retry.hidden = true; activateDeferredMedia(); media.load(); void media.play().catch(() => { status.textContent = labels.failed; retry.hidden = false; }); });
     seek.addEventListener("input", () => { if (!seek.disabled) media.currentTime = Number(seek.value); });
     mute.addEventListener("click", () => { media.muted = !media.muted; sync(); });
     volume.addEventListener("input", () => { media.volume = Number(volume.value); media.muted = media.volume === 0; sync(); });
