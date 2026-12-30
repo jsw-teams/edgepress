@@ -1,10 +1,10 @@
 {
   "name": "edgepress",
-  "version": "2026.12.51",
+  "version": "2026.12.52",
   "description": "Markdown-first static site builder with composable responsive layouts and reusable themes.",
   "repository": {
     "type": "git",
-    "url": "https://cnb.cool/jsw-teams/edgepress"
+    "url": "https://github.com/jsw-teams/edgepress"
   },
   "license": "MIT",
   "type": "module",

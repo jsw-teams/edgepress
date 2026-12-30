@@ -20,6 +20,7 @@ export function createProjectFilmBlocks() {
       attributes: {
         id: { type: "string", required: true, matches: /^[a-z0-9]+(?:-[a-z0-9]+)*$/ },
         caption: { type: "enum", values: Object.keys(captionLocales), default: "en" },
+        player: { type: "enum", values: ["custom", "native", "minimal"], default: "custom" },
         title: { type: "string", required: true },
         description: { type: "string", required: true }
       },
@@ -27,7 +28,7 @@ export function createProjectFilmBlocks() {
         const locale = captionLocales[attrs.caption] || captionLocales.en;
         const title = escapeHtml(attrs.title);
         const id = attrs.id;
-        return `<figure class="project-film"><h3>${title}</h3><video controls preload="none" poster="/videos/${id}-poster.jpg" aria-label="${title}"><source src="/videos/${id}.mp4" type="video/mp4"><track kind="captions" src="/videos/${id}.${attrs.caption}.vtt" srclang="${locale.language}" label="${escapeHtml(locale.label)}" default></video><figcaption>${escapeHtml(attrs.description)}</figcaption></figure>`;
+        return `<figure class="project-film"><h3>${title}</h3><video data-ep-essential data-ep-player="true" data-ep-player-mode="${escapeHtml(attrs.player || "custom")}" controls preload="none" poster="/videos/${id}-poster.jpg" aria-label="${title}"><source src="/videos/${id}.mp4" type="video/mp4"><track kind="captions" src="/videos/${id}.${attrs.caption}.vtt" srclang="${locale.language}" label="${escapeHtml(locale.label)}" default></video><figcaption>${escapeHtml(attrs.description)}</figcaption></figure>`;
       }
     }
   };

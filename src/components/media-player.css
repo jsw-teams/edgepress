@@ -1,0 +1,16 @@
+.ep-media-controls { display: grid; gap: .6rem; margin-block-start: .65rem; padding: .75rem; border: 1px solid var(--ep-color-border); border-radius: var(--ep-design-radius, .35rem); color: var(--ep-color-text); background: var(--ep-color-surface); }
+.ep-media-transport { display: grid; grid-template-columns: auto auto auto minmax(3rem,1fr) auto auto; align-items: center; gap: .65rem; }
+.ep-media-options { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.ep-media-control { display: inline-flex; align-items: center; justify-content: center; min-block-size: 2.55rem; min-inline-size: 2.55rem; padding: .35rem .6rem; border: 1px solid var(--ep-color-border-strong); border-radius: var(--ep-design-radius, .35rem); color: var(--ep-color-text); background: var(--ep-color-surface); text-decoration: none; }
+.ep-media-control:hover { color: var(--ep-color-text); background: var(--ep-color-surface-muted); }
+.ep-media-play { font-size: 1.05rem; }
+.ep-media-time { font: .82rem/1.4 var(--ep-font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ep-media-seek { inline-size: 100%; min-inline-size: 2rem; accent-color: var(--ep-color-brand); }
+.ep-media-volume { inline-size: 7rem; accent-color: var(--ep-color-brand); }
+.ep-media-speed-label { display: inline-flex; align-items: center; gap: .35rem; font-size: .82rem; }
+.ep-media-speed { min-block-size: 2.4rem; padding-inline: .4rem; color: var(--ep-color-text); border: 1px solid var(--ep-color-border-strong); background: var(--ep-color-surface); }
+.ep-media-status { min-block-size: 1.2em; color: var(--ep-color-muted); font-size: .84rem; }
+.ep-media-retry { justify-self: start; }
+.ep-media-controls--minimal .ep-media-options > :not(:first-child) { display: none; }
+.ep-media-controls button:focus-visible,.ep-media-controls a:focus-visible,.ep-media-controls input:focus-visible,.ep-media-controls select:focus-visible { outline: 3px solid var(--ep-color-focus); outline-offset: 2px; }
+@media (max-width: 520px) { .ep-media-transport { grid-template-columns: auto auto minmax(2rem,1fr) auto auto; gap: .4rem; } .ep-media-transport > .ep-media-time:first-of-type { display: none; } .ep-media-volume { inline-size: 5rem; } }

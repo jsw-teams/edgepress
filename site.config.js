@@ -23,6 +23,7 @@ export default {
     { label: "首页", url: "/" },
     { label: "组件开发", url: "/pages/component-guide/" },
     { label: "文章", url: "/archives/" },
+    { label: "设计实验室", url: "/design-lab/" },
     { label: "主题开发", url: "/pages/theme-guide/" },
     { label: "关于", url: "/pages/about/" }
   ],

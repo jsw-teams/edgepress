@@ -1,8 +1,9 @@
 {
   "name": "canvas",
   "displayName": "EdgePress Canvas",
-  "version": "2026.12.50",
+  "version": "2026.12.52",
   "description": "A clean, general-purpose theme with single-seed WCAG accessible colors and layered 2.5D scenes and interactive 3D model viewers.",
+  "defaults": { "design": { "preset": "modern-product" } },
   "slots": [
     "beforeHeader",
     "afterHeader",

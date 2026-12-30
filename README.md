@@ -3,12 +3,30 @@
 EdgePress 把 Markdown、组件和主题构建为可直接部署的静态文件。默认主题 **Canvas** 提供首页、导航和阅读布局。站点可以在配置中调整主题变量，组件可以独立使用 浏览器模块或原生 HTML 交互。
 
 ```sh
-npm ci
-npm run build
 npm test
+npm run build
 ```
 
 用任意静态服务器预览 `dist/`。新项目安装 EdgePress 后，可以运行 `npx edgepress init` 和 `npx edgepress g`。
+
+## Canvas 设计实验室
+
+EdgePress 只用一个 Canvas 默认主题承载不同的设计语言。设计参数可以在站点配置或单篇 Markdown frontmatter 中组合，包含 60 种预设、独立配色、字体、构图、材质、密度、导航和 40 种布局。设计预设是配置组合，不会复制出新的主题。
+
+本仓库构建了 60 个独立的设计实例，位于 [`/design-lab/`](content/pages/design-lab/zh-cn.md)。其中包含动态字体、瑞士编辑式索引、包豪斯标签、东方长卷、真实 GLB 模型、知识关系、时间轴、原位展开、连续页面转换和完全静态的公共信息页。每个实例都保留可访问的 HTML 内容与窄屏阅读顺序。
+
+```yaml
+---
+title: 一个页面
+design:
+  preset: paper-ink
+  palette: cobalt-engineering
+  layout: marginalia
+  motion: measured
+---
+```
+
+声明式 `experience` 区块可以将滚动、媒体或输入进度映射到安全的属性关键帧；它不会执行 Markdown 中的任意脚本。完整示例见 [设计系统指南](docs/DESIGN.md)。
 
 ## Open Graph 分享卡片
 
@@ -44,7 +62,7 @@ ogImageAlt: 海边桌上转动的绿色台扇
 {% object3d src="/models/desk-fan.glb" clip="Breeze" spin=false height=440 scale=192 /%}
 ```
 
-浏览器优先用 WebGL2 绘制 GLB 模型，失去上下文时切换到 Canvas。详见 [3D 引擎与模型格式](docs/SPATIAL_3D.md)。
+EdgePress 使用自研 Canvas 2D 软件渲染器解析和绘制 GLB。模型页面才加载模型运行时，静态文章只加载实际需要的模块。详见 [3D 引擎与模型格式](docs/SPATIAL_3D.md)。
 
 ## 组件开发 · 优先
 

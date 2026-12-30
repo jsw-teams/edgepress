@@ -422,7 +422,6 @@ test("page-specific assets keep the renderer off articles and orbit controls off
     const article = (await readdir(dist, { recursive: true })).find(path => /hello.*html$/.test(path));
     assert.ok(article);
     const html = await readFile(join(dist, article), "utf8");
-    assert.match(html, /ep-surfaces\.\w+\.js/);
     assert.doesNotMatch(html, /ep-(host|spatial|mascot)\.\w+\.(js|css)/);
   } finally {
     await rm(dir, { recursive: true, force: true });

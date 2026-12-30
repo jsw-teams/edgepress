@@ -2,6 +2,7 @@ import { makeTag, parseMarkdown } from "./markdown-parser.js";
 import { escapeHtml, htmlTag, rawHtml, renderHtmlTree } from "./html.js";
 
 import { localeFamily } from "./components/i18n.js";
+import { CANVAS_LAYOUTS, normalizeMotionExperience } from "./design-system.js";
 
 const copyLabels = {
   en: "Copy code", "zh-CN": "复制代码", "zh-TW": "複製程式碼", ja: "コードをコピー"
@@ -13,7 +14,7 @@ const spatialUiLabels = {
   ja: { pause: "一時停止", reset: "リセット", wire: "線画", flip: "裏返す", flipBack: "表に戻る", prev: "前へ", next: "次へ", face: "面", fallback: "インタラクティブ 3D ビュー" }
 };
 
-const blockNames = ["section", "collection", "entry", "tabs", "accordion", "details", "mount", "scene", "layer3d", "object3d", "flipcard", "carousel3d", "cube3d"];
+const blockNames = ["section", "collection", "entry", "tabs", "accordion", "details", "mount", "media", "scene", "layer3d", "object3d", "flipcard", "carousel3d", "cube3d"];
 const blockTags = new Set(blockNames);
 const safeUrlPattern = /^(?:https?:\/\/|\/(?!\/)|\.\/|\.\.\/|#|mailto:|tel:)/i;
 const safeIdPattern = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
@@ -22,7 +23,7 @@ const enumAttributes = {
   align: ["start", "center", "end", "stretch"],
   as: ["article", "aside", "div", "figure", "nav", "section"],
   gap: ["small", "medium", "large"],
-  layout: ["stack", "row", "split", "grid", "masonry", "list", "masthead", "workbench", "lead-rail", "directory"],
+  layout: [...new Set(["stack", "row", "split", "grid", "masonry", "list", "masthead", "workbench", "lead-rail", "directory", ...Object.keys(CANVAS_LAYOUTS)])],
   role: ["article", "group", "note", "region"],
   surface: ["plain", "soft", "muted", "raised"],
   statusTone: ["brand", "neutral", "success", "warning", "danger"],
@@ -39,6 +40,9 @@ const enumAttributes = {
   backdrop: ["none", "grid", "aurora", "stars", "mesh"],
   lighting: ["studio", "neon", "sunset", "arctic", "dramatic", "rim", "ambient"],
   material: ["metallic", "glass", "hologram", "clay", "toon", "neon-wire", "liquid-chrome", "ceramic", "jade-sss", "iridescent", "frosted-glass", "wire-glow"],
+  mediaType: ["audio", "video"],
+  player: ["custom", "native", "minimal"],
+  preload: ["none", "metadata", "auto"],
   shape: ["torus-knot", "mobius", "icosahedron", "torus", "cube", "sphere", "crystal", "helix", "grid-wave", "orbit-rings", "extrude", "lathe", "tube", "ribbon", "point-cloud"],
   trigger: ["click", "hover"]
 };
@@ -130,8 +134,8 @@ const integerRanges = {
   radius: [160, 960],
   size: [160, 520]
 };
-const booleanAttributes = new Set(["open", "ordered", "spotlight", "mediaPriority", "interactive", "wireframe", "spin", "autoRotate", "hud", "scroll3d"]);
-const urlAttributes = new Set(["apiBase", "endpoint", "href", "poster", "foreground", "src", "url"]);
+const booleanAttributes = new Set(["open", "ordered", "spotlight", "mediaPriority", "interactive", "wireframe", "spin", "autoRotate", "hud", "scroll3d", "loop"]);
+const urlAttributes = new Set(["apiBase", "captionSrc", "endpoint", "href", "poster", "foreground", "src", "url"]);
 
 const extensibleEnums = new Set(["shape", "material", "lighting"]);
 function attributesFor(names) {
@@ -174,6 +178,10 @@ const layer3dAttributes = attributesFor([
 const object3dAttributes = attributesFor([
   "poster", "foreground", "renderer", "clip", "animate", "habitat", "greeting", "head", "paw", "belly", "ask", "reply", "more", "answer",
   "id", "class", "shape", "src", "material", "lighting", "hud", "label", "caption", "wireframe", "spin", "interactive", "height", "scale", "speed", ...spatialCommon
+]);
+const mediaAttributes = attributesFor([
+  "id", "class", "mediaType", "src", "sourceType", "title", "description", "poster", "player", "preload",
+  "captionSrc", "captionLang", "captionLabel", "loop"
 ]);
 const flipcardAttributes = attributesFor([
   "id", "class", "title", "backTitle", "label", "eyebrow", "icon", "surface", "trigger", ...spatialCommon
@@ -479,6 +487,23 @@ function renderBuiltinBlock(name, context, options) {
     const zVal = Number.isFinite(Number(attrs.z)) ? Number(attrs.z) : 24;
     return `<div ${attributesHtml(attrs, name)} data-ep-layer3d="true" style="--ep-layer-z:${zVal}px">${Object.values(slots).join("")}</div>`;
   }
+  if (name === "media") {
+    if (typeof attrs.src !== "string" || !attrs.src) throw new Error("The media block requires a src URL.");
+    const type = attrs.mediaType || "video";
+    const player = attrs.player || "custom";
+    const title = attrs.title || (type === "audio" ? "Audio" : "Video");
+    const description = attrs.description ? `<figcaption>${escapeHtml(attrs.description)}</figcaption>` : "";
+    const sourceType = attrs.sourceType ? ` type="${escapeHtml(attrs.sourceType)}"` : "";
+    const poster = type === "video" && attrs.poster ? ` poster="${escapeHtml(attrs.poster)}"` : "";
+    const playerAttrs = player === "native" ? "" : ` data-ep-player="true" data-ep-player-mode="${player}"`;
+    const captions = type === "video" && attrs.captionSrc
+      ? `<track kind="captions" src="${escapeHtml(attrs.captionSrc)}" srclang="${escapeHtml(attrs.captionLang || "en")}" label="${escapeHtml(attrs.captionLabel || "Captions")}">`
+      : "";
+    const loop = attrs.loop === true ? " loop" : "";
+    const element = `<${type} data-ep-essential${playerAttrs} controls preload="${attrs.preload || "none"}"${poster}${loop} aria-label="${escapeHtml(title)}"><source data-ep-essential src="${escapeHtml(attrs.src)}"${sourceType}>${captions}</${type}>`;
+    const figureAttrs = { ...attrs, class: [attrs.class, "ep-media-figure"].filter(Boolean).join(" ") };
+    return `<figure ${attributesHtml(figureAttrs, name)}>${element}${description}</figure>`;
+  }
   if (name === "object3d") {
     const object = { ...attrs };
     const shape = object.shape || "icosahedron";
@@ -664,6 +689,20 @@ function buildConfig(options, toc, headingIds) {
         const content = String(node.attributes.content || "");
         const rawLanguage = String(node.attributes.language || "text").trim();
         const language = /^[A-Za-z0-9_+.-]{1,32}$/.test(rawLanguage) ? rawLanguage : "text";
+        if (language.toLowerCase() === "experience") {
+          let experience;
+          try { experience = normalizeMotionExperience(JSON.parse(content)); }
+          catch (error) { throw new Error(`Invalid Markdown experience block: ${error.message}`); }
+          const labels = {
+            en: { region: "Motion controls", pause: "Pause motion" },
+            "zh-CN": { region: "动态控制", pause: "暂停动态" },
+            "zh-TW": { region: "動態控制", pause: "暫停動態" },
+            ja: { region: "モーション操作", pause: "一時停止" }
+          }[localeFamily(options.language)] || { region: "Motion controls", pause: "Pause motion" };
+          return makeTag("div", { class: "ep-experience", role: "region", "aria-label": labels.region, "data-ep-experience": JSON.stringify(experience) }, [
+            makeTag("button", { type: "button", class: "ep-experience-toggle", "data-ep-motion-toggle": "", "aria-pressed": "false", hidden: "" }, [labels.pause])
+          ]);
+        }
         const highlighted = typeof options.highlight === "function"
           ? options.highlight(content, language, options.highlightContext || {})
           : null;
@@ -715,6 +754,7 @@ function buildConfig(options, toc, headingIds) {
   tags.tabs = customTagSchema("tabs", { attributes: interactionAttributes }, options);
   tags.accordion = customTagSchema("accordion", { attributes: interactionAttributes }, options);
   tags.details = customTagSchema("details", { attributes: detailsAttributes }, options);
+  tags.media = customTagSchema("media", { selfClosing: true, attributes: mediaAttributes }, options);
   tags.scene = customTagSchema("scene", { attributes: sceneAttributes }, options);
   tags.layer3d = customTagSchema("layer3d", { attributes: layer3dAttributes }, options);
   tags.object3d = customTagSchema("object3d", { selfClosing: true, attributes: object3dAttributes }, options);

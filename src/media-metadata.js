@@ -1,0 +1,300 @@
+import { open, stat } from "node:fs/promises";
+import { extname, relative, resolve, sep } from "node:path";
+
+const DEFAULT_WINDOW = 4 * 1024 * 1024;
+const MEDIA_EXTENSIONS = new Set([".mp4", ".m4v", ".mov", ".m4a", ".webm", ".mp3", ".ogg", ".opus", ".wav"]);
+
+export function formatMediaDuration(seconds) {
+  if (!Number.isFinite(seconds) || seconds < 0) return "Unknown duration";
+  const whole = Math.floor(seconds + .5);
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor((whole % 3600) / 60);
+  const rest = whole % 60;
+  return hours ? `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}` : `${String(Math.floor(whole / 60)).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
+}
+
+function result(seconds, container, confidence = "container") {
+  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 7 * 24 * 3600) return null;
+  return Object.freeze({ durationSeconds: Number(seconds.toFixed(3)), durationLabel: formatMediaDuration(seconds), container, confidence });
+}
+
+function boxHeader(buffer, offset, limit) {
+  if (offset + 8 > limit) return null;
+  let size = buffer.readUInt32BE(offset);
+  const type = buffer.toString("ascii", offset + 4, offset + 8);
+  let header = 8;
+  if (size === 1) {
+    if (offset + 16 > limit) return null;
+    const wide = buffer.readBigUInt64BE(offset + 8);
+    if (wide > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+    size = Number(wide); header = 16;
+  } else if (size === 0) size = limit - offset;
+  if (size < header || offset + size > limit) return null;
+  return { type, offset, size, header, end: offset + size };
+}
+
+function mp4DurationFromMovie(movie) {
+  const end = movie.length;
+  let position = 8;
+  if (movie.readUInt32BE(0) === 1) position = 16;
+  while (position + 8 <= end) {
+    const box = boxHeader(movie, position, end);
+    if (!box) break;
+    if (box.type === "mvhd") {
+      const start = box.offset + box.header;
+      const version = movie[start];
+      const timescaleAt = start + (version === 1 ? 20 : 12);
+      const durationAt = timescaleAt + 4;
+      if (durationAt + (version === 1 ? 8 : 4) > box.end) return null;
+      const timescale = movie.readUInt32BE(timescaleAt);
+      const duration = version === 1 ? Number(movie.readBigUInt64BE(durationAt)) : movie.readUInt32BE(durationAt);
+      return timescale ? result(duration / timescale, "mp4") : null;
+    }
+    position = box.end;
+  }
+  return null;
+}
+
+function scanMp4(buffer) {
+  let offset = 0;
+  while (offset + 8 <= buffer.length) {
+    const box = boxHeader(buffer, offset, buffer.length);
+    if (!box) break;
+    if (box.type === "moov") return mp4DurationFromMovie(buffer.subarray(box.offset, box.end));
+    offset = box.end;
+  }
+  for (let typeAt = buffer.indexOf("moov", 4); typeAt >= 4; typeAt = buffer.indexOf("moov", typeAt + 4)) {
+    const start = typeAt - 4;
+    const box = boxHeader(buffer, start, buffer.length);
+    if (box?.type === "moov") {
+      const found = mp4DurationFromMovie(buffer.subarray(box.offset, box.end));
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function scanWav(buffer) {
+  if (buffer.length < 12 || buffer.toString("ascii", 0, 4) !== "RIFF" || buffer.toString("ascii", 8, 12) !== "WAVE") return null;
+  let offset = 12, byteRate = 0, dataBytes = 0;
+  while (offset + 8 <= buffer.length) {
+    const type = buffer.toString("ascii", offset, offset + 4);
+    const size = buffer.readUInt32LE(offset + 4);
+    const start = offset + 8;
+    if (type === "fmt " && size >= 16 && start + 16 <= buffer.length) byteRate = buffer.readUInt32LE(start + 8);
+    if (type === "data") { dataBytes = size; break; }
+    offset = start + size + (size % 2);
+  }
+  return byteRate && dataBytes ? result(dataBytes / byteRate, "wav") : null;
+}
+
+function ebmlVint(buffer, offset, identifier = false) {
+  if (offset >= buffer.length) return null;
+  const first = buffer[offset];
+  let length = 1, mask = 0x80;
+  while (length <= 8 && !(first & mask)) { length++; mask >>= 1; }
+  if (length > 8 || offset + length > buffer.length || identifier && length > 4) return null;
+  let value = identifier ? first : first & (mask - 1);
+  for (let index = 1; index < length; index++) value = value * 256 + buffer[offset + index];
+  const unknown = !identifier && value === 2 ** (7 * length) - 1;
+  return { value, length, unknown };
+}
+
+function scanWebm(buffer) {
+  let position = 0, segmentEnd = buffer.length, segmentStart = -1;
+  while (position < buffer.length) {
+    const id = ebmlVint(buffer, position, true);
+    if (!id) return null;
+    const size = ebmlVint(buffer, position + id.length);
+    if (!size) return null;
+    const data = position + id.length + size.length;
+    const end = size.unknown ? buffer.length : data + size.value;
+    if (end > buffer.length) return null;
+    if (id.value === 0x18538067) { segmentStart = data; segmentEnd = end; break; }
+    position = end;
+  }
+  if (segmentStart < 0) return null;
+  let scale = 1000000, duration = null;
+  position = segmentStart;
+  while (position < segmentEnd) {
+    const id = ebmlVint(buffer, position, true), size = id && ebmlVint(buffer, position + id.length);
+    if (!id || !size) break;
+    const data = position + id.length + size.length, end = data + size.value;
+    if (end > segmentEnd || end > buffer.length) break;
+    if (id.value === 0x1549a966) {
+      let cursor = data;
+      while (cursor < end) {
+        const childId = ebmlVint(buffer, cursor, true), childSize = childId && ebmlVint(buffer, cursor + childId.length);
+        if (!childId || !childSize) break;
+        const childData = cursor + childId.length + childSize.length, childEnd = childData + childSize.value;
+        if (childEnd > end) break;
+        if (childId.value === 0x2ad7b1 && childSize.value > 0 && childSize.value <= 8) {
+          scale = 0; for (let i = childData; i < childEnd; i++) scale = scale * 256 + buffer[i];
+        }
+        if (childId.value === 0x4489 && childSize.value === 4) duration = buffer.readFloatBE(childData);
+        if (childId.value === 0x4489 && childSize.value === 8) duration = buffer.readDoubleBE(childData);
+        cursor = childEnd;
+      }
+      return duration !== null ? result(duration * scale / 1e9, "webm") : null;
+    }
+    position = end;
+  }
+  return null;
+}
+
+function mp3Header(buffer, offset) {
+  if (offset + 4 > buffer.length) return null;
+  const word = buffer.readUInt32BE(offset);
+  if (((word & 0xffe00000) >>> 0) !== 0xffe00000) return null;
+  const versionBits = (word >>> 19) & 3, layerBits = (word >>> 17) & 3;
+  const bitrateIndex = (word >>> 12) & 15, sampleIndex = (word >>> 10) & 3;
+  if (versionBits === 1 || layerBits !== 1 || bitrateIndex === 0 || bitrateIndex === 15 || sampleIndex === 3) return null;
+  const version = versionBits === 3 ? 1 : versionBits === 2 ? 2 : 2.5;
+  const rates = version === 1 ? [44100, 48000, 32000] : version === 2 ? [22050, 24000, 16000] : [11025, 12000, 8000];
+  const bitrates = version === 1 ? [0,32,40,48,56,64,80,96,112,128,160,192,224,256,320] : [0,8,16,24,32,40,48,56,64,80,96,112,128,144,160];
+  const bitrate = bitrates[bitrateIndex] * 1000, sampleRate = rates[sampleIndex];
+  const padding = (word >>> 9) & 1, frameLength = Math.floor((version === 1 ? 144 : 72) * bitrate / sampleRate) + padding;
+  return { version, bitrate, sampleRate, frameLength, samples: version === 1 ? 1152 : 576, mode: (word >>> 6) & 3, crc: ((word >>> 16) & 1) === 0 };
+}
+
+function scanMp3(buffer, totalBytes) {
+  let start = 0;
+  if (buffer.toString("ascii", 0, 3) === "ID3" && buffer.length >= 10) {
+    const size = ((buffer[6] & 0x7f) << 21) | ((buffer[7] & 0x7f) << 14) | ((buffer[8] & 0x7f) << 7) | (buffer[9] & 0x7f);
+    start = Math.min(buffer.length, 10 + size + ((buffer[5] & 0x10) ? 10 : 0));
+  }
+  let firstAt = -1, header = null;
+  for (let offset = start; offset + 4 < buffer.length && offset < start + 65536; offset++) {
+    const found = mp3Header(buffer, offset);
+    if (!found || offset + found.frameLength + 4 > buffer.length) continue;
+    const next = mp3Header(buffer, offset + found.frameLength);
+    if (next && next.sampleRate === found.sampleRate) { firstAt = offset; header = found; break; }
+  }
+  if (!header) return null;
+  const crcBytes = header.crc ? 2 : 0;
+  const sideInfoBytes = header.version === 1 ? (header.mode === 3 ? 17 : 32) : (header.mode === 3 ? 9 : 17);
+  const xingAt = firstAt + 4 + crcBytes + sideInfoBytes;
+  if (buffer.toString("ascii", xingAt, xingAt + 4) === "Xing" || buffer.toString("ascii", xingAt, xingAt + 4) === "Info") {
+    const flags = buffer.readUInt32BE(xingAt + 4);
+    if ((flags & 1) && xingAt + 12 <= buffer.length) return result(buffer.readUInt32BE(xingAt + 8) * header.samples / header.sampleRate, "mp3");
+  }
+  const vbriAt = buffer.indexOf("VBRI", firstAt + 4);
+  if (vbriAt >= firstAt && vbriAt + 18 <= firstAt + header.frameLength) {
+    const frames = buffer.readUInt32BE(vbriAt + 14);
+    if (frames) return result(frames * header.samples / header.sampleRate, "mp3");
+  }
+  if (totalBytes <= buffer.length) {
+    let offset = firstAt, frames = 0;
+    while (offset + 4 <= totalBytes) {
+      const frame = mp3Header(buffer, offset);
+      if (!frame || frame.sampleRate !== header.sampleRate || offset + frame.frameLength > totalBytes) break;
+      frames++;
+      offset += frame.frameLength;
+    }
+    return frames ? result(frames * header.samples / header.sampleRate, "mp3", "frame-count") : null;
+  }
+  return null;
+}
+
+function scanOgg(head, tail) {
+  const signature = Buffer.from("OggS");
+  const opusAt = head.indexOf("OpusHead");
+  let sampleRate = 48000, preSkip = 0;
+  if (opusAt >= 0 && opusAt + 12 <= head.length) preSkip = head.readUInt16LE(opusAt + 10);
+  else {
+    const vorbisAt = head.indexOf("\x01vorbis");
+    if (vorbisAt >= 0 && vorbisAt + 16 <= head.length) sampleRate = head.readUInt32LE(vorbisAt + 12);
+  }
+  let lastGranule = null, lastEnd = -1;
+  for (let at = tail.indexOf(signature); at >= 0; at = tail.indexOf(signature, at + 4)) {
+    if (at + 27 > tail.length) continue;
+    const segments = tail[at + 26];
+    if (at + 27 + segments > tail.length) continue;
+    let payload = 0;
+    for (let index = 0; index < segments; index++) payload += tail[at + 27 + index];
+    if (at + 27 + segments + payload > tail.length) continue;
+    const granule = tail.readBigUInt64LE(at + 6);
+    if (granule !== 0xffffffffffffffffn && at > lastEnd) { lastGranule = Number(granule); lastEnd = at; }
+  }
+  return lastGranule !== null && sampleRate > 0 ? result(Math.max(0, lastGranule - preSkip) / sampleRate, opusAt >= 0 ? "opus" : "ogg") : null;
+}
+
+export async function readMediaMetadata(file, { maxWindow = DEFAULT_WINDOW } = {}) {
+  const extension = extname(file).toLowerCase();
+  if (!MEDIA_EXTENSIONS.has(extension)) return null;
+  const info = await stat(file);
+  if (!info.isFile() || info.size < 16) return null;
+  const windowSize = Math.max(64 * 1024, Math.min(DEFAULT_WINDOW, Number(maxWindow) || DEFAULT_WINDOW));
+  const headSize = Math.min(info.size, extension === ".wav" ? 64 * 1024 : windowSize);
+  const handle = await open(file, "r");
+  try {
+    const head = Buffer.alloc(headSize);
+    const readHead = await handle.read(head, 0, headSize, 0);
+    const first = head.subarray(0, readHead.bytesRead);
+    if ([".wav"].includes(extension)) return scanWav(first);
+    if ([".mp4", ".m4v", ".mov", ".m4a"].includes(extension)) {
+      let found = scanMp4(first);
+      if (found || info.size <= headSize) return found;
+      const tailSize = Math.min(info.size, windowSize);
+      const tail = Buffer.alloc(tailSize);
+      const readTail = await handle.read(tail, 0, tailSize, info.size - tailSize);
+      return scanMp4(tail.subarray(0, readTail.bytesRead));
+    }
+    if ([".webm"].includes(extension)) return scanWebm(first);
+    if ([".mp3"].includes(extension)) return scanMp3(first, info.size);
+    if ([".ogg", ".opus"].includes(extension)) {
+      const tailSize = Math.min(info.size, windowSize);
+      const tail = Buffer.alloc(tailSize);
+      const readTail = await handle.read(tail, 0, tailSize, info.size - tailSize);
+      return scanOgg(first, tail.subarray(0, readTail.bytesRead));
+    }
+    return null;
+  } finally { await handle.close(); }
+}
+
+export async function createMediaMetadataIndex(directories, cwd = process.cwd()) {
+  const index = {};
+  for (const directory of directories.filter(Boolean)) {
+    const root = resolve(cwd, directory);
+    let files = [];
+    try { files = await collectFiles(root); } catch (error) { if (error.code !== "ENOENT") throw error; }
+    for (const file of files) {
+      if (!MEDIA_EXTENSIONS.has(extname(file).toLowerCase())) continue;
+      const metadata = await readMediaMetadata(file);
+      if (!metadata) continue;
+      const route = "/" + relative(root, file).split(sep).join("/");
+      index[route] = metadata;
+    }
+  }
+  return Object.freeze(index);
+}
+
+async function collectFiles(directory) {
+  const { readdir } = await import("node:fs/promises");
+  const files = [];
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const path = resolve(directory, entry.name);
+    if (entry.isDirectory()) files.push(...await collectFiles(path));
+    else if (entry.isFile()) files.push(path);
+  }
+  return files;
+}
+
+function mediaSource(attributes, inner) {
+  const direct = attributes.match(/\b(?:src|data-ep-media-src)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i);
+  if (direct) return direct[1] || direct[2] || direct[3] || "";
+  const source = inner.match(/<source\b[^>]*\b(?:src|data-ep-media-src)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i);
+  return source ? source[1] || source[2] || source[3] || "" : "";
+}
+
+export function annotateMediaDurations(html, index = {}) {
+  return String(html || "").replace(/<(audio|video)\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi, (whole, type, attributes, inner) => {
+    const source = mediaSource(attributes, inner);
+    if (!source || !source.startsWith("/") || source.startsWith("//")) return whole;
+    const route = decodeURIComponent(source.split(/[?#]/, 1)[0]);
+    const metadata = index[route];
+    if (!metadata || !Number.isFinite(metadata.durationSeconds)) return whole;
+    const updated = attributes.replace(/\sdata-ep-duration(?:-label)?\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+    return `<${type}${updated} data-ep-duration="${metadata.durationSeconds}" data-ep-duration-label="${metadata.durationLabel}">${inner}</${type}>`;
+  });
+}

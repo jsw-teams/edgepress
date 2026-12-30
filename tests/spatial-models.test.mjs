@@ -64,6 +64,22 @@ test("GLB hierarchy, time sampling, clip selection and bounds checks",async()=>{
   assert.throws(()=>parseGLB(fixture(d=>d.buffers[0].uri="external.bin")),/unsupported/);
 });
 
+test("Khronos BoxAnimated GLB parses multiple real primitives and follows its actual animation timeline",async()=>{
+  const { parseGLB } = await engine();
+  const source = await readFile(new URL("./fixtures/khronos/BoxAnimated.glb", import.meta.url));
+  const buffer = source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength);
+  const model = parseGLB(buffer);
+  assert.equal(model.meshes.length, 2);
+  assert.equal(model.bindings.length, 2);
+  assert.ok(model.duration > 3.7 && model.duration < 3.8);
+  const initial = model.bindings.map(({ geo }) => [...geo.vertices[0]]);
+  model.seek(model.duration / 2);
+  const middle = model.bindings.map(({ geo }) => [...geo.vertices[0]]);
+  assert.ok(middle.some((point, index) => point.some((value, axis) => Math.abs(value - initial[index][axis]) > .1)));
+  model.onFrame(model.duration + .5);
+  assert.ok(model.bindings.every(({ geo }) => geo.vertices.every((point) => point.every(Number.isFinite))));
+});
+
 test("KeyframeTrack supports clamping, backwards seeking and vector sampling",async()=>{
   const {KeyframeTrack} = await engine();
   const t = new KeyframeTrack([0,1,3],[[0,1],[2,3],[4,7]],{easing:"linear"});

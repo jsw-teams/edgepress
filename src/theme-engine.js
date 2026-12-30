@@ -17,6 +17,7 @@ import { deriveAccessibleThemeTokens } from "./color-system.js";
 import { resolveSpatialConfig } from "./components/spatial/config.js";
 import { escapeHtml } from "./content.js";
 import { parseSafeJson } from "./html.js";
+import { canvasDesignStyle, canvasDesignTokenEntries, resolveCanvasDesign } from "./design-system.js";
 
 const builtInThemeRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../themes");
 
@@ -307,7 +308,9 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
     Object.assign(markdownBlocks, chain[i].manifest.markdownBlocks || {});
     Object.assign(themeDefaults, chain[i].manifest.defaults || {});
   }
-  const themeConfig = { ...themeDefaults, ...(userThemeConfig || {}), palette: mergedPalette, spatial: resolvedSpatial };
+  const design = resolveCanvasDesign(userThemeConfig?.design ?? themeDefaults.design ?? {});
+  const themeConfig = { ...themeDefaults, ...(userThemeConfig || {}), palette: mergedPalette, spatial: resolvedSpatial, design };
+  Object.assign(mergedTokens, canvasDesignTokenEntries(design));
   Object.assign(mergedDarkTokens, userDarkTokenOverrides || {});
   for (const [name, definition] of Object.entries(markdownBlocks)) {
     if (!/^[a-z][a-z0-9-]{0,40}$/.test(name) || !definition || typeof definition !== "object" || Array.isArray(definition)) {
@@ -468,6 +471,9 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
     chain: chain.map((c) => c.name),
     manifest: chain[0].manifest,
     config: themeConfig,
+    design,
+    resolveDesign: resolveCanvasDesign,
+    designStyle: canvasDesignStyle,
     tokens: mergedTokens,
     darkTokens: mergedDarkTokens,
     markdownBlocks,

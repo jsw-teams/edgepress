@@ -22,7 +22,7 @@ Add related details or a small link list here.
 {% /section %}
 ```
 
-`section` is the general page region. Its `layout` can be `stack`, `row`, or `split`; `surface`, `tone`, `align`, and `gap` change presentation without introducing a new component tag.
+`section` is the general page region. Its `layout` can use the standard `stack`, `row`, `split`, `grid`, `masonry`, `list`, `masthead`, `workbench`, `lead-rail`, and `directory` arrangements, or one of Canvas's 40 design-independent spatial and editorial layouts. See the [Canvas design guide](DESIGN.md) for the full layout index. `surface`, `tone`, `align`, and `gap` change presentation without introducing a new component tag.
 
 ## Page arrangements with no page-specific CSS
 

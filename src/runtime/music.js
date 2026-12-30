@@ -19,7 +19,10 @@ document.addEventListener("DOMContentLoaded", () => {
     };
     const format = (number) => {
       const seconds = Math.max(0, Math.floor(Number.isFinite(number) ? number : 0));
-      return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+      const hours = Math.floor(seconds / 3600);
+      const minutes = Math.floor((seconds % 3600) / 60);
+      const rest = seconds % 60;
+      return hours ? `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}` : `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
     };
 
     const svg = (d) => `<svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden="true" focusable="false">${d}</svg>`;
@@ -95,7 +98,15 @@ document.addEventListener("DOMContentLoaded", () => {
     repeat.type = "checkbox";
     repeat.checked = true;
     repeatLabel.prepend(repeat);
-    preferences.append(volumeLabel, repeatLabel);
+    const speedLabel = make("label", "ep-listen-speed", text("Playback speed", "播放速度", "播放速度"));
+    const speed = make("select");
+    for (const rate of ["0.75", "1", "1.25", "1.5", "2"]) {
+      const option = new Option(`${rate}×`, rate);
+      option.selected = rate === "1";
+      speed.add(option);
+    }
+    speedLabel.append(speed);
+    preferences.append(volumeLabel, speedLabel, repeatLabel);
 
     const live = make("p", "ep-listen-status");
     live.setAttribute("role", "status");
@@ -129,14 +140,16 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     function progress() {
       const position = audio?.currentTime || 0;
-      const length = audio?.duration;
-      const known = Number.isFinite(length) && length > 0;
+      const actualLength = audio?.duration;
+      const known = Number.isFinite(actualLength) && actualLength > 0;
+      const declaredLength = Number(trackInfo()?.durationSeconds);
+      const length = known ? actualLength : declaredLength;
       seek.disabled = !known;
-      seek.max = known ? String(length) : "0";
+      seek.max = known ? String(actualLength) : "0";
       seek.value = String(position);
       current.textContent = format(position);
-      duration.textContent = known ? format(length) : "—";
-      seek.setAttribute("aria-valuetext", format(position));
+      duration.textContent = known ? format(length) : Number.isFinite(declaredLength) && declaredLength > 0 ? trackInfo().durationLabel || format(declaredLength) : "—";
+      seek.setAttribute("aria-valuetext", `${format(position)} / ${duration.textContent}`);
     }
     function playback() {
       const playing = Boolean(audio && !audio.paused && !audio.ended);
@@ -154,6 +167,7 @@ document.addEventListener("DOMContentLoaded", () => {
       audio.preload = "none";
       audio.loop = repeat.checked;
       audio.volume = Number(volume.value) / 100;
+      audio.playbackRate = Number(speed.value);
       for (const event of ["loadedmetadata", "durationchange", "timeupdate"]) audio.addEventListener(event, progress);
       for (const event of ["play", "pause", "ended", "playing"]) audio.addEventListener(event, playback);
       audio.addEventListener("ended", () => {
@@ -250,6 +264,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     seek.addEventListener("input", () => { if (audio && !seek.disabled) audio.currentTime = Number(seek.value); });
     volume.addEventListener("input", () => { if (audio) audio.volume = Number(volume.value) / 100; });
+    speed.addEventListener("change", () => { if (audio) audio.playbackRate = Number(speed.value); });
     repeat.addEventListener("change", () => { if (audio) audio.loop = repeat.checked; });
     function toggle(open) {
       panel.hidden = !open;
@@ -273,6 +288,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
     });
     describe();
+    progress();
     playback();
   }
 }, { once: true });
