@@ -85,7 +85,7 @@
       let targets;
       try { targets = config.tracks.map((track) => [...document.querySelectorAll(track.target)]); } catch { continue; }
       if (targets.some((group) => !group.length)) continue;
-      let progress = 0, paused = false, started = 0, media = null;
+      let progress = 0, paused = false, timeElapsed = 0, timePrevious = 0, timeDuration = 1000, media = null;
       const removers = [];
       const draw = (value) => {
         progress = clamp(value);
@@ -116,13 +116,15 @@
         removers.push(() => ["loadedmetadata", "timeupdate", "seeked", "play", "pause", "ended"].forEach((type) => media.removeEventListener(type, sync)));
         sync();
       } else if (config.trigger === "time") {
+        timeDuration = Math.max(100, Number(config.duration) || 1000);
         const clock = (now) => {
           if (paused) return false;
-          if (!started) started = now;
-          const next = clamp((now - started) / Math.max(100, Number(config.duration) || 1000));
+          if (timePrevious) timeElapsed += now - timePrevious;
+          timePrevious = now;
+          const next = clamp(timeElapsed / timeDuration);
           draw(next);
-          if (next >= 1 && !config.loop) return false;
-          if (next >= 1) started = now;
+          if (next >= 1 && !config.loop) { timePrevious = 0; return false; }
+          if (next >= 1) { timeElapsed = 0; timePrevious = now; }
           return true;
         };
         timeClock = clock;
@@ -147,7 +149,16 @@
           control.textContent = paused ? (zh ? "恢复动态" : "Resume motion") : (zh ? "暂停动态" : "Pause motion");
           control.setAttribute("aria-pressed", String(paused));
         };
-        const toggle = () => { paused = !paused; if (!paused) { if (config.trigger === "scroll") { dirty.add(updateScroll); schedule(); } if (config.trigger === "time" && timeClock) { started = 0; clocks.add(timeClock); schedule(); } } else if (config.trigger === "time" && timeClock) clocks.delete(timeClock); updateLabel(); };
+        const toggle = () => {
+          paused = !paused;
+          if (config.trigger === "time" && timeClock) {
+            timePrevious = 0;
+            if (paused) clocks.delete(timeClock);
+            else { clocks.add(timeClock); schedule(); }
+          }
+          if (!paused && config.trigger === "scroll") { dirty.add(updateScroll); schedule(); }
+          updateLabel();
+        };
         control.hidden = false; control.addEventListener("click", toggle); removers.push(() => control.removeEventListener("click", toggle)); updateLabel();
       }
       instances.push(() => { scrollUpdates.delete(updateScroll); removers.forEach((remove) => remove()); });

@@ -79,7 +79,8 @@
     options.append(pip);
     const download = make("a", "ep-media-control ep-media-download", labels.download);
     download.setAttribute("download", "");
-    const source = media.getAttribute("src") || media.querySelector("source[src]")?.getAttribute("src") || "";
+    const sourceElement = media.querySelector("source[src],source[data-ep-media-src]");
+    const source = media.getAttribute("src") || sourceElement?.getAttribute("src") || sourceElement?.dataset.epMediaSrc || "";
     if (source) { download.href = source; options.append(download); } else download.hidden = true;
     options.append(repeat);
     controls.append(options);
