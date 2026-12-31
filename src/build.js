@@ -1226,7 +1226,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         .trim();
       const markdownUrl = (value) => String(value || "").replace(/[()\s]/g, (character) => encodeURIComponent(character));
       const archiveLink = String(categoryPageOptions.archiveLink || "[查看文章归档](/archives/)");
-      const galleryMode = ["gallery", "exhibition", "monograph", "atlas", "plates"].includes(String(categoryPageOptions.presentation || "").toLowerCase());
+      const presentation = String(categoryPageOptions.presentation || "").toLowerCase();
+      const galleryMode = ["gallery", "exhibition", "monograph", "atlas", "plates", "typographic", "kinetic-river", "editorial-lead", "typographic-atlas"].includes(presentation);
       if (galleryMode) {
         const pool = Array.isArray(categoryPageOptions.coverPool) ? categoryPageOptions.coverPool.filter((u) => typeof u === "string" && u.trim()) : [];
         const plates = categoryPosts.map((post, idx) => {
@@ -1239,7 +1240,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
           return `{% section class="ep-exhibit ep-exhibit--category" %}\n${img}### [${title}](${markdownUrl(post.url)})\n{% /section %}`;
         });
         const inner = plates.length ? plates.join("\n\n") : String(categoryPageOptions.emptyMessage || "暂无文章");
-        body = `${prefix}\n\n${heading}\n\n{% section class="ep-exhibition ep-exhibition--gallery" %}\n${inner}\n{% /section %}\n\n${archiveLink}`;
+        body = `${prefix}\n\n${heading}\n\n{% section class="ep-exhibition ep-exhibition--${presentation}" %}\n${inner}\n{% /section %}\n\n${archiveLink}`;
       } else {
         const entries = categoryPosts.map((post) => {
           if (typeof post.url !== "string" || !post.url.startsWith("/") || post.url.startsWith("//") || /[\\\r\n\0\s<>]/.test(post.url)) {
@@ -1616,12 +1617,12 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const localPages = regularPages.filter((page) => page.lang === language);
     const homeFeedEnabled = config.homeFeed?.enabled !== false;
     const feedPresentation = String(config.homeFeed?.presentation || "list").toLowerCase();
-    const feedGalleryMode = ["exhibition", "monograph", "atlas", "gallery", "plates"].includes(feedPresentation);
+    const feedGalleryMode = ["exhibition", "monograph", "atlas", "gallery", "plates", "kinetic-river", "editorial-lead", "typographic-atlas"].includes(feedPresentation);
     const feedShowKicker = config.homeFeed?.kicker !== false;
     const feedLimit = Number.isInteger(config.homeFeed?.limit) && config.homeFeed.limit > 0 ? config.homeFeed.limit : 6;
     const feedCoverPool = Array.isArray(config.homeFeed?.coverPool) ? config.homeFeed.coverPool.filter((u) => typeof u === "string" && u.trim()) : [];
     const archivePresentation = String(config.archive?.presentation || "list").toLowerCase();
-    const archiveGalleryMode = ["exhibition", "monograph", "atlas", "gallery", "plates"].includes(archivePresentation);
+    const archiveGalleryMode = ["exhibition", "monograph", "atlas", "gallery", "plates", "kinetic-river", "editorial-lead", "typographic-atlas"].includes(archivePresentation);
     const archiveShowKicker = config.archive?.kicker !== false;
     const archiveCoverPool = Array.isArray(config.archive?.coverPool)
       ? config.archive.coverPool.filter((u) => typeof u === "string" && u.trim())

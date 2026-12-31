@@ -2866,7 +2866,33 @@
     const toggleBtn = figure.querySelector("[data-ep-3d-toggle]");
     const resetBtn = figure.querySelector("[data-ep-3d-reset]");
 
+    const setSpatialIcon = (btn, name, label) => {
+      const paths = {
+        wire: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
+        pause: '<path d="M8 6v12M16 6v12"/>',
+        play: '<path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/>',
+        reset: '<path d="M4 12a8 8 0 1 1 2.3 5.6"/><path d="M4 17v-5h5"/>'
+      };
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("aria-hidden", "true");
+      svg.setAttribute("focusable", "false");
+      svg.style.width = "15px";
+      svg.style.height = "15px";
+      svg.style.display = "block";
+      svg.style.fill = "none";
+      svg.style.stroke = "currentColor";
+      svg.style.strokeWidth = "1.9";
+      svg.style.strokeLinecap = "round";
+      svg.style.strokeLinejoin = "round";
+      svg.innerHTML = paths[name] || paths.reset;
+      btn.replaceChildren(svg);
+      btn.setAttribute("aria-label", label);
+      btn.title = label;
+    };
+
     if (wireBtn) {
+      setSpatialIcon(wireBtn, "wire", LABELS.wireframe);
       wireBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         const nextWire = !material.wireframe;
@@ -2880,7 +2906,7 @@
     if (toggleBtn) {
       const syncToggle = () => {
         toggleBtn.setAttribute("aria-pressed", String(!controls.autoRotate));
-        toggleBtn.textContent = controls.autoRotate ? LABELS.pauseMotion : LABELS.resumeMotion;
+        setSpatialIcon(toggleBtn, controls.autoRotate ? "pause" : "play", controls.autoRotate ? LABELS.pauseMotion : LABELS.resumeMotion);
       };
       syncToggle();
       toggleBtn.addEventListener("click", (e) => {
@@ -2892,6 +2918,7 @@
     }
 
     if (resetBtn) {
+      setSpatialIcon(resetBtn, "reset", LABELS.reset || "Reset");
       resetBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         controls.reset();
@@ -3138,7 +3165,7 @@
     Primitives, Mesh, Group, Geometry, Scene, Material, Light, Vec3, VerletRibbon, curlNoise3, registerScene, registerLighting,
     hydrate: hydrateAll, use(plugin) { plugin(EdgePress3D); return EdgePress3D; }
   } : {
-    version: "2026.12.57",
+    version: "2026.12.58",
     rendererType: "software-2d-css3d",
     config: CONFIG,
     Vec3,

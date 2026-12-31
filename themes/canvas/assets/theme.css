@@ -479,3 +479,117 @@ figcaption, .ep-post-meta, .ep-post-summary { color: var(--ep-color-muted); }
   .ep-exhibit-media img { transition: none; }
   .ep-exhibit-link:hover .ep-exhibit-media img { transform: none; }
 }
+
+/* Compact icon-first header tools (hide redundant text labels visually, keep ARIA) */
+.ep-header-tool-label {
+  position: absolute !important;
+  inline-size: 1px !important;
+  block-size: 1px !important;
+  overflow: hidden !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+}
+
+/* ==========================================================================
+   Non-Repetitive Automatic Typographic Post Flows (Zero Lists/Tables/Cards/Filler)
+   ========================================================================== */
+.ep-exhibition--kinetic-river {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: clamp(1.8rem, 4vw, 3.2rem) clamp(2.5rem, 6vw, 5.5rem);
+}
+.ep-exhibition--kinetic-river .ep-exhibit--lead {
+  flex: 1 0 100%;
+  margin-block-end: clamp(1rem, 3vw, 2.5rem);
+}
+.ep-exhibition--kinetic-river .ep-exhibit--lead .ep-exhibit-title {
+  font-size: clamp(2.1rem, 4.4vw, 3.7rem);
+  font-weight: 600;
+  line-height: 1.06;
+  max-inline-size: 22ch;
+}
+.ep-exhibition--kinetic-river .ep-exhibit:not(.ep-exhibit--lead) {
+  flex: 0 1 auto;
+}
+.ep-exhibition--kinetic-river .ep-exhibit:not(.ep-exhibit--lead) .ep-exhibit-title {
+  font-size: clamp(1.15rem, 1.9vw, 1.55rem);
+  font-weight: 450;
+  max-inline-size: 24ch;
+  color: var(--ep-color-muted);
+}
+.ep-exhibition--kinetic-river .ep-exhibit:nth-child(3n) .ep-exhibit-title {
+  font-size: clamp(1.45rem, 2.4vw, 2.05rem);
+  color: var(--ep-color-text);
+}
+
+.ep-exhibition--editorial-lead {
+  gap: clamp(2.4rem, 5.5vw, 4.5rem);
+}
+.ep-exhibition--editorial-lead .ep-exhibit--lead .ep-exhibit-title {
+  font-size: clamp(2.2rem, 4.6vw, 4rem);
+  font-weight: 400;
+  line-height: 1.1;
+  max-inline-size: 20ch;
+}
+.ep-exhibition--editorial-lead .ep-exhibit:not(.ep-exhibit--lead) .ep-exhibit-title {
+  font-size: clamp(1.3rem, 2.3vw, 1.95rem);
+  font-weight: 400;
+  line-height: 1.28;
+  max-inline-size: 26ch;
+}
+@media (min-width: 56rem) {
+  .ep-exhibition--editorial-lead .ep-exhibit:nth-child(2n) {
+    margin-inline-start: 34%;
+  }
+  .ep-exhibition--editorial-lead .ep-exhibit:nth-child(3n) {
+    margin-inline-start: 14%;
+  }
+  .ep-exhibition--editorial-lead .ep-exhibit:nth-child(5n) {
+    margin-inline-start: 46%;
+  }
+}
+
+.ep-exhibition--typographic-atlas {
+  gap: clamp(2.2rem, 5vw, 4rem);
+}
+.ep-exhibition--typographic-atlas .ep-exhibit--lead .ep-exhibit-title {
+  font-size: clamp(2rem, 4.2vw, 3.5rem);
+  font-weight: 600;
+  line-height: 1.12;
+  max-inline-size: 22ch;
+}
+.ep-exhibition--typographic-atlas .ep-exhibit:not(.ep-exhibit--lead) .ep-exhibit-title {
+  font-size: clamp(1.2rem, 2.1vw, 1.75rem);
+  font-weight: 500;
+  line-height: 1.3;
+  max-inline-size: 28ch;
+}
+@media (min-width: 56rem) {
+  .ep-exhibition--typographic-atlas .ep-exhibit:nth-child(3n + 2) {
+    margin-inline-start: auto;
+    inline-size: 52%;
+  }
+  .ep-exhibition--typographic-atlas .ep-exhibit:nth-child(3n) {
+    margin-inline-start: 10%;
+    inline-size: 58%;
+  }
+}
+.ep-exhibition--typographic {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(1.6rem, 3.5vw, 2.8rem);
+}
+.ep-exhibition--typographic .ep-exhibit--category h3 {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.4vw, 2rem);
+  font-weight: 500;
+}
+.ep-exhibition--typographic .ep-exhibit--category h3 a {
+  color: var(--ep-color-text);
+  text-decoration: none;
+}
+.ep-exhibition--typographic .ep-exhibit--category h3 a:hover {
+  color: var(--ep-color-brand);
+}

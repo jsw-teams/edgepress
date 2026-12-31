@@ -18,17 +18,15 @@
     node.setAttribute("aria-hidden", "true");
     return node;
   };
-  const keyboard = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ K" : ui.shortcut;
   const trigger = make("button", "ep-search-trigger");
   trigger.type = "button";
   trigger.dataset.epSearchOpen = "";
   trigger.setAttribute("aria-label", ui.open);
+  trigger.title = ui.open;
   trigger.setAttribute("aria-haspopup", "dialog");
   trigger.setAttribute("aria-controls", "ep-search");
   trigger.setAttribute("aria-keyshortcuts", "Control+K Meta+K");
-  const key = make("kbd", "ep-search-trigger-key", keyboard);
-  key.setAttribute("aria-hidden", "true");
-  trigger.append(icon("search"), make("span", "ep-search-trigger-label", ui.open), key);
+  trigger.append(icon("search"));
   const target = document.querySelector(".ep-header-actions");
   if (target?.hasAttribute("data-ep-header-tools")) target.prepend(trigger);
   else if (target) target.append(trigger);
@@ -64,7 +62,8 @@
   closeButton.setAttribute("aria-label", ui.close);
   closeButton.append(icon("x"));
   dialog.querySelector(".ep-search-symbol").append(icon("search"));
-  dialog.querySelector(".ep-search-footer").textContent = ui.hint;
+  const footerNode = dialog.querySelector(".ep-search-footer");
+  if (footerNode) footerNode.hidden = true;
 
   let index = null;
   let loading = null;

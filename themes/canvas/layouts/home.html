@@ -30,7 +30,7 @@
         </header>
         <div class="ep-exhibition ep-exhibition--{{feedPresentation}}">
           {{#each recentPosts}}
-          <article class="ep-exhibit">
+          <article class="ep-exhibit{{#if @first}} ep-exhibit--lead{{/if}}">
             <a class="ep-exhibit-link" href="{{url}}">
               {{#if displayCover}}<figure class="ep-exhibit-media"><img src="{{displayCover}}" alt="" loading="lazy" decoding="async"></figure>{{/if}}
               <h3 class="ep-exhibit-title">{{title}}</h3>
