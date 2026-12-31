@@ -1,51 +1,46 @@
 ---
-title: EdgePress
+title: EdgePress: 用文本组织网页
 homepage: true
-description: 用 Markdown 搭起一片海岸，分层插画表现远近，在独立模型查看器里转动台扇。
+description: Markdown 内容、声明式布局与按需交互构成可移植的静态网站。
+design:
+  preset: swiss-editorial
+  palette: cobalt-engineering
+  layout: project-index
 ---
 
-{% scene class="ep-spatial-hero" layout="split" lighting="studio" depth="deep" %}
-{% layer3d z=32 %}
-EdgePress　/　Canvas
+独立出版引擎、默认 Canvas 主题
+# 内容先行，结构随之展开。
 
-# 让一阵风吹进网页
+EdgePress 把文章、项目和页面保存在 Markdown 与配置文件中。构建生成普通静态文件；Canvas 根据内容关系安排文字、媒体、索引和空间对象。
 
-用 Markdown 搭起一片海岸。移动指针，看远山、帆船和台扇在不同的景深里错开。
+![EdgePress 原创出版插画：纸页穿过开放文字网格，形成长文、报纸跨栏与关系图。](/brand/edgepress-brand.webp)
 
-- [查看 3D 模型](/pages/fan/)
-- [阅读组件指南](/pages/component-guide/)
+[浏览设计展览](/design-lab/)、[阅读组件指南](/pages/component-guide/)、[查看构建过程](/posts/2026-11-28-welcome-edgepress-v2/)
 
-{% /layer3d %}
-
-{% layer3d z=48 %}
-{% object3d renderer="layers" poster="/models/fan-back.svg" foreground="/models/fan-front.svg" spin=false label="海边的薄荷绿台扇，扇叶旋转，红飘带迎风起伏" height=500 scale=206 /%}
-{% /layer3d %}
-{% /scene %}
-
-{% collection class="ep-architectural-rail" title="从一行文字到一个场景" layout="stack" %}
-{% entry title="放入模型" eyebrow="MODEL" depth="medium" motion="rise" %}
-把 GLB 放进静态目录。用 `object3d` 指向文件，就能在文章里转动模型，查看金属、搪瓷和织物的不同反光。
+{% collection title="从内容到发布文件" layout="project-index" %}
+{% entry eyebrow="01 来源" title="Markdown 与声明式块" %}
+<span class="ep-capability-icon ep-capability-icon--publication" aria-hidden="true"></span>
+文章、章节、集合、媒体和可交互对象都留在可审阅的文本文件中。
 {% /entry %}
-
-{% entry title="编排动作" eyebrow="MOTION" depth="medium" motion="rise" %}
-用 `clip` 选择动画，用 `speed` 调整播放速度。台扇的机头和扇叶各自转动，两根骨骼和一组形态变化让飘带起伏。
+{% entry eyebrow="02 结构" title="布局由信息关系决定" %}
+<span class="ep-capability-icon ep-capability-icon--relations" aria-hidden="true"></span>
+连续叙事、并列比较、项目索引与知识关系拥有不同的 HTML 容器和阅读路径。
 {% /entry %}
-
-{% entry title="保留景深" eyebrow="LAYERS" depth="medium" motion="rise" %}
-首页用两幅插画表现台扇。扇叶仍在网罩后转动，远处的帆船比岸边的灯塔移动得慢。
+{% entry eyebrow="03 构建" title="输出可直接托管" %}
+<span class="ep-capability-icon ep-capability-icon--motion" aria-hidden="true"></span>
+在站点目录运行 `npm run build`，命令执行 `edgepress g` 并输出纯静态文件。
+{% /entry %}
+{% entry eyebrow="04 交互" title="媒体与空间按需加载" %}
+<span class="ep-capability-icon ep-capability-icon--media" aria-hidden="true"></span>
+阅读页保持安静；只有声明了播放器、动态体验或模型查看器的页面才加载相应运行时。
 {% /entry %}
 {% /collection %}
 
-{% section title="换个视角看模型" eyebrow="模型查看器" %}
-{% carousel3d %}
-{% entry title="一阵桌上的风" %}
-[转动台扇](/pages/fan/)，从侧面看飘带怎么从网罩上扬起。
-{% /entry %}
-{% entry title="围绕光核的卫星" %}
-[打开星环](/pages/orbits/)，查看场景代码怎样让一颗卫星沿轨道运行。
-{% /entry %}
-{% entry title="自己的第一个场景" %}
-[阅读组件指南](/pages/component-guide/)，把文章里的插图、模型和介绍文字排在一起。
-{% /entry %}
-{% /carousel3d %}
+{% section id="canvas-capabilities" title="同一主题里的不同表达" layout="free-composition" %}
+Canvas 是 EdgePress 的默认主题。配色、排版、导航、布局和动态可以组合；预设提供语法与默认值，页面仍可按内容覆写布局。
+
+- [用报纸跨栏组织专题](/design-lab/newspaper-grid/)
+- [沿明确引用浏览知识节点](/design-lab/knowledge-atlas/)
+- [在真实坐标中移动内容对象](/design-lab/infinite-atelier/)
+- [查看轻量模型和空间示例](/pages/fan/)
 {% /section %}

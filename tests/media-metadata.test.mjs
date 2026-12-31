@@ -95,6 +95,9 @@ test("Markdown media blocks provide native fallback, declared captions, and an o
   const native = renderMarkdown('{% media mediaType="audio" src="/audio/notes.ogg" player="native" title="Field recording" /%}').html;
   assert.match(native, /<audio data-ep-essential controls preload="none"/);
   assert.doesNotMatch(native, /<audio\b[^>]*data-ep-player=/);
+  const remote = renderMarkdown('{% media mediaType="audio" src="https://cdn.example.org/audio.ogg" title="Field recording" durationSeconds=155 /%}').html;
+  assert.match(remote, /data-ep-duration="155" data-ep-duration-label="02:35"/);
+  assert.throws(() => renderMarkdown('{% media src="https://cdn.example.org/audio.ogg" durationSeconds=604801 /%}'), /durationSeconds/);
   assert.throws(() => renderMarkdown('{% media src="javascript:alert(1)" /%}'), /url|src/i);
 });
 

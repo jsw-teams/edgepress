@@ -6,14 +6,14 @@
 export default {
   site: {
     title: "EdgePress",
-    tagline: "用 Markdown 展示交互式 3D 模型。",
-    description: "用 Markdown 编排文字和 2.5D 插画，在模型查看器里观察 3D 动画。",
+    tagline: "Markdown 写作，构建静态出版物。",
+    description: "EdgePress Canvas 以 Markdown、声明式内容块和静态构建流程组织出版、知识关系与空间内容。",
     url: "https://example.org",
     logo: "/edgepress.webp",
     faviconImage: "/edgepress-icon.png",
     stylesheets: ["/studio.css"],
     ogImage: "/share.png",
-    ogImageAlt: "EdgePress Canvas · 海边的台扇",
+    ogImageAlt: "EdgePress 原创出版插画：纸页流经开放网格，形成阅读版面与知识关系图。",
     language: "zh-CN",
     author: "EdgePress Team",
     footer: "© 2026 EdgePress"

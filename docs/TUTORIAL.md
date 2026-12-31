@@ -23,11 +23,11 @@ Keep notes short and close to the paragraph they explain.
 
 See [Content and components](CONTENT.md) for the built-in tags, slots, and attribute types.
 
-## Edit a theme
+## Customize Canvas
 
-Create a folder under `themes/`, add a `theme.json`, and set `theme.name` in `site.config.js`. Extend the official `canvas` theme so its layouts, accessible controls, and responsive styles remain available. Change tokens in `theme.json`; add only the layouts, styles, or component templates your site needs.
+Keep `theme.name` set to `canvas`. Configure its design tokens and composable dimensions in `site.config.js` or page frontmatter.
 
-The [theme guide](THEME_DEV.md) explains inheritance and component templates. For a small dynamic component, edit a JavaScript module under `components/`; the [component guide](COMPONENTS.md) shows its registration API.
+The [Canvas guide](THEME_DEV.md) explains design customization. For a small dynamic component, edit a JavaScript module under `components/`; the [component guide](COMPONENTS.md) shows its registration API.
 
 ## Generate the output
 

@@ -37,8 +37,8 @@
     const controls = make("div", `ep-media-controls ep-media-controls--${mode}`);
     controls.setAttribute("role", "group");
     controls.setAttribute("aria-label", media.getAttribute("aria-label") || labels.controls);
-    const transport = make("div", "ep-media-transport");
     const playlist = [...document.querySelectorAll('[data-ep-player-mode="custom"],[data-ep-player-mode="minimal"]')];
+    const transport = make("div", `ep-media-transport${playlist.length < 2 ? " ep-media-transport--single" : ""}`);
     const previous = button(labels.previous, "‹"), next = button(labels.next, "›");
     previous.hidden = next.hidden = playlist.length < 2;
     const play = button(labels.play, "▶");
@@ -52,7 +52,7 @@
     transport.append(previous, play, current, seek, total, next);
     controls.append(transport);
     const options = make("div", "ep-media-options");
-    const mute = button(labels.mute, "Mute");
+    const mute = button(labels.mute, "◖))");
     mute.setAttribute("aria-pressed", "false");
     const repeat = button(labels.repeat, "↻");
     repeat.setAttribute("aria-pressed", String(media.loop));
@@ -71,13 +71,15 @@
     captions.setAttribute("aria-pressed", "false");
     captions.hidden = tracks.length === 0;
     options.append(captions);
-    const fullscreen = button(labels.fullscreen, "Full screen");
+    const fullscreen = button(labels.fullscreen, "⛶");
     fullscreen.hidden = !(wrapper.requestFullscreen || media.requestFullscreen || document.exitFullscreen);
     options.append(fullscreen);
-    const pip = button(labels.pip, "PiP");
+    const pip = button(labels.pip, "▣");
     pip.hidden = !(media instanceof HTMLVideoElement && document.pictureInPictureEnabled && media.requestPictureInPicture);
     options.append(pip);
-    const download = make("a", "ep-media-control ep-media-download", labels.download);
+    const download = make("a", "ep-media-control ep-media-download", "↓");
+    download.setAttribute("aria-label", labels.download);
+    download.title = labels.download;
     download.setAttribute("download", "");
     const sourceElement = media.querySelector("source[src],source[data-ep-media-src]");
     const source = media.getAttribute("src") || sourceElement?.getAttribute("src") || sourceElement?.dataset.epMediaSrc || "";
@@ -99,16 +101,17 @@
       const position = Number.isFinite(media.currentTime) ? media.currentTime : 0;
       current.textContent = format(position);
       seek.setAttribute("aria-valuetext", `${current.textContent} / ${total.textContent}`);
-      seek.disabled = !Number.isFinite(media.duration) || media.duration <= 0;
-      seek.max = Number.isFinite(media.duration) && media.duration > 0 ? String(media.duration) : "0";
-      seek.value = seek.disabled ? "0" : String(position);
+      seek.disabled = !known;
+      seek.max = known ? String(duration) : "0";
+      seek.value = known ? String(Math.min(position, duration)) : "0";
+      seek.style.setProperty("--ep-media-progress", `${known ? Math.min(100, Math.max(0, position / duration * 100)) : 0}%`);
       const playing = !media.paused && !media.ended;
       play.textContent = playing ? "Ⅱ" : "▶";
       play.setAttribute("aria-label", playing ? labels.pause : labels.play);
       play.setAttribute("aria-pressed", String(playing));
       mute.setAttribute("aria-pressed", String(media.muted));
       mute.setAttribute("aria-label", media.muted ? labels.unmute : labels.mute);
-      mute.textContent = media.muted ? labels.unmute : labels.mute;
+      mute.textContent = media.muted ? "◖×" : "◖))";
       repeat.setAttribute("aria-pressed", String(media.loop));
       volume.disabled = media.muted;
       if (media.muted) volume.value = "0";
@@ -149,7 +152,19 @@
     next.addEventListener("click", () => selectTrack(1));
     repeat.addEventListener("click", () => { media.loop = !media.loop; sync(); });
     retry.addEventListener("click", () => { status.textContent = labels.retrying; retry.hidden = true; activateDeferredMedia(); media.load(); void media.play().catch(() => { status.textContent = labels.failed; retry.hidden = false; }); });
-    seek.addEventListener("input", () => { if (!seek.disabled) media.currentTime = Number(seek.value); });
+    let pendingSeek = null;
+    const applyPendingSeek = () => {
+      if (pendingSeek === null || !Number.isFinite(media.duration) || media.duration <= 0) return;
+      const destination = Math.min(media.duration, Math.max(0, pendingSeek));
+      pendingSeek = null;
+      try { media.currentTime = destination; } catch { pendingSeek = destination; }
+    };
+    seek.addEventListener("input", () => {
+      if (seek.disabled) return;
+      const destination = Number(seek.value);
+      if (!Number.isFinite(media.duration) || media.duration <= 0) { pendingSeek = destination; status.textContent = labels.loading; return; }
+      try { media.currentTime = destination; } catch { pendingSeek = destination; }
+    });
     mute.addEventListener("click", () => { media.muted = !media.muted; sync(); });
     volume.addEventListener("input", () => { media.volume = Number(volume.value); media.muted = media.volume === 0; sync(); });
     speed.addEventListener("change", () => { media.playbackRate = Number(speed.value); });
@@ -163,7 +178,9 @@
       else void (wrapper.requestFullscreen?.() || media.requestFullscreen?.());
     });
     pip.addEventListener("click", () => { if (document.pictureInPictureElement) void document.exitPictureInPicture?.(); else void media.requestPictureInPicture?.(); });
-    for (const event of ["loadedmetadata", "durationchange", "timeupdate", "seeked", "play", "pause", "ended", "volumechange", "ratechange", "error"]) media.addEventListener(event, event === "play" ? onPlay : event === "error" ? onError : sync);
+    for (const event of ["loadedmetadata", "durationchange", "timeupdate", "seeked", "play", "pause", "ended", "volumechange", "ratechange", "error"]) {
+      media.addEventListener(event, event === "play" ? onPlay : event === "error" ? onError : () => { applyPendingSeek(); sync(); });
+    }
     wrapper.append(controls);
     media.controls = false;
     media.dataset.epMediaPlayerReady = "true";

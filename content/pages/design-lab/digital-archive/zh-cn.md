@@ -1,40 +1,24 @@
 ---
-title: "数字档案与时间轴"
+title: "数字档案：时间、主题与来源"
 lang: zh-CN
 url: /design-lab/digital-archive/
-summary: "按年月、来源与主题定位记录；编号帮助引用，原始文章路径保持不变。"
+summary: "按实际发布日期排列文章，并将主题入口和原始链接放在同一条目中。"
 design:
   preset: digital-archive
   palette: digital-archive
-  layout: timeline
+  layout: archive
 ---
 
-{% section id="digital-archive-structure" layout="timeline" title="时间索引" %}
-按年月、来源与主题定位记录；编号帮助引用，原始文章路径保持不变。
+## 从真实发布日期开始
 
-{% collection layout="timeline" %}
-{% entry title="2024 · 架构起点" href="#record-2024" status="记录" %}
-约束与首次决定。
-{% /entry %}
-{% entry title="2025 · 运行变化" href="#record-2025" status="记录" %}
-实际改动与验证来源。
-{% /entry %}
-{% entry title="2026 · 当前版本" href="#record-2026" status="记录" %}
-当前可访问页面与版本说明。
-{% /entry %}
-{% /collection %}
-{% /section %}
+这里直接查询本仓库已经发布的文章。归档时间来自文章元数据；没有记录的年份不会被补造。
 
-{% section id="digital-archive-records" layout="long-read" title="档案记录" %}
-### 2024 · 架构起点 {#record-2024}
+{% collection id="digital-records" title="已发布文章" from="posts" order="desc" layout="archive" %}{% /collection %}
 
-日期、来源和原始路径用来追溯决定。
+## 主题入口
 
-### 2025 · 运行变化 {#record-2025}
+- [静态出版与 Canvas 设计](/design-lab/)
+- [媒体和空间组件](/pages/component-guide/)
+- [主题与构建说明](/pages/theme-guide/)
 
-时间范围调整后保留实际记录顺序。
-
-### 2026 · 当前版本 {#record-2026}
-
-用户可以从索引直接进入相应文章。
-{% /section %}
+每条档案保留文章标题、日期和原有 URL。窄屏按日期连续阅读，桌面页边留出主题索引空间。

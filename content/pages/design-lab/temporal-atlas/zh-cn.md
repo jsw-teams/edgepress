@@ -1,26 +1,31 @@
 ---
-title: "60 · Temporal Atlas 网页实例"
+title: "时间地图：版本关系与阅读定位"
 lang: zh-CN
 url: /design-lab/temporal-atlas/
-summary: "本页将 Temporal Atlas 作为 Canvas 的设计语言组合，使用 Radial and orbital 布局。颜色、字体、页面构图、表面材质和导航关系均由同一主题的设计参数生成。"
+summary: "用时间定位 EdgePress 的发布结构变化；记录为架构示意，不伪装成外部历史数据。"
 design:
   preset: temporal-atlas
   palette: temporal-atlas
   layout: orbital
 ---
 
-{% section id="temporal-atlas-structure" layout="orbital" title="构图与信息关系" %}
-本页将 Temporal Atlas 作为 Canvas 的设计语言组合，使用 Radial and orbital 布局。颜色、字体、页面构图、表面材质和导航关系均由同一主题的设计参数生成。
+## 阅读这条时间线
 
-### 内容顺序
+时间线记录本次 Canvas 架构整理中的三项结构决策。它们是产品设计记录，不代表外部统计或历史事件。选择任一节点可进入对应发布说明。
 
-先确认标题、上下文和可直接访问的主要入口，再进入补充说明。页面根据屏幕宽度重排内容关系；窄屏保持相同的阅读顺序，宽屏才使用多栏或空间布局。
-{% /section %}
+{% collection id="temporal-records" title="架构记录" layout="timeline" %}
+{% entry id="record-content-model" title="统一内容模型" status="结构" tags="语义,集合" %}
+手写与查询生成的集合条目共享 `items` 槽位；章节说明留在 `body`，避免同一布局对两类来源产生不同结构。
+{% /entry %}
+{% entry id="record-layout-resolution" title="布局解析" status="设计" tags="布局,覆盖" %}
+预设提供合理默认布局，页面级 `design.layout` 可覆盖；区块仍能声明自身的布局。
+{% /entry %}
+{% entry id="record-runtime" title="按需运行时" status="运行" tags="动态,静态" %}
+动态组件随实际页面内容加载。正文与公共信息页面保留静态阅读路径。
+{% /entry %}
+{% /collection %}
 
-{% section id="temporal-atlas-behavior" layout="long-read" title="交互与动态节奏" %}
-这份实例用真实标题、段落与导航组成页面；Temporal Atlas 的视觉重点来自内容结构和页面状态，而不是持续播放的背景动画。
+<details><summary>时间范围与来源说明</summary>
 
-### 访问方式
-
-页面中的链接、目录和原生展开控件都能通过键盘操作。启用减少动态偏好时，主要信息仍然完整可见。
-{% /section %}
+这些节点总结当前源码的设计关系，没有添加虚构日期、指标或外部事件。可从 [Canvas 实现说明](/design-lab/) 返回设计展览。
+</details>

@@ -2,15 +2,15 @@
 title: "48 · Dreamscape 网页实例"
 lang: zh-CN
 url: /design-lab/dreamscape/
-summary: "本页将 Dreamscape 作为 Canvas 的设计语言组合，使用 Data journalism 布局。颜色、字体、页面构图、表面材质和导航关系均由同一主题的设计参数生成。"
+summary: "主叙事与侧向注释并行组织，宽屏显示两条阅读路径，窄屏回到连续顺序。"
 design:
   preset: dreamscape
   palette: dreamscape
-  layout: data-story
+  layout: hybrid-story
 ---
 
-{% section id="dreamscape-structure" layout="data-story" title="构图与信息关系" %}
-本页将 Dreamscape 作为 Canvas 的设计语言组合，使用 Data journalism 布局。颜色、字体、页面构图、表面材质和导航关系均由同一主题的设计参数生成。
+{% section id="dreamscape-structure" layout="hybrid-story" title="构图与信息关系" %}
+主叙事按章节向下展开，补充说明跟随对应节点，形成两条可顺序阅读的路径。
 
 ### 内容顺序
 

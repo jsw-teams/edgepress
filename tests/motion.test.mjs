@@ -36,23 +36,13 @@ test("Motion stagger assigns bounded per-child delays and can clean up", () => {
   assert.equal(children.some((child) => child.attributes.has("data-ep-motion-delay")), false);
 });
 
-test("a paused time experience resumes from its current progress", () => {
-  const listeners = new Map();
-  const attributes = new Map();
-  const control = {
-    hidden: true,
-    textContent: "",
-    setAttribute: (name, value) => attributes.set(name, value),
-    addEventListener: (name, listener) => listeners.set(name, listener),
-    removeEventListener: (name) => listeners.delete(name)
-  };
+test("time experiences advance without a user-facing motion setting", () => {
   const target = { style: {} };
   const host = {
     dataset: { epExperience: JSON.stringify({
       trigger: "time", duration: 1000,
       tracks: [{ target: "#title", keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 1 }] }]
     }) },
-    querySelector: () => control
   };
   const documentListeners = new Map();
   const document = {
@@ -78,11 +68,79 @@ test("a paused time experience resumes from its current progress", () => {
   advance(300);
   advance(500);
   assert.equal(Number(target.style.opacity), 0.2);
-  listeners.get("click")();
-  advance(10_000);
-  listeners.get("click")();
-  advance(10_000);
-  assert.equal(Number(target.style.opacity), 0.2);
-  advance(10_200);
+  advance(700);
   assert.equal(Number(target.style.opacity), 0.4);
+});
+
+test("timeline playback starts, pauses, resumes and reverses at arbitrary progress", () => {
+  const document = { readyState: "complete", documentElement: { lang: "en", dataset: {} }, addEventListener() {}, querySelectorAll: () => [] };
+  const frames = [];
+  const window = { matchMedia: () => ({ matches: false }) };
+  runInNewContext(experienceSource, {
+    window, document,
+    requestAnimationFrame: (callback) => { frames.push(callback); return frames.length; },
+    addEventListener() {}, removeEventListener() {}
+  });
+  const samples = [];
+  const timeline = window.EdgePressExperience.timeline([
+    { easing: "linear", keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 1 }] }
+  ], { duration: 1000, onFrame: (progress) => samples.push(progress) });
+  const advance = (now) => { const callback = frames.shift(); assert.ok(callback); callback(now); };
+  timeline.play(); advance(0); advance(250);
+  assert.equal(timeline.progress, .25);
+  timeline.pause(); timeline.play(); advance(500); advance(750);
+  assert.equal(timeline.progress, .5);
+  timeline.reverse(); advance(1000); advance(1250);
+  assert.equal(timeline.progress, .25);
+  assert.ok(samples.length >= 4);
+});
+
+test("backgrounding a page resets timeline frame time instead of jumping its progress", () => {
+  const documentListeners = new Map();
+  const frames = [];
+  const document = { hidden: false, readyState: "complete", documentElement: { lang: "en", dataset: {} }, querySelectorAll: () => [], addEventListener: (name, listener) => documentListeners.set(name, listener) };
+  const window = { matchMedia: () => ({ matches: false }) };
+  runInNewContext(experienceSource, {
+    window, document,
+    requestAnimationFrame: (callback) => { frames.push(callback); return frames.length; },
+    cancelAnimationFrame() {}, addEventListener() {}, removeEventListener() {}
+  });
+  const timeline = window.EdgePressExperience.timeline([{ keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 1 }] }], { duration: 1000 });
+  const advance = (now) => { const callback = frames.shift(); assert.ok(callback); callback(now); };
+  timeline.play(); advance(0); advance(250);
+  assert.equal(timeline.progress, .25);
+  document.hidden = true; documentListeners.get("visibilitychange")();
+  document.hidden = false; documentListeners.get("visibilitychange")();
+  advance(20_000);
+  assert.equal(timeline.progress, .25);
+  advance(20_250);
+  assert.equal(timeline.progress, .5);
+});
+
+test("a view-triggered experience follows continuous chapter position", () => {
+  let windowScroll;
+  const target = { style: {} };
+  const host = {
+    dataset: { epExperience: JSON.stringify({ trigger: "view", tracks: [{ target: "#chapter-title", keyframes: [{ at: 0, opacity: 0 }, { at: 1, opacity: 1 }] }] }) },
+    querySelector: () => null
+  };
+  let top = 900;
+  const anchor = { getBoundingClientRect: () => ({ top, height: 200 }) };
+  host.previousElementSibling = anchor;
+  const documentListeners = new Map();
+  const document = {
+    readyState: "loading", hidden: false, documentElement: { lang: "en", dataset: {} },
+    addEventListener: (name, listener) => documentListeners.set(name, listener),
+    querySelector: () => anchor,
+    querySelectorAll: (selector) => selector === "#chapter-title" ? [target] : selector === "[data-ep-experience]" ? [host] : []
+  };
+  runInNewContext(experienceSource, {
+    window: { matchMedia: () => ({ matches: false }) }, document,
+    requestAnimationFrame: (callback) => { windowScroll = callback; return 1; }, cancelAnimationFrame() {},
+    addEventListener: (name, listener) => { if (name === "scroll") windowScroll = listener; }, removeEventListener() {}, innerHeight: 800, scrollY: 0
+  });
+  documentListeners.get("DOMContentLoaded")();
+  top = 500;
+  windowScroll(); windowScroll();
+  assert.equal(Number(target.style.opacity), .3);
 });

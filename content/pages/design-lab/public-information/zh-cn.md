@@ -6,10 +6,10 @@ summary: "以任务入口、步骤、必要材料和办理结果组织公共信�
 design:
   preset: public-information
   palette: public-information
-  layout: task-flow
+  layout: public-entry
 ---
 
-{% section id="public-information-structure" layout="task-flow" title="页面结构" %}
+{% section id="public-information-structure" layout="public-entry" title="页面结构" %}
 以任务入口、步骤、必要材料和办理结果组织公共信息。页面无需 JavaScript 才可使用。
 
 ### 内容入口

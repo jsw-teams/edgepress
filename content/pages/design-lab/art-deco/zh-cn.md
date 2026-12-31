@@ -1,26 +1,36 @@
 ---
-title: "18 · Art Deco 网页实例"
+title: "装饰艺术：以轴线组织建筑信息"
 lang: zh-CN
 url: /design-lab/art-deco/
-summary: "本页将 Art Deco 作为 Canvas 的设计语言组合，使用 Knowledge network 布局。颜色、字体、页面构图、表面材质和导航关系均由同一主题的设计参数生成。"
+summary: "用中心轴、同心构造和分级节点组织立面、入口与材料说明。"
 design:
   preset: art-deco
   palette: art-deco
-  layout: knowledge-network
+  layout: orbital
 ---
 
-{% section id="art-deco-structure" layout="knowledge-network" title="构图与信息关系" %}
-本页将 Art Deco 作为 Canvas 的设计语言组合，使用 Knowledge network 布局。颜色、字体、页面构图、表面材质和导航关系均由同一主题的设计参数生成。
+## 建筑立面的阅读轴
 
-### 内容顺序
+中央入口先给出主题，其他节点围绕它展开。节点只表示这张立面说明的阅读关系，不代替建筑测绘图或实测尺寸。
 
-先确认标题、上下文和可直接访问的主要入口，再进入补充说明。页面根据屏幕宽度重排内容关系；窄屏保持相同的阅读顺序，宽屏才使用多栏或空间布局。
-{% /section %}
+{% collection id="deco-elevation" title="立面构造索引" layout="orbital" %}
+{% entry id="axis" title="中央入口" eyebrow="立面基准" %}
+从入口轴线向两侧观察对称关系，确认主次构件的位置。
+{% /entry %}
+{% entry id="base" title="基座" status="01" %}
+标注底层开口、地坪线和连续阴影。
+{% /entry %}
+{% entry id="vertical" title="垂直分格" status="02" %}
+比较柱线、窗带与顶部收束之间的间距。
+{% /entry %}
+{% entry id="material" title="表面材料" status="03" %}
+把材料名称、表面处理与来源说明放在一起。
+{% /entry %}
+{% entry id="light" title="光线方向" status="04" %}
+记录投影方向如何帮助分辨凸出和凹入的立面层次。
+{% /entry %}
+{% /collection %}
 
-{% section id="art-deco-behavior" layout="long-read" title="交互与动态节奏" %}
-这份实例用真实标题、段落与导航组成页面；Art Deco 的视觉重点来自内容结构和页面状态，而不是持续播放的背景动画。
+## 构图规则
 
-### 访问方式
-
-页面中的链接、目录和原生展开控件都能通过键盘操作。启用减少动态偏好时，主要信息仍然完整可见。
-{% /section %}
+对称轴提供稳定基准，宽度不同的节点保留中心与外围的层级。小屏按构件顺序阅读，不依赖圆周位置或金色区分信息。

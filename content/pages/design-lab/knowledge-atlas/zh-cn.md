@@ -1,40 +1,31 @@
 ---
-title: "知识关系网络"
+title: "知识星图：可追溯的关系节点"
 lang: zh-CN
 url: /design-lab/knowledge-atlas/
-summary: "以真实引用和标签连接主题节点。每个节点都有独立页面入口和说明文字。"
+summary: "节点关系来自页面里明确声明的引用；文字节点与普通链接构成无图形替代路径。"
 design:
   preset: knowledge-atlas
   palette: knowledge-atlas
   layout: knowledge-network
 ---
 
-{% section id="knowledge-atlas-structure" layout="knowledge-network" title="知识节点与关系" %}
-以真实引用和标签连接主题节点。每个节点都有独立页面入口和说明文字。
+这张图只画出本页声明的关系。节点位置由内容次序确定，连线来自 `related` 字段；主题筛选保留普通文章标题和正文。
 
-{% collection layout="knowledge-network" %}
-{% entry title="核心概念" href="#core-node" status="索引" %}
-定义、来源和本页涉及的核心主张。
+{% collection id="knowledge-map" title="知识节点与明确引用" layout="knowledge-network" %}
+{% entry id="markdown" related="layout" tags="source,content" title="Markdown 内容源" status="来源" %}
+文章、页面和声明式块组成可版本管理的来源文件。
 {% /entry %}
-{% entry title="实现方法" href="#method-node" status="方法" %}
-与核心概念对应的步骤、约束及实现说明。
+{% entry id="layout" related="markdown,rendering" tags="composition,layout" title="布局语义" status="结构" %}
+章节正文、集合条目和空间对象通过不同区域表达。
 {% /entry %}
-{% entry title="相关记录" href="#record-node" status="引用" %}
-可继续阅读的原始文章及其引用位置。
+{% entry id="rendering" related="layout,static-output" tags="build,output" title="静态渲染" status="输出" %}
+构建把内容关系转换成普通 HTML、CSS 和按需脚本。
+{% /entry %}
+{% entry id="static-output" related="markdown,rendering" tags="distribution,output" title="可移植文件" status="结果" %}
+生成结果可以部署在常见静态托管平台，不要求运行内容数据库。
 {% /entry %}
 {% /collection %}
-{% /section %}
 
-{% section id="knowledge-atlas-behavior" layout="long-read" title="节点说明" %}
-### 核心概念 {#core-node}
+## 线性阅读顺序
 
-关系由当前页面的语义入口表达。
-
-### 实现方法 {#method-node}
-
-节点链接直接定位到说明，不依赖图形点选。
-
-### 相关记录 {#record-node}
-
-实际站点中应由构建索引生成反向链接。
-{% /section %}
+如果图形交互不可用，以上节点仍按来源、结构、输出和结果的顺序阅读。每条关系都来自可检查的节点 ID，不根据颜色或位置猜测。

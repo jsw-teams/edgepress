@@ -38,17 +38,30 @@ test("Canvas omits the empty sidebar, preserving the floating TOC and author and
   await writeFile(join(themesDir, "derived", "theme.hooks.js"), "export default { provideSlots({page}) { return page.title === 'Hook sidebar' ? { sidebar: '<p>Theme hook sidebar.</p>' } : page.title === 'Landing section' ? { sidebar: '  <!-- empty hook -->\\n' } : {}; } };");
   await buildSite({ ...config, theme: { name: "derived" } }, root);
   const empty = await html("no-toc");
-  assert.match(empty, /class="ep-article-layout"/);
+  assert.match(empty, /class="ep-article-layout ep-page-layout--project-index"/);
   assert.doesNotMatch(empty, /class="ep-page-aside"|data-ep-toc|ep-toc\.[0-9a-f]+\.(js|css)/);
   assert.match(empty, /<h1>Landing section<\/h1>[\s\S]*No surviving heading/);
   const long = await html("long");
-  assert.match(long, /class="ep-article-layout"/);
+  assert.match(long, /class="ep-article-layout ep-page-layout--project-index"/);
   assert.doesNotMatch(long, /ep-article-layout--with-sidebar/);
   assert.ok(long.indexOf("data-ep-toc") > long.indexOf("</main>"));
   assert.equal((long.match(/data-ep-toc\b/g) || []).length, 1);
   assert.match(long, /<h1>Reading with contents<\/h1>[\s\S]*Author introduction\./);
   assert.match(await html("sidebar"), /class="ep-page-aside"[^>]*>[\s\S]*?Sidebar chosen by author/);
   assert.match(await html("hook"), /class="ep-page-aside"[^>]*>[\s\S]*?Theme hook sidebar/);
+});
+
+test("page design.layout changes the rendered page layout class and page rules cover the full layout registry", async (t) => {
+  const { root, write, html, config } = await fixture(t);
+  await write("pages", "spatial", "---\ntitle: Spatial guide\nurl: /spatial/\ndesign:\n  preset: modern-product\n  layout: orbital\n---\n\n## Central object\n\nA central reading section.\n\n## Related object\n\nA related section.\n");
+  await buildSite(config, root);
+  const output = await html("spatial");
+  assert.match(output, /data-ep-design-layout="orbital"/);
+  assert.match(output, /class="ep-article-layout ep-page-layout--orbital"/);
+  const css = await readFile(resolve("themes/canvas/assets/design-presets.css"), "utf8");
+  for (const layout of ["long-read", "editorial-columns", "newspaper", "swiss-grid", "free-composition", "marginalia", "full-bleed-story", "zine-spread", "book-pages", "comic-panels", "scroll-chapters", "horizontal-sequence", "hybrid-story", "storyboard", "continuous-scroll", "timeline", "media-chapters", "data-story", "experiment", "branching-story", "depth-layers", "exhibition", "infinite-canvas", "spatial-map", "isometric", "architectural-section", "assembly", "knowledge-network", "organic-composition", "orbital", "project-index", "archive", "encyclopedia", "research-desk", "engineering-console", "public-entry", "task-flow", "dual-screen", "inline-expansion", "constraint-canvas"]) {
+    assert.match(css, new RegExp(`\\.ep-article-layout\\.ep-page-layout--${layout}\\b`), `${layout} must have page-level rendering behavior`);
+  }
 });
 
 test("only Canvas's implicit recent feed yields to an unfiltered native authored post index", async (t) => {

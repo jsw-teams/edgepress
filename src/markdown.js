@@ -3,6 +3,7 @@ import { escapeHtml, htmlTag, rawHtml, renderHtmlTree } from "./html.js";
 
 import { localeFamily } from "./components/i18n.js";
 import { CANVAS_LAYOUTS, normalizeMotionExperience } from "./design-system.js";
+import { formatMediaDuration } from "./media-metadata.js";
 
 const copyLabels = {
   en: "Copy code", "zh-CN": "复制代码", "zh-TW": "複製程式碼", ja: "コードをコピー"
@@ -115,7 +116,7 @@ function typedAttribute(definition, name) {
   return output;
 }
 
-const numberAttributes = new Set(["cols", "limit", "maxFileSize", "maxBatchSize", "maxFiles", "maxUnits", "rows", "motionDelay", "motionDuration", "perspective", "height", "z", "scale", "speed", "radius", "size"]);
+const numberAttributes = new Set(["cols", "limit", "maxFileSize", "maxBatchSize", "maxFiles", "maxUnits", "rows", "motionDelay", "motionDuration", "perspective", "height", "z", "scale", "speed", "radius", "size", "durationSeconds", "x", "y", "span", "col", "row", "metric", "metricMax"]);
 const integerRanges = {
   cols: [1, 12],
   limit: [0, 500],
@@ -124,6 +125,8 @@ const integerRanges = {
   maxBatchSize: [1, 1073741824],
   maxFiles: [1, 1000],
   maxUnits: [1, 100000],
+  x: [-4000, 4000], y: [-4000, 4000], span: [1, 12], col: [1, 12], row: [1, 100],
+  metric: [0, 1000000], metricMax: [1, 1000000],
   motionDelay: [0, 5000],
   motionDuration: [100, 5000],
   perspective: [400, 3000],
@@ -167,7 +170,7 @@ const collectionAttributes = attributesFor([
   "from", "order", "tag", "lang", "category", "limit", ...spatialCommon
 ]);
 const entryAttributes = attributesFor([
-  "id", "class", "title", "label", "description", "eyebrow", "href", "icon", "status", "statusTone", "variant", "surface", "ratio", "spotlight", ...spatialCommon
+  "id", "class", "title", "label", "description", "eyebrow", "href", "icon", "status", "statusTone", "variant", "surface", "ratio", "spotlight", "related", "tags", "metric", "metricMax", "metricLabel", "x", "y", "z", "span", "col", "row", ...spatialCommon
 ]);
 const sceneAttributes = attributesFor([
   "id", "class", "title", "label", "description", "eyebrow", "layout", "align", "gap", "surface", "perspective", "height", "backdrop", "lighting", "interactive", ...spatialCommon
@@ -181,7 +184,7 @@ const object3dAttributes = attributesFor([
 ]);
 const mediaAttributes = attributesFor([
   "id", "class", "mediaType", "src", "sourceType", "title", "description", "poster", "player", "preload",
-  "captionSrc", "captionLang", "captionLabel", "loop"
+  "captionSrc", "captionLang", "captionLabel", "durationSeconds", "loop"
 ]);
 const flipcardAttributes = attributesFor([
   "id", "class", "title", "backTitle", "label", "eyebrow", "icon", "surface", "trigger", ...spatialCommon
@@ -264,6 +267,7 @@ function attributesHtml(attrs = {}, blockName = "") {
   const layout = attrs.layout || (["section", "collection", "tabs", "accordion", "details"].includes(blockName) ? "stack" : "");
   if (layout) classes.push(`ep-layout--${safeCssToken(layout)}`);
   const data = [];
+  const layoutVars = [];
   for (const [key, value] of Object.entries(attrs)) {
     safeAttributeValue(value, key);
     if (key === "id") { data.push(`id="${escapeHtml(value)}"`); continue; }
@@ -276,9 +280,14 @@ function attributesHtml(attrs = {}, blockName = "") {
     if (["surface", "align", "gap", "tone", "depth"].includes(key)) classes.push(`ep-${key}--${token}`);
     if (key === "cols" && Number.isInteger(value) && value >= 1 && value <= 12) classes.push(`ep-cols-${value}`);
     if (key === "ratio" && /^\d{1,2}:\d{1,2}$/.test(serialized)) classes.push(`ep-ratio-${serialized.replace(":", "-")}`);
+    if (["x", "y", "span", "col", "row", "z"].includes(key) && Number.isFinite(Number(value))) {
+      const bounds = { x: [-4000, 4000], y: [-4000, 4000], span: [1, 12], col: [1, 12], row: [1, 100], z: [-400, 400] }[key];
+      const amount = Number(value);
+      if (amount >= bounds[0] && amount <= bounds[1]) layoutVars.push(`--ep-item-${key}:${amount}${["x", "y", "z"].includes(key) ? "px" : ""}`);
+    }
     if (/^[a-z][a-z0-9_-]{0,47}$/i.test(key) && !/^on/i.test(key)) data.push(`data-ep-${safeCssToken(key)}="${escapeHtml(serialized)}"`);
   }
-  return `class="${classes.join(" ")}"${data.length ? ` ${data.join(" ")}` : ""}`;
+  return `class="${classes.join(" ")}"${data.length ? ` ${data.join(" ")}` : ""}${layoutVars.length ? ` style="${layoutVars.join(";")}"` : ""}`;
 }
 
 const nativeSectionLayouts = new Set(["masthead", "workbench"]);
@@ -308,7 +317,15 @@ function defaultFrame(name, attrs, slots) {
   const tone = /^(?:brand|neutral|success|warning|danger)$/.test(attrs.statusTone) ? attrs.statusTone : "neutral";
   const status = typeof attrs.status === "string" ? `<span class="ep-badge ep-badge--${tone}">${escapeHtml(attrs.status)}</span>` : "";
   const header = icon || eyebrow || titleHtml || status ? `<header class="ep-block__header">${icon}${eyebrow}${titleHtml}${status}</header>` : "";
-  return `<${tag} ${attributesHtml(attrs, name)}${role}>${header}${slotHtml}</${tag}>`;
+  const entryTags = name === "entry" && typeof attrs.tags === "string"
+    ? attrs.tags.split(/[;,]+/).map((value) => value.trim()).filter(Boolean)
+    : [];
+  const tagsHtml = entryTags.length ? `<p class="ep-block__tags">${entryTags.map((value) => `<span class="ep-badge ep-badge--neutral">${escapeHtml(value)}</span>`).join(" ")}</p>` : "";
+  const metric = Number(attrs.metric), metricMax = Number(attrs.metricMax ?? 100);
+  const metricHtml = name === "entry" && Number.isFinite(metric) && Number.isFinite(metricMax) && metric >= 0 && metricMax > 0 && metric <= metricMax
+    ? `<p class="ep-block__metric"><label>${escapeHtml(attrs.metricLabel || attrs.title || "Example value")} <meter min="0" max="${metricMax}" value="${metric}">${metric} / ${metricMax}</meter><span>${metric} / ${metricMax}</span></label></p>`
+    : "";
+  return `<${tag} ${attributesHtml(attrs, name)}${role}>${header}${tagsHtml}${metricHtml}${slotHtml}</${tag}>`;
 }
 
 function renderDataEntry(item, index, ordered = false, editorial = false, language = "en") {
@@ -331,16 +348,26 @@ function renderDataEntry(item, index, ordered = false, editorial = false, langua
   const requestedVariant = value("variant", record.featured === true ? "featured" : "");
   const variant = enumAttributes.variant.includes(requestedVariant) ? safeCssToken(requestedVariant) : "";
   const identifier = value("id", value("slug", value("key")));
+  const related = (Array.isArray(record.related) ? record.related : typeof record.related === "string" ? record.related.split(/[\s,]+/) : [])
+    .filter((item) => typeof item === "string" && /^[\p{L}\p{N}_-]{1,80}$/u.test(item));
   const tag = ordered ? "li" : "article";
   const classes = ["ep-block", "ep-block--entry"];
   if (variant) classes.push(`ep-variant--${variant}`);
   const dataId = identifier ? ` data-ep-id="${escapeHtml(identifier)}"` : "";
+  const dataRelated = related.length ? ` data-ep-related="${escapeHtml(related.join(" "))}"` : "";
+  const layoutVars = ["x", "y", "z", "span", "col", "row"].flatMap((key) => {
+    const amount = Number(record[key]);
+    const bounds = { x: [-4000, 4000], y: [-4000, 4000], z: [-400, 400], span: [1, 12], col: [1, 12], row: [1, 100] }[key];
+    return Number.isFinite(amount) && amount >= bounds[0] && amount <= bounds[1] ? [`--ep-item-${key}:${amount}${["x", "y", "z"].includes(key) ? "px" : ""}`] : [];
+  });
+  const style = layoutVars.length ? ` style="${layoutVars.join(";")}"` : "";
   const eyebrowHtml = eyebrow ? `<p class="ep-block__eyebrow">${escapeHtml(eyebrow)}</p>` : "";
   const external = /^https?:\/\//i.test(href);
   const titleHtml = title ? `<h3>${href ? `<a href="${escapeHtml(href)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""}>${escapeHtml(title)}</a>` : escapeHtml(title)}</h3>` : "";
   const statusHtml = status ? `<span class="ep-badge ep-badge--${statusTone}">${escapeHtml(status)}</span>` : "";
-  const tags = Array.isArray(record.tags)
-    ? record.tags.filter((tag) => ["string", "number"].includes(typeof tag)).map((tag) => `<span class="ep-badge ep-badge--neutral">${escapeHtml(tag)}</span>`).join(" ")
+  const recordTags = Array.isArray(record.tags) ? record.tags : typeof record.tags === "string" ? record.tags.split(/[;,]+/) : [];
+  const tags = recordTags.length
+    ? recordTags.filter((tag) => ["string", "number"].includes(typeof tag)).map((tag) => `<span class="ep-badge ep-badge--neutral">${escapeHtml(tag)}</span>`).join(" ")
     : "";
   const date = value("date");
   const authoredDay = editorial ? date.match(/^(\d{4}-\d{2}-\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d))?$/)?.[1] : "";
@@ -353,6 +380,10 @@ function renderDataEntry(item, index, ordered = false, editorial = false, langua
   }
   const timeHtml = localizedDate ? `<p class="ep-block__meta"><time datetime="${date}">${escapeHtml(localizedDate)}</time></p>` : "";
   const tagsHtml = tags && !editorial ? `<p class="ep-block__tags">${tags}</p>` : "";
+  const metric = Number(record.metric), metricMax = Number(record.metricMax ?? 100);
+  const metricHtml = Number.isFinite(metric) && Number.isFinite(metricMax) && metric >= 0 && metricMax > 0 && metric <= metricMax
+    ? `<p class="ep-block__metric"><label>${escapeHtml(value("metricLabel", title))} <meter min="0" max="${metricMax}" value="${metric}">${metric} / ${metricMax}</meter><span>${metric} / ${metricMax}</span></label></p>`
+    : "";
   const actions = Array.isArray(record.actions) ? record.actions : [];
   const seenActionTargets = new Set(href ? [href] : []);
   const actionsHtml = actions.map((action) => {
@@ -368,7 +399,7 @@ function renderDataEntry(item, index, ordered = false, editorial = false, langua
   }).join("");
   const actionHtml = actionsHtml ? `<div class="ep-block__slot ep-block__slot--actions">${actionsHtml}</div>` : "";
   const header = icon || eyebrowHtml || titleHtml || statusHtml ? `<header class="ep-block__header">${icon}${eyebrowHtml}${titleHtml}${statusHtml}</header>` : "";
-  return `<${tag} class="${classes.join(" ")}"${dataId}>${timeHtml}${header}${description ? `<p>${escapeHtml(description)}</p>` : ""}${tagsHtml}${actionHtml}</${tag}>`;
+  return `<${tag} class="${classes.join(" ")}"${dataId}${dataRelated}${style}>${timeHtml}${header}${description ? `<p>${escapeHtml(description)}</p>` : ""}${tagsHtml}${metricHtml}${actionHtml}</${tag}>`;
 }
 
 function prioritizeLocalMastheadImage(node) {
@@ -415,7 +446,7 @@ function blockContext(node, config, attrs, options, name) {
     let transformed;
     try { transformed = child.transform(config); }
     finally { if (child.type === "tag" && child.tag === "entry" && name === "collection") options.entryTagStack.pop(); }
-    if (name === "collection" && nativeCollectionLayouts.has(attrs.layout) && child.type === "tag" && child.tag === "entry") {
+    if (name === "collection" && child.type === "tag" && child.tag === "entry") {
       flushBody();
       slots.items = (slots.items || "") + renderHtmlTree(Array.isArray(transformed) ? transformed : [transformed]);
     } else {
@@ -424,6 +455,7 @@ function blockContext(node, config, attrs, options, name) {
   }
   flushBody();
   if (!Object.hasOwn(slots, "body")) slots.body = "";
+  if (name === "collection" && !Object.hasOwn(slots, "items")) slots.items = "";
   const items = typeof options.resolveBlockItems === "function" ? options.resolveBlockItems(name, attrs, options.source || "") : [];
   if (name === "collection" && attrs.from && (node.children || []).some((child) => child.type === "tag" && child.tag === "entry")) {
     throw new Error('A EdgePress "collection" with "from" cannot also contain manual "entry" blocks.');
@@ -500,7 +532,10 @@ function renderBuiltinBlock(name, context, options) {
       ? `<track kind="captions" src="${escapeHtml(attrs.captionSrc)}" srclang="${escapeHtml(attrs.captionLang || "en")}" label="${escapeHtml(attrs.captionLabel || "Captions")}">`
       : "";
     const loop = attrs.loop === true ? " loop" : "";
-    const element = `<${type} data-ep-essential${playerAttrs} controls preload="${attrs.preload || "none"}"${poster}${loop} aria-label="${escapeHtml(title)}"><source data-ep-essential src="${escapeHtml(attrs.src)}"${sourceType}>${captions}</${type}>`;
+    const remoteDuration = Number(attrs.durationSeconds);
+    if (attrs.durationSeconds !== undefined && (!Number.isFinite(remoteDuration) || remoteDuration <= 0 || remoteDuration > 7 * 24 * 3600)) throw new Error("Media durationSeconds must be from 0 to 604800 seconds.");
+    const durationAttrs = Number.isFinite(remoteDuration) && remoteDuration > 0 ? ` data-ep-duration="${remoteDuration}" data-ep-duration-label="${formatMediaDuration(remoteDuration)}"` : "";
+    const element = `<${type} data-ep-essential${playerAttrs} controls preload="${attrs.preload || "none"}"${durationAttrs}${poster}${loop} aria-label="${escapeHtml(title)}"><source data-ep-essential src="${escapeHtml(attrs.src)}"${sourceType}>${captions}</${type}>`;
     const figureAttrs = { ...attrs, class: [attrs.class, "ep-media-figure"].filter(Boolean).join(" ") };
     return `<figure ${attributesHtml(figureAttrs, name)}>${element}${description}</figure>`;
   }
@@ -693,15 +728,7 @@ function buildConfig(options, toc, headingIds) {
           let experience;
           try { experience = normalizeMotionExperience(JSON.parse(content)); }
           catch (error) { throw new Error(`Invalid Markdown experience block: ${error.message}`); }
-          const labels = {
-            en: { region: "Motion controls", pause: "Pause motion" },
-            "zh-CN": { region: "动态控制", pause: "暂停动态" },
-            "zh-TW": { region: "動態控制", pause: "暫停動態" },
-            ja: { region: "モーション操作", pause: "一時停止" }
-          }[localeFamily(options.language)] || { region: "Motion controls", pause: "Pause motion" };
-          return makeTag("div", { class: "ep-experience", role: "region", "aria-label": labels.region, "data-ep-experience": JSON.stringify(experience) }, [
-            makeTag("button", { type: "button", class: "ep-experience-toggle", "data-ep-motion-toggle": "", "aria-pressed": "false", hidden: "" }, [labels.pause])
-          ]);
+          return makeTag("div", { class: "ep-experience", "data-ep-experience": JSON.stringify(experience) });
         }
         const highlighted = typeof options.highlight === "function"
           ? options.highlight(content, language, options.highlightContext || {})

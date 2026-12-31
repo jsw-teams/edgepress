@@ -2589,11 +2589,9 @@
 
     const camera = new PerspectiveCamera({ distance: 4.15, zoom: 1 });
     if (useLayers) { mountLayers(sceneMeshes,camera); return; }
-    let renderer;
-    /* @full-start */
-    if (imported) renderer = EdgePress3D.createModelRenderer(figure,canvas,imported,invalidate);
-    /* @full-end */
-    renderer ??= new SoftwareRenderer(canvas);
+    // GLB parsing already produces the Mesh/Geometry protocol consumed by the
+    // lightweight software renderer. Keep the renderer contract explicit here.
+    const renderer = new SoftwareRenderer(canvas);
     if (renderer.ctx===null || renderer.unavailable) { mountLayers(sceneMeshes,camera); return; }
 
     if (typeof interact === "function") {

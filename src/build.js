@@ -1292,6 +1292,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       authoredDescription: [parsed.data.summary, parsed.data.description].find((value) => typeof value === "string" && value.trim()) || "",
       lang: language,
       canonical,
+      explicitCanonical: parsed.data.canonical || "",
       translationKey: String(parsed.data.translationKey || parsed.data.translation || ""),
       lastmod: parsed.data.lastmod || parsed.data.lastModified || parsed.data.dateModified || parsed.data.modified || parsed.data.updated || (parsed.data.date ? String(parsed.data.date) : ""),
       homepage: Boolean(parsed.data.homepage),
@@ -1324,7 +1325,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   }
   const usesTabs = [...posts, ...pages].some((doc) => doc.html.includes("data-ep-tabs="));
   const usesMotion = [...posts, ...pages].some((doc) => /data-ep-motion=/.test(doc.html));
-  const usesExperience = [...posts, ...pages].some((doc) => doc.html.includes("data-ep-experience="));
+  const usesExperience = [...posts, ...pages].some((doc) => doc.html.includes("data-ep-experience=") || /data-ep-layout="(?:orbital|knowledge-network)"/.test(doc.html) || doc.html.includes("ep-generative-field"));
   const usesInfiniteCanvas = [...posts, ...pages].some((doc) => doc.html.includes('data-ep-layout="infinite-canvas"'));
   const usesCustomMedia = [...posts, ...pages].some((doc) => /data-ep-player-mode="(?:custom|minimal)"/.test(doc.html));
   const spatialMarker = /data-ep-(?:scene|layer3d|object3d|flipcard|carousel3d|cube3d|tilt|motion|depth|parallax)=/;
@@ -1648,6 +1649,9 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       ["design-motion", pageDesign.motion], ["design-navigation", pageDesign.navigation], ["design-density", pageDesign.density], ["design-layout", pageDesign.layout]
     ].map(([key, value]) => ` data-ep-${key}="${escapeHtml(value)}"`).join("");
     html = html.replace(/<html\b/i, `<html${designAttributes}`);
+    const pageLayoutClass = `ep-page-layout--${pageDesign.layout}`;
+    html = html.replace(/(<div\b(?=[^>]*\bclass="[^"]*\bep-article-layout\b)[^>]*\bclass=")([^"]*)(")/i, (_match, before, classes, after) => `${before}${classes} ${pageLayoutClass}${after}`);
+    html = html.replace(/(<main\b[^>]*\bclass=")([^"]*)(")/i, (_match, before, classes, after) => `${before}${classes} ep-page-layout--${pageDesign.layout}${after}`);
     html = html.replace(/<\/head\s*>/i, `<style id="ep-page-design">${theme.designStyle(pageDesign)}</style>\n</head>`);
     html = annotateMediaDurations(html, mediaMetadata);
     html = ensureSkipLink(html, language);
@@ -1675,6 +1679,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     }
     const componentHeadTags = [];
     const componentRuntimeTags = [];
+    const emittedComponentTags = new Set();
     if (spatialByPage && !/ep-layout--(?:masthead|workbench|lead-rail|directory)\b/.test(html)) {
       html = html.replace(`<link rel="stylesheet" href="/assets/${layoutsName}">`, "");
     }
@@ -1685,8 +1690,11 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     for (const asset of componentAssets) {
       if (asset.component && !mountedComponents.has(asset.component)) continue;
       if (Array.isArray(asset.routes) && !asset.routes.includes(relUrl)) continue;
-      if (asset.type === "css") componentHeadTags.push(`<link rel="stylesheet" href="${asset.url}">`);
-      else componentRuntimeTags.push(`<script type="module" src="${asset.url}"></script>`);
+      const tag = asset.type === "css" ? `<link rel="stylesheet" href="${asset.url}">` : `<script type="module" src="${asset.url}"></script>`;
+      if (emittedComponentTags.has(tag)) continue;
+      emittedComponentTags.add(tag);
+      if (asset.type === "css") componentHeadTags.push(tag);
+      else componentRuntimeTags.push(tag);
     }
     if (runtimeUrls.icons) componentHeadTags.push(`<link rel="stylesheet" href="${escapeHtml(runtimeUrls.icons)}">`);
     const pageUsesSpatial = usesSpatial && (spatialByPage
@@ -1727,7 +1735,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       componentRuntimeTags.push(`<script defer src="${compact ? runtimeUrls.solid : planes ? runtimeUrls.planes : lightweight ? runtimeUrls.surfaces : hostOnly ? runtimeUrls.host : runtimeUrls.spatial}"></script>`);
     }
     if (usesMotion && /data-ep-motion=/.test(html)) componentRuntimeTags.push(`<script defer src="${runtimeUrls.motion}"></script>`);
-    if ((usesExperience && html.includes("data-ep-experience=")) || (usesInfiniteCanvas && html.includes('data-ep-layout="infinite-canvas"'))) componentRuntimeTags.push(`<script defer src="${runtimeUrls.experience}"></script>`);
+    if ((usesExperience && (html.includes("data-ep-experience=") || /data-ep-layout="(?:orbital|knowledge-network)"/.test(html) || html.includes("ep-generative-field"))) || (usesInfiniteCanvas && html.includes('data-ep-layout="infinite-canvas"'))) componentRuntimeTags.push(`<script defer src="${runtimeUrls.experience}"></script>`);
     if (usesCustomMedia && /data-ep-player-mode="(?:custom|minimal)"/.test(html)) {
       componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.mediaCss}">`);
       componentRuntimeTags.push(`<script defer src="${runtimeUrls.media}"></script>`);
@@ -1794,6 +1802,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         title: homePage?.title || config.site.title,
         heading: homePage?.title || config.site.title,
         description: homePage?.summary || config.site.description,
+      canonical: canonicalUrl("/", siteBaseUrl, homePage?.explicitCanonical),
         url: "/",
         hasToc: Boolean(homePage?.toc?.length),
       }),
@@ -2025,7 +2034,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   }
   if (sitemapEnabled && siteBaseUrl) {
     const sitemapDocuments = [
-      ...(homePages.length ? homePages : [{ url: "/", canonical: canonicalUrl("/", siteBaseUrl) }]),
+      ...(homePages.length ? homePages.map((doc) => doc === homePage ? { ...doc, url: "/", canonical: canonicalUrl("/", siteBaseUrl, doc.explicitCanonical) } : doc) : [{ url: "/", canonical: canonicalUrl("/", siteBaseUrl) }]),
       ...archivePages,
       ...posts,
       ...pages.filter((page) => !page.archive && !page.homepage),

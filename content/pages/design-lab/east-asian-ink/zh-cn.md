@@ -1,54 +1,28 @@
 ---
-title: "东方水墨长卷"
+title: "东方水墨长卷：远山、河流与近景"
 lang: zh-CN
 url: /design-lab/east-asian-ink/
-summary: "以远近层次、标题、留白与段落共同形成连续长卷。每一段都记录一次观察。"
+summary: "原创长卷插画把远景、中景与近处岸石连成一条阅读路径，正文穿插在纸面留白中。"
 design:
   preset: east-asian-ink
   palette: east-asian-ink
   layout: continuous-scroll
 ---
 
-{% section id="east-asian-ink-structure" layout="continuous-scroll" title="构图与信息关系" %}
-以远近层次、标题、留白与段落共同形成连续长卷。每一段都记录一次观察。
+从远山开始。河水经过桥下，再绕过近岸的松枝和石面。文字沿着同一条路径推进，插画本身不承担隐藏的信息。
 
-### 内容顺序
+![原创水墨长卷：远处淡山、河上的石桥和右侧近岸松枝形成三层景深，中间留有大片宣纸空白。](/brand/east-asian-ink.webp)
 
-先确认标题、上下文和可直接访问的主要入口，再进入补充说明。页面根据屏幕宽度重排内容关系；窄屏保持相同的阅读顺序，宽屏才使用多栏或空间布局。
+{% section id="ink-distance" title="远山 · 观察尺度" layout="long-read" %}
+远处的山只保留轮廓。阅读先从低对比度和较大的空白开始，给后续细节留出空间。
 {% /section %}
 
-{% section id="east-asian-ink-behavior" layout="long-read" title="交互与动态节奏" %}
-章节标记与正文路径相连；跳转后仍保留线性阅读次序。
-
-### 访问方式
-
-页面中的链接、目录和原生展开控件都能通过键盘操作。启用减少动态偏好时，主要信息仍然完整可见。
+{% section id="ink-river" title="中景 · 河流路径" layout="continuous-scroll" %}
+桥和河岸把视线从远景带到近景。章节边线跟随实际内容段落，不要求读者配合某个滚动速度。
 {% /section %}
 
-```experience
-{
-  "trigger": "scroll",
-  "range": "section",
-  "tracks": [
-    {
-      "target": "#east-asian-ink-structure h2",
-      "easing": "ease-out",
-      "keyframes": [
-        {
-          "at": 0,
-          "opacity": 0.62,
-          "scale": 0.96,
-          "x": -14
-        },
-        {
-          "at": 1,
-          "opacity": 1,
-          "scale": 1,
-          "x": 0
-        }
-      ]
-    }
-  ]
-}
-```
+{% section id="ink-pines" title="近景 · 松与石" layout="marginalia" %}
+近处的石面增加纹理，批注留在侧栏。窄屏时侧栏回到正文之后，标题与插画仍能按顺序阅读。
+{% /section %}
 
+滚动只改变章节所在位置，正文在不加载脚本时仍完整可读。

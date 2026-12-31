@@ -1,54 +1,45 @@
 ---
-title: "动态字体主页"
+title: "动态字体：字形作为场景"
 lang: zh-CN
 url: /design-lab/kinetic-typography/
-summary: "姓名与作品目录组成页面的主视觉。每个字重变化都与章节进度相关，正文仍保持稳定阅读尺度。"
+summary: "标题直接承担空间构图；沿章节阅读时，字号、字重和字距连续改变。"
 design:
   preset: kinetic-typography
   palette: kinetic-typography
   layout: free-composition
 ---
 
-{% section id="kinetic-typography-structure" layout="free-composition" title="构图与信息关系" %}
-姓名与作品目录组成页面的主视觉。每个字重变化都与章节进度相关，正文仍保持稳定阅读尺度。
+## 阅读状态实验
 
-### 内容顺序
+### 字体是一种空间 {#kinetic-title}
 
-先确认标题、上下文和可直接访问的主要入口，再进入补充说明。页面根据屏幕宽度重排内容关系；窄屏保持相同的阅读顺序，宽屏才使用多栏或空间布局。
-{% /section %}
+#### 行距
 
-{% section id="kinetic-typography-behavior" layout="long-read" title="交互与动态节奏" %}
-标题沿阅读进度从紧凑字标展开为项目目录，提供暂停控制。
+这一页把标题当作空间对象。阅读到章节末尾时，字号和字距连续展开；正文与链接始终保留原生可读性。
 
-### 访问方式
-
-页面中的链接、目录和原生展开控件都能通过键盘操作。启用减少动态偏好时，主要信息仍然完整可见。
-{% /section %}
+滚动到下方，再回到此处，观察标题如何随章节进度收紧和展开。动态减少偏好会保留页面的初始排版。
 
 ```experience
 {
   "trigger": "scroll",
   "range": "section",
-  "tracks": [
-    {
-      "target": "#kinetic-typography-structure h2",
-      "easing": "ease-out",
-      "keyframes": [
-        {
-          "at": 0,
-          "opacity": 0.62,
-          "scale": 0.96,
-          "x": -14
-        },
-        {
-          "at": 1,
-          "opacity": 1,
-          "scale": 1,
-          "x": 0
-        }
-      ]
-    }
-  ]
+  "anchor": "#kinetic-field",
+  "tracks": [{
+    "target": "#kinetic-title",
+    "easing": "ease-in-out",
+    "keyframes": [
+      { "at": 0, "fontSize": 34, "fontWeight": 420, "letterSpacing": 1 },
+      { "at": 0.5, "fontSize": 74, "fontWeight": 720, "letterSpacing": -2 },
+      { "at": 1, "fontSize": 128, "fontWeight": 880, "letterSpacing": -7 }
+    ]
+  }]
 }
 ```
 
+{% section id="kinetic-field" title="标题作为画面" layout="full-bleed-story" %}
+## 字形 / 字距 / 方向
+
+大标题不是装饰标签：字的宽度与重量指示章节状态。缩窄窗口时，它回到一列，阅读顺序不变。
+
+**静态入口** · [回到设计展览](/design-lab/)
+{% /section %}

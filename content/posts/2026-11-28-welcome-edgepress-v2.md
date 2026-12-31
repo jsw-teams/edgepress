@@ -1,24 +1,23 @@
 ---
-title: "EdgePress Studio：Markdown 与可视化元素共存"
+title: "EdgePress v2：Markdown 驱动的静态出版"
 date: "2026-11-28"
 category: "产品更新"
-tags: [Markdown, Studio, 静态网站]
-summary: "EdgePress 保留 Markdown 写作方式，并提供本地 Studio、可复用布局和按需生成的静态资源。"
+tags: [Markdown, Canvas, 静态网站]
+summary: "EdgePress 通过 Markdown、声明式布局与按需生成的静态资源构建可移植网站。"
 ---
 
-## 一份内容，两种编辑方式
+## 以文件作为内容来源
 
-普通文章仍然写在 Markdown 文件中。需要自定义布局时，可以在本地 Studio 添加元素、调整容器属性，并把元素组合保存为组件。布局数据保存在 Markdown 邻近的 JSON sidecar 中，便于 Git 审阅和版本管理。
+文章、页面和导航保存在 Markdown 与站点配置中。需要组合内容区域时，页面可以声明标题、正文、集合条目、媒体或空间对象；布局语义随内容一同提交，方便 Git 审阅和版本管理。
 
-## 本地预览
+## 静态构建
 
-运行 `npm run s` 后，Studio 会构建一个隔离的本地预览。作者可以切换视口、编辑 Markdown、配置元素属性，保存后再生成静态站点。
+构建命令读取内容与配置，生成普通 HTML、CSS、JavaScript 和静态媒体文件。输出可托管于常见静态平台。
 
 ## 按需运行
 
 普通内容页不加载交互与动画模块。只有配置了相关能力的页面才会获得对应运行时；主题和运行时静态资源使用内容哈希文件名，便于 CDN 长期缓存。
 
 ```sh
-npm run s
 npm run build
 ```

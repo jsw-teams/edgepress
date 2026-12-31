@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 export async function emitComponentAssets(assets, cwd, outputDir) {
   const emitted = [];
+  const seen = new Set();
   for (const asset of assets) {
     const source = asset.path instanceof URL ? fileURLToPath(asset.path) : resolve(cwd, asset.path);
     const fromProject = relative(cwd, source);
@@ -19,6 +20,9 @@ export async function emitComponentAssets(assets, cwd, outputDir) {
     if (asset.bundle) {
       throw new Error("Bundled component assets are not supported; use native browser modules and local static imports");
     }
+    const key = JSON.stringify([source, asset.type, asset.component || "", [...(asset.routes || [])].sort()]);
+    if (seen.has(key)) continue;
+    seen.add(key);
     const bytes = await readFile(source);
     const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 12);
     filename = `ep-site-${basename(source, extension)}.${hash}${extension}`;

@@ -67,7 +67,7 @@ It writes the static site to `dist/`. `edgepress g --force` regenerates every pa
 - Article text and structured project data: `content/posts/` and `content/data/`.
 - Site settings: `site.config.js`.
 - Site owned files: `static/`.
-- Theme changes: `themes/<theme-name>/`.
+- Canvas design changes: `site.config.js`, page frontmatter, and the documented Canvas assets.
 - Reusable EdgePress components: a theme block template or `components/*.js`.
 
 Read [Edit the design](DESIGN.md) to find the source file for each kind of change, [Content and components](CONTENT.md) for component syntax, [Theme development](THEME_DEV.md) for layouts and styles, [Components](COMPONENTS.md) for short JavaScript extensions, and [Deployment](DEPLOYMENT.md) for the single build-and-publish instruction.

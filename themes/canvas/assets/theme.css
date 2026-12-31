@@ -26,7 +26,7 @@ h3 { font-size: 1.15rem; margin: 1.15em 0 .45em; }
 figure { margin-inline: 0; }
 figcaption, .ep-post-meta, .ep-post-summary { color: var(--ep-color-muted); }
 
-.ep-container { inline-size: min(100% - 2 * var(--ep-gutter), var(--ep-content-width)); margin-inline: auto; }
+.ep-container { inline-size: min(100%, calc(var(--ep-content-width) + var(--ep-gutter) + var(--ep-gutter))); padding-inline: var(--ep-gutter); margin-inline: auto; }
 .ep-main { flex: 1; padding-block: clamp(1.5rem, 5vw, 4.5rem); }
 .ep-header {
   background: color-mix(in srgb, var(--ep-color-surface) 84%, transparent);
@@ -185,6 +185,11 @@ figcaption, .ep-post-meta, .ep-post-summary { color: var(--ep-color-muted); }
   .ep-appearance-panel { inset-inline: auto 0; }
   .ep-language-switch-link { padding-inline: .3rem; }
 }
+@media (max-width: 47.5rem) {
+  .ep-container, .ep-main, .ep-home-layout, .ep-home-introduction, .ep-home-content, .ep-article-layout, .ep-reading-column { min-inline-size: 0; max-inline-size: 100%; }
+  html[data-ep-design-composition="grid"] .ep-home-introduction { grid-template-columns: minmax(0, 1fr); }
+  html[data-ep-design-composition="newspaper"] .ep-home-feed-groups { columns: 1; }
+}
 
 [role="tablist"] { display: flex; flex-wrap: wrap; gap: .3rem; border-block-end: 1px solid var(--ep-color-border); }
 [role="tab"] { color: var(--ep-color-text); background: transparent; min-block-size: 2.75rem; padding-inline: .8rem; border: 0; border-block-end: .2rem solid transparent; }
@@ -193,12 +198,12 @@ figcaption, .ep-post-meta, .ep-post-summary { color: var(--ep-color-muted); }
 .ep-block--accordion > .ep-block__entry { border-block-start: 1px solid var(--ep-color-border); }
 .ep-block--accordion summary { padding-block: .55rem; }
 
-/* Spatial Canvas 3D home stage: luminous layered surface instead of flat 1px box. */
+/* Home introductions follow the selected layout instead of defaulting to a surface card. */
 .ep-canvas-home-introduction {
-  padding: clamp(1.25rem, 4vw, 3rem);
-  background: color-mix(in srgb, var(--ep-color-surface) 92%, transparent);
-  border-radius: calc(var(--ep-radius-lg) * 1.45);
-  box-shadow: var(--ep-3d-shadow-depth, var(--ep-shadow-raised)), 0 1px 0 0 var(--ep-3d-rim-color, transparent) inset;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
 }
 .ep-canvas-home-introduction .ep-home-content > h1 { max-inline-size: 20ch; }
 .ep-canvas-home-introduction .ep-home-content > p { max-inline-size: var(--ep-prose-width); }
@@ -289,67 +294,24 @@ figcaption, .ep-post-meta, .ep-post-summary { color: var(--ep-color-muted); }
   color: transparent;
 }
 
-/* Open Architectural Kinetic Rail: zero card boxes, sculpted depth bands + giant ghost numerals */
-.ep-architectural-rail > :is(.ep-block__slot--items, .ep-block__slot--body) {
-  display: grid;
-  gap: 0;
-  grid-template-columns: 1fr !important;
-  counter-reset: ep-arch;
-}
-
-.ep-architectural-rail .ep-block--entry {
-  position: relative;
-  counter-increment: ep-arch;
-  display: grid;
-  gap: 0.55rem 2rem;
-  padding: clamp(1.6rem, 3.5vw, 2.6rem) clamp(0.5rem, 2vw, 1.5rem);
-  padding-inline-start: clamp(3.6rem, 7vw, 6.5rem);
-  background: transparent !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-  border-block-start: 1px solid color-mix(in srgb, var(--ep-color-border) 55%, transparent) !important;
-  transition: transform 320ms var(--ep-motion-ease, cubic-bezier(0.22, 1, 0.36, 1)), background 280ms ease;
-}
-
-.ep-architectural-rail .ep-block--entry::before {
-  content: "0" counter(ep-arch, decimal-leading-zero);
-  position: absolute;
-  inset-inline-start: 0.25rem;
-  inset-block-start: 50%;
-  transform: translateY(-50%);
-  font: 800 clamp(2.2rem, 5vw, 4.2rem)/1 var(--ep-font-heading, system-ui);
-  letter-spacing: -0.05em;
-  color: color-mix(in srgb, var(--ep-color-brand) 22%, transparent);
-  pointer-events: none;
-  transition: transform 320ms var(--ep-motion-ease, ease), color 260ms ease;
-}
-
-.ep-architectural-rail .ep-block--entry:hover {
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--ep-color-brand) 7%, transparent),
-    transparent 78%
-  ) !important;
-}
-
-.ep-architectural-rail .ep-block--entry:hover::before {
-  color: color-mix(in srgb, var(--ep-color-brand) 58%, transparent);
-  transform: translate(6px,-52%) scale(1.06);
-}
-
-@media (min-width: 52rem) {
-  .ep-architectural-rail .ep-block--entry {
-    grid-template-columns: minmax(12rem, 0.85fr) minmax(0, 1.45fr);
-    align-items: baseline;
-  }
-}
-
 .ep-appearance-divider {
   block-size: 1px;
   margin-block: 0.65rem;
   background: color-mix(in srgb, var(--ep-color-border) 72%, transparent);
 }
+.ep-capability-icon {
+  display: block;
+  inline-size: clamp(4.5rem,9vw,7rem);
+  aspect-ratio: 1;
+  margin-block: .15rem .8rem;
+  background-image: url("/brand/edgepress-capabilities.webp");
+  background-size: 200% 200%;
+  background-repeat: no-repeat;
+}
+.ep-capability-icon--publication { background-position: 0 0; }
+.ep-capability-icon--relations { background-position: 100% 0; }
+.ep-capability-icon--motion { background-position: 0 100%; }
+.ep-capability-icon--media { background-position: 100% 100%; }
 .ep-appearance-panel .ep-font-controls {
   inline-size: 100%;
   justify-content: space-between;

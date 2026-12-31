@@ -11,6 +11,7 @@ class Element {
     this.attributes = new Map();
     this.listeners = new Map();
     this.dataset = {};
+    this.style = { values: new Map(), setProperty: (name, value) => this.style.values.set(name, String(value)) };
     this.children = [];
     this.textContent = "";
     this.hidden = false;
@@ -82,16 +83,28 @@ test("deferred media shows its known duration and downloads without loading, the
   runInNewContext(source, { document, window, HTMLVideoElement: Element });
   const controls = wrapper.children.find((child) => child.className.startsWith("ep-media-controls"));
   const duration = controls.children[0].children.find((child) => child.className === "ep-media-time" && child.textContent === "00:25");
+  const current = controls.children[0].children.find((child) => child.className === "ep-media-time" && child.textContent === "00:00");
+  const seek = controls.children[0].children.find((child) => child.className === "ep-media-seek");
   const download = controls.children[1].children.find((child) => child.tagName === "A" && child.hasAttribute("download"));
   const play = controls.children[0].children.find((child) => child.className.includes("ep-media-play"));
 
   assert.ok(duration, "the build-time duration is visible before playback");
+  assert.ok(current, "the current position is visible before playback");
   assert.equal(media.hasAttribute("src"), false);
   assert.equal(sourceElement.hasAttribute("src"), false);
   assert.equal(media.loadCount, 0);
   assert.equal(download.href, "/clip.mp4");
   assert.equal(download.hasAttribute("download"), true);
+  assert.equal(seek.disabled, false);
+  assert.equal(seek.max, "25.3");
+  assert.equal(seek.style.values.get("--ep-media-progress"), "0%");
+  seek.value = "12"; seek.emit("input");
+  assert.equal(media.currentTime, 0, "an unknown native duration keeps the requested seek pending");
 
+  media.duration = 25.3; media.emit("loadedmetadata");
+  assert.equal(media.currentTime, 12, "the pending seek runs when metadata confirms seekability");
+  assert.equal(current.textContent, "00:12", "the visible position follows the media clock");
+  assert.equal(seek.style.values.get("--ep-media-progress"), `${12 / 25.3 * 100}%`);
   play.click();
   assert.equal(sourceElement.getAttribute("src"), "/clip.mp4");
   assert.equal(media.loadCount, 1);

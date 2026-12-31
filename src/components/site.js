@@ -11,9 +11,14 @@ const supportedHooks = new Set(["beforeBuild", "afterParse", "beforeRender", "af
 export async function loadSiteComponents(config, cwd, theme) {
   const state = { generators: new Map(), blocks: Object.assign(Object.create(null), createProjectFilmBlocks()), filters: new Map(), injections: [], assets: [], stamp: createHash("sha256") };
   const api = Object.freeze({
-    addGenerator(name, fn) { if (!/^[a-z][a-z0-9-]{0,47}$/.test(name) || typeof fn !== "function") throw new Error(`Invalid site generator: ${name}`); state.generators.set(name, fn); },
+    addGenerator(name, fn) {
+      if (!/^[a-z][a-z0-9-]{0,47}$/.test(name) || typeof fn !== "function") throw new Error(`Invalid site generator: ${name}`);
+      if (state.generators.has(name)) throw new Error(`Duplicate site generator: ${name}`);
+      state.generators.set(name, fn);
+    },
     addComponent(name, definition) {
       if (!/^[a-z][a-z0-9-]{0,40}$/.test(name) || !definition || typeof definition.render !== "function") throw new Error(`Invalid site component: ${name}`);
+      if (Object.hasOwn(state.blocks, name)) throw new Error(`Duplicate site component: ${name}`);
       if (definition.attributes !== undefined && (!definition.attributes || typeof definition.attributes !== "object" || Array.isArray(definition.attributes))) throw new Error(`Component "${name}" attributes must be an object`);
       if (definition.selfClosing !== undefined && typeof definition.selfClosing !== "boolean") throw new Error(`Component "${name}" selfClosing must be true or false`);
       state.blocks[name] = definition;
@@ -29,13 +34,20 @@ export async function loadSiteComponents(config, cwd, theme) {
       state.stamp.update(source);
       return JSON.parse(source.replace(/^\uFEFF/, ""));
     },
-    addHelper(name, fn) { if (!validName.test(name) || typeof fn !== "function") throw new Error(`Invalid site template helper: ${name}`); theme.helpers[name] = fn; },
+    addHelper(name, fn) {
+      if (!validName.test(name) || typeof fn !== "function") throw new Error(`Invalid site template helper: ${name}`);
+      if (Object.hasOwn(theme.helpers, name)) throw new Error(`Duplicate site template helper: ${name}`);
+      theme.helpers[name] = fn;
+    },
     inject(slot, fn, options = {}) { if (!["head_end", "body_end"].includes(slot) || typeof fn !== "function") throw new Error(`Invalid site injection slot: ${slot}`); state.injections.push({ slot, fn, options }); },
     addAsset(asset) {
       if (!asset || (typeof asset.path !== "string" && !(asset.path instanceof URL)) || !["css", "js"].includes(asset.type)) {
         throw new Error("Component assets need { path, type: css|js }");
       }
       if (asset.component !== undefined && !/^[a-z][a-z0-9-]{0,40}$/.test(asset.component)) throw new Error("Invalid asset component name");
+      if (asset.routes !== undefined && (!Array.isArray(asset.routes) || asset.routes.some((route) => typeof route !== "string" || !(route === "/" || (route.startsWith("/") && route.endsWith("/") && !route.includes("..") && !route.includes("?") && !route.includes("#") && !route.includes("\\") && !/\s/.test(route)))))) {
+        throw new Error("Component asset routes must be absolute, canonical site paths");
+      }
       state.assets.push(asset);
     }
   });

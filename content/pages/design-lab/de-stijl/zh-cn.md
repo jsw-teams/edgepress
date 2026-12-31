@@ -1,26 +1,33 @@
 ---
-title: "05 · De Stijl 网页实例"
+title: "风格派：不等比例平面构成"
 lang: zh-CN
 url: /design-lab/de-stijl/
-summary: "本页将 De Stijl 作为 Canvas 的设计语言组合，使用 Continuous scroll 布局。颜色、字体、页面构图、表面材质和导航关系均由同一主题的设计参数生成。"
+summary: "用跨列色块、独立分区和不等比例文字面板形成真实平面构成。"
 design:
   preset: de-stijl
   palette: de-stijl
-  layout: continuous-scroll
+  layout: free-composition
 ---
 
-{% section id="de-stijl-structure" layout="continuous-scroll" title="构图与信息关系" %}
-本页将 De Stijl 作为 Canvas 的设计语言组合，使用 Continuous scroll 布局。颜色、字体、页面构图、表面材质和导航关系均由同一主题的设计参数生成。
+## 平面构成 / 01
 
-### 内容顺序
+黑线划分比例不同的平面。色块承担编号与内容类别，空白区域保持连接，不填成相同大小的入口。
 
-先确认标题、上下文和可直接访问的主要入口，再进入补充说明。页面根据屏幕宽度重排内容关系；窄屏保持相同的阅读顺序，宽屏才使用多栏或空间布局。
-{% /section %}
+{% collection id="destijl-planes" title="不等比例平面" layout="free-composition" %}
+{% entry id="red-plane" class="ep-plane ep-plane--red" col=1 row=1 span=7 eyebrow="主平面" title="出版" %}
+Markdown 来源与文章结构。
+{% /entry %}
+{% entry id="blue-plane" class="ep-plane ep-plane--blue" col=8 row=1 span=5 eyebrow="侧向平面" title="关系" %}
+知识节点与交叉引用。
+{% /entry %}
+{% entry id="yellow-plane" class="ep-plane ep-plane--yellow" col=2 row=2 span=4 eyebrow="底边" title="索引" %}
+日期和主题入口。
+{% /entry %}
+{% entry id="white-plane" class="ep-plane ep-plane--white" col=6 row=2 span=7 eyebrow="留白" title="阅读" %}
+正文保持完整行宽，不依赖色块才能读懂。
+{% /entry %}
+{% /collection %}
 
-{% section id="de-stijl-behavior" layout="long-read" title="交互与动态节奏" %}
-这份实例用真实标题、段落与导航组成页面；De Stijl 的视觉重点来自内容结构和页面状态，而不是持续播放的背景动画。
+## 对齐规则
 
-### 访问方式
-
-页面中的链接、目录和原生展开控件都能通过键盘操作。启用减少动态偏好时，主要信息仍然完整可见。
-{% /section %}
+四个面板共享垂直边界，但列宽和行距不同。缩窄视口后按主平面、关系、索引、阅读重排，标题和描述依然完整。

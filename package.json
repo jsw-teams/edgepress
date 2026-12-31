@@ -1,7 +1,7 @@
 {
   "name": "edgepress",
-  "version": "2026.12.54",
-  "description": "Markdown-first static site builder with composable responsive layouts and reusable themes.",
+  "version": "2026.12.55",
+  "description": "Markdown-first static publisher with the composable EdgePress Canvas design system.",
   "repository": {
     "type": "git",
     "url": "https://github.com/jsw-teams/edgepress"

@@ -1,26 +1,33 @@
 ---
-title: "可探索轴测世界"
+title: "等距空间：来源、转换与输出"
 lang: zh-CN
 url: /design-lab/isometric-world/
-summary: "以轴测方向排列项目模块，位置表达依赖关系，文字说明保留直接入口。"
+summary: "以明确的高度层级和阅读方向说明静态构建路径，不把位置伪装成数据关系。"
 design:
   preset: isometric-world
   palette: isometric-world
   layout: isometric
 ---
 
-{% section id="isometric-world-structure" layout="isometric" title="构图与信息关系" %}
-以轴测方向排列项目模块，位置表达依赖关系，文字说明保留直接入口。
+## 一份静态发布物的空间剖面
 
-### 内容顺序
+从左上角的内容来源开始，向右下方阅读构建过程，再沿高度差看到静态输出。深度只表达层级，不代表测量数据。
 
-先确认标题、上下文和可直接访问的主要入口，再进入补充说明。页面根据屏幕宽度重排内容关系；窄屏保持相同的阅读顺序，宽屏才使用多栏或空间布局。
-{% /section %}
+{% collection id="isometric-build" title="发布路径的空间层" layout="isometric" %}
+{% entry id="source" z=0 status="底层 · 01" title="Markdown 来源" %}
+文章与声明式块是可版本管理的输入。
+{% /entry %}
+{% entry id="compiler" z=32 status="中层 · 02" title="EdgePress 构建" %}
+内容、主题和配置在本地构建阶段汇合。
+{% /entry %}
+{% entry id="static" z=64 status="上层 · 03" title="静态文件" %}
+HTML、CSS、脚本和媒体生成到站点输出目录。
+{% /entry %}
+{% entry id="host" z=96 status="发布 · 04" title="托管与访问" %}
+把输出目录发布到现有静态托管平台即可。
+{% /entry %}
+{% /collection %}
 
-{% section id="isometric-world-behavior" layout="long-read" title="交互与动态节奏" %}
-点击模块查看真实项目摘要，并支持返回原位置。
+## 非空间阅读顺序
 
-### 访问方式
-
-页面中的链接、目录和原生展开控件都能通过键盘操作。启用减少动态偏好时，主要信息仍然完整可见。
-{% /section %}
+即使去掉投影和阴影，四个节点仍按来源、构建、输出、发布的顺序构成一条可读流程。小屏会收成单列。

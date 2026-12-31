@@ -1,26 +1,36 @@
 ---
-title: "44 · Cosmic 网页实例"
+title: "宇宙观测：中心、轨道与尺度"
 lang: zh-CN
 url: /design-lab/cosmic/
-summary: "本页将 Cosmic 作为 Canvas 的设计语言组合，使用 Storyboard 布局。颜色、字体、页面构图、表面材质和导航关系均由同一主题的设计参数生成。"
+summary: "以真实中心节点和轨道对象组织观测过程，刻意标明这不是按比例的天体模型。"
 design:
   preset: cosmic
   palette: cosmic
-  layout: storyboard
+  layout: orbital
 ---
 
-{% section id="cosmic-structure" layout="storyboard" title="构图与信息关系" %}
-本页将 Cosmic 作为 Canvas 的设计语言组合，使用 Storyboard 布局。颜色、字体、页面构图、表面材质和导航关系均由同一主题的设计参数生成。
+## 观测站坐标
 
-### 内容顺序
+中心节点代表一次观测记录；外围对象表示从校准、成像、注释到复核的阅读路径。位置表达过程关系，不代表天体间的真实距离或大小。
 
-先确认标题、上下文和可直接访问的主要入口，再进入补充说明。页面根据屏幕宽度重排内容关系；窄屏保持相同的阅读顺序，宽屏才使用多栏或空间布局。
-{% /section %}
+{% collection id="observation-orbit" title="观测流程" layout="orbital" %}
+{% entry id="observation" title="目标记录" status="中心" %}
+指定观测对象、时间范围与仪器配置；每一项都保留文本说明。
+{% /entry %}
+{% entry id="calibrate" title="校准" status="01" %}
+先检查焦点、视场与当前观测条件。
+{% /entry %}
+{% entry id="capture" title="成像" status="02" %}
+保存图像来源与采集设置，避免将示意图误认成测量结果。
+{% /entry %}
+{% entry id="annotate" title="注释" status="03" %}
+把标记和观察说明附到实际图像位置。
+{% /entry %}
+{% entry id="review" title="复核" status="04" %}
+再次查看原始材料，并标出尚未确认的解释。
+{% /entry %}
+{% /collection %}
 
-{% section id="cosmic-behavior" layout="long-read" title="交互与动态节奏" %}
-这份实例用真实标题、段落与导航组成页面；Cosmic 的视觉重点来自内容结构和页面状态，而不是持续播放的背景动画。
+## 读图限制
 
-### 访问方式
-
-页面中的链接、目录和原生展开控件都能通过键盘操作。启用减少动态偏好时，主要信息仍然完整可见。
-{% /section %}
+窄屏按校准、成像、注释和复核的顺序阅读。即使没有空间定位脚本，中心记录和所有步骤仍是普通 HTML 文本。

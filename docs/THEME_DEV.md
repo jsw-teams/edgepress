@@ -1,93 +1,53 @@
-# Theme development
+# Canvas design customization
 
-Themes own page HTML and presentation. Extend the official `canvas` theme, then edit only the files that need to look or behave differently.
+EdgePress has one supported theme: Canvas. Sites combine its design syntax and tokens instead of copying it into another theme.
 
-## Add a theme by editing files
+## Configure Canvas
 
-Create a folder such as `themes/field-notes/` with a manifest:
+Keep `theme.name` set to `canvas` and override only the dimensions the site needs:
 
-```json
-{
-  "name": "field-notes",
-  "version": "1.0.0",
-  "extends": "canvas",
-  "description": "A site-specific visual layer",
-  "tokens": {
-    "--ep-color-brand": "#744a28",
-    "--ep-color-accent": "#b45b3e"
+```js
+theme: {
+  name: "canvas",
+  tokens: {
+    "--ep-color-brand": "#315f46",
+    "--ep-color-accent": "#a45535",
+    "--ep-content-width": "72rem"
   },
-  "darkTokens": {
-    "--ep-color-brand": "#e4b58d"
-  }
+  design: { preset: "swiss-editorial", layout: "newspaper" }
 }
 ```
 
-Set `theme: { name: "field-notes" }` in `site.config.js`. The theme inherits missing layouts, partials, blocks, assets, locales, and hooks from `canvas`. Edit tokens first; override a layout or add CSS only when the site needs a different design.
+Pages can override the site design with frontmatter. The [Design System](DESIGN.md) describes the composable dimensions and layouts.
 
-## Add a reusable content tag
+## Register a reusable content tag
 
-Add a component schema in `theme.json` and an HTML template in `blocks/`:
+Create a JavaScript module under `components/` and export `register(api, options)`. Use `api.addComponent` to declare the tag, its attributes, and its static HTML renderer:
 
-```json
-{
-  "markdownBlocks": {
-    "notice": {
-      "template": "blocks/notice.html",
-      "attributes": {
-        "title": { "type": "string", "required": true },
-        "tone": { "type": "enum", "values": ["note", "warning"], "default": "note" }
-      }
-    }
-  }
+```js
+export function register(api) {
+  api.addComponent("notice", {
+    attributes: { title: { type: "string", required: true } },
+    render: ({ attrs, body, escapeHtml }) =>
+      `<aside><h2>${escapeHtml(attrs.title)}</h2>${body}</aside>`
+  });
 }
 ```
 
-`themes/field-notes/blocks/notice.html`:
-
-```html
-<aside class="site-notice site-notice--{{tone}}" aria-label="{{title}}">
-  <h2>{{title}}</h2>
-  <div>{{{slot:body}}}</div>
-</aside>
-```
-
-Write it in Markdown as an EdgePress block:
+Use it in Markdown:
 
 ```md
-{% notice title="Before you begin" tone="warning" %}
-This content is parsed as Markdown and placed in the template's `body` slot.
+{% notice title="Before you begin" %}
+This body is parsed as Markdown and passed to the component renderer.
 {% /notice %}
 ```
 
-Attribute types are `string`, `number`, `boolean`, `array`, `object`, and `enum`. Use `values` for allowed enum strings, and keep the schema limited to the values the component actually needs. EdgePress validates component tags and attributes when `edgepress g` generates the site.
+Attribute types include `string`, `number`, `boolean`, `array`, `object`, and `enum`. Use `values` for allowed enum strings. EdgePress validates component tags and attributes during `edgepress g`.
 
-## Layouts and page slots
+## Route component resources
 
-EdgePress Canvas uses `beforeHeader`, `afterHeader`, `sidebar`, `afterContent`, and `beforeFooter` as global hook slots. A theme hook can fill these through `provideSlots(context)`. Use page-authored `slot` blocks for page-specific content regions.
+Use `api.addAsset({ path, type, component, routes })` for local CSS and JavaScript. `component` associates an asset with a rendered tag; `routes` limits it to canonical page paths. EdgePress emits content-hashed files and deduplicates identical declarations. Browser code should initialize idempotently and clean up observers, listeners, and animation frames when elements leave the page.
 
-Frontmatter `layout: portfolio-home` selects `themes/field-notes/layouts/portfolio-home.html`. A page can send ordinary Markdown to named layout slots:
+## Build-time extensions
 
-```md
----
-title: Selected work
-layout: portfolio-home
----
-
-{% slot name="intro" %}
-## A clear introduction
-
-One concise paragraph.
-{% /slot %}
-
-{% slot name="projects" %}
-{% button label="Browse all projects" href="/projects/" variant="secondary" /%}
-{% /slot %}
-```
-
-The layout can place those regions with `{{{slot:intro}}}` and `{{{slot:projects}}}`. Theme templates support escaped values, partials, conditions, loops, and helpers. Use raw slots only for Markdown rendered by EdgePress or trusted theme/component output.
-
-## Hooks and accessibility
-
-`theme.hooks.js` may export `helpers`, `provideSlots(context)`, `transformHtml(html, context)`, `beforeBuild(context)`, `afterBuild(context)`, and a synchronous `highlight(code, language, context)` function. Theme `components/*.js` can register through the same component API described in [Components](COMPONENTS.md).
-
-Templates and hooks are trusted build code. Keep executable JavaScript in theme assets or components, not Markdown. Preserve heading order, keyboard focus, accessible names, and readable light and dark color contrast.
+Site modules can use `api.addFilter`, `api.addGenerator`, `api.inject`, and `api.addHelper` for build-time behavior. Component renderers must return a string synchronously. Escape author-provided text with `escapeHtml`, keep generated output usable without JavaScript, and preserve heading order, keyboard focus, accessible names, and readable light and dark color contrast. See [Components](COMPONENTS.md) and the [plugin guide source](../content/pages/plugin-guide/zh-cn.md) for a runnable example.

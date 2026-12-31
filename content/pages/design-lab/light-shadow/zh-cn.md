@@ -1,26 +1,22 @@
 ---
-title: "50 · Light & Shadow 网页实例"
+title: "光影建筑：方向、立面与投影"
 lang: zh-CN
 url: /design-lab/light-shadow/
-summary: "本页将 Light & Shadow 作为 Canvas 的设计语言组合，使用 Branching narrative 布局。颜色、字体、页面构图、表面材质和导航关系均由同一主题的设计参数生成。"
+summary: "对比同一立面在不同光线方向下的投影，让阴影承担空间测量作用。"
 design:
   preset: light-shadow
   palette: light-shadow
-  layout: branching-story
+  layout: depth-layers
 ---
 
-{% section id="light-shadow-structure" layout="branching-story" title="构图与信息关系" %}
-本页将 Light & Shadow 作为 Canvas 的设计语言组合，使用 Branching narrative 布局。颜色、字体、页面构图、表面材质和导航关系均由同一主题的设计参数生成。
+## 立面剖面
 
-### 内容顺序
+下图用几何体说明一个朝向光源的立面。深色楔形投影与浅色墙面共享明确的基线，因此读者可以分辨墙面、挑檐与地面的空间关系。
 
-先确认标题、上下文和可直接访问的主要入口，再进入补充说明。页面根据屏幕宽度重排内容关系；窄屏保持相同的阅读顺序，宽屏才使用多栏或空间布局。
-{% /section %}
+<div class="ep-light-study" role="img" aria-label="建筑剖面示意图：左侧光源照亮立面，挑檐在地面形成向右延伸的三角形投影。">
+  <span class="ep-light-study__sun" aria-hidden="true"></span><span class="ep-light-study__wall" aria-hidden="true"></span><span class="ep-light-study__canopy" aria-hidden="true"></span><span class="ep-light-study__shadow" aria-hidden="true"></span>
+</div>
 
-{% section id="light-shadow-behavior" layout="long-read" title="交互与动态节奏" %}
-这份实例用真实标题、段落与导航组成页面；Light & Shadow 的视觉重点来自内容结构和页面状态，而不是持续播放的背景动画。
+## 光线如何组织阅读
 
-### 访问方式
-
-页面中的链接、目录和原生展开控件都能通过键盘操作。启用减少动态偏好时，主要信息仍然完整可见。
-{% /section %}
+立面轮廓先出现，阴影再延伸到地面；远景保持低对比，入口和结构边缘使用清晰线条。窄屏时图形缩放成单列剖面，正文始终可以独立阅读。

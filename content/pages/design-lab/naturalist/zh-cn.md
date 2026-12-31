@@ -1,26 +1,36 @@
 ---
-title: "20 · Naturalist 网页实例"
+title: "自然观察图谱：标本、部位与记录"
 lang: zh-CN
 url: /design-lab/naturalist/
-summary: "本页将 Naturalist 作为 Canvas 的设计语言组合，使用 Radial and orbital 布局。颜色、字体、页面构图、表面材质和导航关系均由同一主题的设计参数生成。"
+summary: "围绕一条样本记录展开部位观察、环境注记和可复查资料。"
 design:
   preset: naturalist
   palette: naturalist
   layout: orbital
 ---
 
-{% section id="naturalist-structure" layout="orbital" title="构图与信息关系" %}
-本页将 Naturalist 作为 Canvas 的设计语言组合，使用 Radial and orbital 布局。颜色、字体、页面构图、表面材质和导航关系均由同一主题的设计参数生成。
+## 野外记录 / 样本 A
 
-### 内容顺序
+以下是填写结构示例，不代表已采集到的物种或实地结果。中心是样本编号，外围节点分别对应可以核对的观察字段。
 
-先确认标题、上下文和可直接访问的主要入口，再进入补充说明。页面根据屏幕宽度重排内容关系；窄屏保持相同的阅读顺序，宽屏才使用多栏或空间布局。
-{% /section %}
+{% collection id="specimen-ring" title="观察记录结构" layout="orbital" %}
+{% entry id="sample" title="样本 A · 待填写" eyebrow="记录中心" %}
+记录采集日期、观察者、地点精度和样本保存方式；未填写的字段不得推断。
+{% /entry %}
+{% entry id="leaf" title="叶片" status="形态" %}
+记录叶序、叶缘与叶脉特征，并附带比例尺和采集角度。
+{% /entry %}
+{% entry id="stem" title="茎与分枝" status="结构" %}
+描述节点间距、分枝顺序及与叶片相连的位置。
+{% /entry %}
+{% entry id="flower" title="花或繁殖结构" status="时令" %}
+只记录实际可见结构；缺失时标记为未观察。
+{% /entry %}
+{% entry id="habitat" title="微生境" status="环境" %}
+记录阴影、基质和周围植被，不把未测量的环境写成数值。
+{% /entry %}
+{% /collection %}
 
-{% section id="naturalist-behavior" layout="long-read" title="交互与动态节奏" %}
-这份实例用真实标题、段落与导航组成页面；Naturalist 的视觉重点来自内容结构和页面状态，而不是持续播放的背景动画。
+## 归档方式
 
-### 访问方式
-
-页面中的链接、目录和原生展开控件都能通过键盘操作。启用减少动态偏好时，主要信息仍然完整可见。
-{% /section %}
+原始照片、手写批注和整理后的字段应能互相追溯。阅读时按中心记录和外围主题浏览；小屏会回到线性顺序。

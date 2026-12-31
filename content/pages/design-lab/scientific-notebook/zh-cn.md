@@ -6,7 +6,7 @@ summary: "按假设、测量方法、观测和限制记录一次可复现的过�
 design:
   preset: scientific-notebook
   palette: scientific-notebook
-  layout: experiment
+  layout: research-desk
 ---
 
 {% section id="scientific-notebook-structure" layout="experiment" title="可复现实验步骤" %}

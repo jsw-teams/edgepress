@@ -1,0 +1,48 @@
+.ep-signal-field {
+  --signal-line: color-mix(in srgb, var(--ep-color-ink, currentColor) 30%, transparent);
+  margin-block: 2.5rem;
+  color: var(--ep-color-ink, inherit);
+}
+.ep-signal-field > header { max-inline-size: 42rem; }
+.ep-signal-field > header h3 { margin-block-end: .4rem; }
+.ep-signal-field__stage {
+  position: relative;
+  inline-size: min(100%, 42rem);
+  aspect-ratio: 302 / 198;
+  margin-block: 1rem;
+  overflow: clip;
+  background: color-mix(in srgb, var(--ep-color-brand, #315f46) 5%, transparent);
+}
+.ep-signal-field__links { position: absolute; inset: 0; }
+.ep-signal-field__links span { position: absolute; inset-inline-start: var(--line-left); inset-block-start: var(--line-top); inline-size: var(--line-width); border-block-start: 1.5px solid var(--signal-line); transform: rotate(var(--line-angle)); transform-origin: left center; }
+.ep-signal-field__node {
+  position: absolute;
+  inset-inline-start: var(--signal-x);
+  inset-block-start: var(--signal-y);
+  display: grid;
+  gap: .15rem;
+  min-inline-size: 6.5rem;
+  padding: .55rem .7rem;
+  color: inherit;
+  background: var(--ep-color-canvas, Canvas);
+  border-inline-start: .2rem solid var(--ep-color-brand, currentColor);
+  text-decoration: none;
+  transform: translate(-50%, -50%);
+}
+.ep-signal-field__node span, .ep-signal-field__index span { font-size: .86em; opacity: .78; }
+.ep-signal-field__node:focus-visible, .ep-signal-field__index a:focus-visible,
+.ep-signal-field__control input:focus-visible { outline: 3px solid var(--ep-color-focus, Highlight); outline-offset: 3px; }
+.ep-signal-field__control { display: flex; align-items: center; gap: 1rem; max-inline-size: 25rem; }
+.ep-signal-field__control input { flex: 1; accent-color: var(--ep-color-brand, currentColor); }
+.ep-signal-field__status { min-block-size: 1.5em; }
+.ep-signal-field__index { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .5rem 2rem; padding-inline-start: 1.3rem; }
+.ep-signal-field__index li { padding-block: .45rem; }
+.ep-signal-field__index a { color: inherit; }
+.ep-signal-field__node[hidden], .ep-signal-field__index li[hidden] { display: none; }
+@media (max-width: 42rem) {
+  .ep-signal-field__node { min-inline-size: 4.6rem; padding: .4rem; font-size: .82rem; }
+  .ep-signal-field__node span { font-size: .75em; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ep-signal-field__node, .ep-signal-field__index li { transition: opacity 180ms ease, transform 180ms ease; }
+}

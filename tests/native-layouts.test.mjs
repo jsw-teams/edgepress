@@ -1,6 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { renderMarkdown } from "../src/content.js";
+
+test("Canvas containers and editorial home compositions stay inside narrow viewports", async () => {
+  const root = new URL("../themes/canvas/assets/", import.meta.url);
+  const [theme, designs] = await Promise.all([
+    readFile(new URL("theme.css", root), "utf8"),
+    readFile(new URL("design-presets.css", root), "utf8")
+  ]);
+  assert.match(theme, /\.ep-container\s*\{\s*inline-size:\s*min\(100%,\s*calc\(/);
+  assert.match(theme, /@media\s*\(max-width:\s*47\.5rem\)[\s\S]*?\.ep-home-layout[\s\S]*?min-inline-size:\s*0/);
+  assert.match(theme, /data-ep-design-composition="grid"\]\s+\.ep-home-introduction\s*\{\s*grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  assert.match(designs, /html\[data-ep-design\]\s+\.ep-container\s*\{\s*inline-size:\s*min\(100%,\s*calc\(/);
+});
 
 test("masthead renders an ordinary heading, image and named actions without page code", () => {
   const { html } = renderMarkdown([
@@ -49,6 +62,24 @@ test("lead rail uses real dates and includes loaded or manual entries", () => {
   ].join("\n")).html;
   assert.match(manual, /ep-block__slot--body[^>]*><h2[^>]*>Notes<\/h2><\/div><div class="[^"]+ep-block__slot--items/);
   assert.ok(manual.indexOf("/first/") < manual.indexOf("/second/"));
+});
+
+test("manual and queried collections render entries in the same items slot", () => {
+  const manual = renderMarkdown([
+    '{% collection layout="archive" title="Manual" %}',
+    "Introductory note.",
+    '{% entry id="alpha" title="Alpha" %}First record.{% /entry %}',
+    "{% /collection %}"
+  ].join("\n")).html;
+  const automatic = renderMarkdown('{% collection from="posts" layout="archive" title="Automatic" /%}', {
+    resolveBlockItems: () => [{ id: "alpha", title: "Alpha", description: "First record." }]
+  }).html;
+  for (const html of [manual, automatic]) {
+    assert.match(html, /ep-layout--archive/);
+    assert.match(html, /ep-block__slot--items[^>]*>.*?ep-block--entry/s);
+  }
+  assert.match(manual, /ep-block__slot--body[^>]*>.*?Introductory note/s);
+  assert.doesNotMatch(manual.match(/ep-block__slot--body[^]*?<\/div>/)?.[0] || "", /ep-block--entry/);
 });
 
 test("workbench keeps authored reading order and directory labels its landmark", () => {

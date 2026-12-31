@@ -63,7 +63,7 @@ const designRows = [
 
 const fonts = Object.freeze({
   sans: 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
-  serif: 'ui-serif, Georgia, "Noto Serif", "Songti SC", "SimSun", serif',
+  serif: 'ui-serif, Georgia, "Songti SC", "SimSun", serif',
   mono: 'ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace',
   display: 'ui-sans-serif, system-ui, "Arial Black", "PingFang SC", sans-serif'
 });
@@ -102,9 +102,24 @@ const motionRows = [
   "citation-preview,input,content,open the referenced article in place", "backlink-expansion,input,content,show actual pages that cite this content", "search-regroup,input,content,regroup indexed content from query state", "time-range-zoom,input,content,change information detail across date ranges", "chart-morph,data,content,retain datum identity between chart forms", "chapter-map-sync,scroll,content,keep a map marker aligned with reading position", "code-step-replay,input,content,highlight steps from a recorded process", "media-story-sync,media,content,sync captions frames and chapter markers to media time", "state-comparison,input,content,compare two actual content states", "language-continuity,navigation,content,retain the corresponding translated anchor", "position-restore,navigation,content,restore scroll filter and spatial position", "priority-reflow,state,content,reorder by explicit content priority and user state"
 ];
 
+const recommendedLayouts = Object.freeze({
+  grid: "swiss-grid", paper: "long-read", geometry: "free-composition", diagonal: "free-composition", orthogonal: "swiss-grid",
+  collage: "zine-spread", type: "free-composition", zine: "zine-spread", letterpress: "newspaper", newspaper: "newspaper",
+  landscape: "full-bleed-story", minimal: "long-read", "ink-landscape": "continuous-scroll", botanical: "archive", imperfect: "long-read",
+  garden: "spatial-map", curvilinear: "organic-composition", radial: "orbital", scroll: "continuous-scroll", specimen: "archive",
+  product: "project-index", "engineering-grid": "project-index", expressive: "free-composition", "spatial-product": "exhibition",
+  terminal: "engineering-console", blueprint: "engineering-console", instrument: "research-desk", public: "public-entry",
+  "mono-engineering": "project-index", schematic: "knowledge-network", brutal: "swiss-grid", document: "long-read", memphis: "free-composition",
+  y2k: "dual-screen", "perspective-grid": "spatial-map", glitch: "free-composition", optical: "continuous-scroll", generative: "free-composition",
+  pixel: "storyboard", risograph: "zine-spread", cinematic: "scroll-chapters", gallery: "exhibition", isometric: "isometric",
+  orbital: "orbital", fluid: "organic-composition", architectural: "architectural-section", exhibition: "exhibition", surreal: "depth-layers",
+  infinite: "infinite-canvas", "light-shadow": "depth-layers", archive: "archive", cartographic: "spatial-map", knowledge: "knowledge-network",
+  notebook: "research-desk", "data-story": "data-story", comic: "comic-panels", "field-notes": "archive", "research-dark": "research-desk",
+  hypertext: "knowledge-network", temporal: "timeline"
+});
 const presetMap = Object.fromEntries(designRows.map(([id, name, canvas, ink, brand, accent, type, composition, surface, density, navigation, motion]) => [id, Object.freeze({
   id, name, palette: Object.freeze({ canvas, ink, brand, accent, surface: canvas, line: accent }),
-  typography: type, composition, surface, density, navigation, motion
+  typography: type, composition, surface, density, navigation, motion, layout: recommendedLayouts[composition] || "long-read"
 })]));
 const paletteMap = Object.freeze(Object.fromEntries(designRows.map(([id, name, canvas, ink, brand, accent]) => [id, Object.freeze({ id, name, canvas, ink, brand, accent, surface: canvas, line: accent })])));
 const layoutMap = Object.freeze(Object.fromEntries(layoutRows.map(([id, name, form, navigation, density]) => [id, Object.freeze({ id, name, form, navigation, density })])));
@@ -138,7 +153,7 @@ export function resolveCanvasDesign(input = {}) {
   const preset = DESIGN_PRESETS[validSlug(presetId, new Set(Object.keys(DESIGN_PRESETS)), "preset")];
   const paletteId = input.palette || presetId;
   const palette = DESIGN_PALETTES[validSlug(paletteId, new Set(Object.keys(DESIGN_PALETTES)), "palette")];
-  const layout = input.layout ? validSlug(input.layout, new Set(Object.keys(CANVAS_LAYOUTS)), "layout") : "long-read";
+  const layout = input.layout ? validSlug(input.layout, new Set(Object.keys(CANVAS_LAYOUTS)), "layout") : preset.layout;
   const composition = input.composition ? validSlug(input.composition, compositionNames, "composition") : preset.composition;
   const surface = input.surface ? validSlug(input.surface, surfaceNames, "surface") : preset.surface;
   const motion = input.motion ? validSlug(input.motion, motionNames, "motion") : preset.motion;
@@ -220,13 +235,13 @@ export function canvasDesignStyle(design) {
   return `:root,html[data-ep-design="${design.preset}"]{${Object.entries(tokens).map(([key, value]) => `${key}:${value}`).join(";")}}`;
 }
 
-const motionProperties = new Set(["opacity", "x", "y", "z", "rotate", "rotateX", "rotateY", "rotateZ", "scale", "scaleX", "scaleY", "blur", "clip"]);
+const motionProperties = new Set(["opacity", "x", "y", "z", "rotate", "rotateX", "rotateY", "rotateZ", "scale", "scaleX", "scaleY", "blur", "clip", "fontSize", "fontWeight", "letterSpacing"]);
 const motionTriggers = new Set(["scroll", "view", "media", "time", "pointer", "click", "hover"]);
 const easingNames = new Set(["linear", "ease", "ease-in", "ease-out", "ease-in-out"]);
 
 export function normalizeMotionExperience(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("An experience must be a JSON object.");
-  for (const key of Object.keys(input)) if (!["trigger", "range", "duration", "loop", "media", "source", "tracks"].includes(key)) throw new Error(`Unsupported experience property: ${key}`);
+  for (const key of Object.keys(input)) if (!["trigger", "range", "duration", "loop", "media", "source", "anchor", "tracks"].includes(key)) throw new Error(`Unsupported experience property: ${key}`);
   const trigger = input.trigger || "scroll";
   if (!motionTriggers.has(trigger)) throw new Error(`Unsupported experience trigger: ${String(trigger)}`);
   const range = input.range || "section";
@@ -252,6 +267,9 @@ export function normalizeMotionExperience(input) {
         if (property.startsWith("scale") && (value < .01 || value > 20)) throw new Error("Experience scale must be from 0.01 to 20.");
         if (property === "blur" && (value < 0 || value > 40)) throw new Error("Experience blur must be from 0 to 40 pixels.");
         if (property === "clip" && (value < 0 || value > 1)) throw new Error("Experience clip must be from 0 to 1.");
+        if (property === "fontSize" && (value < 6 || value > 240)) throw new Error("Experience fontSize must be from 6 to 240 pixels.");
+        if (property === "fontWeight" && (value < 100 || value > 900)) throw new Error("Experience fontWeight must be from 100 to 900.");
+        if (property === "letterSpacing" && (value < -80 || value > 120)) throw new Error("Experience letterSpacing must be from -80 to 120 pixels.");
         normalized[property] = value;
       }
       if (Object.keys(normalized).length === 1) throw new Error(`Track ${trackIndex + 1}, keyframe ${frameIndex + 1} has no animated properties.`);
@@ -264,10 +282,11 @@ export function normalizeMotionExperience(input) {
     return Object.freeze({ target: track.target, easing, keyframes: Object.freeze(keyframes) });
   });
   const validSelector = (selector) => typeof selector === "string" && selector.length <= 160 && selectorPattern.test(selector) && !/(?:,|\*|:has\(|:not\(|:is\(|:where\()/i.test(selector);
+  if (input.anchor !== undefined && !validSelector(input.anchor)) throw new Error("An experience anchor must be a simple target selector.");
   if (trigger === "media" && !validSelector(input.media)) throw new Error("A media-triggered experience needs a simple media selector.");
   if (["pointer", "click", "hover"].includes(trigger) && !validSelector(input.source)) throw new Error(`${trigger} experiences need a simple source selector.`);
   const duration = input.duration === undefined ? 1000 : Number(input.duration);
   if (!Number.isFinite(duration) || duration < 100 || duration > 120000) throw new Error("Experience duration must be from 100 to 120000 milliseconds.");
-  return Object.freeze({ trigger, range, duration, loop: input.loop === true, ...(input.media ? { media: input.media } : {}), ...(input.source ? { source: input.source } : {}), tracks: Object.freeze(tracks) });
+  return Object.freeze({ trigger, range, duration, loop: input.loop === true, ...(input.media ? { media: input.media } : {}), ...(input.source ? { source: input.source } : {}), ...(input.anchor ? { anchor: input.anchor } : {}), tracks: Object.freeze(tracks) });
 }
 

@@ -1,10 +1,10 @@
 ---
-title: "EdgePress Canvas 主题定制指南"
+title: "EdgePress Canvas 设计定制"
 lang: zh-CN
 date: "2026-11-28"
 category: "文档"
 tags: [主题开发, ThemeSDK]
-summary: "先调整 Canvas 设计令牌，再按需覆盖布局、区块和构建钩子。"
+summary: "通过站点配置、页面设计语法和站点扩展调整唯一的 Canvas 主题。"
 ---
 
 ## 先从站点配置调整样式
@@ -24,15 +24,22 @@ theme: {
 
 Canvas 已提供完整的页面布局、响应式菜单、深浅色模式和目录。先通过令牌调整颜色、字体和内容宽度，不需要复制整个主题。
 
-## 按需添加子主题
+## 通过页面设计语法组合布局
 
-在 `themes/my-theme/theme.json` 中直接编写主题清单，并设置 `"extends": "canvas"`。只覆盖有意定制的文件；缺少的布局、局部模板、区块、资源和语言文件都会继承 Canvas。随后在 `site.config.js` 中设置 `theme.name` 为 `my-theme`。
+Canvas 提供可组合的预设、布局、排版、导航、表面和动态参数。页面可以在 frontmatter 中覆盖站点默认值；内容区块可以用 `layout` 和语义属性安排内容关系。
 
-使用子主题布局、局部模板和 CSS 时，直接编辑 `themes/my-theme/` 内的文件，再运行 `edgepress g` 查看生成结果。
+```yaml
+design:
+  preset: swiss-editorial
+  layout: newspaper
+  density: balanced
+```
+
+布局和预设的可用值见 [设计语法](/design-lab/)。需要站点专属呈现时，在站点 CSS 中组合 Canvas 令牌和布局语义，不复制主题。
 
 ## 添加可复用的 EdgePress 区块
 
-在 `theme.json` 中声明区块名称与属性类型，再在 `blocks/` 下添加对应模板。文章内容继续使用标准 Markdown，只有需要重复呈现的部分才写 EdgePress 标签。
+用 `components/` 下的站点扩展注册可复用区块。文章内容继续使用标准 Markdown，只在确实需要语义化交互或内容对象时写 EdgePress 标签。
 
 ```md
 &#123;% notice title="发布前检查" tone="warning" %}
@@ -40,8 +47,8 @@ Canvas 已提供完整的页面布局、响应式菜单、深浅色模式和目�
 &#123;% /notice %&#125;
 ```
 
-区块属性可以使用字符串、数字、布尔值、数组、对象或枚举。枚举必须声明允许值。完整示例见 [主题开发文档](../../docs/THEME_DEV.md)。
+区块属性可以使用字符串、数字、布尔值、数组、对象或枚举。枚举必须声明允许值。完整示例见[组件指南](/pages/component-guide/)和[插件指南](/pages/plugin-guide/)。
 
 ## 添加构建钩子
 
-在 `theme.hooks.js` 中导出 `provideSlots(context)`、`transformHtml(html, context)` 等受支持钩子。模板和钩子在构建时运行；仅返回经过转义且可信的 HTML。
+在 `components/` 模块中用 `api.addFilter` 注册构建钩子。模板和钩子在构建时运行；仅返回经过转义且可信的 HTML。

@@ -6,10 +6,10 @@ summary: "注释、引用、脚注与相关页面组成阅读网络，链接文�
 design:
   preset: hypertext-library
   palette: hypertext-library
-  layout: marginalia
+  layout: encyclopedia
 ---
 
-{% section id="hypertext-library-structure" layout="marginalia" title="原位内容展开" %}
+{% section id="hypertext-library-structure" layout="encyclopedia" title="原位内容展开" %}
 注释、引用、脚注与相关页面组成阅读网络，链接文本说明目的地。
 
 {% details label="查看项目结构" %}

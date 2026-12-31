@@ -1,26 +1,32 @@
 ---
-title: "瑞士编辑式技术网站"
+title: "瑞士现代主义：版面对齐与主次秩序"
 lang: zh-CN
 url: /design-lab/swiss-editorial/
-summary: "以项目编号、版本、技术方向和结论组织内容，清晰网格容纳非对称标题。"
+summary: "用宽窄不同的栏位、朱红标记和清晰对齐线组织一份静态出版说明。"
 design:
   preset: swiss-editorial
   palette: swiss-editorial
   layout: swiss-grid
 ---
 
-{% section id="swiss-editorial-structure" layout="swiss-grid" title="原位内容展开" %}
-以项目编号、版本、技术方向和结论组织内容，清晰网格容纳非对称标题。
+独立出版系统 / 结构说明
+# 页面不是一个容器。
 
-{% details label="查看项目结构" %}
-项目说明、版本和相关链接在同一个内容位置展开。关闭后恢复目录空间。
-{% /details %}
+封面、目录、专题和长文承担不同任务。先用最短的文字说明内容，再让阅读路径按实际关系展开。
 
-{% details label="查看研究记录" %}
-研究记录保留来源、日期与关联文章，选择后仍可直接访问独立页面。
-{% /details %}
-{% /section %}
+{% collection id="swiss-publication" title="出版结构" layout="swiss-grid" %}
+{% entry id="lead" span=6 eyebrow="主栏 · 入口" title="Markdown 是内容来源" %}
+文章、页面与配置写入可审阅的文本文件；内容版本与站点代码一起管理。
+{% /entry %}
+{% entry id="grid" span=3 eyebrow="栏 02" title="关系决定布局" %}
+项目索引、连续文字、并列比较和空间节点使用不同结构。
+{% /entry %}
+{% entry id="runtime" span=3 eyebrow="栏 03" title="按需加载" %}
+普通文章保持静态；声明了播放器或空间对象的页面再加载对应运行时。
+{% /entry %}
+{% entry id="output" span=6 eyebrow="跨栏结论" title="输出可迁移" %}
+`edgepress g` 生成常见托管平台可以直接发布的 HTML、CSS、JavaScript 与媒体文件。
+{% /entry %}
+{% /collection %}
 
-{% section id="swiss-editorial-behavior" layout="long-read" title="状态说明" %}
-项目目录使用分行索引；展开项后，摘要、架构说明与关联记录在原位出现。
-{% /section %}
+## 读者从标题进入，再沿栏线找到结构、交互和发布结果。

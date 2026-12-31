@@ -10,6 +10,9 @@ test("Canvas exposes sixty composable design presets, forty layouts, and ninety-
   assert.equal(Object.keys(CANVAS_LAYOUTS).length, 40);
   assert.equal(Object.keys(MOTION_MECHANISMS).length, 96);
   assert.equal(new Set(Object.values(DESIGN_PRESETS).map((preset) => preset.composition)).size, 60);
+  assert.ok(new Set(Object.values(DESIGN_PRESETS).map((preset) => preset.layout)).size >= 20);
+  assert.equal(resolveCanvasDesign("kinetic-typography").layout, "free-composition");
+  assert.equal(resolveCanvasDesign("temporal-atlas").layout, "timeline");
 });
 
 test("every preset produces accessible Canvas color tokens and responsive dimensions", () => {
@@ -34,10 +37,11 @@ test("design combinations accept only known dimensions and safe colors", () => {
 test("motion experience definitions are bounded and render to inert declarative markup", () => {
   const raw = { trigger: "scroll", range: "section", tracks: [{ target: "#architecture", easing: "ease-in-out", keyframes: [{ at: 0, opacity: 1, rotateY: 0 }, { at: 1, opacity: .2, rotateY: 32 }] }] };
   assert.equal(normalizeMotionExperience(raw).tracks.length, 1);
+  assert.equal(normalizeMotionExperience({ ...raw, anchor: "#architecture" }).anchor, "#architecture");
   assert.throws(() => normalizeMotionExperience({ ...raw, tracks: [{ target: "body *", keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 0 }] }] }), /simple target selector/);
   assert.throws(() => normalizeMotionExperience({ ...raw, tracks: [{ target: "#x", keyframes: [{ at: 0, opacity: 1 }, { at: 1, opacity: 1.4 }] }] }), /opacity/);
   const result = renderMarkdown(`\`\`\`experience\n${JSON.stringify(raw)}\n\`\`\``, { language: "en" });
   assert.match(result.html, /data-ep-experience=/);
-  assert.match(result.html, /data-ep-motion-toggle/);
+  assert.doesNotMatch(result.html, /data-ep-motion-toggle|ep-experience-toggle/);
   assert.doesNotMatch(result.html, /<script\b/i);
 });

@@ -62,7 +62,7 @@ ogImageAlt: 海边桌上转动的绿色台扇
 {% object3d src="/models/desk-fan.glb" clip="Breeze" spin=false height=440 scale=192 /%}
 ```
 
-EdgePress 使用自研 Canvas 2D 软件渲染器解析和绘制 GLB。模型页面才加载模型运行时，静态文章只加载实际需要的模块。详见 [3D 引擎与模型格式](docs/SPATIAL_3D.md)。
+EdgePress 使用自研 Canvas 2D 软件渲染器解析和绘制 GLB。模型页面才加载模型运行时，静态文章只加载实际需要的模块。组件接口与页面加载边界见 [组件指南](docs/COMPONENTS.md)，模型查看器示例位于官网 `/pages/fan/` 页面。
 
 ## 组件开发 · 优先
 

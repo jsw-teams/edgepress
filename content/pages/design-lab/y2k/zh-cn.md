@@ -2,15 +2,15 @@
 title: "34 · Y2K 网页实例"
 lang: zh-CN
 url: /design-lab/y2k/
-summary: "本页将 Y2K 作为 Canvas 的设计语言组合，使用 Swiss asymmetric grid 布局。颜色、字体、页面构图、表面材质和导航关系均由同一主题的设计参数生成。"
+summary: "Y2K 页面把不同内容放在并行视窗中；面板在宽屏并列，在窄屏按顺序阅读。"
 design:
   preset: y2k
   palette: y2k
-  layout: swiss-grid
+  layout: dual-screen
 ---
 
-{% section id="y2k-structure" layout="swiss-grid" title="构图与信息关系" %}
-本页将 Y2K 作为 Canvas 的设计语言组合，使用 Swiss asymmetric grid 布局。颜色、字体、页面构图、表面材质和导航关系均由同一主题的设计参数生成。
+{% section id="y2k-structure" layout="dual-screen" title="构图与信息关系" %}
+两个并行视窗分别承载主阅读内容和补充状态。视窗在宽屏并置，在窄屏依照文档顺序堆叠。
 
 ### 内容顺序
 
