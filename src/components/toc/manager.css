@@ -5,11 +5,14 @@
   inset-block-start: var(--toc-top, 6rem);
   inset-inline-end: max(1rem,env(safe-area-inset-right));
   max-inline-size: calc(100vw - 2rem);
-  border-radius: 1.45rem;
-  background: var(--ep-color-surface);
-  box-shadow: 0 3px 0 color-mix(in srgb,var(--ep-color-brand) 24%,transparent),0 8px 28px #16294224;
+  border: 1px solid var(--ep-color-border-strong);
+  border-radius: max(.25rem, var(--ep-design-radius, .5rem));
+  background: color-mix(in srgb, var(--ep-color-surface) 95%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: var(--ep-shadow-overlay, 0 10px 28px #0002);
   color: var(--ep-color-text);
-  font: 500 .95rem/1.5 var(--ep-font-body,system-ui);
+  font: 500 .92rem/1.5 var(--ep-font-body, system-ui);
 }
 .ep-toc > .ep-toc-title {
   display: flex;

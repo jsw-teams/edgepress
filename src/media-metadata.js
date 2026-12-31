@@ -13,9 +13,12 @@ export function formatMediaDuration(seconds) {
   return hours ? `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}` : `${String(Math.floor(whole / 60)).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
 }
 
-function result(seconds, container, confidence = "container") {
+function result(seconds, container, confidence = "container", extra = {}) {
   if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 7 * 24 * 3600) return null;
-  return Object.freeze({ durationSeconds: Number(seconds.toFixed(3)), durationLabel: formatMediaDuration(seconds), container, confidence });
+  const dims = Number.isInteger(extra.width) && extra.width > 0 && Number.isInteger(extra.height) && extra.height > 0
+    ? { width: extra.width, height: extra.height }
+    : {};
+  return Object.freeze({ durationSeconds: Number(seconds.toFixed(3)), durationLabel: formatMediaDuration(seconds), container, confidence, ...dims });
 }
 
 function boxHeader(buffer, offset, limit) {
@@ -33,26 +36,50 @@ function boxHeader(buffer, offset, limit) {
   return { type, offset, size, header, end: offset + size };
 }
 
+function mp4DimensionsFromTrack(trak) {
+  let pos = trak.readUInt32BE(0) === 1 ? 16 : 8;
+  while (pos + 8 <= trak.length) {
+    const box = boxHeader(trak, pos, trak.length);
+    if (!box) break;
+    if (box.type === "tkhd") {
+      const start = box.offset + box.header;
+      const version = trak[start];
+      const widthOffset = start + (version === 1 ? 88 : 76);
+      if (widthOffset + 8 <= box.end) {
+        const width = trak.readUInt32BE(widthOffset) >>> 16;
+        const height = trak.readUInt32BE(widthOffset + 4) >>> 16;
+        if (width > 0 && height > 0 && width <= 16384 && height <= 16384) return { width, height };
+      }
+    }
+    pos = box.end;
+  }
+  return null;
+}
+
 function mp4DurationFromMovie(movie) {
   const end = movie.length;
-  let position = 8;
-  if (movie.readUInt32BE(0) === 1) position = 16;
+  let position = movie.readUInt32BE(0) === 1 ? 16 : 8;
+  let seconds = null;
+  let dims = null;
   while (position + 8 <= end) {
     const box = boxHeader(movie, position, end);
     if (!box) break;
-    if (box.type === "mvhd") {
+    if (box.type === "mvhd" && seconds === null) {
       const start = box.offset + box.header;
       const version = movie[start];
       const timescaleAt = start + (version === 1 ? 20 : 12);
       const durationAt = timescaleAt + 4;
-      if (durationAt + (version === 1 ? 8 : 4) > box.end) return null;
-      const timescale = movie.readUInt32BE(timescaleAt);
-      const duration = version === 1 ? Number(movie.readBigUInt64BE(durationAt)) : movie.readUInt32BE(durationAt);
-      return timescale ? result(duration / timescale, "mp4") : null;
+      if (durationAt + (version === 1 ? 8 : 4) <= box.end) {
+        const timescale = movie.readUInt32BE(timescaleAt);
+        const duration = version === 1 ? Number(movie.readBigUInt64BE(durationAt)) : movie.readUInt32BE(durationAt);
+        if (timescale) seconds = duration / timescale;
+      }
+    } else if (box.type === "trak" && !dims) {
+      dims = mp4DimensionsFromTrack(movie.subarray(box.offset, box.end));
     }
     position = box.end;
   }
-  return null;
+  return seconds !== null ? result(seconds, "mp4", "container", dims || {}) : null;
 }
 
 function scanMp4(buffer) {
@@ -295,6 +322,9 @@ export function annotateMediaDurations(html, index = {}) {
     const metadata = index[route];
     if (!metadata || !Number.isFinite(metadata.durationSeconds)) return whole;
     const updated = attributes.replace(/\sdata-ep-duration(?:-label)?\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
-    return `<${type}${updated} data-ep-duration="${metadata.durationSeconds}" data-ep-duration-label="${metadata.durationLabel}">${inner}</${type}>`;
+    const dims = type.toLowerCase() === "video" && metadata.width && metadata.height && !/\bwidth\s*=/i.test(updated) && !/\bheight\s*=/i.test(updated)
+      ? ` width="${metadata.width}" height="${metadata.height}"`
+      : "";
+    return `<${type}${updated}${dims} data-ep-duration="${metadata.durationSeconds}" data-ep-duration-label="${metadata.durationLabel}">${inner}</${type}>`;
   });
 }

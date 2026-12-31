@@ -1,3 +1,5 @@
+import { rgbToHsl, hslToRgb, rgbToHex, parseHex, contrastRatio } from "./color-system.js";
+
 const designRows = [
   ["swiss-editorial", "Swiss Editorial", "#F5F5F2", "#171717", "#D92332", "#D4D4D0", "sans", "grid", "paper", "compact", "index", "restrained"],
   ["paper-ink", "Paper & Ink", "#F8F5ED", "#292722", "#835D40", "#D8D0C2", "serif", "paper", "paper", "editorial", "chapter", "slow"],
@@ -11,13 +13,13 @@ const designRows = [
   ["newspaper-grid", "Newspaper Grid", "#F6F4ED", "#1D1D1B", "#9E3030", "#C9C6BB", "serif", "newspaper", "paper", "dense", "edition", "measured"],
   ["nordic", "Nordic", "#F4F3EE", "#34453E", "#537451", "#DCE4DB", "sans", "landscape", "natural", "airy", "chapter", "slow"],
   ["japanese-minimal", "Japanese Minimal", "#F7F4ED", "#33302B", "#A63838", "#C7BBA8", "serif", "minimal", "paper", "airy", "chapter", "restrained"],
-  ["east-asian-ink", "East Asian Ink", "#F5F3EB", "#242A28", "#9A3838", "#A6B4AB", "serif", "ink-landscape", "ink", "airy", "scroll", "slow"],
+  ["east-asian-ink", "East Asian Ink", "#F5F3EB", "#242A28", "#9A3838", "#A6B4AB", "cjk-serif", "ink-landscape", "ink", "airy", "scroll", "slow"],
   ["botanical", "Botanical", "#F2F0E5", "#263A2B", "#537451", "#D6DCC7", "serif", "botanical", "natural", "airy", "organic", "growth"],
   ["wabi-sabi", "Wabi-Sabi", "#DCD3C1", "#49453D", "#88755C", "#A9A99A", "serif", "imperfect", "rough", "airy", "organic", "slow"],
   ["zen-garden", "Zen Garden", "#EAE7DC", "#484D46", "#939B85", "#C8C2B1", "sans", "garden", "sand", "airy", "spatial", "slow"],
   ["art-nouveau", "Art Nouveau", "#E8D9B8", "#385348", "#B47C44", "#8D4557", "serif", "curvilinear", "ornamental", "editorial", "path", "flowing"],
   ["art-deco", "Art Deco", "#172B2A", "#E8E0CD", "#D7B778", "#38635D", "display", "radial", "metal", "compact", "radial", "ceremonial"],
-  ["scroll-painting", "Scroll Painting", "#EEE7D5", "#31372F", "#A44B3E", "#9DAE9C", "serif", "scroll", "ink", "airy", "scroll", "slow"],
+  ["scroll-painting", "Scroll Painting", "#EEE7D5", "#31372F", "#A44B3E", "#9DAE9C", "cjk-serif", "scroll", "ink", "airy", "scroll", "slow"],
   ["naturalist", "Naturalist", "#EDE7D6", "#354335", "#8A6946", "#8E9F82", "serif", "specimen", "natural", "editorial", "field-index", "measured"],
   ["modern-product", "Modern Product", "#FFFFFF", "#171717", "#5555D9", "#E7E7EB", "sans", "product", "flat", "compact", "contextual", "snappy"],
   ["cobalt-engineering", "Cobalt Engineering", "#F2F6FC", "#14243C", "#0F62FE", "#C8D8EF", "sans", "engineering-grid", "technical", "dense", "system-map", "precise"],
@@ -61,11 +63,25 @@ const designRows = [
   ["temporal-atlas", "Temporal Atlas", "#E9EDF0", "#283746", "#C06C47", "#8099A8", "sans", "temporal", "technical", "standard", "timeline", "continuous"]
 ];
 
-const fonts = Object.freeze({
-  sans: 'ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
-  serif: 'ui-serif, Georgia, "Songti SC", "SimSun", serif',
-  mono: 'ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace',
-  display: 'ui-sans-serif, system-ui, "Arial Black", "PingFang SC", sans-serif'
+// Authentic, distinct, zero-external-network typographic families
+const fontStacks = Object.freeze({
+  sans: '"Inter", "Avenir Next", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", system-ui, -apple-system, "Segoe UI", sans-serif',
+  serif: '"Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, "Songti SC", "STSong", "Noto Serif SC", serif',
+  mono: '"JetBrains Mono", "Cascadia Mono", ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace',
+  display: '"Avenir Next", "Optima", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif',
+  editorial: '"Iowan Old Style", Georgia, "Songti SC", "Noto Serif SC", "STSong", serif',
+  "cjk-serif": '"Songti SC", "Noto Serif SC", "Source Han Serif SC", "STSong", Georgia, serif',
+  "cjk-sans": '"PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei UI", system-ui, sans-serif'
+});
+
+const typographyProfiles = Object.freeze({
+  sans: { body: fontStacks.sans, heading: fontStacks.sans, reading: fontStacks.sans, mono: fontStacks.mono, track: "-.025em" },
+  serif: { body: fontStacks.serif, heading: fontStacks.serif, reading: fontStacks.serif, mono: fontStacks.mono, track: "-.02em" },
+  mono: { body: fontStacks.mono, heading: fontStacks.mono, reading: fontStacks.mono, mono: fontStacks.mono, track: "-.035em" },
+  display: { body: fontStacks.sans, heading: fontStacks.display, reading: fontStacks.sans, mono: fontStacks.mono, track: "-.048em" },
+  editorial: { body: fontStacks.editorial, heading: fontStacks.editorial, reading: fontStacks.editorial, mono: fontStacks.mono, track: "-.022em" },
+  "cjk-serif": { body: fontStacks["cjk-sans"], heading: fontStacks["cjk-serif"], reading: fontStacks["cjk-serif"], mono: fontStacks.mono, track: "-.015em" },
+  "cjk-sans": { body: fontStacks["cjk-sans"], heading: fontStacks["cjk-sans"], reading: fontStacks["cjk-sans"], mono: fontStacks.mono, track: "-.02em" }
 });
 
 const layoutRows = [
@@ -117,6 +133,7 @@ const recommendedLayouts = Object.freeze({
   notebook: "research-desk", "data-story": "data-story", comic: "comic-panels", "field-notes": "archive", "research-dark": "research-desk",
   hypertext: "knowledge-network", temporal: "timeline"
 });
+
 const presetMap = Object.fromEntries(designRows.map(([id, name, canvas, ink, brand, accent, type, composition, surface, density, navigation, motion]) => [id, Object.freeze({
   id, name, palette: Object.freeze({ canvas, ink, brand, accent, surface: canvas, line: accent }),
   typography: type, composition, surface, density, navigation, motion, layout: recommendedLayouts[composition] || "long-read"
@@ -136,13 +153,63 @@ export const MOTION_MECHANISMS = motionMap;
 const compositionNames = new Set(Object.values(DESIGN_PRESETS).map((preset) => preset.composition));
 const surfaceNames = new Set(Object.values(DESIGN_PRESETS).map((preset) => preset.surface));
 const motionNames = new Set(Object.values(DESIGN_PRESETS).map((preset) => preset.motion));
-const navigationNames = new Set(Object.values(DESIGN_PRESETS).map((preset) => preset.navigation));
+const navigationNames = new Set([
+  ...Object.values(DESIGN_PRESETS).map((preset) => preset.navigation),
+  "editorial-bar", "command-strip", "editorial-masthead", "minimal-rail", "archive-ledger", "floating-island"
+]);
 const densityNames = new Set(Object.values(DESIGN_PRESETS).map((preset) => preset.density));
+const atmosphereNames = new Set(["none", "paper-grain", "blueprint-grid", "ink-wash", "studio-light", "halftone", "scanline", "glass-aura"]);
+const radiusKeywords = Object.freeze({ sharp: "0", subtle: ".28rem", soft: ".85rem", pill: "999px" });
 const hex = /^#[0-9a-f]{6}$/i;
+const safeCssLength = /^(?:0|\d+(?:\.\d+)?(?:px|rem|em|ch|vw|vh|%))$/;
+const safeCssDuration = /^\d+(?:\.\d+)?m?s$/;
+const safeCssTiming = /^(?:linear|ease|ease-in|ease-out|ease-in-out|cubic-bezier\(\s*-?\d*\.?\d+\s*,\s*-?\d*\.?\d+\s*,\s*-?\d*\.?\d+\s*,\s*-?\d*\.?\d+\s*\))$/;
+const safeFontFamily = /^[A-Za-z0-9"',.\s_-]{1,220}$/;
 
 function validSlug(value, allowed, label) {
   if (typeof value !== "string" || !allowed.has(value)) throw new Error(`Unknown Canvas ${label}: ${String(value)}`);
   return value;
+}
+
+function validateColorPatch(patch, label) {
+  if (patch === undefined) return null;
+  if (!patch || typeof patch !== "object" || Array.isArray(patch) || Object.entries(patch).some(([key, value]) => !["canvas", "ink", "brand", "accent", "surface", "line"].includes(key) || typeof value !== "string" || !hex.test(value))) {
+    throw new Error(`Canvas ${label} must use canvas, ink, brand, accent, surface, or line with six-digit hex values.`);
+  }
+  return patch;
+}
+
+function resolveTypography(inputTypography, fallbackName) {
+  if (inputTypography === undefined) {
+    const profile = typographyProfiles[fallbackName] || typographyProfiles.sans;
+    return { name: fallbackName, fonts: Object.freeze({ ...profile }) };
+  }
+  if (typeof inputTypography === "string") {
+    if (!Object.hasOwn(typographyProfiles, inputTypography)) throw new Error(`Unknown Canvas typography: ${String(inputTypography)}`);
+    return { name: inputTypography, fonts: Object.freeze({ ...typographyProfiles[inputTypography] }) };
+  }
+  if (inputTypography && typeof inputTypography === "object" && !Array.isArray(inputTypography)) {
+    const base = typographyProfiles[inputTypography.base || fallbackName] || typographyProfiles.sans;
+    const resolveFace = (value, fallback) => {
+      if (value === undefined) return fallback;
+      if (typeof value === "string" && Object.hasOwn(fontStacks, value)) return fontStacks[value];
+      if (typeof value === "string" && safeFontFamily.test(value)) return value;
+      throw new Error(`Invalid Canvas font family: ${String(value)}`);
+    };
+    const track = inputTypography.track !== undefined ? String(inputTypography.track) : base.track;
+    if (!/^-?\d*\.?\d+em$/.test(track)) throw new Error(`Invalid Canvas heading tracking: ${track}`);
+    return {
+      name: inputTypography.base || fallbackName,
+      fonts: Object.freeze({
+        body: resolveFace(inputTypography.body, base.body),
+        heading: resolveFace(inputTypography.heading, base.heading),
+        reading: resolveFace(inputTypography.reading, base.reading),
+        mono: resolveFace(inputTypography.mono, base.mono),
+        track
+      })
+    };
+  }
+  throw new Error(`Unknown Canvas typography: ${String(inputTypography)}`);
 }
 
 export function resolveCanvasDesign(input = {}) {
@@ -159,80 +226,170 @@ export function resolveCanvasDesign(input = {}) {
   const motion = input.motion ? validSlug(input.motion, motionNames, "motion") : preset.motion;
   const navigation = input.navigation ? validSlug(input.navigation, navigationNames, "navigation") : preset.navigation;
   const density = input.density ? validSlug(input.density, densityNames, "density") : preset.density;
-  const custom = input.colors;
-  if (custom !== undefined && (!custom || typeof custom !== "object" || Array.isArray(custom) || Object.entries(custom).some(([key, value]) => !["canvas", "ink", "brand", "accent", "surface", "line"].includes(key) || typeof value !== "string" || !hex.test(value)))) {
-    throw new Error("Canvas design colors must use canvas, ink, brand, accent, surface, or line with six-digit hex values.");
-  }
+  const atmosphere = input.atmosphere ? validSlug(input.atmosphere, atmosphereNames, "atmosphere") : "none";
+  const custom = validateColorPatch(input.colors, "design colors");
+  const darkCustom = validateColorPatch(input.darkColors, "dark design colors");
   const colors = { ...palette, ...(custom || {}) };
-  const typography = input.typography || preset.typography;
-  if (!Object.hasOwn(fonts, typography)) throw new Error(`Unknown Canvas typography: ${String(typography)}`);
+  const { name: typography, fonts } = resolveTypography(input.typography, preset.typography);
+
+  let radius = null;
+  if (input.radius !== undefined) {
+    const raw = String(input.radius).trim();
+    if (Object.hasOwn(radiusKeywords, raw)) radius = radiusKeywords[raw];
+    else if (safeCssLength.test(raw)) radius = raw;
+    else throw new Error(`Invalid Canvas radius: ${raw}`);
+  }
+  const contentWidth = input.contentWidth !== undefined ? String(input.contentWidth).trim() : null;
+  if (contentWidth && !safeCssLength.test(contentWidth)) throw new Error(`Invalid Canvas contentWidth: ${contentWidth}`);
+  const proseWidth = input.proseWidth !== undefined ? String(input.proseWidth).trim() : null;
+  if (proseWidth && !safeCssLength.test(proseWidth)) throw new Error(`Invalid Canvas proseWidth: ${proseWidth}`);
+  const motionDuration = input.motionDuration !== undefined ? String(input.motionDuration).trim() : null;
+  if (motionDuration && !safeCssDuration.test(motionDuration)) throw new Error(`Invalid Canvas motionDuration: ${motionDuration}`);
+  const motionCurve = input.motionCurve !== undefined ? String(input.motionCurve).trim() : null;
+  if (motionCurve && !safeCssTiming.test(motionCurve)) throw new Error(`Invalid Canvas motionCurve: ${motionCurve}`);
+
   return Object.freeze({
     preset: preset.id, presetName: preset.name, palette: palette.id, layout,
-    composition, surface, motion, navigation, density, typography,
-    colors: Object.freeze(colors), fonts: Object.freeze({ body: fonts[typography], heading: fonts[typography], reading: fonts[typography] })
+    composition, surface, motion, navigation, density, atmosphere, typography,
+    ...(radius !== null ? { radius } : {}),
+    ...(contentWidth ? { contentWidth } : {}),
+    ...(proseWidth ? { proseWidth } : {}),
+    ...(motionDuration ? { motionDuration } : {}),
+    ...(motionCurve ? { motionCurve } : {}),
+    colors: Object.freeze(colors),
+    ...(darkCustom ? { darkColors: Object.freeze(darkCustom) } : {}),
+    fonts
   });
 }
 
-export function canvasDesignTokenEntries(design) {
-  const colors = design.colors;
-  const line = colors.line || colors.accent;
-  const rgb = (hexColor) => [1, 3, 5].map((start) => Number.parseInt(hexColor.slice(start, start + 2), 16));
-  const hexOf = (channels) => `#${channels.map((channel) => Math.round(channel).toString(16).padStart(2, "0")).join("")}`;
-  const luminance = (hexColor) => rgb(hexColor).map((channel) => {
+function luminanceOfHex(hexColor) {
+  return parseHex(hexColor).map((channel) => {
     const value = channel / 255;
-    return value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
-  }).reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
-  const ratio = (left, right) => {
-    const a = luminance(left), b = luminance(right);
-    return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  }).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+}
+
+function ensureReadableHex(color, backgrounds, minRatio = 5) {
+  const bgs = (Array.isArray(backgrounds) ? backgrounds : [backgrounds]).map((b) => parseHex(b));
+  const srcRgb = parseHex(color);
+  const passes = (hexCandidate) => {
+    const rgb = parseHex(hexCandidate);
+    return bgs.every((bg) => contrastRatio(rgb, bg) >= minRatio);
   };
-  const readable = (color, background) => {
-    if (ratio(color, background) >= 5) return color;
-    const target = ratio("#000000", background) >= ratio("#ffffff", background) ? "#000000" : "#ffffff";
-    const from = rgb(color), to = rgb(target);
-    let low = 0, high = 1;
-    for (let index = 0; index < 24; index++) {
-      const middle = (low + high) / 2;
-      const candidate = hexOf(from.map((value, channel) => value + (to[channel] - value) * middle));
-      if (ratio(candidate, background) >= 5) high = middle;
-      else low = middle;
-    }
-    return hexOf(from.map((value, channel) => value + (to[channel] - value) * high));
-  };
-  const brand = readable(colors.brand, colors.canvas);
-  const accent = readable(colors.accent, colors.canvas);
-  const onBrand = ratio("#ffffff", brand) >= 4.5 ? "#ffffff" : "#000000";
-  const tokens = {
+  if (passes(color)) return color;
+  const primaryBg = bgs[0];
+  const target = contrastRatio([0, 0, 0], primaryBg) >= contrastRatio([255, 255, 255], primaryBg) ? [0, 0, 0] : [255, 255, 255];
+  let low = 0, high = 1;
+  for (let i = 0; i < 24; i++) {
+    const mid = (low + high) / 2;
+    const rounded = rgbToHex(srcRgb.map((v, c) => v + (target[c] - v) * mid));
+    if (passes(rounded)) high = mid;
+    else low = mid;
+  }
+  return rgbToHex(srcRgb.map((v, c) => v + (target[c] - v) * high));
+}
+
+function deriveDarkColors(colors, overrides = null) {
+  const isAlreadyDark = luminanceOfHex(colors.canvas) < 0.14;
+  if (isAlreadyDark) {
+    return {
+      canvas: overrides?.canvas || colors.canvas,
+      surface: overrides?.surface || rgbToHex(hslToRgb((() => { const [h, s, l] = rgbToHsl(parseHex(colors.canvas)); return [h, Math.min(40, s), Math.min(20, l + 4.5)]; })())),
+      ink: overrides?.ink || colors.ink,
+      brand: overrides?.brand || colors.brand,
+      accent: overrides?.accent || colors.accent,
+      line: overrides?.line || colors.line || colors.accent
+    };
+  }
+  const [ch, cs] = rgbToHsl(parseHex(colors.canvas));
+  const [bh, bs] = rgbToHsl(parseHex(colors.brand));
+  const [ah, as] = rgbToHsl(parseHex(colors.accent));
+  const tintHue = cs > 6 ? ch : bh;
+  const tintSat = Math.min(22, Math.max(8, cs * 0.45));
+  const darkCanvas = overrides?.canvas || rgbToHex(hslToRgb([tintHue, tintSat, 8.5]));
+  const darkSurface = overrides?.surface || rgbToHex(hslToRgb([tintHue, Math.min(24, tintSat + 2), 13]));
+  const darkInk = overrides?.ink || rgbToHex(hslToRgb([tintHue, Math.min(18, tintSat), 92]));
+  const darkBrand = overrides?.brand || rgbToHex(hslToRgb([bh, Math.min(90, Math.max(46, bs + 12)), 74]));
+  const darkAccent = overrides?.accent || rgbToHex(hslToRgb([ah, Math.min(88, Math.max(40, as + 10)), 76]));
+  const darkLine = overrides?.line || rgbToHex(hslToRgb([tintHue, Math.min(26, tintSat + 4), 28]));
+  return { canvas: darkCanvas, surface: darkSurface, ink: darkInk, brand: darkBrand, accent: darkAccent, line: darkLine };
+}
+
+function buildColorTokens(colors) {
+  const surface = colors.surface || colors.canvas;
+  const surfaces = [colors.canvas, surface];
+  const line = colors.line || colors.accent;
+  const dark = luminanceOfHex(colors.canvas) < 0.14;
+  const brand = ensureReadableHex(colors.brand, surfaces, 5);
+  const accent = ensureReadableHex(colors.accent, surfaces, 5);
+  const ink = ensureReadableHex(colors.ink, surfaces, 7);
+  const mutedSeed = rgbToHex(parseHex(ink).map((v, i) => v * 0.72 + parseHex(colors.canvas)[i] * 0.28));
+  const muted = ensureReadableHex(mutedSeed, surfaces, 5);
+  const onBrand = contrastRatio([255, 255, 255], parseHex(brand)) >= 4.5 ? "#ffffff" : "#0b0e14";
+  const surfaceMuted = dark
+    ? `color-mix(in srgb, ${surface} 84%, ${ink})`
+    : `color-mix(in srgb, ${surface} 91%, ${colors.accent})`;
+  return {
     "--ep-color-canvas": colors.canvas,
-    "--ep-color-surface": colors.surface || colors.canvas,
-    "--ep-color-surface-muted": `color-mix(in srgb, ${colors.surface || colors.canvas} 91%, ${colors.accent})`,
-    "--ep-color-text": colors.ink,
-    "--ep-color-muted": readable(colors.ink, colors.canvas),
+    "--ep-color-surface": surface,
+    "--ep-color-surface-muted": surfaceMuted,
+    "--ep-color-text": ink,
+    "--ep-color-muted": muted,
     "--ep-color-brand": brand,
     "--ep-color-brand-hover": accent,
     "--ep-color-on-brand": onBrand,
     "--ep-color-accent": accent,
-    "--ep-color-border": `color-mix(in srgb, ${colors.ink} 19%, ${colors.canvas})`,
-    "--ep-color-border-strong": `color-mix(in srgb, ${colors.ink} 36%, ${colors.canvas})`,
+    "--ep-color-border": `color-mix(in srgb, ${ink} ${dark ? "22%" : "17%"}, ${colors.canvas})`,
+    "--ep-color-border-strong": `color-mix(in srgb, ${ink} ${dark ? "40%" : "34%"}, ${colors.canvas})`,
     "--ep-color-focus": accent,
+    "--ep-design-line": line,
+    "--ep-design-brand-source": colors.brand,
+    "--ep-design-accent-source": colors.accent
+  };
+}
+
+export function canvasDesignTokenEntries(design) {
+  const colorTokens = buildColorTokens(design.colors);
+  const radius = design.radius ?? (["flat", "paper", "hard", "line", "technical", "blueprint", "screen", "pixel", "ink", "rough"].includes(design.surface)
+    ? "0"
+    : design.surface === "glass" || design.surface === "soft" ? "1.1rem" : ".3rem");
+  const motionDuration = design.motionDuration ?? (["slow", "measured", "restrained", "precise", "direct"].includes(design.motion)
+    ? "480ms"
+    : ["kinetic", "elastic", "flowing", "explore", "cinematic"].includes(design.motion) ? "680ms" : "260ms");
+  const motionCurve = design.motionCurve ?? (["elastic", "playful", "kinetic"].includes(design.motion)
+    ? "cubic-bezier(.22, 1, .36, 1)"
+    : ["slow", "measured", "cinematic"].includes(design.motion) ? "cubic-bezier(.16, 1, .3, 1)" : "cubic-bezier(.2, .7, .2, 1)");
+  const contentWidth = design.contentWidth ?? (design.density === "dense" ? "1440px" : design.composition === "freeform" || design.composition === "gallery" ? "1480px" : "1240px");
+  const proseWidth = design.proseWidth ?? (design.density === "dense" ? "82ch" : design.density === "airy" ? "68ch" : "74ch");
+
+  return Object.freeze({
+    ...colorTokens,
     "--ep-font-body": design.fonts.body,
     "--ep-font-heading": design.fonts.heading,
     "--ep-font-reading": design.fonts.reading,
-    "--ep-design-line": line,
-    "--ep-design-brand-source": colors.brand,
-    "--ep-design-accent-source": colors.accent,
-    "--ep-design-heading-track": design.typography === "display" ? "-.055em" : design.typography === "mono" ? "-.035em" : "-.025em",
-    "--ep-design-content-width": design.density === "dense" ? "1440px" : design.composition === "freeform" || design.composition === "gallery" ? "1480px" : "1240px",
-    "--ep-design-prose-width": design.density === "dense" ? "82ch" : design.density === "airy" ? "68ch" : "74ch",
-    "--ep-design-radius": ["flat", "paper", "hard", "line", "technical", "blueprint", "screen", "pixel", "ink", "rough"].includes(design.surface) ? "0" : design.surface === "glass" || design.surface === "soft" ? "1.1rem" : ".3rem",
-    "--ep-design-motion": ["slow", "measured", "restrained", "precise", "direct"].includes(design.motion) ? "520ms" : ["kinetic", "elastic", "flowing", "explore", "cinematic"].includes(design.motion) ? "720ms" : "280ms"
-  };
-  return Object.freeze(tokens);
+    "--ep-font-mono": design.fonts.mono || fontStacks.mono,
+    "--ep-design-heading-track": design.fonts.track || (design.typography === "display" ? "-.048em" : design.typography === "mono" ? "-.035em" : "-.025em"),
+    "--ep-design-content-width": contentWidth,
+    "--ep-design-prose-width": proseWidth,
+    "--ep-design-radius": radius,
+    "--ep-design-motion": motionDuration,
+    "--ep-design-ease": motionCurve
+  });
+}
+
+export function canvasDesignDarkTokenEntries(design) {
+  const darkPalette = deriveDarkColors(design.colors, design.darkColors || null);
+  return Object.freeze(buildColorTokens(darkPalette));
 }
 
 export function canvasDesignStyle(design) {
-  const tokens = canvasDesignTokenEntries(design);
-  return `:root,html[data-ep-design="${design.preset}"]{${Object.entries(tokens).map(([key, value]) => `${key}:${value}`).join(";")}}`;
+  const light = Object.entries(canvasDesignTokenEntries(design)).map(([k, v]) => `${k}:${v}`).join(";");
+  const dark = Object.entries(canvasDesignDarkTokenEntries(design)).map(([k, v]) => `${k}:${v}`).join(";");
+  return [
+    `:root,html[data-ep-design="${design.preset}"]{${light}}`,
+    `html[data-theme-mode="dark"],html[data-theme-mode="dark"][data-ep-design="${design.preset}"]{${dark}}`,
+    `@media(prefers-color-scheme:dark){:root:not([data-theme-mode="light"]),html:not([data-theme-mode="light"])[data-ep-design="${design.preset}"]{${dark}}}`
+  ].join("");
 }
 
 const motionProperties = new Set(["opacity", "x", "y", "z", "rotate", "rotateX", "rotateY", "rotateZ", "scale", "scaleX", "scaleY", "blur", "clip", "fontSize", "fontWeight", "letterSpacing"]);
@@ -289,4 +446,3 @@ export function normalizeMotionExperience(input) {
   if (!Number.isFinite(duration) || duration < 100 || duration > 120000) throw new Error("Experience duration must be from 100 to 120000 milliseconds.");
   return Object.freeze({ trigger, range, duration, loop: input.loop === true, ...(input.media ? { media: input.media } : {}), ...(input.source ? { source: input.source } : {}), ...(input.anchor ? { anchor: input.anchor } : {}), tracks: Object.freeze(tracks) });
 }
-

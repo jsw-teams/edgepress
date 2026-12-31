@@ -2,6 +2,8 @@ import { parseSafeJson } from "./html.js";
 
 const tagSyntax = /^\s*\{%\s*(\/)?([a-z][a-z0-9-]*)((?:(?!%\})[\s\S])*)%\}\s*$/i;
 const fenceSyntax = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const alertSyntax = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i;
+const footnoteDefSyntax = /^ {0,3}\[\^([A-Za-z0-9_-]{1,64})\]:\s*(.*)$/;
 
 export class MarkdownNode {
   constructor(type, attributes = {}, children = [], location = {}) {
@@ -107,6 +109,24 @@ function parseAttributes(source, location) {
       }
       if (source[cursor - 1] !== quote) throw markdownError({ location }, `Unclosed value for "${key}".`);
       raw = source.slice(start, cursor);
+    } else if (quote === "[" || quote === "{") {
+      const open = quote, close = quote === "[" ? "]" : "}";
+      const start = cursor++;
+      let depth = 1, inStr = false, esc = false;
+      while (cursor < source.length && depth > 0) {
+        const ch = source[cursor++];
+        if (inStr) {
+          if (esc) esc = false;
+          else if (ch === "\\") esc = true;
+          else if (ch === '"') inStr = false;
+        } else {
+          if (ch === '"') inStr = true;
+          else if (ch === open) depth++;
+          else if (ch === close) depth--;
+        }
+      }
+      if (depth !== 0) throw markdownError({ location }, `Unclosed structured value for "${key}".`);
+      raw = source.slice(start, cursor);
     } else {
       const valueMatch = /^[^\s]+/.exec(source.slice(cursor));
       if (!valueMatch) throw markdownError({ location }, `Attribute "${key}" needs a value.`);
@@ -143,58 +163,286 @@ function parseInlineBlock(line, lineNumber, file) {
   return component.node;
 }
 
+// Match CommonMark multi-backtick code spans: `` code ` with ` ticks ``
+function maskInlineCode(source, tokens, where) {
+  let out = "";
+  let i = 0;
+  while (i < source.length) {
+    if (source[i] === "\\") {
+      out += source.slice(i, i + 2);
+      i += 2;
+      continue;
+    }
+    if (source[i] === "`") {
+      let ticks = 0;
+      while (source[i + ticks] === "`") ticks++;
+      const openEnd = i + ticks;
+      let j = openEnd;
+      let found = -1;
+      while (j < source.length) {
+        if (source[j] === "`") {
+          let closeTicks = 0;
+          while (source[j + closeTicks] === "`") closeTicks++;
+          if (closeTicks === ticks) { found = j; break; }
+          j += closeTicks;
+        } else j++;
+      }
+      if (found !== -1) {
+        let content = source.slice(openEnd, found);
+        if (content.length >= 2 && content.startsWith(" ") && content.endsWith(" ") && /[^ ]/.test(content)) {
+          content = content.slice(1, -1);
+        }
+        const index = tokens.push(new MarkdownNode("inlineCode", { content }, [], where)) - 1;
+        out += `\u0000EPINL${index}\u0000`;
+        i = found + ticks;
+        continue;
+      }
+      out += source.slice(i, openEnd);
+      i = openEnd;
+      continue;
+    }
+    out += source[i++];
+  }
+  return out;
+}
+
+// Balanced link/image scanner supporting [![alt](img.png)](https://...)
+function maskBalancedLinks(source, tokens, lineNumber, file) {
+  let out = "";
+  let i = 0;
+  const where = { line: lineNumber, file };
+  while (i < source.length) {
+    const isImage = source[i] === "!" && source[i + 1] === "[";
+    if (isImage || source[i] === "[") {
+      // Skip footnote references [^id]
+      if (!isImage && source[i + 1] === "^") { out += source[i++]; continue; }
+      const labelStart = isImage ? i + 2 : i + 1;
+      let depth = 1, j = labelStart;
+      while (j < source.length && depth > 0) {
+        if (source[j] === "\\") { j += 2; continue; }
+        if (source[j] === "[") depth++;
+        else if (source[j] === "]") depth--;
+        if (depth > 0) j++;
+      }
+      if (depth === 0 && source[j + 1] === "(") {
+        const destStart = j + 2;
+        let k = destStart, pDepth = 1, inQuote = false;
+        while (k < source.length && pDepth > 0) {
+          if (source[k] === "\\") { k += 2; continue; }
+          if (source[k] === '"') inQuote = !inQuote;
+          if (!inQuote) {
+            if (source[k] === "(") pDepth++;
+            else if (source[k] === ")") pDepth--;
+          }
+          if (pDepth > 0) k++;
+        }
+        if (pDepth === 0) {
+          const label = source.slice(labelStart, j);
+          const rawDest = source.slice(destStart, k).trim();
+          const destMatch = /^([^\s"]+)(?:\s+"([^"]*)")?$/.exec(rawDest);
+          if (destMatch) {
+            const [, url, title] = destMatch;
+            const node = isImage
+              ? new MarkdownNode("image", { alt: label.replace(/\\([\\`*_{}[\]()#+\-.!|])/g, "$1"), src: url, ...(title ? { title } : {}) }, [], where)
+              : new MarkdownNode("link", { href: url, ...(title ? { title } : {}) }, expandWithNested(label, tokens, lineNumber, file), where);
+            const index = tokens.push(node) - 1;
+            out += `\u0000EPINL${index}\u0000`;
+            i = k + 1;
+            continue;
+          }
+        }
+      }
+    }
+    out += source[i++];
+  }
+  return out;
+}
+
 function inlineNodes(source, lineNumber, file) {
+  const str = String(source);
+  const where = { line: lineNumber, file };
   const tokens = [];
-  let masked = String(source).replace(/`([^`]+)`/g, (_, content) => {
-    const index = tokens.push(new MarkdownNode("inlineCode", { content }, [], { line: lineNumber, file })) - 1;
+
+  // 1. Mask inline code spans (supporting multi-backtick)
+  let masked = maskInlineCode(str, tokens, where);
+
+  // 2. Mask backslash-escaped ASCII punctuation
+  masked = masked.replace(/\\([\\`*_{}[\]()#+\-.!|~])/g, (_, ch) => {
+    const index = tokens.push(new MarkdownNode("text", { content: ch }, [], where)) - 1;
     return `\u0000EPINL${index}\u0000`;
   });
+
+  // 3. Mask paired inline components {% tag %}...{% /tag %}
   masked = masked.replace(/\{%\s*([a-z][a-z0-9-]*)((?:(?!%\})[\s\S])*)%\}([\s\S]*?)\{%\s*\/\1\s*%\}/gi, (_, name, attributes, content) => {
     const component = parseComponent(`{% ${name}${attributes} %}`, lineNumber, file);
     if (!component?.node) return _;
-    component.node.children = inlineNodes(content, lineNumber, file);
+    component.node.children = expandWithNested(content, tokens, lineNumber, file);
     const index = tokens.push(component.node) - 1;
     return `\u0000EPINL${index}\u0000`;
   });
-  if (tokens.length) {
+
+  // 4. Mask balanced links and images (including [![img](src)](href))
+  masked = maskBalancedLinks(masked, tokens, lineNumber, file);
+
+  // 5. Mask explicit hard breaks represented by \u0000EPBR\u0000
+  if (masked.includes("\u0000EPBR\u0000")) {
+    masked = masked.replace(/\u0000EPBR\u0000/g, () => {
+      const index = tokens.push(new MarkdownNode("hardBreak", {}, [], where)) - 1;
+      return `\u0000EPINL${index}\u0000`;
+    });
+  }
+
+  // 6. Process remaining inline formatting (strong, em, del, footnotes, self-closing components)
+  const pattern = /\*\*([^\s*](?:[\s\S]*?[^\s*])?)\*\*|(?<![A-Za-z0-9_])__([^\s_](?:[\s\S]*?[^\s_])?)__(?![A-Za-z0-9_])|~~([\s\S]+?)~~|\*([^\s*\n](?:[^*\n]*?[^\s*\n])?)\*|(?<![A-Za-z0-9_])_([^\s_\n](?:[^_\n]*?[^\s_\n])?)_(?![A-Za-z0-9_])|\[\^([A-Za-z0-9_-]{1,64})\]|\{%\s*([a-z][a-z0-9-]*)([\s\S]*?)\/%\}/gi;
+  const expandMasked = (segment) => {
     const nodes = [];
     const marker = /\u0000EPINL(\d+)\u0000/g;
     let last = 0;
-    for (const match of masked.matchAll(marker)) {
-      if (match.index > last) nodes.push(...inlineNodes(masked.slice(last, match.index), lineNumber, file));
-      nodes.push(tokens[Number(match[1])]);
-      last = match.index + match[0].length;
+    for (const m of segment.matchAll(marker)) {
+      if (m.index > last) nodes.push(new MarkdownNode("text", { content: segment.slice(last, m.index) }, [], where));
+      nodes.push(tokens[Number(m[1])]);
+      last = m.index + m[0].length;
     }
-    if (last < masked.length) nodes.push(...inlineNodes(masked.slice(last), lineNumber, file));
+    if (last < segment.length) nodes.push(new MarkdownNode("text", { content: segment.slice(last) }, [], where));
     return nodes;
-  }
-  const pattern = /`([^`]+)`|!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|\*([^*\n]+)\*|\{%\s*([a-z][a-z0-9-]*)([\s\S]*?)\/%\}/gi;
+  };
+
   const nodes = [];
   let last = 0;
-  for (const match of source.matchAll(pattern)) {
-    if (match.index > last) nodes.push(new MarkdownNode("text", { content: source.slice(last, match.index) }, [], { line: lineNumber, file }));
-    const where = { line: lineNumber, file };
+  for (const match of masked.matchAll(pattern)) {
+    if (match.index > last) nodes.push(...expandMasked(masked.slice(last, match.index)));
     let node;
-    if (match[1] !== undefined) node = new MarkdownNode("inlineCode", { content: match[1] }, [], where);
-    else if (match[2] !== undefined) node = new MarkdownNode("image", { alt: match[2], src: match[3], ...(match[4] ? { title: match[4] } : {}) }, [], where);
-    else if (match[5] !== undefined) node = new MarkdownNode("link", { href: match[6], ...(match[7] ? { title: match[7] } : {}) }, inlineNodes(match[5], lineNumber, file), where);
-    else if (match[8] !== undefined) node = new MarkdownNode("strong", {}, inlineNodes(match[8], lineNumber, file), where);
-    else if (match[9] !== undefined) node = new MarkdownNode("del", {}, inlineNodes(match[9], lineNumber, file), where);
-    else if (match[10] !== undefined) node = new MarkdownNode("em", {}, inlineNodes(match[10], lineNumber, file), where);
-    else {
-      const custom = parseComponent(`{% ${match[11]}${match[12]}/%}`, lineNumber, file);
+    if (match[1] !== undefined || match[2] !== undefined) {
+      node = new MarkdownNode("strong", {}, expandWithNested(match[1] ?? match[2], tokens, lineNumber, file), where);
+    } else if (match[3] !== undefined) {
+      node = new MarkdownNode("del", {}, expandWithNested(match[3], tokens, lineNumber, file), where);
+    } else if (match[4] !== undefined || match[5] !== undefined) {
+      node = new MarkdownNode("em", {}, expandWithNested(match[4] ?? match[5], tokens, lineNumber, file), where);
+    } else if (match[6] !== undefined) {
+      node = new MarkdownNode("footnoteRef", { id: match[6] }, [], where);
+    } else {
+      const custom = parseComponent(`{% ${match[7]}${match[8]}/%}`, lineNumber, file);
       if (!custom?.node || !custom.node.selfClosing) throw markdownError({ location: where }, "Inline components must be self-closing.");
       node = custom.node;
     }
     nodes.push(node);
     last = match.index + match[0].length;
   }
-  if (last < source.length) nodes.push(new MarkdownNode("text", { content: source.slice(last) }, [], { line: lineNumber, file }));
+  if (last < masked.length) nodes.push(...expandMasked(masked.slice(last)));
   return nodes;
 }
 
+function expandWithNested(fragment, tokens, lineNumber, file) {
+  const where = { line: lineNumber, file };
+  const result = [];
+  const marker = /\u0000EPINL(\d+)\u0000/g;
+  let last = 0;
+  for (const m of fragment.matchAll(marker)) {
+    if (m.index > last) result.push(...inlineNodes(fragment.slice(last, m.index), lineNumber, file));
+    result.push(tokens[Number(m[1])]);
+    last = m.index + m[0].length;
+  }
+  if (last < fragment.length) result.push(...inlineNodes(fragment.slice(last), lineNumber, file));
+  return result.length ? result : [new MarkdownNode("text", { content: "" }, [], where)];
+}
+
 function splitCells(line) {
-  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
+  // Respect escaped pipes \| inside cells
+  const trimmed = line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
+  const cells = [];
+  let current = "";
+  for (let i = 0; i < trimmed.length; i++) {
+    if (trimmed[i] === "\\" && trimmed[i + 1] === "|") { current += "|"; i++; }
+    else if (trimmed[i] === "|") { cells.push(current.trim()); current = ""; }
+    else current += trimmed[i];
+  }
+  cells.push(current.trim());
+  return cells;
+}
+
+function parseTableAlignments(separatorLine) {
+  return splitCells(separatorLine).map((cell) => {
+    const left = cell.startsWith(":");
+    const right = cell.endsWith(":");
+    if (left && right) return "center";
+    if (right) return "right";
+    if (left) return "left";
+    return null;
+  });
+}
+
+function parseListBlock(lines, startIndex, firstLine, file) {
+  const startMatch = /^( *)([-+*]|\d+[.)])\s+(.*)$/.exec(lines[startIndex]);
+  const baseIndent = startMatch[1].length;
+  const ordered = /^\d/.test(startMatch[2]);
+  const startNumber = ordered ? Number.parseInt(startMatch[2], 10) : 1;
+  const items = [];
+  let index = startIndex;
+
+  while (index < lines.length) {
+    const m = /^( *)([-+*]|\d+[.)])\s+(.*)$/.exec(lines[index]);
+    if (!m || m[1].length !== baseIndent || (/^\d/.test(m[2]) !== ordered)) break;
+    const itemLine = index;
+    const itemIndent = m[1].length + m[2].length + 1;
+    let firstText = m[3];
+    let checked = null;
+    const taskMatch = /^\[( |x|X)\]\s+(.*)$/.exec(firstText);
+    if (taskMatch) {
+      checked = taskMatch[1].toLowerCase() === "x";
+      firstText = taskMatch[2];
+    }
+    const subLines = [firstText];
+    index++;
+    while (index < lines.length) {
+      const next = lines[index];
+      if (!next.trim()) {
+        // Peek ahead: if next non-empty line is indented at >= baseIndent + 2, continue item
+        let peek = index + 1;
+        while (peek < lines.length && !lines[peek].trim()) peek++;
+        if (peek < lines.length && /^( +)/.exec(lines[peek])?.[1].length >= Math.min(itemIndent, baseIndent + 2)) {
+          subLines.push("");
+          index++;
+          continue;
+        }
+        break;
+      }
+      const nextIndent = /^( *)/.exec(next)[1].length;
+      const isSiblingItem = nextIndent === baseIndent && /^([-+*]|\d+[.)])\s+/.test(next.slice(nextIndent));
+      if (isSiblingItem) break;
+      if (nextIndent >= Math.min(itemIndent, baseIndent + 2)) {
+        subLines.push(next.slice(Math.min(nextIndent, itemIndent)));
+        index++;
+        continue;
+      }
+      // Lazy continuation line inside simple list item
+      if (nextIndent > baseIndent && !fenceSyntax.test(next) && !/^ {0,3}#{1,6}\s/.test(next) && !/^\s*>/.test(next)) {
+        subLines.push(next.trim());
+        index++;
+        continue;
+      }
+      break;
+    }
+
+    const hasNestedStructure = subLines.length > 1 && subLines.some((l, idx) => idx > 0 && (/^\s*([-+*]|\d+[.)])\s+/.test(l) || !l.trim() || /^\s*>/.test(l) || fenceSyntax.test(l)));
+    let children;
+    if (hasNestedStructure) {
+      const lead = [subLines[0]];
+      let splitAt = 1;
+      while (splitAt < subLines.length && subLines[splitAt].trim() && !/^\s*([-+*]|\d+[.)])\s+/.test(subLines[splitAt]) && !/^\s*>/.test(subLines[splitAt]) && !fenceSyntax.test(subLines[splitAt])) {
+        lead.push(subLines[splitAt++].trim());
+      }
+      const leadInline = inlineNodes(lead.join(" "), firstLine + itemLine, file);
+      const restBlocks = splitAt < subLines.length ? markdownBlocks(subLines.slice(splitAt).join("\n"), firstLine + itemLine + splitAt, file) : [];
+      children = [...leadInline, ...restBlocks];
+    } else {
+      children = inlineNodes(subLines.join(" ").trim(), firstLine + itemLine, file);
+    }
+    const attrs = checked === null ? {} : { checked };
+    items.push(new MarkdownNode("item", attrs, children, { line: firstLine + itemLine, file }));
+  }
+
+  const listAttrs = ordered && startNumber !== 1 ? { ordered, start: startNumber } : { ordered };
+  return { node: new MarkdownNode("list", listAttrs, items, { line: firstLine + startIndex, file }), next: index };
 }
 
 function markdownBlocks(source, firstLine = 1, file = "") {
@@ -219,6 +467,19 @@ function markdownBlocks(source, firstLine = 1, file = "") {
       continue;
     }
 
+    const footnoteDef = footnoteDefSyntax.exec(line);
+    if (footnoteDef) {
+      const start = index;
+      const id = footnoteDef[1];
+      const bodyLines = [footnoteDef[2]];
+      index++;
+      while (index < lines.length && (/^ {2,}/.test(lines[index]) || (!lines[index].trim() && index + 1 < lines.length && /^ {2,}/.test(lines[index + 1])))) {
+        bodyLines.push(lines[index++].replace(/^ {2,4}/, ""));
+      }
+      nodes.push(new MarkdownNode("footnoteDef", { id }, inlineNodes(bodyLines.join(" ").trim(), firstLine + start, file), at(start)));
+      continue;
+    }
+
     const heading = /^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
     if (heading) {
       nodes.push(new MarkdownNode("heading", { level: heading[1].length }, inlineNodes(heading[2], firstLine + index, file), at()));
@@ -232,39 +493,49 @@ function markdownBlocks(source, firstLine = 1, file = "") {
       const start = index;
       const quote = [];
       while (index < lines.length && /^\s*>/.test(lines[index])) quote.push(lines[index++].replace(/^\s*> ?/, ""));
-      nodes.push(new MarkdownNode("blockquote", {}, markdownBlocks(quote.join("\n"), firstLine + start, file), at(start)));
+      const alertMatch = quote.length ? alertSyntax.exec(quote[0].trim()) : null;
+      if (alertMatch) {
+        const tone = alertMatch[1].toLowerCase();
+        nodes.push(new MarkdownNode("callout", { tone }, markdownBlocks(quote.slice(1).join("\n"), firstLine + start + 1, file), at(start)));
+      } else {
+        nodes.push(new MarkdownNode("blockquote", {}, markdownBlocks(quote.join("\n"), firstLine + start, file), at(start)));
+      }
       continue;
     }
-    const listStart = /^ {0,3}([-+*]|\d+[.)])\s+(.*)$/.exec(line);
-    if (listStart) {
-      const start = index;
-      const ordered = /^\d/.test(listStart[1]);
-      const items = [];
-      while (index < lines.length) {
-        const item = /^ {0,3}([-+*]|\d+[.)])\s+(.*)$/.exec(lines[index]);
-        if (!item || /^\d/.test(item[1]) !== ordered) break;
-        items.push(new MarkdownNode("item", {}, inlineNodes(item[2], firstLine + index, file), at()));
-        index++;
-      }
-      nodes.push(new MarkdownNode("list", { ordered }, items, at(start)));
+    if (/^ {0,3}([-+*]|\d+[.)])\s+/.test(line)) {
+      const parsed = parseListBlock(lines, index, firstLine, file);
+      nodes.push(parsed.node);
+      index = parsed.next;
       continue;
     }
     if (index + 1 < lines.length && line.includes("|") && /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lines[index + 1])) {
       const start = index;
       const headers = splitCells(line);
+      const alignments = parseTableAlignments(lines[index + 1]);
       index += 2;
       const rows = [];
       while (index < lines.length && lines[index].trim() && lines[index].includes("|")) rows.push(splitCells(lines[index++]));
-      const cells = (values, type) => new MarkdownNode("tr", {}, values.map((value) => new MarkdownNode(type, {}, inlineNodes(value, firstLine + start, file), at(start))), at(start));
+      const cells = (values, type) => new MarkdownNode("tr", {}, values.map((value, col) => new MarkdownNode(type, alignments[col] ? { align: alignments[col] } : {}, inlineNodes(value, firstLine + start, file), at(start))), at(start));
       nodes.push(new MarkdownNode("table", {}, [cells(headers, "th"), ...rows.map((row) => cells(row, "td"))], at(start)));
       continue;
     }
 
     const start = index;
-    const paragraph = [line.trim()];
+    const rawLines = [line];
     index++;
-    while (index < lines.length && lines[index].trim() && !fenceSyntax.test(lines[index]) && !/^ {0,3}#{1,6}\s/.test(lines[index]) && !/^ {0,3}(?:[-+*]|\d+[.)])\s+/.test(lines[index]) && !/^\s*>/.test(lines[index]) && !/^ {0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(lines[index])) paragraph.push(lines[index++].trim());
-    const joined = paragraph.join(" ").replace(/ {2,}\\n/g, "\n");
+    while (index < lines.length && lines[index].trim() && !fenceSyntax.test(lines[index]) && !footnoteDefSyntax.test(lines[index]) && !/^ {0,3}#{1,6}\s/.test(lines[index]) && !/^ {0,3}(?:[-+*]|\d+[.)])\s+/.test(lines[index]) && !/^\s*>/.test(lines[index]) && !/^ {0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(lines[index])) {
+      rawLines.push(lines[index++]);
+    }
+    // Preserve explicit hard line breaks (trailing 2+ spaces or trailing \)
+    let joined = "";
+    for (let i = 0; i < rawLines.length; i++) {
+      const cur = rawLines[i];
+      if (i < rawLines.length - 1 && (/(?: {2,}|\\)$/.test(cur))) {
+        joined += cur.replace(/(?: {2,}|\\)$/, "").trimStart() + "\u0000EPBR\u0000";
+      } else {
+        joined += (i > 0 && !joined.endsWith("\u0000EPBR\u0000") ? " " : "") + cur.trim();
+      }
+    }
     nodes.push(new MarkdownNode("paragraph", {}, inlineNodes(joined, firstLine + start, file), at(start)));
   }
   return nodes;

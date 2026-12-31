@@ -5,7 +5,8 @@
  * - 输出：静态 HTML、指纹化/压缩 CSS & JS、搜索/RSS、robots.txt 与 sitemap.xml
  */
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, writeFile, rm, stat, lstat } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, writeFile, rm, stat, lstat } from "node:fs/promises";
+import { validateSiteConfig } from "./config.js";
 import { resolve, join, basename, extname, dirname, relative, sep, isAbsolute } from "node:path";
 import { mapPool, parseFrontmatter, parseYaml, renderMarkdown, minifyCss, escapeHtml } from "./content.js";
 import { loadTheme } from "./theme-engine.js";
@@ -178,7 +179,7 @@ function pageSeo(page, site, canonical, siteBaseUrl, translations) {
 
 async function renderEngineStamp() {
   const digest = createHash("sha256");
-  for (const source of ["./build.js", "./content.js", "./html.js", "./markdown-parser.js", "./markdown.js", "./permalinks.js", "./theme-engine.js", "./design-system.js", "./media-metadata.js", "./accessibility.js", "./tabler-icons.js", "./runtime/language-detect.js", "./color-system.js", "./javascript-minifier.js", "./components/motion/motion.js", "./components/motion/experience.js", "./components/spatial/config.js", "./components/spatial/component.js", "./components/spatial/manager.css", "./components/spatial/manager.js", "./components/spatial/mascot.js", "./components/spatial/glb.js", "./components/spatial/layers.js", "./components/spatial/horizon.css", "./components/spatial/horizon.html"]) {
+  for (const source of ["./build.js", "./config.js", "./content.js", "./html.js", "./markdown-parser.js", "./markdown.js", "./permalinks.js", "./theme-engine.js", "./design-system.js", "./media-metadata.js", "./accessibility.js", "./tabler-icons.js", "./runtime/core.js", "./runtime/language-detect.js", "./color-system.js", "./javascript-minifier.js", "./components/motion/motion.js", "./components/motion/experience.js", "./components/spatial/config.js", "./components/spatial/component.js", "./components/spatial/manager.css", "./components/spatial/manager.js", "./components/spatial/mascot.js", "./components/spatial/glb.js", "./components/spatial/layers.js", "./components/spatial/horizon.css", "./components/spatial/horizon.html"]) {
     digest.update(await readFile(new URL(source, import.meta.url)));
   }
   return digest.digest("hex").slice(0, 16);
@@ -248,12 +249,12 @@ async function copyDirectory(source, destination) {
     throw error;
   }
   await mkdir(destination, { recursive: true });
-  for (const entry of entries) {
+  await Promise.all(entries.map(async (entry) => {
     const from = join(source, entry.name);
     const to = join(destination, entry.name);
     if (entry.isDirectory()) await copyDirectory(from, to);
-    else if (entry.isFile()) await writeFile(to, await readFile(from));
-  }
+    else if (entry.isFile()) await copyFile(from, to);
+  }));
 }
 
 async function listHtmlFiles(directory) {
@@ -453,7 +454,7 @@ function rewriteStylesheetUrls(css, href) {
   });
 }
 
-async function bundleRenderBlockingStylesheets(html, outputDir, assetsOutDir) {
+async function bundleRenderBlockingStylesheets(html, outputDir, assetsOutDir, bundleCache = new Map()) {
   const head = html.match(/<head\b[^>]*>[\s\S]*?<\/head\s*>/i);
   if (!head) return html;
   const links = [...head[0].matchAll(/<link\b[^>]*>/gi)].filter((match) => /^stylesheet$/i.test(imageAttribute(match[0], "rel") || ""));
@@ -465,25 +466,31 @@ async function bundleRenderBlockingStylesheets(html, outputDir, assetsOutDir) {
     const entries = group;
     group = [];
     if (entries.length < 2 || entries.some(({ tag }) => /\s(?:media|disabled|integrity|crossorigin)\b/i.test(tag))) return;
-    const chunks = [];
-    for (const entry of entries) {
-      const href = imageAttribute(entry.tag, "href");
-      if (!href || !href.startsWith("/") || href.startsWith("//")) return;
-      const resolved = localStylesheetUrl(href);
-      if (!resolved) return;
-      const file = resolve(outputDir, resolved.pathname.replace(/^\/+/, ""));
-      if (!file.startsWith(`${resolve(outputDir)}${sep}`)) return;
-      let source;
-      try { source = await readFile(file, "utf8"); }
-      catch { return; }
-      const expanded = await inlineStylesheetImports(source, resolved.href, outputDir, new Set([file]));
-      if (expanded === null) return;
-      chunks.push(expanded);
+    const hrefs = entries.map((entry) => imageAttribute(entry.tag, "href"));
+    if (hrefs.some((href) => !href || !href.startsWith("/") || href.startsWith("//"))) return;
+    const cacheKey = hrefs.join("\0");
+    let filename = bundleCache.get(cacheKey);
+    if (filename === undefined) {
+      const chunks = [];
+      for (const href of hrefs) {
+        const resolved = localStylesheetUrl(href);
+        if (!resolved) { bundleCache.set(cacheKey, null); return; }
+        const file = resolve(outputDir, resolved.pathname.replace(/^\/+/, ""));
+        if (!file.startsWith(`${resolve(outputDir)}${sep}`)) { bundleCache.set(cacheKey, null); return; }
+        let source;
+        try { source = await readFile(file, "utf8"); }
+        catch { bundleCache.set(cacheKey, null); return; }
+        const expanded = await inlineStylesheetImports(source, resolved.href, outputDir, new Set([file]));
+        if (expanded === null) { bundleCache.set(cacheKey, null); return; }
+        chunks.push(expanded);
+      }
+      const bundle = chunks.join("\n");
+      filename = `ep-site.${sha256(bundle)}.css`;
+      await mkdir(assetsOutDir, { recursive: true });
+      await writeFile(join(assetsOutDir, filename), bundle, "utf8");
+      bundleCache.set(cacheKey, filename);
     }
-    const bundle = chunks.join("\n");
-    const filename = `ep-site.${sha256(bundle)}.css`;
-    await mkdir(assetsOutDir, { recursive: true });
-    await writeFile(join(assetsOutDir, filename), bundle, "utf8");
+    if (!filename) return;
     replacements.set(entries[0].index, `<link rel="stylesheet" href="/assets/${filename}">`);
     for (const entry of entries.slice(1)) replacements.set(entry.index, "");
   };
@@ -629,7 +636,25 @@ function uniquePostsByRoute(posts) {
 }
 
 function buildRecentPostGroups(posts, options, language, projects = []) {
-  if (options?.groupBy !== "category") return [];
+  const groupBy = options?.groupBy;
+  if (groupBy === "year") {
+    const requestedLimit = Number(options.perGroup);
+    const perGroup = Number.isSafeInteger(requestedLimit) && requestedLimit > 0 ? Math.min(requestedLimit, 20) : 6;
+    const grouped = new Map();
+    for (const post of posts) {
+      const year = String(post.date || "").slice(0, 4);
+      if (!/^\d{4}$/.test(year)) continue;
+      if (!grouped.has(year)) grouped.set(year, []);
+      const entries = grouped.get(year);
+      if (entries.length < perGroup) entries.push(post);
+    }
+    return [...grouped.entries()].map(([year, entries]) => ({
+      groupId: `home-feed-year-${year}`,
+      title: year,
+      posts: entries
+    }));
+  }
+  if (groupBy !== "category") return [];
   const requestedLimit = Number(options.perGroup);
   const perGroup = Number.isSafeInteger(requestedLimit) && requestedLimit > 0 ? Math.min(requestedLimit, 20) : 3;
   const grouped = new Map();
@@ -853,6 +878,7 @@ async function fingerprintTrustedSiteAssets(config, cwd, outputDir) {
 
 export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const t0 = performance.now();
+  validateSiteConfig(config);
   const rawSettings = await readFile(join(cwd, "components.json"), "utf8").catch(error => {
     if (error.code !== "ENOENT") throw error;
     return "{}";
@@ -1075,6 +1101,12 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       (ext === "css" ? stylesheets : scripts).push("/assets/" + filename);
     }
   }
+  const coreRuntimeSource = await readFile(new URL("./runtime/core.js", import.meta.url), "utf8");
+  const coreRuntimeScript = compactScript(coreRuntimeSource, config);
+  const coreRuntimeName = `ep-core.${sha256(coreRuntimeScript)}.js`;
+  await writeFile(join(assetsOutDir, coreRuntimeName), coreRuntimeScript);
+  scripts.unshift(`/assets/${coreRuntimeName}`);
+  themeAssetNames.push(coreRuntimeName);
   const themeInitIndex = scripts.findIndex((src) => /^\/assets\/theme-init\.[a-f0-9]+\.js$/.test(src));
   const themeInitSrc = themeInitIndex === -1 ? "" : scripts.splice(themeInitIndex, 1)[0];
   const themeInitTag = themeInitSrc ? `<script src="${themeInitSrc}"></script>` : "";
@@ -1646,13 +1678,16 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     });
     const designAttributes = [
       ["design", pageDesign.preset], ["design-composition", pageDesign.composition], ["design-surface", pageDesign.surface],
-      ["design-motion", pageDesign.motion], ["design-navigation", pageDesign.navigation], ["design-density", pageDesign.density], ["design-layout", pageDesign.layout]
+      ["design-motion", pageDesign.motion], ["design-navigation", pageDesign.navigation], ["design-density", pageDesign.density], ["design-layout", pageDesign.layout],
+      ...(pageDesign.atmosphere && pageDesign.atmosphere !== "none" ? [["design-atmosphere", pageDesign.atmosphere]] : [])
     ].map(([key, value]) => ` data-ep-${key}="${escapeHtml(value)}"`).join("");
     html = html.replace(/<html\b/i, `<html${designAttributes}`);
     const pageLayoutClass = `ep-page-layout--${pageDesign.layout}`;
     html = html.replace(/(<div\b(?=[^>]*\bclass="[^"]*\bep-article-layout\b)[^>]*\bclass=")([^"]*)(")/i, (_match, before, classes, after) => `${before}${classes} ${pageLayoutClass}${after}`);
     html = html.replace(/(<main\b[^>]*\bclass=")([^"]*)(")/i, (_match, before, classes, after) => `${before}${classes} ep-page-layout--${pageDesign.layout}${after}`);
-    html = html.replace(/<\/head\s*>/i, `<style id="ep-page-design">${theme.designStyle(pageDesign)}</style>\n</head>`);
+    if (pageData.design) {
+      html = html.replace(/<\/head\s*>/i, `<style id="ep-page-design">${theme.designStyle(pageDesign)}</style>\n</head>`);
+    }
     html = annotateMediaDurations(html, mediaMetadata);
     html = ensureSkipLink(html, language);
     html = await addImageDimensions(html, outputDir, targetDir, imageDimensionCache);
@@ -1706,11 +1741,15 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       if (html.includes("data-ep-object3d=")) spatialPageConfig.layers = runtimeUrls.layers;
       if (horizon && spatialPageConfig.ambient) {
         const hero = /<section\b[^>]*class="[^"]*\bep-spatial-hero\b[^"]*"[^>]*data-ep-scene="true"[^>]*>/i;
-        if (hero.test(html)) html = html.replace(hero, tag => tag+horizon);
-        else html = html.replace(/<footer\b[^>]*class="ep-footer"[^>]*>/i,
-          tag=>tag+horizon.replaceAll("<img ",'<img loading="lazy" '));
-        html = html.replace(/<html\b/i, '<html data-ep-horizon="true"');
-        componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.horizon}">`);
+        if (hero.test(html)) {
+          html = html.replace(hero, tag => tag + horizon);
+          html = html.replace(/<html\b/i, '<html data-ep-horizon="true"');
+          componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.horizon}">`);
+        } else if (spatialPageConfig.horizon === true) {
+          html = html.replace(/<footer\b[^>]*class="ep-footer"[^>]*>/i, tag => tag + horizon.replaceAll("<img ", '<img loading="lazy" '));
+          html = html.replace(/<html\b/i, '<html data-ep-horizon="true"');
+          componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.horizon}">`);
+        }
       }
       const spatialData = Buffer.from(JSON.stringify(spatialPageConfig), "utf8").toString("base64");
       componentHeadTags.push(`<meta name="ep-spatial-config" content="${spatialData}">`);
@@ -1842,7 +1881,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         title: page.title,
         heading: page.title,
         description: page.summary,
-        hasToc: false,
+        hasToc: tocPlugin.enabled && page.tocEnabled && page.toc.length > 0,
         hasAside: Boolean(page.templateSlots?.sidebar)
       })
     )
@@ -1933,19 +1972,21 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   }
 
   const builtHtmlPaths = new Set([...generatedHtmlPaths, ...copiedHtmlPaths]);
-  for (const file of await listHtmlFiles(outputDir)) {
+  const bundleCache = new Map();
+  const outputHtmlFiles = await listHtmlFiles(outputDir);
+  await mapPool(outputHtmlFiles, concurrency, async (file) => {
     const outputPath = relative(outputDir, file).split(sep).join("/");
     if (!builtHtmlPaths.has(outputPath)) {
       await rm(file, { force: true });
-      continue;
+      return;
     }
     const original = await readFile(file, "utf8");
     let html = await addImageDimensions(original, outputDir, dirname(file), imageDimensionCache);
     html = prioritizeMainContentImage(html);
     html = preloadPriorityImages(html);
-    html = await bundleRenderBlockingStylesheets(html, outputDir, assetsOutDir);
+    html = await bundleRenderBlockingStylesheets(html, outputDir, assetsOutDir, bundleCache);
     if (html !== original) await writeFile(file, html, "utf8");
-  }
+  });
 
   // 7. 生成离线搜索索引 search-index.json、RSS 与 Sitemap
   const absoluteSiteUrl = (path) => siteBaseUrl ? new URL(path, siteBaseUrl).href : "";

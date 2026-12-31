@@ -6,6 +6,6 @@
       <span class="ep-post-reading-time">{{readMinutes}} {{site.ui.readMinutes}}</span>
     </div>
     <p class="ep-post-summary">{{summary}}</p>
-    <div class="ep-post-meta">{{{tagsHtml}}}</div>
+    <div class="ep-post-meta">{{#if categoryLabel}}<span class="ep-post-category">{{categoryLabel}}</span>{{/if}}</div>
   </div>
 </article>

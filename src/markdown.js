@@ -9,10 +9,16 @@ const copyLabels = {
   en: "Copy code", "zh-CN": "复制代码", "zh-TW": "複製程式碼", ja: "コードをコピー"
 };
 const spatialUiLabels = {
-  en: { pause: "Pause", reset: "Reset", wire: "Wire", flip: "Flip", flipBack: "Back", prev: "Previous", next: "Next", face: "Face", fallback: "Interactive 3D view" },
-  "zh-CN": { pause: "暂停", reset: "重置", wire: "线框", flip: "翻转查看", flipBack: "返回正面", prev: "上一项", next: "下一项", face: "面", fallback: "交互式 3D 视图" },
-  "zh-TW": { pause: "暫停", reset: "重設", wire: "線框", flip: "翻轉查看", flipBack: "返回正面", prev: "上一項", next: "下一項", face: "面", fallback: "互動式 3D 檢視" },
-  ja: { pause: "一時停止", reset: "リセット", wire: "線画", flip: "裏返す", flipBack: "表に戻る", prev: "前へ", next: "次へ", face: "面", fallback: "インタラクティブ 3D ビュー" }
+  en: { pause: "Pause", reset: "Reset", wire: "Wire", explode: "Explode", views: "Camera views", flip: "Flip", flipBack: "Back", prev: "Previous", next: "Next", face: "Face", fallback: "Interactive 3D view" },
+  "zh-CN": { pause: "暂停", reset: "重置", wire: "线框", explode: "拆解", views: "视角预设", flip: "翻转查看", flipBack: "返回正面", prev: "上一项", next: "下一项", face: "面", fallback: "交互式 3D 视图" },
+  "zh-TW": { pause: "暫停", reset: "重設", wire: "線框", explode: "拆解", views: "視角預設", flip: "翻轉查看", flipBack: "返回正面", prev: "上一項", next: "下一項", face: "面", fallback: "互動式 3D 檢視" },
+  ja: { pause: "一時停止", reset: "リセット", wire: "線画", explode: "分解", views: "視点", flip: "裏返す", flipBack: "表に戻る", prev: "前へ", next: "次へ", face: "面", fallback: "インタラクティブ 3D ビュー" }
+};
+const calloutLabels = {
+  en: { note: "Note", tip: "Tip", important: "Important", warning: "Warning", caution: "Caution" },
+  "zh-CN": { note: "说明", tip: "提示", important: "要点", warning: "注意", caution: "警示" },
+  "zh-TW": { note: "說明", tip: "提示", important: "要點", warning: "注意", caution: "警示" },
+  ja: { note: "注記", tip: "ヒント", important: "重要", warning: "警告", caution: "注意" }
 };
 
 const blockNames = ["section", "collection", "entry", "tabs", "accordion", "details", "mount", "media", "scene", "layer3d", "object3d", "flipcard", "carousel3d", "cube3d"];
@@ -43,6 +49,7 @@ const enumAttributes = {
   material: ["metallic", "glass", "hologram", "clay", "toon", "neon-wire", "liquid-chrome", "ceramic", "jade-sss", "iridescent", "frosted-glass", "wire-glow"],
   mediaType: ["audio", "video"],
   player: ["custom", "native", "minimal"],
+  skin: ["editorial", "cinema", "studio", "minimal", "tape"],
   preload: ["none", "metadata", "auto"],
   shape: ["torus-knot", "mobius", "icosahedron", "torus", "cube", "sphere", "crystal", "helix", "grid-wave", "orbit-rings", "extrude", "lathe", "tube", "ribbon", "point-cloud"],
   trigger: ["click", "hover"]
@@ -137,7 +144,8 @@ const integerRanges = {
   radius: [160, 960],
   size: [160, 520]
 };
-const booleanAttributes = new Set(["open", "ordered", "spotlight", "mediaPriority", "interactive", "wireframe", "spin", "autoRotate", "hud", "scroll3d", "loop"]);
+const booleanAttributes = new Set(["open", "ordered", "spotlight", "mediaPriority", "interactive", "wireframe", "spin", "autoRotate", "hud", "scroll3d", "loop", "waveform", "explode", "scrollExplode"]);
+const arrayAttributes = new Set(["chapters", "tracks", "views", "hotspots"]);
 const urlAttributes = new Set(["apiBase", "captionSrc", "endpoint", "href", "poster", "foreground", "src", "url"]);
 
 const extensibleEnums = new Set(["shape", "material", "lighting"]);
@@ -156,7 +164,7 @@ function attributesFor(names) {
       name,
       enumAttributes[name]
         ? typedAttribute({ type: "enum", values: enumAttributes[name] }, name)
-        : typedAttribute({ type: numberAttributes.has(name) ? "number" : booleanAttributes.has(name) ? "boolean" : urlAttributes.has(name) ? "url" : "string" }, name)
+        : typedAttribute({ type: numberAttributes.has(name) ? "number" : booleanAttributes.has(name) ? "boolean" : arrayAttributes.has(name) ? "array" : urlAttributes.has(name) ? "url" : "string" }, name)
     ];
   }));
 }
@@ -180,11 +188,12 @@ const layer3dAttributes = attributesFor([
 ]);
 const object3dAttributes = attributesFor([
   "poster", "foreground", "renderer", "clip", "animate", "habitat", "greeting", "head", "paw", "belly", "ask", "reply", "more", "answer",
-  "id", "class", "shape", "src", "material", "lighting", "hud", "label", "caption", "wireframe", "spin", "interactive", "height", "scale", "speed", ...spatialCommon
+  "id", "class", "shape", "src", "material", "lighting", "hud", "label", "caption", "wireframe", "spin", "interactive", "height", "scale", "speed",
+  "explode", "scrollExplode", "views", "hotspots", "link", ...spatialCommon
 ]);
 const mediaAttributes = attributesFor([
-  "id", "class", "mediaType", "src", "sourceType", "title", "description", "poster", "player", "preload",
-  "captionSrc", "captionLang", "captionLabel", "durationSeconds", "loop"
+  "id", "class", "mediaType", "src", "sourceType", "title", "description", "poster", "player", "skin", "preload",
+  "captionSrc", "captionLang", "captionLabel", "durationSeconds", "loop", "waveform", "chapters", "tracks"
 ]);
 const flipcardAttributes = attributesFor([
   "id", "class", "title", "backTitle", "label", "eyebrow", "icon", "surface", "trigger", ...spatialCommon
@@ -523,20 +532,32 @@ function renderBuiltinBlock(name, context, options) {
     if (typeof attrs.src !== "string" || !attrs.src) throw new Error("The media block requires a src URL.");
     const type = attrs.mediaType || "video";
     const player = attrs.player || "custom";
+    const skin = attrs.skin || "editorial";
     const title = attrs.title || (type === "audio" ? "Audio" : "Video");
     const description = attrs.description ? `<figcaption>${escapeHtml(attrs.description)}</figcaption>` : "";
     const sourceType = attrs.sourceType ? ` type="${escapeHtml(attrs.sourceType)}"` : "";
     const poster = type === "video" && attrs.poster ? ` poster="${escapeHtml(attrs.poster)}"` : "";
     const playerAttrs = player === "native" ? "" : ` data-ep-player="true" data-ep-player-mode="${player}"`;
-    const captions = type === "video" && attrs.captionSrc
-      ? `<track kind="captions" src="${escapeHtml(attrs.captionSrc)}" srclang="${escapeHtml(attrs.captionLang || "en")}" label="${escapeHtml(attrs.captionLabel || "Captions")}">`
+    const skinAttr = player === "native" ? "" : ` data-ep-player-skin="${escapeHtml(skin)}"`;
+    const waveformAttr = attrs.waveform === true ? ' data-ep-waveform="true"' : "";
+    const chaptersAttr = Array.isArray(attrs.chapters) && attrs.chapters.length
+      ? ` data-ep-chapters="${escapeHtml(JSON.stringify(attrs.chapters.slice(0, 40)))}"`
       : "";
+    const trackList = [];
+    if (Array.isArray(attrs.tracks)) {
+      for (const item of attrs.tracks.slice(0, 12)) {
+        if (!item || typeof item.src !== "string" || !isSafeUrl(item.src)) continue;
+        trackList.push(`<track kind="captions" src="${escapeHtml(item.src)}" srclang="${escapeHtml(String(item.lang || "en"))}" label="${escapeHtml(String(item.label || item.lang || "Captions"))}"${item.default ? " default" : ""}>`);
+      }
+    } else if (type === "video" && attrs.captionSrc) {
+      trackList.push(`<track kind="captions" src="${escapeHtml(attrs.captionSrc)}" srclang="${escapeHtml(attrs.captionLang || "en")}" label="${escapeHtml(attrs.captionLabel || "Captions")}">`);
+    }
     const loop = attrs.loop === true ? " loop" : "";
     const remoteDuration = Number(attrs.durationSeconds);
     if (attrs.durationSeconds !== undefined && (!Number.isFinite(remoteDuration) || remoteDuration <= 0 || remoteDuration > 7 * 24 * 3600)) throw new Error("Media durationSeconds must be from 0 to 604800 seconds.");
     const durationAttrs = Number.isFinite(remoteDuration) && remoteDuration > 0 ? ` data-ep-duration="${remoteDuration}" data-ep-duration-label="${formatMediaDuration(remoteDuration)}"` : "";
-    const element = `<${type} data-ep-essential${playerAttrs} controls preload="${attrs.preload || "none"}"${durationAttrs}${poster}${loop} aria-label="${escapeHtml(title)}"><source data-ep-essential src="${escapeHtml(attrs.src)}"${sourceType}>${captions}</${type}>`;
-    const figureAttrs = { ...attrs, class: [attrs.class, "ep-media-figure"].filter(Boolean).join(" ") };
+    const element = `<${type} data-ep-essential${playerAttrs} controls preload="${attrs.preload || "none"}"${skinAttr}${waveformAttr}${chaptersAttr}${durationAttrs}${poster}${loop} aria-label="${escapeHtml(title)}"><source data-ep-essential src="${escapeHtml(attrs.src)}"${sourceType}>${trackList.join("")}</${type}>`;
+    const figureAttrs = { ...attrs, class: [attrs.class, "ep-media-figure", `ep-media-skin--${safeCssToken(skin)}`].filter(Boolean).join(" ") };
     return `<figure ${attributesHtml(figureAttrs, name)}>${element}${description}</figure>`;
   }
   if (name === "object3d") {
@@ -546,13 +567,22 @@ function renderBuiltinBlock(name, context, options) {
     const height = Number(object.height) || 300;
     const captionHtml = object.caption ? `<figcaption class="ep-object3d__caption">${escapeHtml(object.caption)}</figcaption>` : "";
     const shapeAttr = object.shape ? "" : ` data-ep-shape="${escapeHtml(shape)}"`;
-    const hudHtml = object.hud === true
-      ? `<div class="ep-object3d__hud" data-ep-3d-hud role="group" aria-label="${escapeHtml(label)}"></div><div class="ep-object3d__controls"><button type="button" class="ep-spatial-btn" data-ep-3d-wire aria-pressed="${object.wireframe === true}">${escapeHtml(ui.wire)}</button><button type="button" class="ep-spatial-btn" data-ep-3d-toggle aria-pressed="false">${escapeHtml(ui.pause)}</button><button type="button" class="ep-spatial-btn" data-ep-3d-reset>${escapeHtml(ui.reset)}</button></div>`
+    const explodeControl = object.explode === true
+      ? `<label class="ep-spatial-explode"><span>${escapeHtml(ui.explode)}</span><input type="range" min="0" max="1" step="0.01" value="0" data-ep-3d-explode aria-label="${escapeHtml(ui.explode)}"></label>`
+      : "";
+    const viewsControl = Array.isArray(object.views) && object.views.length
+      ? `<div class="ep-spatial-views" role="group" aria-label="${escapeHtml(ui.views)}">${object.views.slice(0, 8).map((v, i) => `<button type="button" class="ep-spatial-btn" data-ep-3d-view="${i}" aria-pressed="${i === 0}">${escapeHtml(String(v?.label || `View ${i + 1}`))}</button>`).join("")}</div>`
+      : "";
+    const hudHtml = object.hud === true || object.explode === true || (Array.isArray(object.views) && object.views.length)
+      ? `<div class="ep-object3d__hud" data-ep-3d-hud role="group" aria-label="${escapeHtml(label)}"></div><div class="ep-object3d__controls">${viewsControl}${explodeControl}${object.hud === true ? `<button type="button" class="ep-spatial-btn" data-ep-3d-wire aria-pressed="${object.wireframe === true}">${escapeHtml(ui.wire)}</button><button type="button" class="ep-spatial-btn" data-ep-3d-toggle aria-pressed="false">${escapeHtml(ui.pause)}</button><button type="button" class="ep-spatial-btn" data-ep-3d-reset>${escapeHtml(ui.reset)}</button>` : ""}</div>`
+      : "";
+    const hotspotsHtml = Array.isArray(object.hotspots) && object.hotspots.length
+      ? `<div class="ep-object3d__hotspots" data-ep-3d-hotspots-layer aria-label="${escapeHtml(label)}"></div>`
       : "";
     const illustration = object.renderer === "layers" && object.poster;
     const surface = illustration
       ? `<div class="ep-planes" aria-hidden="true"><img src="${escapeHtml(object.poster)}" alt="" draggable="false">${object.foreground ? `<img src="${escapeHtml(object.foreground)}" alt="" draggable="false">` : ""}</div>`
-      : `<canvas class="ep-object3d__canvas" aria-hidden="true"></canvas><div class="ep-object3d__fallback"><span>${escapeHtml(label)}</span></div>`;
+      : `<canvas class="ep-object3d__canvas" aria-hidden="true"></canvas><div class="ep-object3d__fallback"><span>${escapeHtml(label)}</span></div>${hotspotsHtml}`;
     return `<figure ${attributesHtml(object, name)} data-ep-object3d="true"${shapeAttr}><div class="ep-object3d__viewport" tabindex="0" role="img" aria-label="${escapeHtml(label)}" style="--ep-object3d-height:${height}px">${surface}${illustration ? "" : hudHtml}</div>${captionHtml}</figure>`;
   }
   if (name === "flipcard") {
@@ -677,16 +707,64 @@ function assertDistinctTagNames(names) {
   }
 }
 
-function buildConfig(options, toc, headingIds) {
+function buildConfig(options, toc, headingIds, footnotes, internalLinks) {
   options.componentIndex ||= 0;
   options.entryTagStack ||= [];
+  const family = localeFamily(options.language);
+  const calloutTitles = calloutLabels[family] || calloutLabels.en;
   const nodes = {
     document: { transform(node, config) { return node.transformChildren(config); } },
     text: { transform(node) { return node.attributes.content || ""; } },
+    hardBreak: { transform() { return makeTag("br"); } },
     paragraph: { transform(node, config) { return makeTag("p", {}, node.transformChildren(config)); } },
     blockquote: { transform(node, config) { return makeTag("blockquote", {}, node.transformChildren(config)); } },
-    list: { transform(node, config) { return makeTag(node.attributes.ordered ? "ol" : "ul", {}, node.transformChildren(config)); } },
-    item: { transform(node, config) { return makeTag("li", {}, node.transformChildren(config)); } },
+    callout: {
+      transform(node, config) {
+        const tone = ["note", "tip", "important", "warning", "caution"].includes(node.attributes.tone) ? node.attributes.tone : "note";
+        const heading = calloutTitles[tone] || tone;
+        return makeTag("aside", { class: `ep-callout ep-callout--${tone}`, role: "note" }, [
+          makeTag("p", { class: "ep-callout__title" }, [heading]),
+          ...node.transformChildren(config)
+        ]);
+      }
+    },
+    list: {
+      transform(node, config) {
+        const attrs = node.attributes.ordered && node.attributes.start > 1 ? { start: String(node.attributes.start) } : {};
+        return makeTag(node.attributes.ordered ? "ol" : "ul", attrs, node.transformChildren(config));
+      }
+    },
+    item: {
+      transform(node, config) {
+        if (typeof node.attributes.checked === "boolean") {
+          const box = makeTag("input", {
+            type: "checkbox",
+            disabled: "",
+            "aria-label": node.attributes.checked ? "Completed" : "Incomplete",
+            ...(node.attributes.checked ? { checked: "" } : {})
+          });
+          return makeTag("li", { class: "ep-task-item" }, [box, " ", ...node.transformChildren(config)]);
+        }
+        return makeTag("li", {}, node.transformChildren(config));
+      }
+    },
+    footnoteRef: {
+      transform(node) {
+        const id = safeCssToken(node.attributes.id) || "1";
+        if (!footnotes.order.includes(id)) footnotes.order.push(id);
+        const index = footnotes.order.indexOf(id) + 1;
+        return makeTag("sup", { class: "ep-footnote-ref", id: `fnref-${id}` }, [
+          makeTag("a", { href: `#fn-${id}`, "aria-describedby": `fn-${id}` }, [`[${index}]`])
+        ]);
+      }
+    },
+    footnoteDef: {
+      transform(node, config) {
+        const id = safeCssToken(node.attributes.id) || "1";
+        footnotes.defs.set(id, node.transformChildren(config));
+        return "";
+      }
+    },
     em: { transform(node, config) { return makeTag("em", {}, node.transformChildren(config)); } },
     strong: { transform(node, config) { return makeTag("strong", {}, node.transformChildren(config)); } },
     del: { transform(node, config) { return makeTag("del", {}, node.transformChildren(config)); } },
@@ -703,7 +781,12 @@ function buildConfig(options, toc, headingIds) {
       }
     },
     tr: { transform(node, config) { return makeTag("tr", {}, node.transformChildren(config)); } },
-    td: { transform(node, config) { return makeTag("td", {}, node.transformChildren(config)); } },
+    td: {
+      transform(node, config) {
+        const align = ["left", "center", "right"].includes(node.attributes.align) ? { style: `text-align:${node.attributes.align}` } : {};
+        return makeTag("td", align, node.transformChildren(config));
+      }
+    },
     heading: {
       transform(node, config) {
         const level = Number(node.attributes.level) || 1;
@@ -759,6 +842,7 @@ function buildConfig(options, toc, headingIds) {
         if (!candidate || candidate === "#" || !isSafeUrl(candidate)) return node.transformChildren(config);
         const href = candidate;
         const external = /^https?:\/\//i.test(href);
+        if (!external && href.startsWith("/") && !href.startsWith("//")) internalLinks.add(href.split(/[?#]/, 1)[0]);
         return makeTag("a", { ...attrs, href, ...(external ? { target: "_blank", rel: "noopener noreferrer" } : {}) }, node.transformChildren(config));
       }
     },
@@ -771,7 +855,13 @@ function buildConfig(options, toc, headingIds) {
         return makeTag("img", { ...attrs, src, loading: "lazy", decoding: "async" });
       }
     },
-    th: { transform(node, config) { return makeTag("th", { ...node.transformAttributes(config), scope: "col" }, node.transformChildren(config)); } }
+    th: {
+      transform(node, config) {
+        const { align, ...rest } = node.transformAttributes(config);
+        const style = ["left", "center", "right"].includes(align) ? { style: `text-align:${align}` } : {};
+        return makeTag("th", { ...rest, ...style, scope: "col" }, node.transformChildren(config));
+      }
+    }
   };
   const tags = {};
   const blockDefinitions = { ...(options.themeBlocks || {}), ...(options.blockRenderers || {}) };
@@ -845,9 +935,11 @@ export function renderMarkdown(markdown, options = {}) {
   const topLevel = new Set(ast);
   let hasCompletePostIndex = false;
   const headingIds = options.headingIds instanceof Map ? options.headingIds : new Map();
+  const footnotes = { order: [], defs: new Map() };
+  const internalLinks = new Set();
   const config = buildConfig({ ...options, noteCompletePostIndex(node) {
     if (topLevel.has(node)) hasCompletePostIndex = true;
-  } }, toc, headingIds);
+  } }, toc, headingIds, footnotes, internalLinks);
   const slots = {};
   const body = [];
   for (const node of ast || []) {
@@ -862,6 +954,17 @@ export function renderMarkdown(markdown, options = {}) {
       body.push(node.transform(config));
     }
   }
-  return { html: renderHtmlTree(body), toc, slots, hasCompletePostIndex };
+  if (footnotes.defs.size) {
+    const orderedIds = [...new Set([...footnotes.order, ...footnotes.defs.keys()])].filter((id) => footnotes.defs.has(id));
+    if (orderedIds.length) {
+      const items = orderedIds.map((id) => makeTag("li", { id: `fn-${id}` }, [
+        ...footnotes.defs.get(id),
+        " ",
+        makeTag("a", { class: "ep-footnote-back", href: `#fnref-${id}`, "aria-label": "Back to content" }, ["↩"])
+      ]));
+      body.push(makeTag("section", { class: "ep-footnotes", role: "doc-endnotes" }, [makeTag("ol", {}, items)]));
+    }
+  }
+  return { html: renderHtmlTree(body), toc, slots, hasCompletePostIndex, links: [...internalLinks] };
 }
 export { blockNames };

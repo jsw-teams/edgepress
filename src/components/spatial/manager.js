@@ -2123,6 +2123,8 @@
       this.onChange = opts.onChange || null;
       this.defaultRot = camera.rotation.slice();
       this.defaultZoom = camera.zoom;
+      this._flight = null;
+      this._stopDrag = null;
       this._bind();
     }
 
@@ -2167,7 +2169,7 @@
         if (e.type !== "pointerup" || e.timeStamp - stamp > 70 || REDUCED_MOTION()) this.vx = this.vy = 0;
         sample = null;
         this.dragging = false;
-        activeDrags--;
+        activeDrags = Math.max(0, activeDrags - 1);
         if (!activeDrags) document.documentElement.classList.remove("ep-orbiting");
         this.el.classList.remove("is-dragging");
         window.removeEventListener("pointermove", onMove);
@@ -2175,6 +2177,7 @@
         window.removeEventListener("pointercancel", stop);
         window.removeEventListener("blur", stop);
       };
+      this._stopDrag = () => stop({ type: "dispose" });
       this.el.addEventListener("lostpointercapture", stop);
       this.el.addEventListener("pointermove", e => {
         if (!fingers.has(e.pointerId)) return;
@@ -2203,6 +2206,7 @@
           }
         }
         if (this.dragging) return;
+        this._flight = null;
         e.stopPropagation();
         this.dragging = true;
         activeDrags++;
@@ -2238,9 +2242,40 @@
       });
     }
 
+    flyTo(target = {}) {
+      const rx = Number.isFinite(target.rx) ? clamp(target.rx, -1.45, 1.45) : this.camera.rotation[0];
+      const ry = Number.isFinite(target.ry) ? target.ry : this.camera.rotation[1];
+      const zoom = Number.isFinite(target.zoom) ? clamp(target.zoom, 0.55, 3.6) : this.camera.zoom;
+      if (REDUCED_MOTION() || IS_LOW_MODE()) {
+        this.camera.rotation[0] = rx;
+        this.camera.rotation[1] = ry;
+        this.camera.zoom = zoom;
+        this._flight = null;
+        this.onChange?.();
+        return;
+      }
+      this.vx = this.vy = 0;
+      this._flight = {
+        fromRx: this.camera.rotation[0], fromRy: this.camera.rotation[1], fromZoom: this.camera.zoom,
+        toRx: rx, toRy: ry, toZoom: zoom,
+        elapsed: 0, duration: clamp(Number(target.duration) || 0.65, 0.15, 2.5)
+      };
+      this.onChange?.();
+    }
+
     update(dt) {
       if (this.dragging) this.flushDrag();
-      else {
+      else if (this._flight) {
+        const f = this._flight;
+        f.elapsed = Math.min(f.duration, f.elapsed + dt);
+        const t = f.elapsed / f.duration;
+        const ease = 1 - Math.pow(1 - t, 3);
+        this.camera.rotation[0] = f.fromRx + (f.toRx - f.fromRx) * ease;
+        this.camera.rotation[1] = f.fromRy + (f.toRy - f.fromRy) * ease;
+        this.camera.zoom = f.fromZoom + (f.toZoom - f.fromZoom) * ease;
+        if (t >= 1) this._flight = null;
+        this.onChange?.();
+      } else {
         if (Math.abs(this.vx) > 0.0004 || Math.abs(this.vy) > 0.0004) {
           const damping = Math.exp(-9 * dt);
           const step = (1 - damping) / 9;
@@ -2254,7 +2289,13 @@
       }
     }
 
+    dispose() {
+      this._flight = null;
+      this._stopDrag?.();
+    }
+
     reset() {
+      this._flight = null;
       this.camera.rotation = this.defaultRot.slice();
       this.camera.zoom = this.defaultZoom;
       this.vx = 0;
@@ -2639,37 +2680,185 @@
     const controls = new OrbitControls(viewport, camera, {
       autoRotate: spinInit,
       autoSpeed: 0.48 * (speedAttr / 100),
-      onChange: () => { updateReadout(); if (onDemand) invalidate(); }
+      onChange: () => { updateReadout(); invalidate(); }
     });
+    addCleanup(() => controls.dispose());
+    let applyExplode = () => {};
+    let projectHotspots = () => {};
 
   /* @full-start */
-    // Material Switcher HUD
+    // Exploded-view Disassembly (GLB node explode OR multi-mesh radial offset)
+    const meshRestPositions = sceneMeshes.map((m) => m.position.slice());
+    let currentExplode = 0;
+    applyExplode = (amount, broadcast = true) => {
+      const clamped = clamp(Number(amount) || 0, 0, 1);
+      currentExplode = clamped;
+      if (typeof imported?.setExplode === "function") {
+        imported.setExplode(clamped);
+      } else if (sceneMeshes.length > 1) {
+        sceneMeshes.forEach((m, idx) => {
+          const rest = meshRestPositions[idx];
+          const len = Math.hypot(rest[0], rest[1], rest[2]);
+          const angle = (idx / sceneMeshes.length) * Math.PI * 2;
+          const dx = len > 0.04 ? (rest[0] / len) * 0.75 : Math.cos(angle) * 0.55;
+          const dy = len > 0.04 ? (rest[1] / len) * 0.75 : ((idx % 3) - 1) * 0.35;
+          const dz = len > 0.04 ? (rest[2] / len) * 0.75 : Math.sin(angle) * 0.55;
+          m.position = [rest[0] + dx * clamped, rest[1] + dy * clamped, rest[2] + dz * clamped];
+        });
+      }
+      if (explodeInput && Math.abs(Number(explodeInput.value) - clamped) > 0.005) {
+        explodeInput.value = String(clamped);
+      }
+      if (broadcast && linkChannel) {
+        window.EdgePress?.emit?.("spatial:explode", { channel: linkChannel, source: figure, value: clamped });
+      }
+      invalidate();
+      renderer.render(scene, camera, elapsed);
+    };
+    const explodeInput = figure.querySelector("[data-ep-3d-explode]");
+    const linkChannel = figure.dataset.epLink || "";
+    if (explodeInput) {
+      explodeInput.addEventListener("input", (e) => {
+        e.stopPropagation();
+        applyExplode(explodeInput.value, true);
+      });
+    }
+    if (linkChannel && window.EdgePress?.on) {
+      addCleanup(window.EdgePress.on("spatial:explode", (msg) => {
+        if (msg && msg.channel === linkChannel && msg.source !== figure) applyExplode(msg.value, false);
+      }));
+      addCleanup(window.EdgePress.on("spatial:view", (msg) => {
+        if (msg && msg.channel === linkChannel && msg.source !== figure) controls.flyTo(msg.view);
+      }));
+    }
+
+    // Camera Viewpoint Presets
+    let viewPresets = [];
+    if (figure.dataset.epViews) {
+      try { const parsed = JSON.parse(figure.dataset.epViews); if (Array.isArray(parsed)) viewPresets = parsed; } catch {}
+    }
+    const viewButtons = [...figure.querySelectorAll("[data-ep-3d-view]")];
+    viewButtons.forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const idx = Number(btn.dataset.ep3dView);
+        const view = viewPresets[idx];
+        if (!view) return;
+        controls.autoRotate = false;
+        controls.flyTo(view);
+        if (Number.isFinite(view.explode)) applyExplode(view.explode, true);
+        viewButtons.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+        if (linkChannel) window.EdgePress?.emit?.("spatial:view", { channel: linkChannel, source: figure, view });
+        announceSR(btn.textContent || "");
+        invalidate();
+      });
+    });
+
+    // 3D-Projected Interactive Hotspots
+    const hotspotLayer = figure.querySelector("[data-ep-3d-hotspots-layer]");
+    let hotspots = [];
+    if (hotspotLayer && figure.dataset.epHotspots) {
+      try {
+        const raw = JSON.parse(figure.dataset.epHotspots);
+        if (Array.isArray(raw)) {
+          hotspotLayer.innerHTML = "";
+          const card = document.createElement("div");
+          card.className = "ep-spatial-pin-card";
+          card.hidden = true;
+          card.setAttribute("role", "status");
+          hotspotLayer.appendChild(card);
+          hotspots = raw.filter((h) => h && Array.isArray(h.pos) && h.pos.length === 3).map((h, i) => {
+            const pin = document.createElement("button");
+            pin.type = "button";
+            pin.className = "ep-spatial-pin";
+            pin.textContent = String(i + 1);
+            pin.setAttribute("aria-label", h.label || `Point ${i + 1}`);
+            pin.title = h.label || "";
+            pin.addEventListener("click", (e) => {
+              e.stopPropagation();
+              const wasActive = pin.getAttribute("aria-expanded") === "true";
+              hotspotLayer.querySelectorAll(".ep-spatial-pin").forEach((p) => p.setAttribute("aria-expanded", "false"));
+              if (wasActive) {
+                card.hidden = true;
+                return;
+              }
+              pin.setAttribute("aria-expanded", "true");
+              card.innerHTML = "";
+              const strong = document.createElement("strong");
+              strong.textContent = h.label || "";
+              const detail = document.createElement("span");
+              detail.textContent = h.detail || "";
+              card.append(strong, detail);
+              card.hidden = false;
+              if (Number.isFinite(h.rx) || Number.isFinite(h.ry) || Number.isFinite(h.zoom)) {
+                controls.autoRotate = false;
+                controls.flyTo(h);
+              }
+              window.EdgePress?.emit?.("spatial:hotspot", { source: figure, index: i, hotspot: h });
+              announceSR(`${h.label || ""} ${h.detail || ""}`);
+              invalidate();
+            });
+            hotspotLayer.appendChild(pin);
+            return { data: h, pin };
+          });
+        }
+      } catch {}
+    }
+
+    projectHotspots = (cam) => {
+      if (!hotspots.length || !hotspotLayer) return;
+      const w = viewport.clientWidth || 300;
+      const h = viewport.clientHeight || 300;
+      const focal = Math.min(w, h) * 0.92 * (cam.zoom || 1);
+      const dist = cam.distance || 4.15;
+      const [rx, ry, rz] = cam.rotation || [0, 0, 0];
+      for (const item of hotspots) {
+        const [px, py, pz] = item.data.pos;
+        const exScale = 1 + currentExplode * 0.65;
+        const rotated = rotateEuler([px * exScale, py * exScale, pz * exScale], rx, ry, rz);
+        const depth = dist - rotated[2];
+        if (depth <= 0.35) { item.pin.hidden = true; continue; }
+        item.pin.hidden = false;
+        const sx = w * 0.5 + (rotated[0] * focal) / depth;
+        const sy = h * 0.5 - (rotated[1] * focal) / depth;
+        item.pin.style.left = `${clamp(sx, 16, w - 16).toFixed(1)}px`;
+        item.pin.style.top = `${clamp(sy, 16, h - 16).toFixed(1)}px`;
+        item.pin.style.opacity = rotated[2] < -0.55 ? "0.45" : "1";
+      }
+    };
+
+    // Material Switcher HUD (compact accessible select so the 3D viewport stays 100% unobstructed)
     const hud = figure.querySelector("[data-ep-3d-hud]");
     if ((typeof EP_SOLID_ONLY === "undefined" || !EP_SOLID_ONLY) && hud) {
       const matKeys = ["metallic", "glass", "hologram", "clay", "toon", "neon-wire", ...MATCAP_NAMES];
-      const originalTypes = sceneMeshes.map(m=>m.material.type);
+      const originalTypes = sceneMeshes.map(m => m.material.type);
       if (imported) matKeys.unshift("PBR");
       hud.innerHTML = "";
+      const select = document.createElement("select");
+      select.className = "ep-spatial-select";
+      select.setAttribute("aria-label", LABELS.material || "Material");
       for (const mk of matKeys) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "ep-spatial-btn";
-        btn.textContent = (LABELS.materials && LABELS.materials[mk]) || mk;
-        btn.setAttribute("aria-pressed", String(imported ? mk === "PBR" : material.type === mk));
-        btn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          for (const [i,m] of sceneMeshes.entries()) {
-            m.material.type = mk === "PBR" ? originalTypes[i] : mk;
-            m.userData.overridePBR = mk !== "PBR";
-            m.material.wireframe = mk === "neon-wire";
-          }
-          hud.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
-          if (wireBtn) wireBtn.setAttribute("aria-pressed", String(material.wireframe));
-          announceSR(`${btn.textContent}`);
-          renderer.render(scene, camera, performance.now() / 1000);
-        });
-        hud.appendChild(btn);
+        const option = document.createElement("option");
+        option.value = mk;
+        option.textContent = (LABELS.materials && LABELS.materials[mk]) || mk;
+        if (imported ? mk === "PBR" : material.type === mk) option.selected = true;
+        select.appendChild(option);
       }
+      select.addEventListener("pointerdown", (e) => e.stopPropagation());
+      select.addEventListener("change", (e) => {
+        e.stopPropagation();
+        const mk = select.value;
+        for (const [i, m] of sceneMeshes.entries()) {
+          m.material.type = mk === "PBR" ? originalTypes[i] : mk;
+          m.userData.overridePBR = mk !== "PBR";
+          m.material.wireframe = mk === "neon-wire";
+        }
+        if (wireBtn) wireBtn.setAttribute("aria-pressed", String(material.wireframe));
+        announceSR(select.options[select.selectedIndex]?.textContent || mk);
+        renderer.render(scene, camera, performance.now() / 1000);
+        invalidate();
+      });
+      hud.appendChild(select);
     }
 
     // Wireframe, Pause/Rotate, Reset controls
@@ -2706,7 +2895,10 @@
       resetBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         controls.reset();
+        if (currentExplode > 0) applyExplode(0, true);
+        viewButtons.forEach((b, i) => b.setAttribute("aria-pressed", String(i === 0)));
         renderer.render(scene, camera, performance.now() / 1000);
+        projectHotspots(camera);
       });
     }
 
@@ -2741,11 +2933,17 @@
       schedule();
     }
     const syncScrollCamera = () => {
-      if (figure.dataset.epScroll3d !== "true") return;
+      const wantsScroll3d = figure.dataset.epScroll3d === "true";
+      const wantsScrollExplode = figure.dataset.epScrollExplode === "true";
+      if (!wantsScroll3d && !wantsScrollExplode) return;
       const viewportHeight = Math.max(1, window.innerHeight || 1);
       const rect = figure.getBoundingClientRect();
       scrollProgress = clamp((viewportHeight - rect.top) / (viewportHeight + Math.max(1, rect.height)), 0, 1);
       figure.style.setProperty("--ep-scroll-p", scrollProgress.toFixed(4));
+      if (wantsScrollExplode && !REDUCED_MOTION() && !IS_LOW_MODE()) {
+        const bell = Math.sin(Math.PI * clamp((scrollProgress - 0.15) / 0.7, 0, 1));
+        applyExplode(bell * 0.85, false);
+      }
       invalidate();
     };
     intersectionObserver = typeof IntersectionObserver !== "undefined"
@@ -2808,15 +3006,17 @@
         zoom: camera.zoom * (1 + Math.sin(Math.PI * scrollProgress) * 0.12)
       } : camera;
       renderer.render(scene, renderCamera, elapsed);
+      projectHotspots(renderCamera);
       if (controls.dragging || controls.autoRotate) updateReadout();
       const spinning = controls.autoRotate && speedAttr>0 && !REDUCED_MOTION() && !IS_LOW_MODE();
+      const flying = Boolean(controls._flight);
       const inertia = Math.abs(controls.vx) > .0004 || Math.abs(controls.vy) > .0004;
       if (onDemand) {
-        if (controls.dragging || spinning || inertia || pointerState.pulse) schedule(24);
+        if (controls.dragging || spinning || inertia || flying || pointerState.pulse) schedule(24);
         else if (idleFps && speedAttr > 0 && !REDUCED_MOTION() && !IS_LOW_MODE()) schedule(1000 / idleFps);
       } else {
         const pointerSettling = Math.abs(pointerState.x - x) > .004 || Math.abs(pointerState.y - y) > .004;
-        if (controls.dragging || spinning || pointerSettling || pointerState.pulse) schedule(30);
+        if (controls.dragging || spinning || flying || pointerSettling || pointerState.pulse) schedule(30);
       }
     };
     if (onDemand) {
@@ -2855,7 +3055,7 @@
     const onLoadingMode = () => invalidate();
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("scroll", syncScrollCamera, { passive: true });
-    if (figure.dataset.epScroll3d === "true") syncScrollCamera();
+    if (figure.dataset.epScroll3d === "true" || figure.dataset.epScrollExplode === "true") syncScrollCamera();
     motionQuery?.addEventListener?.("change", onMotionChange);
     window.addEventListener("ep:loading-mode", onLoadingMode);
     if (typeof ResizeObserver !== "undefined") {

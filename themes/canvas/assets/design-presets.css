@@ -49,7 +49,7 @@ html[data-ep-design-surface="line"] :where(.ep-post,.ep-block--entry) { backgrou
 html[data-ep-design-surface="hard"] :where(.ep-post,.ep-block--entry) { border: 2px solid var(--ep-color-text); box-shadow: 5px 5px 0 var(--ep-design-line); }
 html[data-ep-design-surface="pixel"] :where(.ep-post,.ep-block--entry) { border: 2px solid var(--ep-color-text); box-shadow: 4px 4px 0 color-mix(in srgb, var(--ep-design-line) 60%, transparent); }
 
-html[data-ep-design-composition="grid"] .ep-home-introduction { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, .43fr); gap: 2rem; align-items: end; }
+html[data-ep-design-composition="grid"] .ep-home-introduction:has(> :nth-child(2)) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, .43fr); gap: 2rem; align-items: end; }
 html[data-ep-design-composition="paper"] .ep-prose > :is(h2,h3) { font-family: var(--ep-font-reading); }
 html[data-ep-design-composition="geometry"] :where(.ep-section-kicker,.ep-page-kicker) { display: inline-block; padding: .2em .65em; color: var(--ep-color-text); background: var(--ep-color-accent); }
 html[data-ep-design-composition="diagonal"] .ep-page-header { border-inline-start: .45rem solid var(--ep-color-brand); padding-inline-start: clamp(1rem, 4vw, 3.5rem); transform: skewY(-2deg); }
@@ -404,4 +404,151 @@ html[data-ep-design-layout="free-composition"] .ep-home-feed .ep-post:nth-child(
   .ep-article-layout.ep-page-layout--free-composition > .ep-reading-column > :not(.ep-page-header) { grid-column: 1 / -1; }
   .ep-article-layout.ep-page-layout--zine-spread > .ep-reading-column > :not(.ep-page-header),
   .ep-article-layout.ep-page-layout--comic-panels > .ep-reading-column > :not(.ep-page-header) { grid-column: 1 / -1; }
+}
+
+/* ==========================================================================
+   Composable Navigation Chrome Architectures (data-ep-design-navigation)
+   ========================================================================== */
+html[data-ep-design-navigation="command-strip"] .ep-header {
+  border-block-start: 3px solid var(--ep-color-brand);
+  border-block-end: 1px solid var(--ep-color-border-strong);
+  background: color-mix(in srgb, var(--ep-color-canvas) 92%, transparent);
+  box-shadow: none;
+}
+html[data-ep-design-navigation="command-strip"] .ep-nav-link {
+  font: 600 .8rem/1 var(--ep-font-mono, monospace);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  border-radius: 0;
+}
+html[data-ep-design-navigation="command-strip"] .ep-nav-link[aria-current="page"] {
+  background: var(--ep-color-brand);
+  color: var(--ep-color-on-brand);
+}
+html[data-ep-design-navigation="command-strip"] .ep-brand {
+  padding-inline-end: 1rem;
+  border-inline-end: 1px solid var(--ep-color-border);
+  letter-spacing: -.02em;
+}
+
+html[data-ep-design-navigation="editorial-masthead"] .ep-header {
+  background: var(--ep-color-canvas);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-block-end: 3px double var(--ep-color-text);
+  box-shadow: none;
+}
+html[data-ep-design-navigation="editorial-masthead"] .ep-brand-name {
+  font-family: var(--ep-font-heading);
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -.015em;
+}
+html[data-ep-design-navigation="editorial-masthead"] .ep-nav-link {
+  font-family: var(--ep-font-heading);
+  font-size: .95rem;
+  border-radius: 0;
+  border-block-end: 2px solid transparent;
+}
+html[data-ep-design-navigation="editorial-masthead"] .ep-nav-link[aria-current="page"] {
+  background: transparent;
+  color: var(--ep-color-brand);
+  border-block-end-color: var(--ep-color-brand);
+}
+
+html[data-ep-design-navigation="minimal-rail"] .ep-header {
+  background: color-mix(in srgb, var(--ep-color-canvas) 94%, transparent);
+  border-block-end: 1px solid color-mix(in srgb, var(--ep-color-border) 65%, transparent);
+  box-shadow: none;
+}
+html[data-ep-design-navigation="minimal-rail"] .ep-header-inner { min-block-size: 4.5rem; }
+html[data-ep-design-navigation="minimal-rail"] .ep-brand-name {
+  font-family: var(--ep-font-heading);
+  font-weight: 600;
+  letter-spacing: .04em;
+}
+html[data-ep-design-navigation="minimal-rail"] .ep-nav-link {
+  border-radius: 0;
+  color: var(--ep-color-muted);
+}
+html[data-ep-design-navigation="minimal-rail"] .ep-nav-link:hover,
+html[data-ep-design-navigation="minimal-rail"] .ep-nav-link[aria-current="page"] {
+  background: transparent;
+  color: var(--ep-color-brand);
+  box-shadow: inset 0 -2px 0 var(--ep-color-brand);
+}
+
+html[data-ep-design-navigation="archive-ledger"] .ep-header {
+  background: var(--ep-color-surface);
+  border-block-end: 2px solid var(--ep-color-text);
+  box-shadow: none;
+}
+html[data-ep-design-navigation="archive-ledger"] .ep-nav { counter-reset: nav-ledger; gap: 0; }
+html[data-ep-design-navigation="archive-ledger"] .ep-nav-link {
+  counter-increment: nav-ledger;
+  border-radius: 0;
+  font-size: .88rem;
+  border-inline-start: 1px solid var(--ep-color-border);
+  padding-inline: .75rem;
+}
+html[data-ep-design-navigation="archive-ledger"] .ep-nav-link::before {
+  content: counter(nav-ledger, decimal-leading-zero);
+  font: 600 .7rem/1 var(--ep-font-mono, monospace);
+  color: var(--ep-color-muted);
+  margin-inline-end: .4rem;
+}
+html[data-ep-design-navigation="archive-ledger"] .ep-nav-link[aria-current="page"] {
+  background: var(--ep-color-surface-muted);
+  color: var(--ep-color-brand);
+}
+
+@media (min-width: 56rem) {
+  html[data-ep-design-navigation="floating-island"] .ep-header {
+    inset-block-start: .75rem;
+    inline-size: min(calc(100% - 2rem), 68rem);
+    margin-inline: auto;
+    border: 1px solid var(--ep-color-border);
+    border-radius: 999px;
+    box-shadow: var(--ep-shadow-overlay);
+  }
+}
+
+/* ==========================================================================
+   Composable Atmosphere & Lighting Layers (data-ep-design-atmosphere)
+   ========================================================================== */
+html[data-ep-design-atmosphere="blueprint-grid"] body {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--ep-color-border) 42%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--ep-color-border) 42%, transparent) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+html[data-ep-design-atmosphere="paper-grain"] body {
+  background-image:
+    radial-gradient(color-mix(in srgb, var(--ep-color-text) 4%, transparent) .6px, transparent .7px),
+    linear-gradient(180deg, color-mix(in srgb, var(--ep-color-accent) 4%, transparent), transparent 22rem);
+  background-size: 14px 14px, 100% 100%;
+}
+html[data-ep-design-atmosphere="ink-wash"] body {
+  background-image:
+    radial-gradient(62% 38% at 86% 6%, color-mix(in srgb, var(--ep-color-brand) 9%, transparent), transparent 72%),
+    radial-gradient(48% 30% at 10% 18%, color-mix(in srgb, var(--ep-color-accent) 6%, transparent), transparent 70%);
+}
+html[data-ep-design-atmosphere="studio-light"] body {
+  background-image:
+    linear-gradient(115deg, color-mix(in srgb, var(--ep-color-brand) 6%, transparent) 0%, transparent 46%),
+    linear-gradient(color-mix(in srgb, var(--ep-color-border) 28%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--ep-color-border) 28%, transparent) 1px, transparent 1px);
+  background-size: 100% 100%, 48px 48px, 48px 48px;
+}
+html[data-ep-design-atmosphere="halftone"] body {
+  background-image: radial-gradient(color-mix(in srgb, var(--ep-color-text) 9%, transparent) .75px, transparent .85px);
+  background-size: 10px 10px;
+}
+html[data-ep-design-atmosphere="scanline"] body {
+  background-image: repeating-linear-gradient(0deg, color-mix(in srgb, var(--ep-color-text) 3.5%, transparent) 0 1px, transparent 1px 4px);
+}
+html[data-ep-design-atmosphere="glass-aura"] body {
+  background-image:
+    radial-gradient(58% 34% at 16% 0%, color-mix(in srgb, var(--ep-color-brand) 14%, transparent), transparent 70%),
+    radial-gradient(44% 28% at 88% 8%, color-mix(in srgb, var(--ep-color-accent) 12%, transparent), transparent 68%);
 }

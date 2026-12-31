@@ -176,7 +176,7 @@
         const texture = doc.textures?.[info.index], source = texture?.source;
         const image = doc.images?.[source], view = doc.bufferViews?.[image?.bufferView];
         const start = view?.byteOffset ?? 0;
-        check(view?.buffer===0 && ["image/png","image/jpeg"].includes(image?.mimeType) &&
+        check(view?.buffer===0 && ["image/png","image/jpeg","image/webp"].includes(image?.mimeType) &&
           Number.isSafeInteger(start) && start>=0 && Number.isSafeInteger(view.byteLength) &&
           view.byteLength>0 && start+view.byteLength<=binary.byteLength,"embedded image");
         if (!images.has(source)) images.set(source,{
@@ -239,20 +239,53 @@
         }
         const color = doc.accessors?.[p.attributes.COLOR_0];
         if(color) check(["VEC3","VEC4"].includes(color.type),"vertex color");
-        const part = {mesh,node,points,indices,geo,skin,sets,morph,
-          normals:attribute("NORMAL","VEC3"), tangents:attribute("TANGENT","VEC4"),
+        const colors = attribute("COLOR_0",color?.type,"unit");
+        if (colors && colors.length && !doc.materials?.[p.material]?.pbrMetallicRoughness?.baseColorFactor) {
+          let r = 0, g = 0, b = 0;
+          for (const c of colors) { r += c[0]; g += c[1]; b += c[2]; }
+          const n = colors.length;
+          mesh.material.color = [255 * Math.pow(r / n, 1 / 2.2), 255 * Math.pow(g / n, 1 / 2.2), 255 * Math.pow(b / n, 1 / 2.2)];
+        }
+        if (mesh.material.pbr?.emissive?.some(v => v > 0.01)) {
+          mesh.userData.emissive = mesh.material.pbr.emissive;
+        }
+        if (mesh.material.pbr?.unlit) mesh.userData.unlit = true;
+        mesh.userData.partName = node.name || src.name || `part-${bindings.length + 1}`;
+        let normals = attribute("NORMAL","VEC3");
+        if (!normals && points.length) {
+          // Compute smooth vertex normals when omitted in GLB
+          normals = points.map(() => [0, 0, 0]);
+          for (const [i0, i1, i2] of faces) {
+            const a = points[i0], b = points[i1], c = points[i2];
+            const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+            const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+            const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+            for (const idx of [i0, i1, i2]) { normals[idx][0] += nx; normals[idx][1] += ny; normals[idx][2] += nz; }
+          }
+          for (const n of normals) {
+            const len = Math.hypot(n[0], n[1], n[2]) || 1;
+            n[0] /= len; n[1] /= len; n[2] /= len;
+          }
+        }
+        const part = {mesh,node,name:mesh.userData.partName,points,indices,geo,skin,sets,morph,
+          normals, tangents:attribute("TANGENT","VEC4"),
           uv:attribute("TEXCOORD_0","VEC2","unit"), uv1:attribute("TEXCOORD_1","VEC2","unit"),
-          colors:attribute("COLOR_0",color?.type,"unit")};
+          colors, explodeDir:[0,0,0]};
         bindings.push(part);
         meshes.push(mesh);
       }
     }
     check(meshes.length,"empty scene");
     let fit = identity;
+    let explodeFactor = 0;
     // CPU reference pose for fitting, API consumers and the Canvas backend.
     function deform() {
-      for(const {node,points,geo,morph,skin,sets} of bindings) {
+      for(const part of bindings) {
+        const {node,points,geo,morph,skin,sets,explodeDir} = part;
         const m = node.world;
+        const ex = explodeFactor ? explodeDir[0] * explodeFactor : 0;
+        const ey = explodeFactor ? explodeDir[1] * explodeFactor : 0;
+        const ez = explodeFactor ? explodeDir[2] * explodeFactor : 0;
         for(let i=0;i<points.length;i++) {
           let [x,y,z] = points[i];
           for(let j=0;j<morph.length;j++) {
@@ -263,6 +296,7 @@
           const dst = geo.vertices[i];
           if(!skin) {
             for(let k=0;k<3;k++) dst[k]=m[k]*x+m[k+4]*y+m[k+8]*z+m[k+12];
+            if (explodeFactor) { dst[0] += ex; dst[1] += ey; dst[2] += ez; }
             continue;
           }
           const a = skin.palette;
@@ -279,6 +313,7 @@
             }
           }
           for(let k=0;k<3;k++) dst[k]/=total;
+          if (explodeFactor) { dst[0] += ex; dst[1] += ey; dst[2] += ez; }
         }
       }
     }
@@ -327,6 +362,29 @@
       pose(cpu);
     }
     seek(0);
+    // Compute radial disassembly vectors per part after fitting to normalized model space
+    bindings.forEach((part, idx) => {
+      const verts = part.geo.vertices;
+      let cx = 0, cy = 0, cz = 0;
+      for (const v of verts) { cx += v[0]; cy += v[1]; cz += v[2]; }
+      const n = Math.max(1, verts.length);
+      cx /= n; cy /= n; cz /= n;
+      const len = Math.hypot(cx, cy, cz);
+      if (len > 0.04) {
+        const mag = 0.72 + Math.min(0.45, len * 0.45);
+        part.explodeDir = [(cx / len) * mag, (cy / len) * mag, (cz / len) * mag];
+      } else {
+        const angle = (idx / Math.max(1, bindings.length)) * Math.PI * 2;
+        part.explodeDir = [Math.cos(angle) * 0.55, ((idx % 3) - 1) * 0.35, Math.sin(angle) * 0.55];
+      }
+    });
+    function setExplode(value) {
+      const next = Math.max(0, Math.min(1, Number(value) || 0));
+      if (next === explodeFactor) return;
+      explodeFactor = next;
+      deform();
+    }
+    function getParts() { return bindings.map((p) => p.name); }
     async function loadTextures() {
       let texels = 4194304;
       for(const {bytes,type,parts} of images.values()) {
@@ -348,7 +406,7 @@
       }
       images.clear();
     }
-    return {meshes,bindings,duration,seek,loadTextures,deform,
+    return {meshes,bindings,duration,seek,loadTextures,deform,setExplode,getParts,
       onFrame:duration ? t=>seek(t%duration) : null};
   };
 });

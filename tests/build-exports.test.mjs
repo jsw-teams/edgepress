@@ -58,10 +58,10 @@ test("category pages and blog exports are generated inside the EdgePress build l
       readFile(join(outputDir, "index.html"), "utf8"),
       readFile(join(outputDir, "archives", "index.html"), "utf8")
     ]);
-    for (const html of [home, archive]) {
-      assert.doesNotMatch(html, /class="ep-badge ep-badge--info">Blog<\/span>/);
-      assert.match(html, /class="ep-badge ep-badge--info">Hosting<\/span>/);
-    }
+    assert.doesNotMatch(home, /class="ep-post-category">Blog<\/span>/);
+    assert.match(home, /class="ep-post-category">Hosting<\/span>/);
+    assert.doesNotMatch(archive, /class="ep-badge ep-badge--info">Blog<\/span>/);
+    assert.match(archive, /class="ep-badge ep-badge--info">Hosting<\/span>/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

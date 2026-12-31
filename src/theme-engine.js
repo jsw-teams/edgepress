@@ -17,7 +17,7 @@ import { deriveAccessibleThemeTokens } from "./color-system.js";
 import { resolveSpatialConfig } from "./components/spatial/config.js";
 import { escapeHtml } from "./content.js";
 import { parseSafeJson } from "./html.js";
-import { canvasDesignStyle, canvasDesignTokenEntries, resolveCanvasDesign } from "./design-system.js";
+import { canvasDesignStyle, canvasDesignTokenEntries, canvasDesignDarkTokenEntries, resolveCanvasDesign } from "./design-system.js";
 
 const builtInThemeRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../themes");
 
@@ -79,9 +79,10 @@ export function renderTemplate(template, context, slots = {}, helpers = {}) {
   // 2. Parse each blocks with balanced boundaries so nested data arrays work.
   out = expandEachBlocks(out, context, slots, helpers);
 
-  // 3. Resolve conditional blocks by balanced boundaries so nested `if`
+  // 3. Resolve conditional blocks by balanced boundaries so nested `if` / `unless`
   // blocks keep their own `else` and closing markers.
   out = expandIfBlocks(out, context, slots, helpers);
+  out = expandUnlessBlocks(out, context, slots, helpers);
 
   const invokeHelper = (name, source) => {
     const helper = helpers[name];
@@ -111,13 +112,13 @@ export function renderTemplate(template, context, slots = {}, helpers = {}) {
     (_, name, args = "") => escapeHtml(invokeHelper(name, args)));
 
   // 4. 原始 HTML {{{expr}}}
-  out = out.replace(/\{\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}\}/g, (_, expr) => {
+  out = out.replace(/\{\{\{\s*([@A-Za-z0-9_.-]+)\s*\}\}\}/g, (_, expr) => {
     const val = getByPath(context, expr);
     return val == null ? "" : String(val);
   });
 
   // 5. 安全转义 {{expr}}
-  out = out.replace(/\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g, (_, expr) => {
+  out = out.replace(/\{\{\s*([@A-Za-z0-9_.-]+)\s*\}\}/g, (_, expr) => {
     const val = getByPath(context, expr);
     return val == null ? "" : escapeHtml(val);
   });
@@ -128,7 +129,7 @@ export function renderTemplate(template, context, slots = {}, helpers = {}) {
 function expandIfBlocks(source, context, slots, helpers) {
   let remaining = String(source);
   let output = "";
-  const token = /\{\{#if\s+([A-Za-z0-9_.-]+)\s*\}\}|\{\{else\}\}|\{\{\/if\}\}/g;
+  const token = /\{\{#if\s+([@A-Za-z0-9_.-]+)\s*\}\}|\{\{else\}\}|\{\{\/if\}\}/g;
 
   while (true) {
     token.lastIndex = 0;
@@ -171,6 +172,32 @@ function expandIfBlocks(source, context, slots, helpers) {
   }
 }
 
+function expandUnlessBlocks(source, context, slots, helpers) {
+  let remaining = String(source);
+  let output = "";
+  const token = /\{\{#unless\s+([@A-Za-z0-9_.-]+)\s*\}\}|\{\{else\}\}|\{\{\/unless\}\}/g;
+  while (true) {
+    token.lastIndex = 0;
+    const opening = token.exec(remaining);
+    if (!opening || !opening[1]) return output + remaining;
+    output += remaining.slice(0, opening.index);
+    const bodyStart = token.lastIndex;
+    let depth = 1, elseStart = -1, elseEnd = -1, closeStart = -1, closeEnd = -1, match;
+    while ((match = token.exec(remaining))) {
+      if (match[1]) depth++;
+      else if (match[0] === "{{else}}" && depth === 1 && elseStart < 0) { elseStart = match.index; elseEnd = token.lastIndex; }
+      else if (match[0] === "{{/unless}}") { depth--; if (depth === 0) { closeStart = match.index; closeEnd = token.lastIndex; break; } }
+    }
+    if (closeStart < 0) return output + remaining.slice(opening.index);
+    const falsyBody = remaining.slice(bodyStart, elseStart < 0 ? closeStart : elseStart);
+    const truthyBody = elseStart < 0 ? "" : remaining.slice(elseEnd, closeStart);
+    const value = getByPath(context, opening[1]);
+    const isTruthy = Array.isArray(value) ? value.length > 0 : Boolean(value);
+    output += renderTemplate(isTruthy ? truthyBody : falsyBody, context, slots, helpers);
+    remaining = remaining.slice(closeEnd);
+  }
+}
+
 function expandEachBlocks(source, context, slots, helpers) {
   let remaining = String(source);
   let output = "";
@@ -194,9 +221,10 @@ function expandEachBlocks(source, context, slots, helpers) {
     const list = getByPath(context, start[1]);
     if (Array.isArray(list)) {
       output += list.map((item, index) => {
+        const meta = { this: item, "@index": index, "@first": index === 0, "@last": index === list.length - 1 };
         const childCtx = item && typeof item === "object"
-          ? { ...context, ...item, this: item, "@index": index }
-          : { ...context, this: item, "@index": index };
+          ? { ...context, ...item, ...meta }
+          : { ...context, ...meta };
         return renderTemplate(body, childCtx, slots, helpers);
       }).join("");
     }
@@ -311,6 +339,9 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
   const design = resolveCanvasDesign(userThemeConfig?.design ?? themeDefaults.design ?? {});
   const themeConfig = { ...themeDefaults, ...(userThemeConfig || {}), palette: mergedPalette, spatial: resolvedSpatial, design };
   Object.assign(mergedTokens, canvasDesignTokenEntries(design));
+  if (!(mergedPalette.seed || mergedPalette.primary) || userThemeConfig?.design) {
+    Object.assign(mergedDarkTokens, canvasDesignDarkTokenEntries(design));
+  }
   Object.assign(mergedDarkTokens, userDarkTokenOverrides || {});
   for (const [name, definition] of Object.entries(markdownBlocks)) {
     if (!/^[a-z][a-z0-9-]{0,40}$/.test(name) || !definition || typeof definition !== "object" || Array.isArray(definition)) {

@@ -19,6 +19,7 @@ class Element {
     this.classList = { add: (name) => { this.className = `${this.className} ${name}`.trim(); } };
   }
   append(...children) { this.children.push(...children); }
+  replaceChildren(...children) { this.children = [...children]; }
   setAttribute(name, value) { this.attributes.set(name, String(value)); }
   getAttribute(name) { return this.attributes.get(name) ?? null; }
   hasAttribute(name) { return this.attributes.has(name); }
@@ -77,6 +78,7 @@ test("deferred media shows its known duration and downloads without loading, the
     documentElement: { lang: "en", dataset: {} },
     addEventListener: (name, listener) => documentListeners.set(name, listener),
     createElement: (tagName) => new Element(tagName),
+    createElementNS: (_namespace, tagName) => new Element(tagName),
     querySelectorAll: (selector) => selector === "[data-ep-player]" || selector === '[data-ep-player-mode="custom"],[data-ep-player-mode="minimal"]' ? [media] : []
   };
   const window = { matchMedia: () => ({ matches: false }) };
@@ -85,11 +87,14 @@ test("deferred media shows its known duration and downloads without loading, the
   const duration = controls.children[0].children.find((child) => child.className === "ep-media-time" && child.textContent === "00:25");
   const current = controls.children[0].children.find((child) => child.className === "ep-media-time" && child.textContent === "00:00");
   const seek = controls.children[0].children.find((child) => child.className === "ep-media-seek");
-  const download = controls.children[1].children.find((child) => child.tagName === "A" && child.hasAttribute("download"));
+  const optionsPanel = controls.children[1].children.find((child) => child.className === "ep-media-options-panel");
+  const download = optionsPanel.children.find((child) => child.tagName === "A" && child.hasAttribute("download"));
   const play = controls.children[0].children.find((child) => child.className.includes("ep-media-play"));
 
   assert.ok(duration, "the build-time duration is visible before playback");
   assert.ok(current, "the current position is visible before playback");
+  assert.ok(play.getAttribute("aria-label"), "the icon control keeps an accessible name");
+  assert.ok(play.children[0], "the primary control renders a local icon");
   assert.equal(media.hasAttribute("src"), false);
   assert.equal(sourceElement.hasAttribute("src"), false);
   assert.equal(media.loadCount, 0);
