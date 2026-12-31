@@ -112,6 +112,153 @@
     return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
   }
 
+  /**
+   * Direct-manipulation accessible hairline scrubber (`role="slider"`).
+   * Zero native `<input type="range">` dependencies.
+   */
+  function createScrubber(options = {}) {
+    let min = Number.isFinite(options.min) ? options.min : 0;
+    let max = Number.isFinite(options.max) ? options.max : 100;
+    let step = Number.isFinite(options.step) && options.step > 0 ? options.step : 0.1;
+    let val = Number.isFinite(options.value) ? options.value : min;
+    let disabled = Boolean(options.disabled);
+    const el = document.createElement("div");
+    el.className = options.className ? `ep-scrubber ${options.className}` : "ep-scrubber";
+    el.setAttribute("role", "slider");
+    el.setAttribute("tabindex", disabled ? "-1" : "0");
+    if (options.label) el.setAttribute("aria-label", options.label);
+    const track = document.createElement("span");
+    track.className = "ep-scrubber__track";
+    const fill = document.createElement("span");
+    fill.className = "ep-scrubber__fill";
+    const thumb = document.createElement("span");
+    thumb.className = "ep-scrubber__thumb";
+    track.append(fill, thumb);
+    el.append(track);
+
+    const clampValue = (n) => {
+      const num = Number(n);
+      if (!Number.isFinite(num)) return min;
+      const hi = Math.max(min, max);
+      return Math.min(hi, Math.max(min, num));
+    };
+    const sync = () => {
+      const span = max - min;
+      const ratio = span > 0 ? Math.min(1, Math.max(0, (val - min) / span)) : 0;
+      const pct = `${ratio * 100}%`;
+      el.style.setProperty("--ep-scrubber-progress", pct);
+      el.style.setProperty("--ep-media-progress", pct);
+      fill.style.inlineSize = pct;
+      thumb.style.insetInlineStart = pct;
+      el.setAttribute("aria-valuemin", String(min));
+      el.setAttribute("aria-valuemax", String(max));
+      el.setAttribute("aria-valuenow", String(val));
+      el.setAttribute("aria-disabled", String(disabled));
+      el.setAttribute("tabindex", disabled ? "-1" : "0");
+      el.dataset.disabled = String(disabled);
+    };
+    const updateFromClientX = (clientX, commit = false) => {
+      if (disabled || max <= min) return;
+      const rect = el.getBoundingClientRect?.();
+      if (!rect || rect.width <= 0) return;
+      const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+      const raw = min + ratio * (max - min);
+      const next = step > 0 ? clampValue(Math.round((raw - min) / step) * step + min) : clampValue(raw);
+      val = next;
+      sync();
+      options.onInput?.(val);
+      el.dispatchEvent?.(new Event("input", { bubbles: true }));
+      if (commit) {
+        options.onChange?.(val);
+        el.dispatchEvent?.(new Event("change", { bubbles: true }));
+      }
+    };
+    let dragging = false;
+    el.addEventListener("pointerdown", (event) => {
+      if (disabled || event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      dragging = true;
+      el.classList.add("is-dragging");
+      el.setPointerCapture?.(event.pointerId);
+      updateFromClientX(event.clientX, false);
+    });
+    el.addEventListener("pointermove", (event) => {
+      if (!dragging) return;
+      event.stopPropagation();
+      updateFromClientX(event.clientX, false);
+    });
+    const finishDrag = (event) => {
+      if (!dragging) return;
+      dragging = false;
+      el.classList.remove("is-dragging");
+      updateFromClientX(event.clientX, true);
+    };
+    el.addEventListener("pointerup", finishDrag);
+    el.addEventListener("pointercancel", () => { dragging = false; el.classList.remove("is-dragging"); });
+    el.addEventListener("keydown", (event) => {
+      if (disabled || max <= min) return;
+      const span = max - min;
+      const fine = Math.max(step, span / 40);
+      const coarse = Math.max(fine * 2, span / 10);
+      let next = null;
+      if (event.key === "ArrowRight" || event.key === "ArrowUp") next = clampValue(val + fine);
+      else if (event.key === "ArrowLeft" || event.key === "ArrowDown") next = clampValue(val - fine);
+      else if (event.key === "PageUp") next = clampValue(val + coarse);
+      else if (event.key === "PageDown") next = clampValue(val - coarse);
+      else if (event.key === "Home") next = min;
+      else if (event.key === "End") next = max;
+      if (next === null) return;
+      event.preventDefault();
+      val = next;
+      sync();
+      options.onInput?.(val);
+      options.onChange?.(val);
+      el.dispatchEvent?.(new Event("input", { bubbles: true }));
+      el.dispatchEvent?.(new Event("change", { bubbles: true }));
+    });
+    Object.defineProperties(el, {
+      min: { get: () => String(min), set: (v) => { min = Number(v) || 0; sync(); } },
+      max: { get: () => String(max), set: (v) => { max = Number(v) || 0; sync(); } },
+      step: { get: () => String(step), set: (v) => { step = Number(v) || 0.1; } },
+      value: { get: () => String(val), set: (v) => { val = clampValue(v); sync(); } },
+      disabled: { get: () => disabled, set: (v) => { disabled = Boolean(v); sync(); } }
+    });
+    sync();
+    return el;
+  }
+
+  function createSwitch(options = {}) {
+    let checked = Boolean(options.checked);
+    let disabled = Boolean(options.disabled);
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = options.className ? `ep-switch ${options.className}` : "ep-switch";
+    el.setAttribute("role", "switch");
+    if (options.label) el.setAttribute("aria-label", options.label);
+    const rail = document.createElement("span");
+    rail.className = "ep-switch__rail";
+    const knob = document.createElement("span");
+    knob.className = "ep-switch__knob";
+    rail.append(knob);
+    el.append(rail);
+    const sync = () => {
+      el.setAttribute("aria-checked", String(checked));
+      el.disabled = disabled;
+    };
+    el.addEventListener("click", () => {
+      if (disabled) return;
+      checked = !checked;
+      sync();
+      options.onChange?.(checked);
+    });
+    Object.defineProperties(el, {
+      checked: { get: () => checked, set: (v) => { checked = Boolean(v); sync(); } }
+    });
+    sync();
+    return el;
+  }
+
   // Global media mutex so inline media, project films, and site ambient audio never collide
   on("media:play", (source) => {
     for (const el of document.querySelectorAll("audio,video")) {
@@ -162,7 +309,9 @@
     scan,
     dispose: disposeElement,
     locale,
-    reducedMotion
+    reducedMotion,
+    createScrubber,
+    createSwitch
   });
 
   Object.defineProperty(window, "EdgePress", { configurable: true, value: api });

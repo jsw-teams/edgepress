@@ -24,12 +24,11 @@
           <span class="ep-header-tool-label">{{site.ui.themeLabel}}</span>
         </summary>
         <div class="ep-appearance-panel">
-          <fieldset>
-            <legend>{{site.ui.themeLabel}}</legend>
-            <label><input name="ep-appearance" type="radio" value="system" checked> {{site.ui.appearance.system}}</label>
-            <label><input name="ep-appearance" type="radio" value="light"> {{site.ui.appearance.light}}</label>
-            <label><input name="ep-appearance" type="radio" value="dark"> {{site.ui.appearance.dark}}</label>
-          </fieldset>
+          <div class="ep-appearance-group" role="radiogroup" aria-label="{{site.ui.themeLabel}}">
+            <button type="button" class="ep-appearance-option" role="radio" data-ep-appearance="system" aria-checked="true">{{site.ui.appearance.system}}</button>
+            <button type="button" class="ep-appearance-option" role="radio" data-ep-appearance="light" aria-checked="false">{{site.ui.appearance.light}}</button>
+            <button type="button" class="ep-appearance-option" role="radio" data-ep-appearance="dark" aria-checked="false">{{site.ui.appearance.dark}}</button>
+          </div>
           <div class="ep-appearance-divider" role="separator"></div>
           <div class="ep-font-controls" role="group" aria-label="字体大小调整" data-ep-font-controls>
             <button type="button" class="ep-font-btn" data-ep-font-dec aria-label="缩小字体">A-</button>

@@ -1521,7 +1521,7 @@
       } else this.hits = null;
       this.fog=scene.fog;
       this.fogColor=scene.fog?.color||theme.surface;
-      const focal = Math.min(width, height) * .68 * camera.zoom;
+      const focal = Math.min(width, height) * .84 * camera.zoom;
       const lights = scene.lights.length ? scene.lights : lightingRegistry.get("studio")();
       const halves = lights.map(light => Vec3.norm(Vec3.add(light.direction, [0, 0, 1])));
       const sparks = [];
@@ -1725,11 +1725,14 @@
     }
 
     resize() {
-      const rect = { width: this.canvas.clientWidth, height: this.canvas.clientHeight };
-      const w = Math.max(120, Math.round(rect.width || 320));
-      const h = Math.max(120, Math.round(rect.height || 300));
-      const quality=this.interacting?1.15:this.qualityTier==="Ultra"?2:this.qualityTier==="Eco"?1:2;
-      const ratio=this.depthPass?Math.min(quality,this.dprCap,Math.sqrt((this.interacting?310000:760000)/(w*h))):Math.min(window.devicePixelRatio||1,quality,this.dprCap);
+      const rect = {
+        width: this.canvas.clientWidth || this.canvas.parentElement?.clientWidth || 480,
+        height: this.canvas.clientHeight || this.canvas.parentElement?.clientHeight || 340
+      };
+      const w = Math.max(120, Math.round(rect.width));
+      const h = Math.max(120, Math.round(rect.height));
+      const quality=this.interacting?1.25:this.qualityTier==="Ultra"?2:this.qualityTier==="Eco"?1:2;
+      const ratio=this.depthPass?Math.min(quality,this.dprCap,Math.sqrt((this.interacting?420000:920000)/(w*h))):Math.min(window.devicePixelRatio||1,quality,this.dprCap);
       if (w !== this.width || h !== this.height || this.dpr !== ratio) {
         this.dpr = ratio;
         this.width = w;
@@ -1777,7 +1780,7 @@
 
       const tc = themeColors();
       const cx = W * 0.5, cy = H * 0.49;
-      const focal = Math.min(W, H) * 0.68 * (camera.zoom || 1);
+      const focal = Math.min(W, H) * 0.84 * (camera.zoom || 1);
       const camDist = camera.distance || 4.2;
 
       if (solid) {
@@ -2193,7 +2196,7 @@
       };
       for (const event of ["pointerup","pointercancel","lostpointercapture"]) this.el.addEventListener(event, releaseFinger);
       this.el.addEventListener("pointerdown", e => {
-        if (e.button !== 0 || e.target.closest("button, a, input")) return;
+        if (e.button !== 0 || e.target.closest("button, a, input, [role='slider'], [role='radio'], [data-ep-3d-hud], .ep-object3d__controls")) return;
         if (e.pointerType === "touch") {
           if (fingers.size >= 2) return;
           fingers.set(e.pointerId,e);
@@ -2492,10 +2495,17 @@
 
     /* @full-start */
     if (objSrc && !imported && /\.glb(?:[?#]|$)/i.test(objSrc)) {
-      figure.setAttribute("aria-busy","true");
+      figure.setAttribute("aria-busy", "true");
       const controller = new AbortController();
-      let loadObserver = null;
-      addCleanup(() => { controller.abort(); loadObserver?.disconnect(); figure.removeAttribute("aria-busy"); });
+      addCleanup(() => { controller.abort(); figure.removeAttribute("aria-busy"); });
+      // Render an immediate crisp architectural wireframe silhouette while the GLB streams
+      try {
+        const previewScene = new Scene();
+        const previewMesh = new Mesh(geometryRegistry.get("icosahedron")(), new Material({ type: "neon-wire", wireframe: true }));
+        previewScene.add(previewMesh);
+        const previewRenderer = new SoftwareRenderer(canvas, { groundShadow: false });
+        previewRenderer.render(previewScene, new PerspectiveCamera({ distance: 3.4, zoom: 0.9, rotation: [-0.22, 0.45, 0] }), 0);
+      } catch {}
       const load = async () => {
         try {
           const response = await fetch(objSrc, { signal: controller.signal });
@@ -2503,26 +2513,20 @@
           const buffer = await response.arrayBuffer();
           if (buffer.byteLength > 16777216) throw new Error("GLB size limit");
           if (!figure.isConnected || disposed) return;
-          const model = EdgePress3D.parseGLB(buffer, {clip:figure.dataset.epClip, scale:clamp(scaleAttr/100,.45,2)});
+          const model = EdgePress3D.parseGLB(buffer, { clip: figure.dataset.epClip, scale: clamp(scaleAttr / 100, .45, 2) });
           await model.loadTextures();
           if (!figure.isConnected || disposed) return;
           disposeMounted(figure);
-          hydrateObject3D(figure, { ...model, onFrame:model.onFrame, onDemand:true, idleFps:model.onFrame ? 24 : 0 });
+          hydrateObject3D(figure, { ...model, onFrame: model.onFrame, onDemand: true, idleFps: model.onFrame ? 24 : 0 });
         } catch (error) {
           if (controller.signal.aborted) return;
           if (figure.dataset.epPoster) mountLayers();
           figure.dataset.epModelError = "true";
-          figure.dispatchEvent(new CustomEvent("edgepress:model-error",{bubbles:true,detail:error}));
+          figure.dispatchEvent(new CustomEvent("edgepress:model-error", { bubbles: true, detail: error }));
           console.warn("EdgePress model unavailable", error);
         } finally { figure.removeAttribute("aria-busy"); }
       };
-      if (typeof IntersectionObserver === "undefined") void load();
-      else {
-        loadObserver = new IntersectionObserver(([entry]) => {
-          if (entry.isIntersecting) { loadObserver.disconnect(); loadObserver = null; void load(); }
-        }, {rootMargin:"240px"});
-        loadObserver.observe(figure);
-      }
+      void load();
       return;
     }
     /* @full-end */
@@ -2628,7 +2632,11 @@
       }).catch(() => {});
     }
 
-    const camera = new PerspectiveCamera({ distance: 4.15, zoom: 1 });
+    const camera = new PerspectiveCamera({
+      distance: imported ? 3.25 : 3.55,
+      zoom: imported ? 1.18 : 1.08,
+      rotation: imported ? [-0.22, 0.45, 0] : [-0.2, 0.35, 0]
+    });
     if (useLayers) { mountLayers(sceneMeshes,camera); return; }
     // GLB parsing already produces the Mesh/Geometry protocol consumed by the
     // lightweight software renderer. Keep the renderer contract explicit here.
@@ -2690,6 +2698,21 @@
     // Exploded-view Disassembly (GLB node explode OR multi-mesh radial offset)
     const meshRestPositions = sceneMeshes.map((m) => m.position.slice());
     let currentExplode = 0;
+    const explodeEl = figure.querySelector("[data-ep-3d-explode]");
+    const syncExplodeUI = (val) => {
+      if (!explodeEl) return;
+      const pct = `${(val * 100).toFixed(1)}%`;
+      explodeEl.style.setProperty("--ep-explode-progress", pct);
+      explodeEl.setAttribute("aria-valuenow", val.toFixed(2));
+      explodeEl.setAttribute("aria-valuetext", `${Math.round(val * 100)}%`);
+      const fill = explodeEl.querySelector(".ep-spatial-explode__fill");
+      const thumb = explodeEl.querySelector(".ep-spatial-explode__thumb");
+      if (fill) fill.style.inlineSize = pct;
+      if (thumb) thumb.style.insetInlineStart = pct;
+      if (explodeEl.tagName === "INPUT" && Math.abs(Number(explodeEl.value) - val) > 0.005) {
+        explodeEl.value = String(val);
+      }
+    };
     applyExplode = (amount, broadcast = true) => {
       const clamped = clamp(Number(amount) || 0, 0, 1);
       currentExplode = clamped;
@@ -2706,22 +2729,70 @@
           m.position = [rest[0] + dx * clamped, rest[1] + dy * clamped, rest[2] + dz * clamped];
         });
       }
-      if (explodeInput && Math.abs(Number(explodeInput.value) - clamped) > 0.005) {
-        explodeInput.value = String(clamped);
-      }
+      syncExplodeUI(clamped);
       if (broadcast && linkChannel) {
         window.EdgePress?.emit?.("spatial:explode", { channel: linkChannel, source: figure, value: clamped });
       }
       invalidate();
       renderer.render(scene, camera, elapsed);
     };
-    const explodeInput = figure.querySelector("[data-ep-3d-explode]");
     const linkChannel = figure.dataset.epLink || "";
-    if (explodeInput) {
-      explodeInput.addEventListener("input", (e) => {
-        e.stopPropagation();
-        applyExplode(explodeInput.value, true);
-      });
+    if (explodeEl) {
+      if (explodeEl.tagName === "INPUT") {
+        explodeEl.addEventListener("input", (e) => {
+          e.stopPropagation();
+          applyExplode(explodeEl.value, true);
+        });
+      } else {
+        Object.defineProperty(explodeEl, "value", {
+          configurable: true,
+          get: () => String(currentExplode),
+          set: (v) => applyExplode(v, true)
+        });
+        const trackEl = explodeEl.querySelector(".ep-spatial-explode__track") || explodeEl;
+        const updateFromX = (clientX) => {
+          const rect = trackEl.getBoundingClientRect();
+          if (!rect.width) return;
+          applyExplode((clientX - rect.left) / rect.width, true);
+        };
+        let draggingExplode = false;
+        explodeEl.addEventListener("pointerdown", (e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          e.stopPropagation();
+          draggingExplode = true;
+          explodeEl.classList.add("is-dragging");
+          explodeEl.setPointerCapture?.(e.pointerId);
+          updateFromX(e.clientX);
+        });
+        explodeEl.addEventListener("pointermove", (e) => {
+          if (!draggingExplode) return;
+          e.stopPropagation();
+          updateFromX(e.clientX);
+        });
+        const endExplode = () => {
+          draggingExplode = false;
+          explodeEl.classList.remove("is-dragging");
+        };
+        explodeEl.addEventListener("pointerup", endExplode);
+        explodeEl.addEventListener("pointercancel", endExplode);
+        explodeEl.addEventListener("keydown", (e) => {
+          let next = null;
+          if (e.key === "ArrowRight" || e.key === "ArrowUp") next = currentExplode + 0.08;
+          else if (e.key === "ArrowLeft" || e.key === "ArrowDown") next = currentExplode - 0.08;
+          else if (e.key === "Home") next = 0;
+          else if (e.key === "End") next = 1;
+          if (next === null) return;
+          e.preventDefault();
+          e.stopPropagation();
+          applyExplode(next, true);
+        });
+        explodeEl.addEventListener("input", (e) => {
+          e.stopPropagation();
+          applyExplode(currentExplode, true);
+        });
+        syncExplodeUI(0);
+      }
     }
     if (linkChannel && window.EdgePress?.on) {
       addCleanup(window.EdgePress.on("spatial:explode", (msg) => {
@@ -2827,72 +2898,69 @@
       }
     };
 
-    // Material Switcher HUD (compact accessible select so the 3D viewport stays 100% unobstructed)
+    // Material Switcher HUD — flush bare hairline radiogroup (ZERO native <select>)
     const hud = figure.querySelector("[data-ep-3d-hud]");
     if ((typeof EP_SOLID_ONLY === "undefined" || !EP_SOLID_ONLY) && hud) {
-      const matKeys = ["metallic", "glass", "hologram", "clay", "toon", "neon-wire", ...MATCAP_NAMES];
+      const curated = imported
+        ? ["PBR", "metallic", "glass", "jade-sss", "clay", "neon-wire"]
+        : ["metallic", "glass", "jade-sss", "ceramic", "clay", "neon-wire"];
+      const initialMat = imported ? "PBR" : material.type;
+      const matKeys = curated.includes(initialMat) ? curated : [initialMat, ...curated.slice(0, 5)];
       const originalTypes = sceneMeshes.map(m => m.material.type);
-      if (imported) matKeys.unshift("PBR");
       hud.innerHTML = "";
-      const select = document.createElement("select");
-      select.className = "ep-spatial-select";
-      select.setAttribute("aria-label", LABELS.material || "Material");
-      for (const mk of matKeys) {
-        const option = document.createElement("option");
-        option.value = mk;
-        option.textContent = (LABELS.materials && LABELS.materials[mk]) || mk;
-        if (imported ? mk === "PBR" : material.type === mk) option.selected = true;
-        select.appendChild(option);
-      }
-      select.addEventListener("pointerdown", (e) => e.stopPropagation());
-      select.addEventListener("change", (e) => {
-        e.stopPropagation();
-        const mk = select.value;
+      hud.setAttribute("role", "radiogroup");
+      hud.setAttribute("aria-label", LABELS.material || "Material");
+      const matButtons = [];
+      const selectMaterial = (mk) => {
         for (const [i, m] of sceneMeshes.entries()) {
           m.material.type = mk === "PBR" ? originalTypes[i] : mk;
           m.userData.overridePBR = mk !== "PBR";
           m.material.wireframe = mk === "neon-wire";
         }
+        matButtons.forEach(({ btn, key }) => {
+          const active = key === mk;
+          btn.setAttribute("aria-checked", String(active));
+          btn.tabIndex = active ? 0 : -1;
+        });
         if (wireBtn) wireBtn.setAttribute("aria-pressed", String(material.wireframe));
-        announceSR(select.options[select.selectedIndex]?.textContent || mk);
+        announceSR((LABELS.materials && LABELS.materials[mk]) || mk);
         renderer.render(scene, camera, performance.now() / 1000);
         invalidate();
+      };
+      for (const mk of matKeys) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ep-spatial-mat";
+        btn.setAttribute("role", "radio");
+        const active = mk === initialMat;
+        btn.setAttribute("aria-checked", String(active));
+        btn.tabIndex = active ? 0 : -1;
+        btn.textContent = (LABELS.materials && LABELS.materials[mk]) || (mk === "jade-sss" ? "Jade" : mk === "ceramic" ? "Ceramic" : mk);
+        btn.addEventListener("pointerdown", (e) => e.stopPropagation());
+        btn.addEventListener("click", (e) => { e.stopPropagation(); selectMaterial(mk); });
+        hud.appendChild(btn);
+        matButtons.push({ btn, key: mk });
+      }
+      hud.addEventListener("keydown", (e) => {
+        if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+        const idx = matButtons.findIndex((item) => item.btn === document.activeElement);
+        if (idx < 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const next = matButtons[(idx + (e.key === "ArrowRight" ? 1 : -1) + matButtons.length) % matButtons.length];
+        selectMaterial(next.key);
+        next.btn.focus();
       });
-      hud.appendChild(select);
     }
 
-    // Wireframe, Pause/Rotate, Reset controls
+    // Wireframe, Pause/Rotate, Reset controls — readable typographic hairline triggers
     const wireBtn = figure.querySelector("[data-ep-3d-wire]");
     const toggleBtn = figure.querySelector("[data-ep-3d-toggle]");
     const resetBtn = figure.querySelector("[data-ep-3d-reset]");
 
-    const setSpatialIcon = (btn, name, label) => {
-      const paths = {
-        wire: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
-        pause: '<path d="M8 6v12M16 6v12"/>',
-        play: '<path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/>',
-        reset: '<path d="M4 12a8 8 0 1 1 2.3 5.6"/><path d="M4 17v-5h5"/>'
-      };
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      svg.setAttribute("viewBox", "0 0 24 24");
-      svg.setAttribute("aria-hidden", "true");
-      svg.setAttribute("focusable", "false");
-      svg.style.width = "15px";
-      svg.style.height = "15px";
-      svg.style.display = "block";
-      svg.style.fill = "none";
-      svg.style.stroke = "currentColor";
-      svg.style.strokeWidth = "1.9";
-      svg.style.strokeLinecap = "round";
-      svg.style.strokeLinejoin = "round";
-      svg.innerHTML = paths[name] || paths.reset;
-      btn.replaceChildren(svg);
-      btn.setAttribute("aria-label", label);
-      btn.title = label;
-    };
-
     if (wireBtn) {
-      setSpatialIcon(wireBtn, "wire", LABELS.wireframe);
+      wireBtn.textContent = LABELS.wireframe;
+      wireBtn.setAttribute("aria-label", LABELS.wireframe);
       wireBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         const nextWire = !material.wireframe;
@@ -2905,8 +2973,10 @@
 
     if (toggleBtn) {
       const syncToggle = () => {
+        const label = controls.autoRotate ? LABELS.pauseMotion : LABELS.resumeMotion;
+        toggleBtn.textContent = label;
+        toggleBtn.setAttribute("aria-label", label);
         toggleBtn.setAttribute("aria-pressed", String(!controls.autoRotate));
-        setSpatialIcon(toggleBtn, controls.autoRotate ? "pause" : "play", controls.autoRotate ? LABELS.pauseMotion : LABELS.resumeMotion);
       };
       syncToggle();
       toggleBtn.addEventListener("click", (e) => {
@@ -2918,7 +2988,8 @@
     }
 
     if (resetBtn) {
-      setSpatialIcon(resetBtn, "reset", LABELS.reset || "Reset");
+      resetBtn.textContent = LABELS.resetView || LABELS.reset || "Reset";
+      resetBtn.setAttribute("aria-label", resetBtn.textContent);
       resetBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         controls.reset();
@@ -2930,14 +3001,17 @@
     }
 
   /* @full-end */
-    // Position all parts even when motion is disabled.
+    // Position and paint the initial frame synchronously so the stage is NEVER blank before scroll.
     let elapsed = 0;
     let scrollProgress = 0.5;
     customOnFrame?.(0, 0, controls, pointerState);
+    renderer.render(scene, camera, 0);
+    projectHotspots(camera);
     figure.classList.add("is-ready");
     updateReadout();
 
-    let visible = typeof IntersectionObserver === "undefined";
+    const initialRect = viewport.getBoundingClientRect?.();
+    let visible = typeof IntersectionObserver === "undefined" || Boolean(initialRect && initialRect.bottom >= 0 && initialRect.top <= (window.innerHeight || 900));
     let rafId = 0, frameTimer = 0, idleTimer = 0, cursorFrame = 0;
     let intersectionObserver = null, resizeObserver = null;
     const cancelScheduledFrame = () => {
@@ -3165,7 +3239,7 @@
     Primitives, Mesh, Group, Geometry, Scene, Material, Light, Vec3, VerletRibbon, curlNoise3, registerScene, registerLighting,
     hydrate: hydrateAll, use(plugin) { plugin(EdgePress3D); return EdgePress3D; }
   } : {
-    version: "2026.12.58",
+    version: "2026.12.59",
     rendererType: "software-2d-css3d",
     config: CONFIG,
     Vec3,

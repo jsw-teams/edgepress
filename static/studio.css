@@ -48,3 +48,16 @@ html[data-ep-horizon] .ep-home-layout .ep-spatial-hero li:first-child a {
     color: var(--ep-color-brand);
   }
 }
+.ep-capability-icon {
+  display: block;
+  inline-size: clamp(4.5rem,9vw,7rem);
+  aspect-ratio: 1;
+  margin-block: .15rem .8rem;
+  background-image: url("/brand/edgepress-capabilities.webp");
+  background-size: 200% 200%;
+  background-repeat: no-repeat;
+}
+.ep-capability-icon--publication { background-position: 0 0; }
+.ep-capability-icon--relations { background-position: 100% 0; }
+.ep-capability-icon--motion { background-position: 0 100%; }
+.ep-capability-icon--media { background-position: 100% 100%; }

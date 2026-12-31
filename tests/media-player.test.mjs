@@ -16,7 +16,10 @@ class Element {
     this.textContent = "";
     this.hidden = false;
     this.className = "";
-    this.classList = { add: (name) => { this.className = `${this.className} ${name}`.trim(); } };
+    this.classList = {
+      add: (name) => { this.className = `${this.className} ${name}`.trim(); },
+      remove: (name) => { this.className = this.className.split(/\s+/).filter((c) => c !== name).join(" "); }
+    };
   }
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.children = [...children]; }
@@ -44,7 +47,13 @@ class Element {
   }
 }
 
-test("deferred media shows its known duration and downloads without loading, then loads on play", () => {
+function walk(root, out = []) {
+  out.push(root);
+  for (const child of root.children || []) walk(child, out);
+  return out;
+}
+
+test("deferred media uses custom hairline scrubber (zero native inputs), shows duration, and loads on play", () => {
   const sourceElement = new Element("source");
   sourceElement.dataset.epMediaSrc = "/clip.mp4";
   const media = new Element("video");
@@ -58,6 +67,7 @@ test("deferred media shows its known duration and downloads without loading, the
   media.duration = Number.NaN;
   media.currentTime = 0;
   media.volume = 1;
+  media.playbackRate = 1;
   media.muted = false;
   media.loop = false;
   media.loadCount = 0;
@@ -72,11 +82,10 @@ test("deferred media shows its known duration and downloads without loading, the
   media.nextElementSibling = placeholder;
   const wrapper = new Element("figure");
   wrapper.append(media);
-  const documentListeners = new Map();
   const document = {
     readyState: "complete",
     documentElement: { lang: "en", dataset: {} },
-    addEventListener: (name, listener) => documentListeners.set(name, listener),
+    addEventListener: () => {},
     createElement: (tagName) => new Element(tagName),
     createElementNS: (_namespace, tagName) => new Element(tagName),
     querySelectorAll: (selector) => selector === "[data-ep-player]" || selector === '[data-ep-player-mode="custom"],[data-ep-player-mode="minimal"]' ? [media] : []
@@ -84,17 +93,18 @@ test("deferred media shows its known duration and downloads without loading, the
   const window = { matchMedia: () => ({ matches: false }) };
   runInNewContext(source, { document, window, HTMLVideoElement: Element });
   const controls = wrapper.children.find((child) => child.className.startsWith("ep-media-controls"));
-  const duration = controls.children[0].children.find((child) => child.className === "ep-media-time" && child.textContent === "00:25");
-  const current = controls.children[0].children.find((child) => child.className === "ep-media-time" && child.textContent === "00:00");
-  const seek = controls.children[0].children.find((child) => child.className === "ep-media-seek");
-  const optionsPanel = controls.children[1].children.find((child) => child.className === "ep-media-options-panel");
-  const download = optionsPanel.children.find((child) => child.tagName === "A" && child.hasAttribute("download"));
-  const play = controls.children[0].children.find((child) => child.className.includes("ep-media-play"));
+  const nodes = walk(controls);
+  assert.equal(nodes.some((n) => n.tagName === "INPUT" || n.tagName === "SELECT"), false, "no native input or select controls");
+  const duration = nodes.find((child) => child.className === "ep-media-time" && child.textContent === "00:25");
+  const current = nodes.find((child) => child.className === "ep-media-time" && child.textContent === "00:00");
+  const seek = nodes.find((child) => child.className.includes("ep-media-seek"));
+  const download = nodes.find((child) => child.tagName === "A" && child.hasAttribute("download"));
+  const play = nodes.find((child) => child.className.includes("ep-media-play"));
 
-  assert.ok(duration, "the build-time duration is visible before playback");
-  assert.ok(current, "the current position is visible before playback");
-  assert.ok(play.getAttribute("aria-label"), "the icon control keeps an accessible name");
-  assert.ok(play.children[0], "the primary control renders a local icon");
+  assert.ok(duration, "build-time duration is visible before playback");
+  assert.ok(current, "current position is visible before playback");
+  assert.equal(seek.getAttribute("role"), "slider", "seek control uses custom ARIA slider");
+  assert.ok(play.getAttribute("aria-label"), "play control keeps an accessible name");
   assert.equal(media.hasAttribute("src"), false);
   assert.equal(sourceElement.hasAttribute("src"), false);
   assert.equal(media.loadCount, 0);

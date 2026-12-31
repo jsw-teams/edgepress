@@ -19,12 +19,13 @@ html.ep-search-open { overflow: hidden; }
   display: grid;
   grid-template-rows: auto auto auto minmax(0, auto) auto;
   overflow: hidden;
-  border: 1px solid var(--search-border);
-  border-radius: var(--ep-radius-sm, 4px);
+  border: 0;
+  border-block-start: 2px solid var(--search-focus);
+  border-radius: 0;
   background: var(--search-surface);
   color: var(--search-text);
   font-family: var(--ep-font-body, system-ui, sans-serif);
-  box-shadow: 0 8px 25px rgb(0 0 0 / .14);
+  box-shadow: none;
 }
 .ep-search-dialog::backdrop { background: rgb(16 20 18 / .54); }
 .ep-search-heading { display: flex; justify-content: space-between; align-items: center; padding: .35rem .7rem .35rem 1.2rem; gap: 1rem; }
@@ -52,12 +53,13 @@ html.ep-search-open { overflow: hidden; }
   align-items: center;
   min-block-size: 48px;
   margin: 0 1.2rem;
-  padding: 0 .7rem;
+  padding: 0 .2rem;
   gap: .6rem;
-  border: 1px solid var(--search-border);
-  border-radius: var(--ep-radius-sm, 4px);
+  border: 0;
+  border-block-end: 1px solid var(--search-border);
+  border-radius: 0;
 }
-.ep-search-form:focus-within { border-color: var(--search-focus); outline: 1px solid var(--search-focus); }
+.ep-search-form:focus-within { border-block-end-color: var(--search-focus); outline: 0; }
 .ep-search-icon { display: inline-grid; place-items: center; flex: none; inline-size: 1.25rem; font-size: 1.15rem; }
 .ep-search-symbol { display: grid; flex: none; place-items: center; color: var(--search-muted); }
 .ep-search-form input { flex: 1; box-sizing: border-box; width: 100%; min-inline-size: 0; min-block-size: 46px; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; font-size: max(1rem, 16px); }
@@ -145,7 +147,7 @@ html.ep-search-open { overflow: hidden; }
   .ep-search-trigger-mobile .ep-search-trigger-label, .ep-search-trigger-mobile .ep-search-trigger-key { display: none; }
 }
 
-.ep-search-dialog[open] { max-height:min(76dvh,44rem); border-radius:var(--ep-radius-md,.7rem); }
+.ep-search-dialog[open] { max-height:min(76dvh,44rem); border-radius:0; }
 .ep-search-dialog .ep-search-result { padding-block:.85rem; border-bottom:1px solid var(--search-border); }
 .ep-search-dialog .ep-search-result[aria-selected=true] { box-shadow:inset 4px 0 var(--search-focus); }
 @media(max-width:620px) {

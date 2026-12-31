@@ -23,16 +23,19 @@
       {{#if showCanvasRecentFeed}}
       {{#if feedGalleryMode}}
       {{#if recentPosts}}
-      <section class="ep-home-feed ep-home-feed--{{feedPresentation}}" aria-labelledby="latest-heading">
+      <section class="ep-home-feed ep-home-feed--{{feedPresentation}}" aria-label="{{site.homeFeedHeading}}">
+        {{#if feedShowHeading}}
         <header class="ep-section-heading ep-section-heading--gallery">
           {{#if feedShowKicker}}<p class="ep-section-kicker">{{site.title}}</p>{{/if}}
           <h2 id="latest-heading">{{site.homeFeedHeading}}</h2>
         </header>
+        {{/if}}
         <div class="ep-exhibition ep-exhibition--{{feedPresentation}}">
           {{#each recentPosts}}
           <article class="ep-exhibit{{#if @first}} ep-exhibit--lead{{/if}}">
             <a class="ep-exhibit-link" href="{{url}}">
               {{#if displayCover}}<figure class="ep-exhibit-media"><img src="{{displayCover}}" alt="" loading="lazy" decoding="async"></figure>{{/if}}
+              <span class="ep-exhibit-meta">{{#if dateLabel}}<time datetime="{{date}}">{{dateLabel}}</time>{{/if}}{{#if categoryLabel}}<span class="ep-exhibit-cat">{{categoryLabel}}</span>{{/if}}</span>
               <h3 class="ep-exhibit-title">{{title}}</h3>
             </a>
           </article>

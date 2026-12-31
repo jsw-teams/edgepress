@@ -568,13 +568,13 @@ function renderBuiltinBlock(name, context, options) {
     const captionHtml = object.caption ? `<figcaption class="ep-object3d__caption">${escapeHtml(object.caption)}</figcaption>` : "";
     const shapeAttr = object.shape ? "" : ` data-ep-shape="${escapeHtml(shape)}"`;
     const explodeControl = object.explode === true
-      ? `<label class="ep-spatial-explode"><span>${escapeHtml(ui.explode)}</span><input type="range" min="0" max="1" step="0.01" value="0" data-ep-3d-explode aria-label="${escapeHtml(ui.explode)}"></label>`
+      ? `<div class="ep-spatial-explode" data-ep-3d-explode role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0" aria-label="${escapeHtml(ui.explode)}"><span class="ep-spatial-explode__label">${escapeHtml(ui.explode)}</span><span class="ep-spatial-explode__track"><span class="ep-spatial-explode__fill"></span><span class="ep-spatial-explode__thumb"></span></span></div>`
       : "";
     const viewsControl = Array.isArray(object.views) && object.views.length
       ? `<div class="ep-spatial-views" role="group" aria-label="${escapeHtml(ui.views)}">${object.views.slice(0, 8).map((v, i) => `<button type="button" class="ep-spatial-btn" data-ep-3d-view="${i}" aria-pressed="${i === 0}">${escapeHtml(String(v?.label || `View ${i + 1}`))}</button>`).join("")}</div>`
       : "";
     const hudHtml = object.hud === true || object.explode === true || (Array.isArray(object.views) && object.views.length)
-      ? `<div class="ep-object3d__hud" data-ep-3d-hud role="group" aria-label="${escapeHtml(label)}"></div><div class="ep-object3d__controls">${viewsControl}${explodeControl}${object.hud === true ? `<button type="button" class="ep-spatial-btn" data-ep-3d-wire aria-pressed="${object.wireframe === true}">${escapeHtml(ui.wire)}</button><button type="button" class="ep-spatial-btn" data-ep-3d-toggle aria-pressed="false">${escapeHtml(ui.pause)}</button><button type="button" class="ep-spatial-btn" data-ep-3d-reset>${escapeHtml(ui.reset)}</button>` : ""}</div>`
+      ? `<div class="ep-object3d__hud" data-ep-3d-hud role="radiogroup" aria-label="${escapeHtml(label)}"></div><div class="ep-object3d__controls">${viewsControl}${explodeControl}${object.hud === true ? `<div class="ep-spatial-actions"><button type="button" class="ep-spatial-btn" data-ep-3d-wire aria-pressed="${object.wireframe === true}">${escapeHtml(ui.wire)}</button><button type="button" class="ep-spatial-btn" data-ep-3d-toggle aria-pressed="false">${escapeHtml(ui.pause)}</button><button type="button" class="ep-spatial-btn" data-ep-3d-reset>${escapeHtml(ui.reset)}</button></div>` : ""}</div>`
       : "";
     const hotspotsHtml = Array.isArray(object.hotspots) && object.hotspots.length
       ? `<div class="ep-object3d__hotspots" data-ep-3d-hotspots-layer aria-label="${escapeHtml(label)}"></div>`

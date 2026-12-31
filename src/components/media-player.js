@@ -1,9 +1,9 @@
 (() => {
   const labels = (() => {
     const language = document.documentElement.lang || "en";
-    if (/zh-tw|zh-hant/i.test(language)) return { controls: "媒體控制", play: "播放", pause: "暫停", mute: "靜音", unmute: "取消靜音", volume: "音量", position: "播放進度", speed: "速度", captions: "字幕", captionsOff: "關閉字幕", fullscreen: "全螢幕", pip: "子母畫面", download: "下載媒體", previous: "上一段媒體", next: "下一段媒體", repeat: "循環播放", more: "更多播放控制", retry: "重試", loading: "正在載入媒體", failed: "媒體載入失敗", retrying: "正在重試", chapters: "章節" };
-    if (/zh/i.test(language)) return { controls: "媒体控制", play: "播放", pause: "暂停", mute: "静音", unmute: "取消静音", volume: "音量", position: "播放进度", speed: "速度", captions: "字幕", captionsOff: "关闭字幕", fullscreen: "全屏", pip: "画中画", download: "下载媒体", previous: "上一段媒体", next: "下一段媒体", repeat: "循环播放", more: "更多播放控制", retry: "重试", loading: "正在加载媒体", failed: "媒体加载失败", retrying: "正在重试", chapters: "章节" };
-    return { controls: "Media controls", play: "Play", pause: "Pause", mute: "Mute", unmute: "Unmute", volume: "Volume", position: "Playback position", speed: "Playback speed", captions: "Captions", captionsOff: "Captions off", fullscreen: "Fullscreen", pip: "Picture in picture", download: "Download media", previous: "Previous media", next: "Next media", repeat: "Loop playback", more: "More playback controls", retry: "Retry", loading: "Loading media", failed: "Media failed to load", retrying: "Retrying media", chapters: "Chapters" };
+    if (/zh-tw|zh-hant/i.test(language)) return { controls: "媒體控制", play: "播放", pause: "暫停", mute: "靜音", unmute: "取消靜音", volume: "音量", position: "播放進度", speed: "速度", captions: "字幕", captionsOff: "關閉字幕", fullscreen: "全螢幕", pip: "子母畫面", download: "下載", previous: "上一段", next: "下一段", repeat: "循環", retry: "重試", loading: "正在載入媒體", failed: "媒體載入失敗", retrying: "正在重試", chapters: "章節" };
+    if (/zh/i.test(language)) return { controls: "媒体控制", play: "播放", pause: "暂停", mute: "静音", unmute: "取消静音", volume: "音量", position: "播放进度", speed: "速度", captions: "字幕", captionsOff: "关闭字幕", fullscreen: "全屏", pip: "画中画", download: "下载", previous: "上一段", next: "下一段", repeat: "循环", retry: "重试", loading: "正在加载媒体", failed: "媒体加载失败", retrying: "正在重试", chapters: "章节" };
+    return { controls: "Media controls", play: "Play", pause: "Pause", mute: "Mute", unmute: "Unmute", volume: "Volume", position: "Playback position", speed: "Speed", captions: "CC", captionsOff: "Captions off", fullscreen: "Full", pip: "PiP", download: "Download", previous: "Prev", next: "Next", repeat: "Loop", retry: "Retry", loading: "Loading media", failed: "Media failed to load", retrying: "Retrying media", chapters: "Chapters" };
   })();
 
   const format = (seconds) => {
@@ -29,40 +29,95 @@
   const make = (tag, className, text) => {
     const element = document.createElement(tag);
     if (className) element.className = className;
-    if (text) element.textContent = text;
+    if (text !== undefined) element.textContent = text;
     return element;
   };
-  const iconPaths = {
-    play: '<path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/>',
-    pause: '<path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor" stroke="none"/>',
-    previous: '<path d="M6 5v14M19 6v12l-10-6z"/>',
-    next: '<path d="M18 5v14M5 6v12l10-6z"/>',
-    volume: '<path d="M4 10v4h4l5 4V6l-5 4H4z"/><path d="M16 9a5 5 0 0 1 0 6M18.5 6.5a9 9 0 0 1 0 11"/>',
-    muted: '<path d="M4 10v4h4l5 4V6l-5 4H4z"/><path d="m17 9 5 6m0-6-5 6"/>',
-    repeat: '<path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"/>',
-    captions: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3"/>',
-    fullscreen: '<path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3M3 16v3a2 2 0 0 0 2 2h3m13-5v3a2 2 0 0 1-2 2h-3"/>',
-    pip: '<rect x="3" y="4" width="18" height="16" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1"/>',
-    download: '<path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/>',
-    more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
-    retry: '<path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9a7 7 0 0 1 12-2L20 12M4 12l2.5 5a7 7 0 0 0 12-2"/>'
-  };
-  const setIcon = (control, name) => {
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("focusable", "false");
-    svg.innerHTML = iconPaths[name] || iconPaths.more;
-    control.replaceChildren(svg);
-  };
-  const button = (label, iconName) => {
-    const control = make("button", "ep-media-control");
+  const button = (label, text = label) => {
+    const control = make("button", "ep-media-control", text);
     control.type = "button";
     control.setAttribute("aria-label", label);
     control.title = label;
-    setIcon(control, iconName);
     return control;
   };
+
+  function makeScrubber({ className, min = 0, max = 0, step = 0.1, value = 0, disabled = false, label }) {
+    if (window.EdgePress?.createScrubber) {
+      return window.EdgePress.createScrubber({ className, min, max, step, value, disabled, label });
+    }
+    let lo = min, hi = max, cur = value, isDisabled = disabled;
+    const el = make("div", className);
+    el.setAttribute("role", "slider");
+    el.setAttribute("tabindex", isDisabled ? "-1" : "0");
+    if (label) el.setAttribute("aria-label", label);
+    const track = make("span", "ep-media-rail__track");
+    const fill = make("span", "ep-media-rail__fill");
+    const thumb = make("span", "ep-media-rail__thumb");
+    track.append(fill, thumb);
+    el.append(track);
+    const sync = () => {
+      const span = hi - lo;
+      const pct = `${span > 0 ? Math.min(100, Math.max(0, ((cur - lo) / span) * 100)) : 0}%`;
+      el.style.setProperty("--ep-media-progress", pct);
+      fill.style.inlineSize = pct;
+      thumb.style.insetInlineStart = pct;
+      el.setAttribute("aria-valuemin", String(lo));
+      el.setAttribute("aria-valuemax", String(hi));
+      el.setAttribute("aria-valuenow", String(cur));
+      el.setAttribute("aria-disabled", String(isDisabled));
+      el.setAttribute("tabindex", isDisabled ? "-1" : "0");
+    };
+    const updateAt = (clientX, commit) => {
+      if (isDisabled || hi <= lo) return;
+      const rect = el.getBoundingClientRect?.();
+      if (!rect || !rect.width) return;
+      const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+      cur = lo + ratio * (hi - lo);
+      sync();
+      if (typeof Event === "function" && typeof el.dispatchEvent === "function") {
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        if (commit) el.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    };
+    let dragging = false;
+    el.addEventListener("pointerdown", (event) => {
+      if (isDisabled || event.button !== 0) return;
+      event.preventDefault?.();
+      dragging = true;
+      el.classList.add?.("is-dragging");
+      el.setPointerCapture?.(event.pointerId);
+      updateAt(event.clientX, false);
+    });
+    el.addEventListener("pointermove", (event) => { if (dragging) updateAt(event.clientX, false); });
+    const stop = (event) => { if (!dragging) return; dragging = false; el.classList.remove?.("is-dragging"); updateAt(event.clientX, true); };
+    el.addEventListener("pointerup", stop);
+    el.addEventListener("pointercancel", () => { dragging = false; el.classList.remove?.("is-dragging"); });
+    el.addEventListener("keydown", (event) => {
+      if (isDisabled || hi <= lo) return;
+      const delta = Math.max(step, (hi - lo) / 30);
+      let next = null;
+      if (event.key === "ArrowRight" || event.key === "ArrowUp") next = Math.min(hi, cur + delta);
+      else if (event.key === "ArrowLeft" || event.key === "ArrowDown") next = Math.max(lo, cur - delta);
+      else if (event.key === "Home") next = lo;
+      else if (event.key === "End") next = hi;
+      if (next === null) return;
+      event.preventDefault?.();
+      cur = next;
+      sync();
+      if (typeof Event === "function" && typeof el.dispatchEvent === "function") {
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+    Object.defineProperties(el, {
+      min: { get: () => String(lo), set: (v) => { lo = Number(v) || 0; sync(); } },
+      max: { get: () => String(hi), set: (v) => { hi = Number(v) || 0; sync(); } },
+      step: { get: () => String(step), set: (v) => { step = Number(v) || 0.1; } },
+      value: { get: () => String(cur), set: (v) => { cur = Math.min(Math.max(lo, hi), Math.max(lo, Number(v) || 0)); sync(); } },
+      disabled: { get: () => isDisabled, set: (v) => { isDisabled = Boolean(v); sync(); } }
+    });
+    sync();
+    return el;
+  }
 
   function parseChapters(media) {
     if (!media.dataset.epChapters) return [];
@@ -83,54 +138,43 @@
     const mode = media.dataset.epPlayerMode || "custom";
     const skin = media.dataset.epPlayerSkin || "editorial";
     wrapper.dataset.epMediaSkin = skin;
+
     const controls = make("div", `ep-media-controls ep-media-controls--${mode} ep-media-controls--skin-${skin}`);
     controls.setAttribute("role", "group");
     controls.setAttribute("aria-label", media.getAttribute("aria-label") || labels.controls);
 
     const playlist = [...document.querySelectorAll('[data-ep-player-mode="custom"],[data-ep-player-mode="minimal"]')];
+    const seek = makeScrubber({ className: "ep-media-seek", min: 0, max: 0, step: 0.1, value: 0, disabled: true, label: labels.position });
+    controls.append(seek);
+
+    const bar = make("div", "ep-media-bar");
     const transport = make("div", `ep-media-transport${playlist.length < 2 ? " ep-media-transport--single" : ""}`);
-    const previous = button(labels.previous, "previous"), next = button(labels.next, "next");
+    const previous = button(labels.previous, "←");
+    const next = button(labels.next, "→");
     previous.hidden = next.hidden = playlist.length < 2;
-    const play = button(labels.play, "play");
+    const play = button(labels.play, labels.play);
     play.classList.add("ep-media-play");
     const current = make("span", "ep-media-time", "00:00");
+    const divider = make("span", "ep-media-sep", "/");
     const total = make("span", "ep-media-time", media.dataset.epDurationLabel || format(Number(media.dataset.epDuration)));
-    const seek = make("input", "ep-media-seek");
-    seek.type = "range"; seek.min = "0"; seek.max = "0"; seek.step = ".1"; seek.disabled = true;
-    seek.setAttribute("aria-label", labels.position);
-    seek.setAttribute("aria-valuetext", current.textContent);
-    transport.append(previous, play, current, seek, total, next);
-    controls.append(transport);
+    transport.append(previous, play, next, current, divider, total);
 
-    const options = make("details", "ep-media-options");
-    const optionsToggle = make("summary", "ep-media-options-toggle");
-    optionsToggle.setAttribute("aria-label", labels.more);
-    optionsToggle.title = labels.more;
-    setIcon(optionsToggle, "more");
-    options.append(optionsToggle);
-    const optionsPanel = make("div", "ep-media-options-panel");
-    const mute = button(labels.mute, "volume");
+    const tools = make("div", "ep-media-tools");
+    const mute = button(labels.mute, labels.volume);
     mute.setAttribute("aria-pressed", "false");
-    const repeat = button(labels.repeat, "repeat");
-    repeat.setAttribute("aria-pressed", String(media.loop));
-    const volume = make("input", "ep-media-volume");
-    volume.type = "range"; volume.min = "0"; volume.max = "1"; volume.step = ".01"; volume.value = String(media.volume);
-    volume.setAttribute("aria-label", labels.volume);
-    optionsPanel.append(mute, volume);
+    const volume = makeScrubber({ className: "ep-media-volume", min: 0, max: 1, step: 0.02, value: media.volume, label: labels.volume });
     const rates = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
-    const speed = button(labels.speed, "more");
+    const speed = button(labels.speed, `${media.playbackRate || 1}×`);
     speed.classList.add("ep-media-speed");
     const showSpeed = () => {
-      speed.textContent = `${media.playbackRate}×`;
-      speed.title = `${labels.speed} ${media.playbackRate}×`;
-      speed.setAttribute("aria-label", `${labels.speed} ${media.playbackRate}×`);
+      speed.textContent = `${media.playbackRate || 1}×`;
+      speed.title = `${labels.speed} ${media.playbackRate || 1}×`;
+      speed.setAttribute("aria-label", `${labels.speed} ${media.playbackRate || 1}×`);
     };
     showSpeed();
-    optionsPanel.append(speed);
 
-    // Multi-track captions cycling (Off -> Track 1 -> Track 2 -> ...)
     const tracks = [...media.querySelectorAll('track[kind="captions"],track[kind="subtitles"]')];
-    const captions = button(labels.captions, "captions");
+    const captions = button(labels.captions, labels.captions);
     captions.setAttribute("aria-pressed", "false");
     captions.hidden = tracks.length === 0;
     let activeTrackIndex = tracks.findIndex((t) => t.hasAttribute("default"));
@@ -145,65 +189,58 @@
       captions.setAttribute("aria-label", text);
       captions.title = text;
     };
-    optionsPanel.append(captions);
 
-    const fullscreen = button(labels.fullscreen, "fullscreen");
+    const repeat = button(labels.repeat, labels.repeat);
+    repeat.setAttribute("role", "switch");
+    repeat.setAttribute("aria-checked", String(Boolean(media.loop)));
+    const fullscreen = button(labels.fullscreen, labels.fullscreen);
     fullscreen.hidden = !(wrapper.requestFullscreen || media.requestFullscreen || document.exitFullscreen);
-    optionsPanel.append(fullscreen);
-    const pip = button(labels.pip, "pip");
+    const pip = button(labels.pip, labels.pip);
     pip.hidden = !(typeof HTMLVideoElement !== "undefined" && media instanceof HTMLVideoElement && document.pictureInPictureEnabled && media.requestPictureInPicture);
-    optionsPanel.append(pip);
-    const download = make("a", "ep-media-control ep-media-download");
-    setIcon(download, "download");
+    const download = make("a", "ep-media-control ep-media-download", labels.download);
     download.setAttribute("aria-label", labels.download);
     download.title = labels.download;
     download.setAttribute("download", "");
     const sourceElement = media.querySelector("source[src],source[data-ep-media-src]");
     const source = media.getAttribute("src") || sourceElement?.getAttribute("src") || sourceElement?.dataset.epMediaSrc || "";
-    if (source) { download.href = source; optionsPanel.append(download); } else download.hidden = true;
-    optionsPanel.append(repeat);
-    options.append(optionsPanel);
-    controls.append(options);
+    if (source) download.href = source;
+    else download.hidden = true;
 
-    // Optional chapter navigation strip
+    tools.append(mute, volume, speed, captions, repeat, pip, download, fullscreen);
+    bar.append(transport, tools);
+    controls.append(bar);
+
     const chapters = parseChapters(media);
     let chapterButtons = [];
     if (chapters.length) {
       const strip = make("div", "ep-media-chapters");
-      strip.setAttribute("role", "list");
       strip.setAttribute("aria-label", labels.chapters);
       chapterButtons = chapters.map((chap) => {
-        const btn = make("button", "ep-media-chapter");
+        const btn = make("button", "ep-media-chapter", `${format(chap.time)} ${chap.title}`);
         btn.type = "button";
-        btn.setAttribute("role", "listitem");
-        btn.textContent = `${format(chap.time)} ${chap.title}`;
-        btn.addEventListener("click", () => {
-          seekTo(chap.time, true);
-        });
+        btn.addEventListener("click", () => seekTo(chap.time, true));
         strip.append(btn);
         return { chap, btn };
       });
       controls.append(strip);
     }
 
-    // Optional responsive audio waveform/spectrum visualizer
     let waveCanvas = null, waveCtx = null, waveRaf = 0, audioCtx = null, analyser = null, freqBins = null;
-    const isAudio = media.tagName === "AUDIO";
-    if (isAudio && (media.dataset.epWaveform === "true" || skin === "studio" || skin === "tape") && typeof window.requestAnimationFrame === "function") {
+    if (media.tagName === "AUDIO" && (media.dataset.epWaveform === "true" || skin === "studio" || skin === "tape") && typeof window.requestAnimationFrame === "function") {
       waveCanvas = make("canvas", "ep-media-waveform");
       waveCanvas.setAttribute("aria-hidden", "true");
       waveCanvas.width = 320;
-      waveCanvas.height = 44;
+      waveCanvas.height = 36;
       controls.append(waveCanvas);
       try { waveCtx = waveCanvas.getContext?.("2d") || null; } catch { waveCtx = null; }
     }
 
     const status = make("span", "ep-media-status", "");
     status.setAttribute("role", "status");
-    controls.append(status);
-    const retry = button(labels.retry, "retry");
-    retry.classList.add("ep-media-retry"); retry.hidden = true;
-    controls.append(retry);
+    const retry = button(labels.retry, labels.retry);
+    retry.classList.add("ep-media-retry");
+    retry.hidden = true;
+    controls.append(status, retry);
 
     let pendingSeek = null;
     let isSeekingInput = false;
@@ -212,9 +249,7 @@
       if (!waveCtx || !waveCanvas) return;
       const w = waveCanvas.width, h = waveCanvas.height;
       waveCtx.clearRect(0, 0, w, h);
-      const bars = 40;
-      const gap = 3;
-      const barW = Math.max(2, (w - gap * (bars - 1)) / bars);
+      const bars = 48, gap = 3, barW = Math.max(2, (w - gap * (bars - 1)) / bars);
       const color = (window.getComputedStyle?.(controls)?.getPropertyValue("--ep-color-brand") || "").trim() || "#1352e2";
       const muted = (window.getComputedStyle?.(controls)?.getPropertyValue("--ep-color-border-strong") || "").trim() || "#99a3b0";
       const dur = Number.isFinite(media.duration) && media.duration > 0 ? media.duration : Number(media.dataset.epDuration) || 1;
@@ -222,20 +257,18 @@
       if (analyser && freqBins && playing) analyser.getByteFrequencyData(freqBins);
       const t = performance.now() * 0.004;
       for (let i = 0; i < bars; i++) {
-        let amp = 0.16 + 0.12 * Math.sin(i * 0.65);
+        let amp = 0.14 + 0.1 * Math.sin(i * 0.7);
         if (playing) {
           if (freqBins) amp = Math.max(0.12, freqBins[Math.min(freqBins.length - 1, Math.floor(i * freqBins.length / bars))] / 255);
-          else amp = 0.2 + 0.7 * Math.abs(Math.sin(t + i * 0.42) * Math.cos(t * 0.6 + i * 0.19));
+          else amp = 0.2 + 0.72 * Math.abs(Math.sin(t + i * 0.42) * Math.cos(t * 0.6 + i * 0.19));
         }
-        const bh = Math.max(4, amp * (h - 6));
+        const bh = Math.max(2, amp * (h - 4));
         waveCtx.fillStyle = (i / bars) <= prog ? color : muted;
         waveCtx.fillRect(i * (barW + gap), (h - bh) / 2, barW, bh);
       }
       if (playing && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
         waveRaf = requestAnimationFrame(() => drawWave(!media.paused && !media.ended));
-      } else {
-        waveRaf = 0;
-      }
+      } else waveRaf = 0;
     };
 
     const connectAnalyser = () => {
@@ -264,17 +297,16 @@
       seek.disabled = !known;
       seek.max = known ? String(duration) : "0";
       seek.value = known ? String(Math.min(position, duration)) : "0";
-      seek.style.setProperty("--ep-media-progress", `${known ? Math.min(100, Math.max(0, position / duration * 100)) : 0}%`);
       const playing = !media.paused && !media.ended;
       wrapper.toggleAttribute?.("data-ep-playing", playing);
-      setIcon(play, playing ? "pause" : "play");
+      play.textContent = playing ? labels.pause : labels.play;
       play.setAttribute("aria-label", playing ? labels.pause : labels.play);
       play.setAttribute("aria-pressed", String(playing));
       mute.setAttribute("aria-pressed", String(media.muted));
       mute.setAttribute("aria-label", media.muted ? labels.unmute : labels.mute);
-      setIcon(mute, media.muted ? "muted" : "volume");
+      mute.textContent = media.muted ? labels.mute : labels.volume;
       showSpeed();
-      repeat.setAttribute("aria-pressed", String(media.loop));
+      repeat.setAttribute("aria-checked", String(Boolean(media.loop)));
       volume.disabled = media.muted;
       volume.value = media.muted ? "0" : String(media.volume);
       if (chapterButtons.length) {
@@ -350,7 +382,6 @@
         void media.play().catch(() => { status.textContent = labels.failed; retry.hidden = false; });
       } else media.pause();
     });
-
     const selectTrack = (delta) => {
       const index = playlist.indexOf(media);
       const destination = playlist[index + delta];
@@ -367,8 +398,6 @@
       void media.play().catch(() => { status.textContent = labels.failed; retry.hidden = false; });
     });
 
-    // input updates live preview & pendingSeek (without eagerly fetching bytes during scrub);
-    // change triggers deferred media load when the user commits a seek before playing.
     seek.addEventListener("input", () => {
       if (seek.disabled) return;
       const destination = Number(seek.value);
@@ -401,67 +430,37 @@
     });
     captions.addEventListener("click", () => {
       if (!tracks.length) return;
-      activeTrackIndex = activeTrackIndex + 1 >= tracks.length ? -1 : activeTrackIndex + 1;
+      activeTrackIndex = activeTrackIndex >= tracks.length - 1 ? -1 : activeTrackIndex + 1;
       syncCaptions();
-      window.EdgePress?.announce?.(captions.getAttribute("aria-label"));
     });
     fullscreen.addEventListener("click", () => {
-      if (document.fullscreenElement) void document.exitFullscreen?.();
-      else void (wrapper.requestFullscreen?.() || media.requestFullscreen?.());
+      if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
+      else if (wrapper.requestFullscreen) void wrapper.requestFullscreen().catch(() => {});
+      else if (media.requestFullscreen) void media.requestFullscreen().catch(() => {});
     });
     pip.addEventListener("click", () => {
-      if (document.pictureInPictureElement) void document.exitPictureInPicture?.();
-      else void media.requestPictureInPicture?.();
+      if (document.pictureInPictureElement) void document.exitPictureInPicture?.().catch(() => {});
+      else void media.requestPictureInPicture?.().catch(() => {});
     });
 
-    // Keyboard shortcuts inside player container
-    wrapper.addEventListener?.("keydown", (event) => {
-      const tag = event.target?.tagName;
-      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
-      const key = event.key?.toLowerCase();
-      if (key === " " || key === "k") { event.preventDefault(); play.click(); }
-      else if (key === "m") { event.preventDefault(); mute.click(); }
-      else if (key === "f" && !fullscreen.hidden) { event.preventDefault(); fullscreen.click(); }
-      else if (key === "c" && !captions.hidden) { event.preventDefault(); captions.click(); }
-      else if (key === "arrowleft" || key === "j") {
-        event.preventDefault();
-        seekTo(Math.max(0, (media.currentTime || 0) - (key === "j" ? 10 : 5)));
-      } else if (key === "arrowright" || key === "l") {
-        event.preventDefault();
-        const dur = Number.isFinite(media.duration) && media.duration > 0 ? media.duration : Number(media.dataset.epDuration) || 0;
-        if (dur > 0) seekTo(Math.min(dur, (media.currentTime || 0) + (key === "l" ? 10 : 5)));
-      } else if (/^[0-9]$/.test(key)) {
-        const dur = Number.isFinite(media.duration) && media.duration > 0 ? media.duration : Number(media.dataset.epDuration) || 0;
-        if (dur > 0) { event.preventDefault(); seekTo((Number(key) / 10) * dur); }
-      }
-    });
-
-    const onMediaEvent = () => { applyPendingSeek(); sync(); };
-    const mediaEvents = ["loadedmetadata", "durationchange", "timeupdate", "seeked", "play", "pause", "ended", "volumechange", "ratechange", "error"];
-    for (const event of mediaEvents) {
-      media.addEventListener(event, event === "play" ? onPlay : event === "error" ? onError : onMediaEvent);
+    for (const event of ["loadedmetadata", "durationchange", "timeupdate", "pause", "ended", "volumechange", "ratechange"]) {
+      media.addEventListener(event, () => {
+        if (event === "loadedmetadata" || event === "durationchange") applyPendingSeek();
+        sync();
+      });
     }
-
-    wrapper.append(controls);
+    media.addEventListener("play", onPlay);
+    media.addEventListener("error", onError);
     media.controls = false;
     media.dataset.epMediaPlayerReady = "true";
+    wrapper.append(controls);
     syncCaptions();
     sync();
-
-    return () => {
-      if (waveRaf) cancelAnimationFrame(waveRaf);
-      if (audioCtx) { try { void audioCtx.close(); } catch {} audioCtx = null; }
-      for (const event of mediaEvents) {
-        media.removeEventListener(event, event === "play" ? onPlay : event === "error" ? onError : onMediaEvent);
-      }
-    };
   }
 
-  if (window.EdgePress?.register) {
-    window.EdgePress.register("media-player", "[data-ep-player]", mount);
-  } else {
-    const start = () => document.querySelectorAll("[data-ep-player]").forEach(mount);
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true }); else start();
-  }
-  Object.defineProperty(window, "EdgePressMedia", { configurable: true, value: Object.freeze({ format, mount }) });
+  const init = () => {
+    for (const el of document.querySelectorAll("[data-ep-player]")) mount(el);
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
+  else init();
 })();

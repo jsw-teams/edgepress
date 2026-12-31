@@ -53,8 +53,9 @@ test("Canvas emits a native appearance chooser and generates the TOC before JS r
     assert.match(article, /<script src="\/assets\/theme-init\.[a-f0-9]+\.js"><\/script>\s+<link rel="stylesheet"/);
     assert.doesNotMatch(article, /<script\b(?![^>]*(?:src=|type="application\/ld\+json"))[^>]*>/);
     for (const mode of ["system", "light", "dark"]) {
-      assert.ok(article.includes('name="ep-appearance" type="radio" value="' + mode + '"'));
+      assert.ok(article.includes('role="radio" data-ep-appearance="' + mode + '"'));
     }
+    assert.doesNotMatch(article, /<input[^>]+type="radio"/i);
 
     const manual = await readFile(join(outputDir, "manual", "index.html"), "utf8");
     assert.match(manual, /data-ep-toc/);

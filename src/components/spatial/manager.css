@@ -294,16 +294,11 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
 .ep-object3d__viewport {
   position: relative;
   overflow: visible;
-  block-size: var(--ep-object3d-height, 340px);
+  block-size: var(--ep-object3d-height, 360px);
   inline-size: 100%;
   border: 0;
-  border-radius: 1.4rem;
-  background: radial-gradient(
-    68% 68% at 50% 48%,
-    color-mix(in srgb, var(--ep-color-brand) 10%, var(--ep-color-surface)) 0%,
-    color-mix(in srgb, var(--ep-color-surface) 45%, transparent) 62%,
-    transparent 100%
-  );
+  border-radius: 0;
+  background: transparent;
   cursor: grab;
   touch-action: none;
   user-select: none;
@@ -342,106 +337,103 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
   opacity: 0;
 }
 
+/* Flush hairline architectural 3D controls — zero select dropdowns, zero pill buttons, zero native range inputs */
 .ep-object3d__hud {
   position: absolute;
-  inset-block-start: 0.65rem;
-  inset-inline-end: 0.65rem;
+  inset-block-start: 0.35rem;
+  inset-inline-end: 0;
   z-index: 6;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem;
-  max-inline-size: calc(100% - 1.3rem);
+  justify-content: flex-end;
+  gap: 0.25rem 0.9rem;
+  max-inline-size: 100%;
 }
-.ep-spatial-select {
-  appearance: auto;
-  min-block-size: 2rem;
-  padding: 0.22rem 0.6rem;
-  border: 1px solid var(--ep-color-border-strong);
-  border-radius: var(--ep-design-radius, 0.35rem);
-  background: color-mix(in srgb, var(--ep-color-surface) 92%, transparent);
-  backdrop-filter: blur(10px);
-  color: var(--ep-color-text);
-  font: 600 0.76rem/1.2 var(--ep-font-mono, ui-monospace, monospace);
+.ep-spatial-mat {
+  appearance: none;
+  padding: 0.2rem 0;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ep-color-muted);
+  font: 500 0.74rem/1.2 var(--ep-font-mono, ui-monospace, monospace);
+  letter-spacing: 0.04em;
   cursor: pointer;
+  transition: color 140ms ease, border-color 140ms ease;
+}
+.ep-spatial-mat:hover { color: var(--ep-color-text); }
+.ep-spatial-mat[aria-checked="true"] {
+  color: var(--ep-color-brand);
+  border-block-end-color: var(--ep-color-brand);
+  font-weight: 700;
 }
 
 .ep-object3d__controls {
   position: absolute;
-  inset-block-end: 0.65rem;
-  inset-inline: 0.65rem;
+  inset-block-end: 0;
+  inset-inline: 0;
   z-index: 6;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.35rem;
+  gap: 0.45rem 1.4rem;
+  padding-block-start: 0.55rem;
+  border-block-start: 1px solid color-mix(in srgb, var(--ep-color-border-strong) 72%, transparent);
   pointer-events: none;
 }
 .ep-object3d__controls > * { pointer-events: auto; }
+.ep-spatial-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.95rem;
+}
 
 .ep-object3d__readout {
-  position: absolute;
-  inset-block-end: 0.65rem;
-  inset-inline-start: 0.65rem;
-  z-index: 6;
-  font-size: 0.72rem;
-  font-family: var(--ep-font-mono, ui-monospace, monospace);
-  color: var(--ep-color-muted);
-  padding: 0.24rem 0.55rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--ep-color-surface) 78%, transparent);
-  backdrop-filter: blur(8px);
-  pointer-events: none;
+  display: none;
 }
 
 .ep-object3d__caption {
-  margin-block-start: 0.65rem;
-  text-align: center;
+  margin-block-start: 0.75rem;
+  text-align: start;
   font-size: var(--ep-text-sm);
   color: var(--ep-color-muted);
 }
 
-/* Shared Tactile Spatial Control Pills */
+/* Bare typographic architectural triggers — ZERO bordered rounded pill boxes */
 .ep-spatial-btn {
   appearance: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.3rem;
-  min-block-size: 2rem;
-  padding: 0.26rem 0.72rem;
-  font: inherit;
-  font-size: 0.78rem;
-  font-weight: 500;
-  line-height: 1;
-  color: var(--ep-color-text);
-  background: color-mix(in srgb, var(--ep-color-surface) 84%, transparent);
-  border: 1px solid color-mix(in srgb, var(--ep-color-border) 68%, transparent);
-  border-radius: 999px;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  min-block-size: 1.95rem;
+  padding: 0.15rem 0;
+  font: 500 0.76rem/1.2 var(--ep-font-mono, ui-monospace, monospace);
+  letter-spacing: 0.04em;
+  color: var(--ep-color-muted);
+  background: transparent;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  border-radius: 0;
   cursor: pointer;
-  transition: transform 150ms var(--ep-motion-ease), background 150ms ease, color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+  transition: color 140ms ease, border-color 140ms ease;
 }
 
 .ep-spatial-btn:hover {
-  border-color: var(--ep-color-brand);
-  color: var(--ep-color-brand);
-  transform: translateY(-1px);
-  box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--ep-color-brand) 38%, transparent);
-}
-
-.ep-spatial-btn:active {
-  transform: scale(0.95);
+  color: var(--ep-color-text);
+  border-block-end-color: color-mix(in srgb, var(--ep-color-brand) 45%, transparent);
 }
 
 .ep-spatial-btn[aria-pressed="true"],
 .ep-spatial-btn[aria-current="true"],
 .ep-spatial-btn.is-active {
-  background: var(--ep-color-brand);
-  color: var(--ep-color-on-brand);
-  border-color: var(--ep-color-brand);
-  box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--ep-color-brand) 52%, transparent);
+  background: transparent;
+  color: var(--ep-color-brand);
+  border-block-end-color: var(--ep-color-brand);
+  font-weight: 700;
 }
 
 body:has(.ep-host-chat.at-dock) .ep-listen:has(.ep-listen-panel[hidden]):not(:focus-within) { visibility: hidden; }
@@ -736,27 +728,59 @@ html[data-ep-nav-3d="true"] .ep-header .ep-depth-surface:is(:focus-visible,.is-t
   --ep-hover-tz: 30px;
   text-shadow: .05em .25em .8em color-mix(in srgb,var(--ep-color-brand) 36%,transparent);
 }
-/* Exploded-View, Camera Viewpoints, and 3D-Projected Hotspots */
+/* Exploded-View Hairline Track, Camera Viewpoints, and 3D-Projected Hotspots */
 .ep-spatial-views {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: .28rem;
+  gap: 0.35rem 1.05rem;
 }
 .ep-spatial-explode {
   display: inline-flex;
   align-items: center;
-  gap: .45rem;
-  padding: .22rem .6rem;
-  border: 1px solid var(--ep-color-border-strong);
-  border-radius: var(--ep-design-radius, .35rem);
-  background: color-mix(in srgb, var(--ep-color-surface) 90%, transparent);
-  color: var(--ep-color-text);
-  font: 600 .76rem/1 var(--ep-font-mono, monospace);
-}
-.ep-spatial-explode input[type="range"] {
-  inline-size: 5.5rem;
-  accent-color: var(--ep-color-brand);
+  gap: 0.7rem;
+  min-block-size: 1.95rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ep-color-muted);
+  font: 500 0.75rem/1 var(--ep-font-mono, ui-monospace, monospace);
   cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+.ep-spatial-explode__track {
+  position: relative;
+  display: block;
+  inline-size: 7.5rem;
+  block-size: 2px;
+  background: var(--ep-color-border-strong);
+}
+.ep-spatial-explode__fill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: var(--ep-explode-progress, 0%);
+  background: var(--ep-color-brand);
+}
+.ep-spatial-explode__thumb {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: var(--ep-explode-progress, 0%);
+  inline-size: 2px;
+  block-size: 12px;
+  background: var(--ep-color-brand);
+  transform: translate(-50%, -50%);
+  transition: block-size 120ms ease;
+}
+.ep-spatial-explode:hover .ep-spatial-explode__thumb,
+.ep-spatial-explode.is-dragging .ep-spatial-explode__thumb {
+  block-size: 16px;
+}
+.ep-spatial-explode:focus-visible,
+.ep-spatial-mat:focus-visible,
+.ep-spatial-btn:focus-visible {
+  outline: 2px solid var(--ep-color-focus);
+  outline-offset: 3px;
 }
 .ep-object3d__hotspots {
   position: absolute;

@@ -26,7 +26,7 @@
   trigger.setAttribute("aria-haspopup", "dialog");
   trigger.setAttribute("aria-controls", "ep-search");
   trigger.setAttribute("aria-keyshortcuts", "Control+K Meta+K");
-  trigger.append(icon("search"));
+  trigger.append(icon("search"), make("span", "ep-search-trigger-label", ui.title));
   const target = document.querySelector(".ep-header-actions");
   if (target?.hasAttribute("data-ep-header-tools")) target.prepend(trigger);
   else if (target) target.append(trigger);

@@ -1619,6 +1619,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const feedPresentation = String(config.homeFeed?.presentation || "list").toLowerCase();
     const feedGalleryMode = ["exhibition", "monograph", "atlas", "gallery", "plates", "kinetic-river", "editorial-lead", "typographic-atlas"].includes(feedPresentation);
     const feedShowKicker = config.homeFeed?.kicker !== false;
+    const feedShowHeading = config.homeFeed?.showHeading !== false;
     const feedLimit = Number.isInteger(config.homeFeed?.limit) && config.homeFeed.limit > 0 ? config.homeFeed.limit : 6;
     const feedCoverPool = Array.isArray(config.homeFeed?.coverPool) ? config.homeFeed.coverPool.filter((u) => typeof u === "string" && u.trim()) : [];
     const archivePresentation = String(config.archive?.presentation || "list").toLowerCase();
@@ -1713,6 +1714,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       feedGalleryMode,
       feedPresentation,
       feedShowKicker,
+      feedShowHeading,
       archiveGalleryMode,
       archivePresentation,
       archiveShowKicker,

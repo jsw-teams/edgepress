@@ -18,38 +18,39 @@
     if (text !== undefined) node.textContent = text;
     return node;
   };
-  const iconPaths = {
-    shield: '<path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/><path d="M9.5 12.2l1.8 1.8 3.6-3.8"/>',
-    lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
-    sliders: '<path d="M4 7h16M4 17h16M9 7a2 2 0 1 0 0 .01M15 17a2 2 0 1 0 0 .01"/>',
-    chart: '<path d="M5 19V11M12 19V6M19 19v-8"/>',
-    ads: '<path d="M4 11v2h3l5 4V7L7 11H4z"/><path d="M16 9.5a3.5 3.5 0 0 1 0 5"/>',
-    share: '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.3 10.9l7.4-4.3M8.3 13.1l7.4 4.3"/>',
-    check: '<path d="M5 12.5l4.2 4.2L19 7"/>',
-    x: '<path d="M6 6l12 12M18 6L6 18"/>',
-    settings: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.2M12 18.8V21M3 12h2.2M18.8 12H21M5.6 5.6l1.6 1.6M16.8 16.8l1.6 1.6M18.4 5.6l-1.6 1.6M7.2 16.8l-1.6 1.6"/>',
-    refresh: '<path d="M4 12a8 8 0 1 1 2.3 5.6"/><path d="M4 17v-5h5"/>',
-    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/>',
-    gauge: '<path d="M4.5 16a8 8 0 1 1 15 0"/><path d="M12 12l4-3"/>'
-  };
-  const makeIcon = (name) => {
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "ep-consent-svg");
-    svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("focusable", "false");
-    svg.innerHTML = iconPaths[name] || iconPaths.shield;
-    return svg;
-  };
-  const makeIconBtn = (className, iconName, labelText) => {
-    const btn = make("button", className);
+  const makeAction = (className, text, label = text) => {
+    const btn = make("button", className, text);
     btn.type = "button";
-    btn.setAttribute("aria-label", labelText);
-    btn.title = labelText;
-    btn.append(makeIcon(iconName));
+    btn.setAttribute("aria-label", label);
     return btn;
   };
-  const categoryIcon = { essential: "lock", preferences: "sliders", analytics: "chart", targetedAds: "ads", saleShare: "share" };
+  function makeSwitch(category, labelText) {
+    let checked = false;
+    const btn = make("button", "ep-consent-switch");
+    btn.type = "button";
+    btn.id = "ep-consent-" + category;
+    btn.dataset.category = category;
+    btn.setAttribute("role", "switch");
+    btn.setAttribute("aria-checked", "false");
+    btn.setAttribute("aria-label", labelText);
+    const rail = make("span", "ep-consent-switch__rail");
+    const knob = make("span", "ep-consent-switch__knob");
+    rail.append(knob);
+    btn.append(rail);
+    Object.defineProperty(btn, "checked", {
+      get: () => checked,
+      set: (value) => {
+        checked = Boolean(value);
+        btn.setAttribute("aria-checked", String(checked));
+      }
+    });
+    btn.addEventListener("click", () => {
+      if (btn.disabled) return;
+      btn.checked = !btn.checked;
+    });
+    return btn;
+  }
+
   function categoryFor(value) {
     const category = String(value || "preferences");
     if (category === "marketing") return "targetedAds";
@@ -98,17 +99,17 @@
   root.toggleAttribute("data-notice-only", Boolean(config.noticeOnly));
   banner.setAttribute("aria-labelledby", "ep-consent-banner-title");
   const bannerCopy = make("div", "ep-consent-banner-copy");
-  const bannerTitle = make("h2", "", shortLabel("Privacy", "隐私", "隱私"));
+  const bannerTitle = make("h2", "", shortLabel("Privacy & local storage", "隐私与本地存储", "隱私與本機儲存"));
   bannerTitle.id = "ep-consent-banner-title";
-  bannerCopy.append(makeIcon("shield"), bannerTitle);
+  bannerCopy.append(bannerTitle);
   const gpcCategories = new Set(["targetedAds", "saleShare"]);
   const hasGpc = navigator.globalPrivacyControl === true && disclosures.some((service) => gpcCategories.has(service.category));
   const bannerActions = make("div", "ep-consent-actions");
-  const bannerReject = makeIconBtn("ep-consent-icon-btn", "x", ui.rejectAll);
+  const bannerReject = makeAction("ep-consent-btn", shortLabel("Essential only", "仅必要", "僅必要"), ui.rejectAll);
   bannerReject.dataset.consentAction = "reject";
-  const bannerManage = makeIconBtn("ep-consent-icon-btn", "settings", ui.customize);
+  const bannerManage = makeAction("ep-consent-btn", shortLabel("Preferences", "设置", "設定"), ui.customize);
   bannerManage.dataset.consentAction = "customize";
-  const bannerAccept = makeIconBtn("ep-consent-icon-btn ep-consent-icon-btn--primary", "check", ui.acceptAll);
+  const bannerAccept = makeAction("ep-consent-btn ep-consent-btn--primary", shortLabel("Accept", "接受", "接受"), ui.acceptAll);
   bannerAccept.dataset.consentAction = "accept";
   bannerActions.append(bannerReject, bannerManage, bannerAccept);
   banner.append(bannerCopy, bannerActions);
@@ -123,28 +124,23 @@
   dialog.setAttribute("aria-modal", "true");
   dialog.setAttribute("aria-labelledby", "ep-consent-title");
   const heading = make("header", "ep-consent-heading");
-  const headingTitle = make("div", "ep-consent-heading-title");
-  const title = make("h2", "", shortLabel("Privacy", "隐私设置", "隱私設定"));
+  const title = make("h2", "", shortLabel("Privacy preferences", "隐私设置", "隱私設定"));
   title.id = "ep-consent-title";
   title.tabIndex = -1;
-  headingTitle.append(makeIcon("shield"), title);
-  const close = makeIconBtn("ep-consent-close", "x", ui.close);
+  const close = makeAction("ep-consent-close", shortLabel("Close", "关闭", "關閉"), ui.close);
   close.dataset.consentClose = "";
-  heading.append(headingTitle, close);
+  heading.append(title, close);
 
   const categories = make("div", "ep-consent-categories");
   const required = make("div", "ep-consent-category ep-consent-required");
   const requiredCopy = make("div", "ep-consent-category-copy");
-  requiredCopy.append(makeIcon("lock"), make("strong", "", ui.essential));
+  requiredCopy.append(make("strong", "", ui.essential));
   const requiredServices = disclosures.filter((service) => service.category === "essential");
-  const reqIcon = make("span", "ep-consent-required-badge");
-  reqIcon.setAttribute("aria-label", ui.alwaysOn);
-  reqIcon.title = ui.alwaysOn;
-  reqIcon.append(makeIcon("check"));
-  required.append(requiredCopy, reqIcon);
+  const reqBadge = make("span", "ep-consent-required-badge", ui.alwaysOn);
+  required.append(requiredCopy, reqBadge);
   categories.append(required);
 
-  const checkboxes = new Map();
+  const switches = new Map();
   const servicesByCategory = new Map(optionalCategories.map((category) => [category, disclosures.filter((service) => service.category === category)]));
   const configuredCategories = new Set(optionalCategories.filter((category) => servicesByCategory.get(category)?.length));
   for (const category of optionalCategories) {
@@ -152,32 +148,28 @@
     if (!configured.length) continue;
     const row = make("div", "ep-consent-category");
     const copy = make("div", "ep-consent-category-copy");
-    const catLabel = make("label", "ep-consent-category-label", ui[category]);
-    copy.append(makeIcon(categoryIcon[category] || "sliders"), catLabel);
-    const input = make("input", "ep-consent-toggle");
-    input.type = "checkbox";
-    input.dataset.category = category;
-    input.id = "ep-consent-" + category;
-    catLabel.htmlFor = input.id;
+    const catLabel = make("span", "ep-consent-category-label", ui[category]);
+    copy.append(catLabel);
+    const toggle = makeSwitch(category, ui[category]);
     if (navigator.globalPrivacyControl === true && forcedOffByGpc.has(category)) {
-      input.checked = false;
-      input.disabled = true;
+      toggle.checked = false;
+      toggle.disabled = true;
     }
-    row.append(copy, input);
+    row.append(copy, toggle);
     categories.append(row);
-    checkboxes.set(category, input);
+    switches.set(category, toggle);
   }
 
   const saveStatus = make("p", "ep-consent-save-status");
   saveStatus.setAttribute("role", "status");
   saveStatus.hidden = true;
   const panelActions = make("footer", "ep-consent-actions ep-consent-panel-actions");
-  const reject = makeIconBtn("ep-consent-icon-btn", "x", ui.rejectAll);
+  const reject = makeAction("ep-consent-btn", shortLabel("Essential only", "仅必要", "僅必要"), ui.rejectAll);
   reject.dataset.consentAction = "reject";
-  const save = makeIconBtn("ep-consent-icon-btn ep-consent-icon-btn--primary", "check", ui.save);
-  save.dataset.consentAction = "save";
-  const accept = makeIconBtn("ep-consent-icon-btn", "shield", ui.acceptAll);
+  const accept = makeAction("ep-consent-btn", shortLabel("Accept all", "全部接受", "全部接受"), ui.acceptAll);
   accept.dataset.consentAction = "accept";
+  const save = makeAction("ep-consent-btn ep-consent-btn--primary", shortLabel("Save", "保存", "儲存"), ui.save);
+  save.dataset.consentAction = "save";
   if (config.noticeOnly) {
     bannerActions.replaceChildren(bannerManage, bannerAccept);
     panelActions.append(save);
@@ -188,19 +180,18 @@
   const panelBody = make("div", "ep-consent-content");
   panelBody.append(categories);
   const values = new Map();
-  const settingIcons = { "site-settings": "globe", "data-saver": "gauge", "edgepress-consent-storage": "shield" };
   if (config.noticeOnly) {
     categories.replaceChildren();
     for (const service of requiredServices) {
       const row = make("div", "ep-setting-row");
       const nameWrap = make("span", "ep-setting-name");
-      nameWrap.append(makeIcon(settingIcons[service.id] || "lock"), make("strong", "", service.title));
+      nameWrap.append(make("strong", "", service.title));
       const value = make("span", "ep-setting-value");
       values.set(service.id, value);
       row.append(nameWrap, value);
       categories.append(row);
     }
-    const reset = makeIconBtn("ep-consent-icon-btn ep-settings-reset", "refresh", shortLabel("Reset", "重置", "重設"));
+    const reset = makeAction("ep-consent-btn ep-settings-reset", shortLabel("Reset local data", "清除本地偏好", "清除本機偏好"));
     reset.addEventListener("click", () => {
       try {
         for (const key of ["ep-theme-mode", "ep-font-scale", "ep-language-choice", "edgepress-data-saver:" + config.siteId, storageKey]) localStorage.removeItem(key);
@@ -242,9 +233,8 @@
   for (const duplicate of existingPrivacyButtons) duplicate.remove();
   privacyButton.classList.add("ep-consent-manage");
   const manageLabel = shortLabel("Privacy settings", "隐私设置", "隱私設定");
-  privacyButton.replaceChildren(makeIcon("shield"));
+  privacyButton.textContent = manageLabel;
   privacyButton.setAttribute("aria-label", manageLabel);
-  privacyButton.title = manageLabel;
   privacyButton.dataset.consentOpen = "";
   privacyButton.setAttribute("aria-haspopup", "dialog");
   privacyButton.setAttribute("aria-controls", dialog.id);
@@ -266,15 +256,14 @@
   if (config.showOptOut && navigator.globalPrivacyControl === true) {
     try { localStorage.setItem(optOutKey, "1"); } catch {}
   }
-  const optOut = makeIconBtn("ep-consent-manage ep-consent-opt-out", "share", ui.optOutLabel || shortLabel("Opt out", "拒绝共享", "拒絕共享"));
+  const optOut = makeAction("ep-consent-manage ep-consent-opt-out", ui.optOutLabel || shortLabel("Do not share", "拒绝共享", "拒絕共享"));
   function reflectOptOut() {
     if (!gpcActive) return;
-    optOut.setAttribute("aria-label", ui.optOutSaved || shortLabel("Opted out", "已关闭共享", "已關閉共享"));
-    optOut.title = optOut.getAttribute("aria-label");
+    optOut.textContent = ui.optOutSaved || shortLabel("Opted out", "已关闭共享", "已關閉共享");
     optOut.disabled = true;
     for (const category of forcedOffByGpc) {
-      const input = checkboxes.get(category);
-      if (input) { input.checked = false; input.disabled = true; }
+      const toggle = switches.get(category);
+      if (toggle) { toggle.checked = false; toggle.disabled = true; }
     }
   }
   if (config.showOptOut) {
@@ -288,6 +277,7 @@
       persist(decisionMade || config.noticeOnly ? "saved" : "unanswered");
     });
   }
+
   const emptyCategories = () => Object.fromEntries(optionalCategories.map((category) => [category, false]));
   const allConfiguredCategories = () => ({ ...emptyCategories(), ...Object.fromEntries([...configuredCategories].map((category) => [category, true])) });
   let record = null;
@@ -305,7 +295,7 @@
     }
   }
   function syncInputs() {
-    for (const [category, input] of checkboxes) input.checked = !input.disabled && choice[category];
+    for (const [category, toggle] of switches) toggle.checked = !toggle.disabled && choice[category];
   }
   syncInputs();
 
@@ -409,7 +399,7 @@
     try { localStorage.setItem(storageKey, JSON.stringify(record)); } catch {}
   }
   function focusables() {
-    return [...dialog.querySelectorAll("button:not([disabled]), input:not([disabled])")].filter((node) => !node.closest("[hidden]"));
+    return [...dialog.querySelectorAll("button:not([disabled])")].filter((node) => !node.closest("[hidden]"));
   }
   function openPanel(event) {
     if (!layer.hidden) return;
@@ -448,7 +438,7 @@
     persist("saved");
   }
   function saveChoice() {
-    for (const [category, input] of checkboxes) if (!input.disabled) choice[category] = input.checked;
+    for (const [category, toggle] of switches) if (!toggle.disabled) choice[category] = toggle.checked;
     persist("saved");
   }
   banner.addEventListener("click", (event) => {
@@ -464,6 +454,7 @@
     else if (action === "save") saveChoice();
     else if (event.target.closest("[data-consent-close]")) closePanel();
   });
+  backdrop.addEventListener("click", closePanel);
   document.addEventListener("click", (event) => {
     const trigger = event.target.closest?.("[data-privacy-settings], [data-consent-open]");
     if (!trigger || trigger.matches(":disabled")) return;
@@ -500,11 +491,9 @@
   syncAppearance();
   window.addEventListener("edgepress:consentchange", syncAppearance);
   window.EdgePressConsent = {
-    canRememberAppearance,
     open: () => openPanel({ currentTarget: privacyButton }),
-    getConsent: effectiveCategories,
-    getRecord: () => record ? JSON.parse(JSON.stringify(record)) : null,
-    reject: rejectAll,
-    accept: acceptAll
+    close: closePanel,
+    canRememberAppearance,
+    getState: () => ({ decision: decisionMade ? "saved" : "unanswered", categories: effectiveCategories() })
   };
 })();
