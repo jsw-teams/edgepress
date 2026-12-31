@@ -16,7 +16,7 @@ const SPATIAL_MESSAGES = {
     dataSaverPaused: "3D animation paused in data-saver mode",
     reducedMotionPaused: "3D motion reduced per system preference",
     cubeFace: "Face",
-    materials: { metallic: "Metal", glass: "Glass", hologram: "Holo", clay: "Clay", toon: "Toon", "neon-wire": "Wire" }
+    materials: { metallic: "Metal", glass: "Glass", "jade-sss": "Jade", ceramic: "Ceramic", hologram: "Holo", clay: "Clay", toon: "Toon", "neon-wire": "Wire" }
   },
   "zh-CN": {
     dragToOrbit: "拖动或使用方向键旋转 3D 视图",
@@ -32,7 +32,7 @@ const SPATIAL_MESSAGES = {
     dataSaverPaused: "省流模式下已暂停 3D 动画",
     reducedMotionPaused: "已按系统设置减弱 3D 动效",
     cubeFace: "面",
-    materials: { metallic: "金属", glass: "玻璃", hologram: "全息", clay: "黏土", toon: "卡通", "neon-wire": "线框" }
+    materials: { metallic: "金属", glass: "玻璃", "jade-sss": "玉石", ceramic: "白瓷", hologram: "全息", clay: "黏土", toon: "卡通", "neon-wire": "线框" }
   },
   "zh-TW": {
     dragToOrbit: "拖曳或使用方向鍵旋轉 3D 檢視",
@@ -48,7 +48,7 @@ const SPATIAL_MESSAGES = {
     dataSaverPaused: "省流模式下已暫停 3D 動畫",
     reducedMotionPaused: "已依系統設定減弱 3D 動效",
     cubeFace: "面",
-    materials: { metallic: "金屬", glass: "玻璃", hologram: "全息", clay: "黏土", toon: "卡通", "neon-wire": "線框" }
+    materials: { metallic: "金屬", glass: "玻璃", "jade-sss": "玉石", ceramic: "白瓷", hologram: "全息", clay: "黏土", toon: "卡通", "neon-wire": "線框" }
   },
   ja: {
     dragToOrbit: "ドラッグまたは矢印キーで 3D 視点を回転",
@@ -64,7 +64,7 @@ const SPATIAL_MESSAGES = {
     dataSaverPaused: "データ節約モードのため 3D アニメーションを停止中",
     reducedMotionPaused: "システム設定により 3D モーションを抑制中",
     cubeFace: "面",
-    materials: { metallic: "金属", glass: "ガラス", hologram: "ホロ", clay: "クレイ", toon: "トゥーン", "neon-wire": "線画" }
+    materials: { metallic: "金属", glass: "ガラス", "jade-sss": "翡翠", ceramic: "白磁", hologram: "ホロ", clay: "クレイ", toon: "トゥーン", "neon-wire": "線画" }
   }
 };
 

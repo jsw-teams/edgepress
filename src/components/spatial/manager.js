@@ -3239,7 +3239,7 @@
     Primitives, Mesh, Group, Geometry, Scene, Material, Light, Vec3, VerletRibbon, curlNoise3, registerScene, registerLighting,
     hydrate: hydrateAll, use(plugin) { plugin(EdgePress3D); return EdgePress3D; }
   } : {
-    version: "2026.12.59",
+    version: "2026.12.60",
     rendererType: "software-2d-css3d",
     config: CONFIG,
     Vec3,
