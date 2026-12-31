@@ -14,10 +14,14 @@
     groups.get(root).elements.push(element);
   }
 
-  function restore(group) {
+  function restore(group, { deferPlayerMedia = false } = {}) {
     const { root, elements } = group;
-    if (group.loaded) return;
-    group.loaded = true;
+    const isManagedPlayer = deferPlayerMedia
+      && root.matches("video, audio")
+      && root.dataset.epPlayer === "true"
+      && !["native", "none"].includes(root.dataset.epPlayerMode);
+    if (group.loaded && !isManagedPlayer) return;
+    if (!isManagedPlayer) group.loaded = true;
     const image = root.matches("picture") ? root.querySelector("img") : root.matches("img") ? root : null;
     if (image && !group.watching) {
       group.watching = true;
@@ -39,13 +43,14 @@
         if (group.placeholder) group.placeholder.hidden = true;
       });
     }
+    const targetAttrs = isManagedPlayer ? [["poster", "epMediaPoster"]] : attributes;
     for (const element of elements) {
-      for (const [attribute, name] of attributes) {
+      for (const [attribute, name] of targetAttrs) {
         if (element.dataset[name] && !element.hasAttribute(attribute)) element.setAttribute(attribute, element.dataset[name]);
       }
-      element.dataset.epMediaLoaded = "";
+      if (!isManagedPlayer) element.dataset.epMediaLoaded = "";
     }
-    root.dataset.epMediaLoaded = "";
+    if (!isManagedPlayer) root.dataset.epMediaLoaded = "";
     if (group.placeholder) group.placeholder.hidden = true;
   }
 
@@ -78,7 +83,7 @@
 
   function apply(mode) {
     if (mode === "normal") {
-      for (const group of groups.values()) restore(group);
+      for (const group of groups.values()) restore(group, { deferPlayerMedia: true });
       document.querySelector("[data-ep-full-version]")?.remove();
       return;
     }

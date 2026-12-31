@@ -2741,7 +2741,7 @@
     viewButtons.forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.stopPropagation();
-        const idx = Number(btn.dataset.ep3dView);
+        const idx = Number(btn.getAttribute("data-ep-3d-view"));
         const view = viewPresets[idx];
         if (!view) return;
         controls.autoRotate = false;
@@ -3138,7 +3138,7 @@
     Primitives, Mesh, Group, Geometry, Scene, Material, Light, Vec3, VerletRibbon, curlNoise3, registerScene, registerLighting,
     hydrate: hydrateAll, use(plugin) { plugin(EdgePress3D); return EdgePress3D; }
   } : {
-    version: "2026.12.51",
+    version: "2026.12.56",
     rendererType: "software-2d-css3d",
     config: CONFIG,
     Vec3,

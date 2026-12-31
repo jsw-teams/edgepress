@@ -120,3 +120,40 @@ test("GLB disassembly setExplode shifts multi-part models radially and restores 
   const restored = model.meshes[0].geometry.vertices[0].slice();
   restored.forEach((v, i) => assert.ok(Math.abs(v - rest[i]) < 1e-5));
 });
+
+test("Spatial view buttons use getAttribute('data-ep-3d-view') and data-saver keeps managed players deferred on normal load", async () => {
+  const spatialSrc = await readFile(new URL("../src/components/spatial/manager.js", import.meta.url), "utf8");
+  assert.doesNotMatch(spatialSrc, /dataset\.ep3dView/);
+  assert.match(spatialSrc, /getAttribute\("data-ep-3d-view"\)/);
+
+  const saverSrc = await readFile(new URL("../src/components/data-saver/manager.js", import.meta.url), "utf8");
+  const attrs = new Map();
+  const sourceAttrs = new Map();
+  const video = {
+    dataset: { epPlayer: "true", epPlayerMode: "custom", epMediaPoster: "/poster.jpg" },
+    matches: (sel) => sel.includes("video"),
+    closest: () => video,
+    hasAttribute: (k) => attrs.has(k),
+    setAttribute: (k, v) => attrs.set(k, v),
+    removeAttribute: (k) => attrs.delete(k)
+  };
+  const source = {
+    dataset: { epMediaSrc: "/clip.mp4" },
+    matches: () => false,
+    closest: () => video,
+    hasAttribute: (k) => sourceAttrs.has(k),
+    setAttribute: (k, v) => sourceAttrs.set(k, v),
+    removeAttribute: (k) => sourceAttrs.delete(k)
+  };
+  const meta = { content: Buffer.from(JSON.stringify({ mediaDeferred: "Deferred", dataSaverManualLoad: "Load", loadFullVersion: "Full", mediaFailed: "Fail", mediaRetry: "Retry" })).toString("base64") };
+  const document = {
+    readyState: "complete",
+    querySelector: (sel) => sel.includes("ep-data-saver-config") ? meta : null,
+    querySelectorAll: () => [video, source]
+  };
+  const window = { EdgePressLoading: { ready: Promise.resolve("normal") }, addEventListener() {} };
+  runInNewContext(saverSrc, { document, window, atob: (s) => Buffer.from(s, "base64").toString("binary"), TextDecoder, Uint8Array });
+  await window.EdgePressLoading.ready;
+  assert.equal(attrs.get("poster"), "/poster.jpg", "poster restores eagerly in normal mode");
+  assert.equal(sourceAttrs.has("src"), false, "managed video source stays deferred until user interaction");
+});
