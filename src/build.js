@@ -1152,6 +1152,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     i18n: config.i18n,
     navigation: config.navigation,
     homeFeed: config.homeFeed,
+    archive: config.archive,
     categoryPages: config.build?.categoryPages,
     blogExports: config.build?.blogExports,
   }));
@@ -1224,18 +1225,34 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         .replace(/([`*_{}\[\]])/g, "\\$1")
         .trim();
       const markdownUrl = (value) => String(value || "").replace(/[()\s]/g, (character) => encodeURIComponent(character));
-      const entries = categoryPosts.map((post) => {
-        if (typeof post.url !== "string" || !post.url.startsWith("/") || post.url.startsWith("//") || /[\\\r\n\0\s<>]/.test(post.url)) {
-          throw new Error(`Invalid internal URL in category ${data.category}: ${post.url}`);
-        }
-        const title = markdownText(post.title);
-        const date = markdownText(post.date);
-        const summary = markdownText(post.summary || post.description);
-        return `- **[${title}](${markdownUrl(post.url)})**${date ? `（${date}）` : ""}${summary ? `：${summary}` : ""}`;
-      });
-      if (!entries.length) entries.push(`- ${String(categoryPageOptions.emptyMessage || "这个分类暂时没有已发布的文章。")}`);
       const archiveLink = String(categoryPageOptions.archiveLink || "[查看文章归档](/archives/)");
-      body = `${prefix}\n\n${opener}\n${heading}\n\n${entries.join("\n")}\n{% /collection %}\n\n${archiveLink}`;
+      const galleryMode = ["gallery", "exhibition", "monograph", "atlas", "plates"].includes(String(categoryPageOptions.presentation || "").toLowerCase());
+      if (galleryMode) {
+        const pool = Array.isArray(categoryPageOptions.coverPool) ? categoryPageOptions.coverPool.filter((u) => typeof u === "string" && u.trim()) : [];
+        const plates = categoryPosts.map((post, idx) => {
+          if (typeof post.url !== "string" || !post.url.startsWith("/") || post.url.startsWith("//") || /[\\\r\n\0\s<>]/.test(post.url)) {
+            throw new Error(`Invalid internal URL in category ${data.category}: ${post.url}`);
+          }
+          const title = markdownText(post.title);
+          const cover = post.cover || post.image || (pool.length ? pool[idx % pool.length] : "");
+          const img = cover ? `![](${markdownUrl(cover)})\n\n` : "";
+          return `{% section class="ep-exhibit ep-exhibit--category" %}\n${img}### [${title}](${markdownUrl(post.url)})\n{% /section %}`;
+        });
+        const inner = plates.length ? plates.join("\n\n") : String(categoryPageOptions.emptyMessage || "暂无文章");
+        body = `${prefix}\n\n${heading}\n\n{% section class="ep-exhibition ep-exhibition--gallery" %}\n${inner}\n{% /section %}\n\n${archiveLink}`;
+      } else {
+        const entries = categoryPosts.map((post) => {
+          if (typeof post.url !== "string" || !post.url.startsWith("/") || post.url.startsWith("//") || /[\\\r\n\0\s<>]/.test(post.url)) {
+            throw new Error(`Invalid internal URL in category ${data.category}: ${post.url}`);
+          }
+          const title = markdownText(post.title);
+          const date = markdownText(post.date);
+          const summary = markdownText(post.summary || post.description);
+          return `- **[${title}](${markdownUrl(post.url)})**${date ? `（${date}）` : ""}${summary ? `：${summary}` : ""}`;
+        });
+        if (!entries.length) entries.push(`- ${String(categoryPageOptions.emptyMessage || "这个分类暂时没有已发布的文章。")}`);
+        body = `${prefix}\n\n${opener}\n${heading}\n\n${entries.join("\n")}\n{% /collection %}\n\n${archiveLink}`;
+      }
     }
     const cacheLanguage = String(data.lang || config.site.language || "en");
     const hash = sha256(`${engineStamp}\0${theme.stamp}\0${siteComponents.stamp}\0${dataDigest}\0${renderConfigDigest}\0${kind}\0${cacheLanguage}\0${isConfiguredCategoryPage ? docIndexDigest : ""}\0${config.build?.minifyCss !== false}\0${raw}`);
@@ -1598,7 +1615,24 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       .map((post) => ({ ...post, categoryLabel: categoryLabelFor(post.category, projectTitles, config.homeFeed?.labels, language, config.homeFeed?.hiddenCategories) }));
     const localPages = regularPages.filter((page) => page.lang === language);
     const homeFeedEnabled = config.homeFeed?.enabled !== false;
-    const recentPostGroups = pageData.homepage && homeFeedEnabled
+    const feedPresentation = String(config.homeFeed?.presentation || "list").toLowerCase();
+    const feedGalleryMode = ["exhibition", "monograph", "atlas", "gallery", "plates"].includes(feedPresentation);
+    const feedShowKicker = config.homeFeed?.kicker !== false;
+    const feedLimit = Number.isInteger(config.homeFeed?.limit) && config.homeFeed.limit > 0 ? config.homeFeed.limit : 6;
+    const feedCoverPool = Array.isArray(config.homeFeed?.coverPool) ? config.homeFeed.coverPool.filter((u) => typeof u === "string" && u.trim()) : [];
+    const archivePresentation = String(config.archive?.presentation || "list").toLowerCase();
+    const archiveGalleryMode = ["exhibition", "monograph", "atlas", "gallery", "plates"].includes(archivePresentation);
+    const archiveShowKicker = config.archive?.kicker !== false;
+    const archiveCoverPool = Array.isArray(config.archive?.coverPool)
+      ? config.archive.coverPool.filter((u) => typeof u === "string" && u.trim())
+      : feedCoverPool;
+    const withCovers = (list, pool) => list.map((post, idx) => ({
+      ...post,
+      displayCover: post.cover || post.image || (pool.length ? pool[idx % pool.length] : "")
+    }));
+    const localPostsWithCovers = withCovers(localPosts, archiveCoverPool);
+    const recentPosts = !homeFeedEnabled ? [] : withCovers(localPosts.slice(0, feedLimit), feedCoverPool);
+    const recentPostGroups = pageData.homepage && homeFeedEnabled && !feedGalleryMode
       ? buildRecentPostGroups(localPosts, config.homeFeed, language, localizedSiteData.projects)
       : [];
     const languageHasRss = language === defaultLanguage || (/^[A-Za-z0-9-]{1,64}$/.test(language) && outputLanguages.includes(language));
@@ -1671,10 +1705,17 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         hreflangHtml
       },
       templateSlots,
-      posts: localPosts,
-      recentPosts: !homeFeedEnabled || recentPostGroups.length ? [] : localPosts.slice(0, 6),
+      posts: localPostsWithCovers,
+      recentPosts: recentPostGroups.length ? [] : recentPosts,
       showCanvasRecentFeed: homeFeedEnabled && !(config.homeFeed == null && pageData.hasCompletePostIndex),
-      recentPostGroups
+      recentPostGroups,
+      feedGalleryMode,
+      feedPresentation,
+      feedShowKicker,
+      archiveGalleryMode,
+      archivePresentation,
+      archiveShowKicker,
+      showPostKicker: config.site?.postKicker !== false
     });
     const designAttributes = [
       ["design", pageDesign.preset], ["design-composition", pageDesign.composition], ["design-surface", pageDesign.surface],

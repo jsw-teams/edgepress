@@ -21,10 +21,30 @@
           {{/if}}
         </section>
       {{#if showCanvasRecentFeed}}
+      {{#if feedGalleryMode}}
+      {{#if recentPosts}}
+      <section class="ep-home-feed ep-home-feed--{{feedPresentation}}" aria-labelledby="latest-heading">
+        <header class="ep-section-heading ep-section-heading--gallery">
+          {{#if feedShowKicker}}<p class="ep-section-kicker">{{site.title}}</p>{{/if}}
+          <h2 id="latest-heading">{{site.homeFeedHeading}}</h2>
+        </header>
+        <div class="ep-exhibition ep-exhibition--{{feedPresentation}}">
+          {{#each recentPosts}}
+          <article class="ep-exhibit">
+            <a class="ep-exhibit-link" href="{{url}}">
+              {{#if displayCover}}<figure class="ep-exhibit-media"><img src="{{displayCover}}" alt="" loading="lazy" decoding="async"></figure>{{/if}}
+              <h3 class="ep-exhibit-title">{{title}}</h3>
+            </a>
+          </article>
+          {{/each}}
+        </div>
+      </section>
+      {{/if}}
+      {{else}}
       {{#if recentPostGroups}}
       <section class="ep-home-feed" aria-labelledby="latest-heading">
         <header class="ep-section-heading">
-          <p class="ep-section-kicker">{{site.title}}</p>
+          {{#if feedShowKicker}}<p class="ep-section-kicker">{{site.title}}</p>{{/if}}
           <h2 id="latest-heading">{{site.homeFeedHeading}}</h2>
         </header>
         <div class="ep-home-feed-groups">
@@ -44,7 +64,7 @@
       {{#if recentPosts}}
       <section class="ep-home-feed" aria-labelledby="latest-heading">
         <header class="ep-section-heading">
-          <p class="ep-section-kicker">{{site.title}}</p>
+          {{#if feedShowKicker}}<p class="ep-section-kicker">{{site.title}}</p>{{/if}}
           <h2 id="latest-heading">{{site.homeFeedHeading}}</h2>
         </header>
         <div class="ep-post-list" role="list">
@@ -53,6 +73,7 @@
           {{/each}}
         </div>
       </section>
+      {{/if}}
       {{/if}}
       {{/if}}
       {{/if}}

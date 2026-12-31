@@ -7,7 +7,21 @@
   {{> header}}
   <main class="ep-main" id="main-content">
     <div class="ep-container">
-      <header class="ep-page-header"><div><p class="ep-page-kicker">{{site.ui.archive}}</p><h1>{{page.heading}}</h1><p>{{site.ui.archiveCountPrefix}} {{site.postCount}} {{site.ui.archiveCountSuffix}}</p>{{#if page.description}}<p>{{page.description}}</p>{{/if}}</div></header>
+      {{#if archiveGalleryMode}}
+      <header class="ep-page-header ep-page-header--minimal"><div><h1>{{page.heading}}</h1></div></header>
+      {{#if page.html}}<article class="ep-prose ep-archive-intro">{{{page.html}}}</article>{{/if}}
+      <section class="ep-exhibition ep-exhibition--{{archivePresentation}}" aria-label="{{site.ui.archive}}">
+        {{#each posts}}
+        <article class="ep-exhibit">
+          <a class="ep-exhibit-link" href="{{url}}">
+            {{#if displayCover}}<figure class="ep-exhibit-media"><img src="{{displayCover}}" alt="" loading="lazy" decoding="async"></figure>{{/if}}
+            <h2 class="ep-exhibit-title">{{title}}</h2>
+          </a>
+        </article>
+        {{/each}}
+      </section>
+      {{else}}
+      <header class="ep-page-header"><div>{{#if archiveShowKicker}}<p class="ep-page-kicker">{{site.ui.archive}}</p>{{/if}}<h1>{{page.heading}}</h1><p>{{site.ui.archiveCountPrefix}} {{site.postCount}} {{site.ui.archiveCountSuffix}}</p>{{#if page.description}}<p>{{page.description}}</p>{{/if}}</div></header>
       {{#if page.html}}<article class="ep-prose ep-archive-intro">{{{page.html}}}</article>{{/if}}
       <section class="ep-post-list" aria-label="{{site.ui.archive}}">
         {{#each posts}}
@@ -17,6 +31,7 @@
         </article>
         {{/each}}
       </section>
+      {{/if}}
     </div>
   </main>
   {{> footer}}

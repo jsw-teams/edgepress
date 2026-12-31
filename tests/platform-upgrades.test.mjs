@@ -157,3 +157,45 @@ test("Spatial view buttons use getAttribute('data-ep-3d-view') and data-saver ke
   assert.equal(attrs.get("poster"), "/poster.jpg", "poster restores eagerly in normal mode");
   assert.equal(sourceAttrs.has("src"), false, "managed video source stays deferred until user interaction");
 });
+
+test("Exhibition homeFeed, archive, and gallery categoryPages emit frameless visual plates without lists, badges, or kickers", async () => {
+  const { mkdtemp, mkdir, writeFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { buildSite } = await import("../src/build.js");
+  const dir = await mkdtemp(join(tmpdir(), "ep-exhibition-"));
+  try {
+    await mkdir(join(dir, "content/posts"), { recursive: true });
+    await mkdir(join(dir, "content/pages/home"), { recursive: true });
+    await mkdir(join(dir, "content/pages/categories/notes"), { recursive: true });
+    await writeFile(join(dir, "content/pages/home/en.md"), "---\ntitle: Gallery\nlang: en\nhomepage: true\n---\n\n# Studio\n\nQuiet image first architecture\n");
+    await writeFile(join(dir, "content/pages/categories/notes/en.md"), "---\ntitle: Notes\nlang: en\ncategory: notes\nurl: /categories/notes/\n---\n\n## Articles\n");
+    await writeFile(join(dir, "content/posts/first.md"), "---\ntitle: First Plate\ndate: 2026-12-30\nlang: en\ncategory: notes\n---\n\nBody text.\n");
+    await buildSite({
+      site: { title: "Gallery", language: "en", url: "https://gallery.example", postKicker: false },
+      theme: { name: "canvas" },
+      homeFeed: { presentation: "exhibition", kicker: false, coverPool: ["/gallery/plate-1.webp"] },
+      archive: { presentation: "monograph", kicker: false, coverPool: ["/gallery/plate-1.webp"] },
+      build: {
+        contentDir: "content",
+        pagesDir: "content/pages",
+        outputDir: "dist",
+        categoryPages: { directory: "categories", heading: "## Articles", presentation: "gallery", coverPool: ["/gallery/plate-1.webp"] }
+      },
+      components: { search: false, consent: false, toc: false, dataSaver: false }
+    }, dir);
+    const home = await readFile(join(dir, "dist/index.html"), "utf8");
+    const archive = await readFile(join(dir, "dist/archives/index.html"), "utf8");
+    const cat = await readFile(join(dir, "dist/categories/notes/index.html"), "utf8");
+    for (const html of [home, archive, cat]) {
+      assert.doesNotMatch(html, /role="list"/);
+      assert.doesNotMatch(html, /<ul\b|<ol\b|<table\b/i);
+      assert.doesNotMatch(html, /ep-section-kicker|ep-page-kicker|ep-badge/);
+      assert.match(html, /\/gallery\/plate-1\.webp/);
+    }
+    assert.match(home, /ep-exhibition--exhibition/);
+    assert.match(archive, /ep-exhibition--monograph/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
