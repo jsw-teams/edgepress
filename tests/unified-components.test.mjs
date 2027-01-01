@@ -26,14 +26,15 @@ test("createBuiltInComponents unifies all 13 core capabilities as first-class co
       sponsor: { enabled: true, autoPost: true, channels: [{ label: "GitHub", url: "https://github.com/sponsors/demo" }] },
       accessibility: { enabled: true },
       code: { enabled: true, previewLines: 12 },
-      languageSelector: { enabled: true, autoDetect: true }
+      languageSelector: { enabled: true, autoDetect: true },
+      postNavigation: { enabled: true }
     }
   });
 
   for (const name of [
     "music", "media", "docViewer", "imageViewer", "search",
     "sitemap", "robots", "consent", "toc", "sponsor",
-    "accessibility", "code", "languageSelector", "dataSaver"
+    "accessibility", "code", "languageSelector", "postNavigation", "dataSaver"
   ]) {
     assert.ok(builtIns[name], `built-in component "${name}" must be registered`);
     assert.equal(builtIns[name].enabled, true, `built-in component "${name}" should be enabled`);
@@ -59,6 +60,17 @@ test("unified components render tags on demand, support theme.dataSaver, and emi
       "# Unified Home",
       "",
       "Overview text."
+    ].join("\n"), "utf8");
+
+    await writeFile(join(root, "content/posts/second.md"), [
+      "---",
+      "title: Second Article",
+      "date: 2026-12-20",
+      "lang: en",
+      "url: /second/",
+      "---",
+      "",
+      "Follow-up post."
     ].join("\n"), "utf8");
 
     await writeFile(join(root, "content/posts/showcase.md"), [
@@ -112,7 +124,8 @@ test("unified components render tags on demand, support theme.dataSaver, and emi
         code: { enabled: true, previewLines: 14 },
         docViewer: { enabled: true },
         imageViewer: { enabled: true },
-        video: { enabled: true }
+        video: { enabled: true },
+        postNavigation: { enabled: true }
       },
       build: {
         contentDir: "content",
@@ -136,6 +149,8 @@ test("unified components render tags on demand, support theme.dataSaver, and emi
     assert.match(showcase, /data-ep-doc-viewer="true"/);
     assert.match(showcase, /data-ep-image-viewer="true"/);
     assert.match(showcase, /data-ep-sponsor="true"/);
+    assert.match(showcase, /data-ep-post-nav="true"/);
+    assert.ok(assets.some((f) => f.startsWith("ep-post-navigation.") && f.endsWith(".css")));
     assert.match(showcase, /data-ep-toc/);
     assert.match(showcase, /class="ep-code-block"/);
     assert.match(showcase, /name="ep-data-saver-config"/);

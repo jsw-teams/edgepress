@@ -25,6 +25,7 @@ export function inspectPage(html) {
     docViewer: /\sdata-ep-doc-viewer=/.test(tags),
     imageViewer: /\sdata-ep-image-viewer=/.test(tags) || /<img\b/i.test(tags),
     sponsor: /\sdata-ep-sponsor=/.test(tags),
+    postNavigation: /\sdata-ep-post-nav=/.test(tags),
     motion: /\sdata-ep-motion=/.test(tags),
     experience: /data-ep-experience=|data-ep-layout=["'](?:orbital|knowledge-network|infinite-canvas)["']|ep-generative-field/.test(tags),
     spatial: full || /\sdata-ep-(?:scene|layer3d|object3d|tilt|depth|parallax)=/.test(tags),
@@ -136,6 +137,7 @@ export function createResources({ config, theme, builtIns, directory, compactScr
     ["docViewer", builtIns.docViewer, "doc-viewer"],
     ["imageViewer", builtIns.imageViewer, "image-viewer"],
     ["sponsor", builtIns.sponsor, "sponsor"],
+    ["postNavigation", builtIns.postNavigation, "post-navigation"],
     ["accessibility", builtIns.accessibility, "accessibility"],
     ["motion", {runtimeScript:source("./motion/motion.js")}],
     ["experience", {runtimeScript:source("./motion/experience.js")}],
@@ -152,6 +154,7 @@ export function createResources({ config, theme, builtIns, directory, compactScr
       docViewer: page.docViewer && builtIns.docViewer?.enabled !== false,
       imageViewer: page.imageViewer && builtIns.imageViewer?.enabled !== false && builtIns.imageViewer?.interactive !== false,
       sponsor: page.sponsor && builtIns.sponsor?.enabled !== false,
+      postNavigation: page.postNavigation && builtIns.postNavigation?.enabled === true,
       accessibility: builtIns.accessibility?.enabled !== false,
       primitives: page.tabs
     };

@@ -428,27 +428,6 @@ function categoryLabelFor(category, projectTitles, labels, language, hiddenCateg
   return selectLocaleValue(labels?.[key], language, projectTitles.get(key) || key);
 }
 
-function renderPostNavigation(post, posts, language, defaultLanguage) {
-  if (!post?.url || posts.length < 2) return "";
-  const index = posts.findIndex((item) => item.url === post.url);
-  if (index < 0) return "";
-  const family = localeFamily(language);
-  const labels = family === "zh-CN"
-    ? { nav: "文章阅读导航", newer: "较新的文章", older: "较早的文章", archive: "返回归档" }
-    : family === "zh-TW"
-      ? { nav: "文章閱讀導覽", newer: "較新的文章", older: "較早的文章", archive: "返回彙整" }
-      : family === "zh-SG"
-        ? { nav: "文章阅读导航", newer: "较新的文章", older: "较早的文章", archive: "返回归档" }
-        : { nav: "Article navigation", newer: "Newer essay", older: "Older essay", archive: "All essays" };
-  const normalizedLanguage = String(language || "en").toLowerCase();
-  const normalizedDefault = String(defaultLanguage || "en").toLowerCase();
-  const archiveUrl = normalizedLanguage === normalizedDefault ? "/archives/" : `/${normalizedLanguage}/archives/`;
-  const link = (target, label, relation) => target
-    ? `<a class="ep-post-navigation__link ep-post-navigation__link--${relation}" rel="${relation}" href="${escapeHtml(target.url)}"><span class="ep-post-navigation__direction">${labels[label]}</span><span class="ep-post-navigation__title">${escapeHtml(target.title)}</span></a>`
-    : "";
-  return `<nav class="ep-post-navigation" aria-label="${labels.nav}"><div class="ep-post-navigation__items">${link(posts[index - 1], "newer", "prev")}${link(posts[index + 1], "older", "next")}</div><a class="ep-post-navigation__archive" href="${archiveUrl}">${labels.archive}</a></nav>`;
-}
-
 function uniquePostsByRoute(posts) {
   const seen = new Set();
   return posts.filter((post) => {
@@ -759,6 +738,7 @@ async function compileSite(config, cwd, options, paths) {
   const accessibilityPlugin = builtIns.accessibility;
   const codePlugin = builtIns.code;
   const languageSelectorPlugin = builtIns.languageSelector;
+  const postNavigationPlugin = builtIns.postNavigation;
   const dataSaverPlugin = builtIns.dataSaver;
   const spatialPlugin = builtIns.spatial;
   const consentEnabled = consentPlugin.enabled;
@@ -770,7 +750,7 @@ async function compileSite(config, cwd, options, paths) {
   const sitemapLinkEnabled = sitemapEnabled && sitemapPlugin.showLink;
   const dataSaverSource = config.theme?.dataSaver ?? config.components?.dataSaver ?? null;
   const dataSaverEnabled = dataSaverPlugin.enabled;
-  const postNavigationEnabled = config.components?.postNavigation?.enabled === true;
+  const postNavigationEnabled = postNavigationPlugin.enabled;
   const siteSearchEnabled = searchPlugin.enabled;
   const concurrency = config.build?.concurrency || 8;
   const auxiliaryHtml = new Set();
@@ -1393,7 +1373,7 @@ async function compileSite(config, cwd, options, paths) {
       if (sponsorHtml) templateSlots.afterContent = `${templateSlots.afterContent || ""}${sponsorHtml}`;
     }
     if (postNavigationEnabled && pageData.isPost) {
-      const nav = renderPostNavigation(pageData, localPosts, language, defaultLanguage);
+      const nav = postNavigationPlugin.render(pageData, localPosts, language, defaultLanguage);
       if (nav) templateSlots.afterContent = `${templateSlots.afterContent || ""}${nav}`;
     }
     let html = await theme.render(layoutName, {
@@ -1540,6 +1520,7 @@ async function compileSite(config, cwd, options, paths) {
       componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.imageViewerCss}">`);
     }
     if (runtimeUrls.sponsorCss) componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.sponsorCss}">`);
+    if (runtimeUrls.postNavigationCss) componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.postNavigationCss}">`);
     if (accessibilityPlugin.enabled && runtimeUrls.accessibility) {
       const a11yData = Buffer.from(JSON.stringify(accessibilityPlugin.pageConfig(language)), "utf8").toString("base64");
       componentHeadTags.push(`<meta name="ep-accessibility-config" content="${a11yData}">`);

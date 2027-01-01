@@ -7,6 +7,7 @@ import { createImageViewerComponent } from "./image-viewer/component.js";
 import { createLanguageSelectorComponent } from "./language-selector/component.js";
 import { createMediaComponent } from "./media/component.js";
 import { createMusicComponent } from "./music/component.js";
+import { createPostNavigationComponent } from "./post-navigation/component.js";
 import { createRssComponent } from "./rss/component.js";
 import { createRobotsComponent } from "./robots/component.js";
 import { createSearchComponent } from "./search/component.js";
@@ -30,6 +31,7 @@ export function createBuiltInComponents(config = {}) {
     createAccessibilityComponent(config),
     createCodeComponent(config),
     createLanguageSelectorComponent(config),
+    createPostNavigationComponent(config),
     createRssComponent(config),
     createSpatialComponent(config),
     createDataSaverComponent(config)
