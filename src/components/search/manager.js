@@ -6,8 +6,9 @@
     const locale = document.documentElement.lang || "en";
     const normalized = value => String(value || "").normalize("NFKC").toLocaleLowerCase(locale);
     const icon = name => {
-      const node = element("span", "ep-search-icon ti ti-" + name);
+      const node = element("span", "ep-search-icon ep-search-icon--" + name);
       node.setAttribute("aria-hidden", "true");
+      if (name === "x") node.textContent = "×";
       return node;
     };
     const triggers = body.querySelectorAll("[data-ep-search-open]");

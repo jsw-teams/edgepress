@@ -72,7 +72,7 @@ test("theme helper, highlight, and lifecycle hooks run during a static build", a
     const accessibilityCss = await readFile(join(outputDir, "assets", accessibilityFile), "utf8");
     assert.match(html, /<a class="ep-skip-link" href="#main-content">Skip to content<\/a>/);
     assert.match(html, /data-theme-toggle/);
-    assert.match(html, /<script src="\/assets\/theme-init\.[a-f0-9]+\.js"><\/script>/);
+    assert.match(html, /<script defer src="\/assets\/theme-init\.[a-f0-9]+\.js"><\/script>/);
     assert.doesNotMatch(html, /<script>.*ep-theme-mode/);
     assert.match(html, /&lt;span&gt;Ready&lt;\/span&gt;/);
     assert.match(html, /<em>Ready<\/em>/);

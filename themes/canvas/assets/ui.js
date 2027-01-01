@@ -197,14 +197,7 @@
     });
     mode(root.dataset.themeMode, false);
     scale(root.dataset.fontScale, false);
-    const manage = policy?.rememberAppearance && scope.element("button", "ep-appearance-privacy", policy.manage);
-    if (manage) {
-      manage.type = "button";
-      manage.dataset.privacySettings = "";
-      manage.setAttribute("aria-haspopup", "dialog");
-      picker.querySelector(".ep-appearance-panel")?.append(manage);
-    }
     picker.hidden = false;
-    return () => { picker.hidden = true; if (manage) manage.remove(); };
+    return () => { picker.hidden = true; };
   });
 })();

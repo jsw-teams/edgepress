@@ -286,56 +286,303 @@ function rewriteStylesheetUrls(css, href) {
   });
 }
 
+function splitTopLevelSelectors(selectorText) {
+  const parts = [];
+  let start = 0;
+  let paren = 0;
+  let bracket = 0;
+  let quote = "";
+  for (let i = 0; i < selectorText.length; i++) {
+    const ch = selectorText[i];
+    if (quote) {
+      if (ch === "\\" && i + 1 < selectorText.length) { i++; continue; }
+      if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === "(") paren++;
+    else if (ch === ")" && paren > 0) paren--;
+    else if (ch === "[") bracket++;
+    else if (ch === "]" && bracket > 0) bracket--;
+    else if (ch === "," && paren === 0 && bracket === 0) {
+      const part = selectorText.slice(start, i).trim();
+      if (part) parts.push(part);
+      start = i + 1;
+    }
+  }
+  const tail = selectorText.slice(start).trim();
+  if (tail) parts.push(tail);
+  return parts;
+}
+
+const STATIC_PRUNE_PREFIXES = [
+  "ep-generative-field", "ep-light-study", "ep-spatial-hero", "ep-kinetic-header",
+  "ep-object3d", "ep-carousel3d", "ep-cube3d", "ep-block--flipcard", "ep-block--accordion",
+  "ep-callout", "ep-footnotes", "ep-footnote-", "ep-task-item", "ep-post-list",
+  "ep-home-feed-group", "ep-surface--", "ep-canvas-control", "ep-network-", "ep-plane", "ep-error-",
+  "ep-exhibit", "ep-exhibition", "ep-languages", "ep-language-", "ep-section-heading",
+  "ep-section-kicker", "ep-page-kicker", "ep-scene", "ep-badge"
+];
+
+function extractPageCssContext(html) {
+  const htmlTag = html.match(/<html\b[^>]*>/i)?.[0] || "";
+  const attrs = new Map();
+  for (const m of htmlTag.matchAll(/\s(data-ep-[a-z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
+    attrs.set(m[1].toLowerCase(), (m[2] ?? m[3] ?? m[4] ?? "").toLowerCase());
+  }
+  const classes = new Set();
+  for (const m of html.matchAll(/\bclass\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+    for (const token of (m[1] ?? m[2] ?? "").split(/\s+/)) {
+      if (token) classes.add(token);
+    }
+  }
+  const activePrefixes = new Set();
+  for (const cls of classes) {
+    for (const prefix of STATIC_PRUNE_PREFIXES) {
+      if (cls === prefix || cls.startsWith(prefix)) activePrefixes.add(prefix);
+    }
+  }
+  const hasTabs = /\sdata-ep-tabs\b/i.test(html);
+  const hasHorizon = /\sdata-ep-horizon\b/i.test(html);
+  const hasArticle = classes.has("ep-article-layout");
+  const key = [...attrs.entries()].sort().map(([k, v]) => `${k}=${v}`).join("&") + "|" +
+    [...classes].filter(c => /^(?:ep-layout--|ep-page-layout--|ep-exhibition--|ep-block--)/.test(c)).sort().join(",") + "|" +
+    [...activePrefixes].sort().join(",") + `|t=${Number(hasTabs)}|h=${Number(hasHorizon)}|a=${Number(hasArticle)}`;
+  return { attrs, classes, activePrefixes, hasTabs, hasHorizon, hasArticle, key };
+}
+
+function selectorMatchesPage(selector, ctx) {
+  // Check exact data-ep-design* / data-ep-context attribute selectors against <html>
+  for (const m of selector.matchAll(/\[(data-ep-(?:design(?:-[a-z]+)?|context))\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\]\s]+))\]/gi)) {
+    const attr = m[1].toLowerCase();
+    const expected = (m[2] ?? m[3] ?? m[4] ?? "").toLowerCase();
+    if (attr === "data-ep-design-atmosphere" && !ctx.attrs.has(attr)) return false;
+    if (ctx.attrs.has(attr) && ctx.attrs.get(attr) !== expected) return false;
+  }
+  if (!ctx.hasTabs && /\[(?:data-ep-tabs|role="tab(?:list|panel)?")\]/i.test(selector)) return false;
+  if (!ctx.hasHorizon && /\[data-ep-horizon\b/i.test(selector)) return false;
+  if (!ctx.hasArticle && /\.(?:paper-reading-progress|paper-top|paper-action|ep-article-layout|ep-page-aside)\b/.test(selector)) return false;
+  // Check layout, exhibition, and block variant classes
+  for (const m of selector.matchAll(/\.(ep-(?:page-layout|layout|exhibition|block)--[a-z0-9-]+)/gi)) {
+    if (!ctx.classes.has(m[1])) return false;
+  }
+  // Check static-only feature blocks
+  for (const m of selector.matchAll(/\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g)) {
+    const cls = m[1];
+    for (const prefix of STATIC_PRUNE_PREFIXES) {
+      if ((cls === prefix || cls.startsWith(prefix)) && !ctx.activePrefixes.has(prefix)) return false;
+    }
+  }
+  return true;
+}
+
+function pruneUnusedCss(css, ctx) {
+  let out = "";
+  let i = 0;
+  const n = css.length;
+  const skipWsAndComments = () => {
+    while (i < n) {
+      if (css[i] === "/" && css[i + 1] === "*") {
+        const end = css.indexOf("*/", i + 2);
+        i = end === -1 ? n : end + 2;
+      } else if (/\s/.test(css[i])) {
+        i++;
+      } else break;
+    }
+  };
+  const readBalancedBlock = () => {
+    // Assumes css[i] === '{'
+    const start = i + 1;
+    let depth = 1;
+    let quote = "";
+    i++;
+    while (i < n && depth > 0) {
+      const ch = css[i];
+      if (quote) {
+        if (ch === "\\" && i + 1 < n) { i += 2; continue; }
+        if (ch === quote) quote = "";
+      } else if (ch === "/" && css[i + 1] === "*") {
+        const end = css.indexOf("*/", i + 2);
+        i = end === -1 ? n : end + 2;
+        continue;
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+      } else if (ch === "{") {
+        depth++;
+      } else if (ch === "}") {
+        depth--;
+        if (depth === 0) {
+          const body = css.slice(start, i);
+          i++;
+          return body;
+        }
+      }
+      i++;
+    }
+    return css.slice(start);
+  };
+
+  while (i < n) {
+    skipWsAndComments();
+    if (i >= n) break;
+    const preludeStart = i;
+    let quote = "";
+    while (i < n) {
+      const ch = css[i];
+      if (quote) {
+        if (ch === "\\" && i + 1 < n) { i += 2; continue; }
+        if (ch === quote) quote = "";
+      } else if (ch === "/" && css[i + 1] === "*") {
+        const end = css.indexOf("*/", i + 2);
+        i = end === -1 ? n : end + 2;
+        continue;
+      } else if (ch === '"' || ch === "'") {
+        quote = ch;
+      } else if (ch === "{" || ch === ";") {
+        break;
+      }
+      i++;
+    }
+    const prelude = css.slice(preludeStart, i).trim();
+    if (i >= n) {
+      if (prelude) out += prelude;
+      break;
+    }
+    if (css[i] === ";") {
+      i++;
+      if (prelude) out += prelude + ";";
+      continue;
+    }
+    const body = readBalancedBlock();
+    if (prelude.startsWith("@")) {
+      if (/^@(?:media|supports|container|layer)\b/i.test(prelude)) {
+        const inner = pruneUnusedCss(body, ctx).trim();
+        if (inner) out += `${prelude}{${inner}}`;
+      } else {
+        out += `${prelude}{${body}}`;
+      }
+    } else {
+      const kept = splitTopLevelSelectors(prelude).filter(sel => selectorMatchesPage(sel, ctx));
+      if (kept.length) out += `${kept.join(",")}{${body}}`;
+    }
+  }
+  return out;
+}
+
+function extractCriticalFontUrls(css) {
+  const urls = [];
+  const seen = new Set();
+  for (const m of css.matchAll(/@font-face\s*\{([^}]+)\}/gi)) {
+    const face = m[1];
+    for (const u of face.matchAll(/url\(\s*["']?([^"')]+?\.woff2(?:\?[^"')]+)?)["']?\s*\)/gi)) {
+      const href = u[1].trim();
+      if (href.startsWith("/") && !href.startsWith("//") && !seen.has(href)) {
+        seen.add(href);
+        urls.push(href);
+      }
+    }
+  }
+  return urls.slice(0, 4);
+}
+
 async function bundleRenderBlockingStylesheets(html, outputDir, assetsOutDir, bundleCache = new Map()) {
   const head = html.match(/<head\b[^>]*>[\s\S]*?<\/head\s*>/i);
   if (!head) return html;
-  const links = [...head[0].matchAll(/<link\b[^>]*>/gi)].filter((match) => /^stylesheet$/i.test(imageAttribute(match[0], "rel") || ""));
-  if (links.length < 2) return html;
+  const ctx = extractPageCssContext(html);
+  const allLinks = [...head[0].matchAll(/<link\b[^>]*>/gi)];
+  const deferredLinks = allLinks.filter((match) => /\sdata-ep-deferred-style\b/i.test(match[0]));
+  const blockingLinks = allLinks.filter((match) =>
+    /^stylesheet$/i.test(imageAttribute(match[0], "rel") || "") && !/\sdata-ep-deferred-style\b/i.test(match[0])
+  );
   const replacements = new Map();
+  let criticalFonts = [];
+
+  const readChunk = async (href) => {
+    const resolved = localStylesheetUrl(href);
+    if (!resolved) return null;
+    const file = resolve(outputDir, resolved.pathname.replace(/^\/+/, ""));
+    if (!file.startsWith(resolve(outputDir) + sep)) return null;
+    const chunkKey = "css:" + file;
+    if (!bundleCache.has(chunkKey)) {
+      bundleCache.set(chunkKey, readFile(file, "utf8").then(
+        css => inlineStylesheetImports(css, resolved.href, outputDir, new Set([file])),
+        error => { if (error.code !== "ENOENT") throw error; return null; }
+      ));
+    }
+    return bundleCache.get(chunkKey);
+  };
+
+  // 1. Bundle & prune critical render-blocking stylesheets into one minimal CSS file
   let group = [];
   let previousEnd = 0;
   const flush = async () => {
     const entries = group;
     group = [];
-    if (entries.length < 2 || entries.some(({ tag }) => /\s(?:media|disabled|integrity|crossorigin)\b/i.test(tag))) return;
+    if (!entries.length || entries.some(({ tag }) => /\s(?:media|disabled|integrity|crossorigin)\b/i.test(tag))) return;
     const hrefs = entries.map((entry) => imageAttribute(entry.tag, "href"));
     if (hrefs.some((href) => !href || !href.startsWith("/") || href.startsWith("//"))) return;
-    const cacheKey = hrefs.join("\0");
-    const buildBundle = async () => {
-      const chunks = [];
-      for (const href of hrefs) {
-        const resolved = localStylesheetUrl(href);
-        if (!resolved) return null;
-        const file = resolve(outputDir, resolved.pathname.replace(/^\/+/, ""));
-        if (!file.startsWith(resolve(outputDir) + sep)) return null;
-        const chunkKey = "css:" + file;
-        if (!bundleCache.has(chunkKey)) {
-          bundleCache.set(chunkKey, readFile(file, "utf8").then(
-            css => inlineStylesheetImports(css, resolved.href, outputDir, new Set([file])),
-            error => { if (error.code !== "ENOENT") throw error; return null; }
-          ));
+    const cacheKey = "crit:" + ctx.key + "\0" + hrefs.join("\0");
+    if (!bundleCache.has(cacheKey)) {
+      bundleCache.set(cacheKey, (async () => {
+        const chunks = [];
+        for (const href of hrefs) {
+          const expanded = await readChunk(href);
+          if (expanded === null) return null;
+          chunks.push(expanded);
         }
-        const expanded = await bundleCache.get(chunkKey);
-        if (expanded === null) return null;
-        chunks.push(expanded);
-      }
-      const bundle = chunks.join("\n");
-      const filename = "ep-site." + sha256(bundle) + ".css";
-      await writeFile(join(assetsOutDir, filename), bundle, "utf8");
-      return filename;
-    };
-    if (!bundleCache.has(cacheKey)) bundleCache.set(cacheKey, buildBundle());
-    const filename = await bundleCache.get(cacheKey);
-    if (!filename) return;
-    replacements.set(entries[0].index, `<link rel="stylesheet" href="/assets/${filename}">`);
+        const rawBundle = chunks.join("\n");
+        const pruned = pruneUnusedCss(rawBundle, ctx);
+        const filename = "ep-site." + sha256(pruned) + ".css";
+        await writeFile(join(assetsOutDir, filename), pruned, "utf8");
+        return { filename, fonts: extractCriticalFontUrls(pruned) };
+      })());
+    }
+    const result = await bundleCache.get(cacheKey);
+    if (!result) return;
+    criticalFonts = [...new Set([...criticalFonts, ...result.fonts])];
+    const preloadTags = result.fonts
+      .map((href) => `<link rel="preload" as="font" type="font/woff2" href="${escapeHtml(href)}" crossorigin>`)
+      .join("\n  ");
+    replacements.set(entries[0].index, `${preloadTags ? preloadTags + "\n  " : ""}<link rel="stylesheet" href="/assets/${result.filename}">`);
     for (const entry of entries.slice(1)) replacements.set(entry.index, "");
   };
-  for (const link of links) {
+  for (const link of blockingLinks) {
     if (/<style\b/i.test(head[0].slice(previousEnd, link.index))) await flush();
     group.push({ index: link.index, tag: link[0] });
     previousEnd = link.index + link[0].length;
   }
   await flush();
+
+  // 2. Bundle non-render-blocking overlay component stylesheets into one preloaded deferred CSS file (CSP-safe)
+  if (deferredLinks.length) {
+    const hrefs = deferredLinks.map((entry) => imageAttribute(entry[0], "href"));
+    if (hrefs.every((href) => href && href.startsWith("/") && !href.startsWith("//"))) {
+      const cacheKey = "defer:" + hrefs.join("\0");
+      if (!bundleCache.has(cacheKey)) {
+        bundleCache.set(cacheKey, (async () => {
+          const chunks = [];
+          for (const href of hrefs) {
+            const expanded = await readChunk(href);
+            if (expanded === null) return null;
+            chunks.push(expanded);
+          }
+          const bundle = chunks.join("\n");
+          const filename = "ep-deferred." + sha256(bundle) + ".css";
+          await writeFile(join(assetsOutDir, filename), bundle, "utf8");
+          return filename;
+        })());
+      }
+      const filename = await bundleCache.get(cacheKey);
+      if (filename) {
+        replacements.set(
+          deferredLinks[0].index,
+          `<link rel="preload" as="style" href="/assets/${filename}" data-ep-deferred-style><noscript><link rel="stylesheet" href="/assets/${filename}"></noscript>`
+        );
+        for (const entry of deferredLinks.slice(1)) replacements.set(entry.index, "");
+      }
+    }
+  }
+
   if (!replacements.size) return html;
   const bundledHead = head[0].replace(/<link\b[^>]*>/gi, (tag, index) => replacements.has(index) ? replacements.get(index) : tag);
   return html.slice(0, head.index) + bundledHead + html.slice(head.index + head[0].length);
@@ -872,6 +1119,7 @@ async function compileSite(config, cwd, options, paths) {
   });
 
   let musicRuntime;
+  const deferredStylesheets = [];
   const musicOptions = musicPlugin.resolveOptions(mediaMetadata, mediaInfo);
   const externalLinksPlugin = builtIns.externalLinks;
   const externalOptions = externalLinksPlugin?.resolveOptions?.();
@@ -888,7 +1136,9 @@ async function compileSite(config, cwd, options, paths) {
       const filename = "ep-" + name + "." + sha256(source) + "." + ext;
       await writeFile(join(assetsOutDir, filename), source);
       if (name === "music" && ext === "js") musicRuntime = "/assets/" + filename;
-      else (ext === "css" ? stylesheets : scripts).push("/assets/" + filename);
+      else if (ext === "css" && (name === "external" || (name === "music" && options.launcher === "header" && options.collapsed !== false))) {
+        deferredStylesheets.push("/assets/" + filename);
+      } else (ext === "css" ? stylesheets : scripts).push("/assets/" + filename);
     }
   }
   const coreRuntimeSource = await readFile(new URL("./runtime/core.js", import.meta.url), "utf8");
@@ -898,8 +1148,12 @@ async function compileSite(config, cwd, options, paths) {
   scripts.unshift(`/assets/${coreRuntimeName}`);
   const themeInitIndex = scripts.findIndex((src) => /^\/assets\/theme-init\.[a-f0-9]+\.js$/.test(src));
   const themeInitSrc = themeInitIndex === -1 ? "" : scripts.splice(themeInitIndex, 1)[0];
-  const themeInitTag = themeInitSrc ? `<script src="${themeInitSrc}"></script>` : "";
-  const stylesheetTags = [themeInitTag, ...stylesheets.map((href) => `<link rel="stylesheet" href="${href}">`)].filter(Boolean).join("\n  ");
+  const themeInitTag = themeInitSrc ? `<script defer src="${themeInitSrc}"></script>` : "";
+  const stylesheetTags = [
+    themeInitTag,
+    ...stylesheets.map((href) => `<link rel="stylesheet" href="${href}">`),
+    ...deferredStylesheets.map((href) => `<link rel="stylesheet" href="${href}" data-ep-deferred-style>`)
+  ].filter(Boolean).join("\n  ");
   if (languageSelectorPlugin.interactive && (languageSelectorPlugin.autoDetect || languageSelectorPlugin.enabled)) {
     const detectionSource = `document.documentElement.dataset.epDetectLanguage = "${languageSelectorPlugin.autoDetect}";\n` + await readFile(languageSelectorPlugin.runtimeScript, "utf8");
     const detectionScript = compactScript(detectionSource, config);
@@ -1199,6 +1453,23 @@ async function compileSite(config, cwd, options, paths) {
   // 5. 构建页面公共上下文
   const blogExports = config.build.blogExports;
   const exportPrefix = blogExports?.enabled ? (blogExports.pathPrefix || "/blog/") : "";
+  const formatMusicDuration = (seconds) => {
+    const total = Math.max(0, Math.round(Number(seconds) || 0));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+  };
+  const firstMusicTrack = musicOptions?.enabled && musicOptions.launcher === "header" && musicOptions.collapsed !== false && musicOptions.interactive !== false
+    ? Object.values(musicOptions.tracks || {})[0] || null
+    : null;
+  const musicLauncher = firstMusicTrack
+    ? {
+        title: String(firstMusicTrack.title || ""),
+        duration: String(firstMusicTrack.durationLabel || (firstMusicTrack.durationSeconds ? formatMusicDuration(firstMusicTrack.durationSeconds) : "")),
+        label: `${firstMusicTrack.title || "Music"}${firstMusicTrack.durationLabel || firstMusicTrack.durationSeconds ? ` (${firstMusicTrack.durationLabel || formatMusicDuration(firstMusicTrack.durationSeconds)})` : ""}`
+      }
+    : null;
   const siteBase = {
     ...config.site,
     language: config.site.language || "en",
@@ -1207,6 +1478,7 @@ async function compileSite(config, cwd, options, paths) {
     brandMark: config.site.brandMark || String(config.site.title || "E").slice(0, 1),
     footerHtml: config.site.footerHtml || "",
     search: { enabled: siteSearchEnabled },
+    musicLauncher,
     consent: { enabled: consentEnabled, data: "", cssTag: "", scriptTag: "" },
     dataSaver: { enabled: dataSaverEnabled, data: "", labels: {} },
     themeName: theme.name,
@@ -1517,12 +1789,17 @@ async function compileSite(config, cwd, options, paths) {
         if (url) componentRuntimeTags.push(`<script defer src="${url}"></script>`);
       }
     }
-    if (runtimeUrls.mediaCss) componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.mediaCss}">`);
-    if (runtimeUrls.docViewerCss) componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.docViewerCss}">`);
+    const hasInlineMediaPlayer = /\sdata-ep-player-mode=["'](?:custom|minimal)["']/.test(html);
+    if (runtimeUrls.mediaCss) {
+      componentHeadTags.push(hasInlineMediaPlayer
+        ? `<link rel="stylesheet" href="${runtimeUrls.mediaCss}">`
+        : `<link rel="stylesheet" href="${runtimeUrls.mediaCss}" data-ep-deferred-style>`);
+    }
+    if (runtimeUrls.docViewerCss) componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.docViewerCss}" data-ep-deferred-style>`);
     if (runtimeUrls.imageViewerCss) {
       const ivData = Buffer.from(JSON.stringify(imageViewerPlugin.pageConfig(language)), "utf8").toString("base64");
       componentHeadTags.push(`<meta name="ep-image-viewer-config" content="${ivData}">`);
-      componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.imageViewerCss}">`);
+      componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.imageViewerCss}" data-ep-deferred-style>`);
     }
     if (runtimeUrls.sponsorCss) componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.sponsorCss}">`);
     if (runtimeUrls.postNavigationCss) componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.postNavigationCss}">`);
@@ -1540,7 +1817,7 @@ async function compileSite(config, cwd, options, paths) {
       }
       const searchData = Buffer.from(JSON.stringify(searchPageConfig), "utf8").toString("base64");
       componentHeadTags.push(`<meta name="ep-search-config" content="${searchData}">`);
-      componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.searchCss}">`);
+      componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.searchCss}" data-ep-deferred-style>`);
       componentRuntimeTags.push(`<script defer src="${runtimeUrls.search}"></script>`);
     }
     if (consentEnabled) {
@@ -1551,7 +1828,7 @@ async function compileSite(config, cwd, options, paths) {
       const consentData = Buffer.from(JSON.stringify(consentPageConfig), "utf8").toString("base64");
       const consentMeta = `<meta name="ep-consent-config" content="${consentData}">`;
       html = html.replace(/<head(?:\s[^>]*)?>(?:\s*<meta\s+charset=[^>]+>)?/i, head => head + consentMeta);
-      componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.consentCss}">`);
+      componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.consentCss}" data-ep-deferred-style>`);
       componentRuntimeTags.push(`<script defer src="${runtimeUrls.consent}"></script>`);
     }
     if (runtimeUrls.code) {
@@ -1573,7 +1850,7 @@ async function compileSite(config, cwd, options, paths) {
       html = html.replace(/<body(?:\s[^>]*)?>/i, (body) => body + choice);
       html = html.replace(/<head(?:\s[^>]*)?>(?:\s*<meta\s+charset=[^>]+>)?/i, (head) => head +
         `<meta name="ep-data-saver-config" content="${pageDataSaver.data}"><script async src="${runtimeUrls.dataSaverBootstrap}"></script>`);
-      componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.dataSaverCss}">`);
+      componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.dataSaverCss}" data-ep-deferred-style>`);
       componentRuntimeTags.push(`<script defer src="${runtimeUrls.dataSaver}"></script>`);
     }
     if (componentHeadTags.length) html = html.replace(/<\/head\s*>/i, () => `${componentHeadTags.join("\n")}\n</head>`);

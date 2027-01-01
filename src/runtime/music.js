@@ -58,25 +58,38 @@ window.EdgePress.register("music", "body", (root, scope) => {
   });
   const collapse = settings.collapsible === false ? null : transport.button("collapse", hide, true);
   const toolsSlot = !slot && settings.launcher === "header" && root.querySelector("[data-ep-header-tools]");
-  const restore = el("button","ep-listen-restore");
-  restore.type = "button";
-  const preview = el("span","ep-radio-track");
-  const duration = el("span","ep-radio-duration");
-  const meter = el("span","ep-radio-meter");
-  meter.setAttribute("aria-hidden","true");
-  for (let index = 0; index < 5; index++) meter.append(el("i"));
-  restore.append(meter,preview," ",duration);
-  restore.setAttribute("aria-controls", scope.identify(dock,"ep-radio"));
-  restore.title = show;
-  restore.hidden = true;
-  const tools = el("div","ep-listen-tools");
+  const existingLauncher = toolsSlot ? toolsSlot.querySelector("[data-ep-music-launcher]") : null;
+  let restore, preview, duration, meter;
+  if (existingLauncher) {
+    restore = existingLauncher;
+    preview = restore.querySelector(".ep-radio-track") || el("span", "ep-radio-track");
+    duration = restore.querySelector(".ep-radio-duration") || el("span", "ep-radio-duration");
+    meter = restore.querySelector(".ep-radio-meter");
+    restore.setAttribute("aria-controls", scope.identify(dock, "ep-radio"));
+    restore.hidden = false;
+  } else {
+    restore = el("button", "ep-listen-restore");
+    restore.type = "button";
+    preview = el("span", "ep-radio-track");
+    duration = el("span", "ep-radio-duration");
+    meter = el("span", "ep-radio-meter");
+    meter.setAttribute("aria-hidden", "true");
+    for (let index = 0; index < 5; index++) meter.append(el("i"));
+    restore.append(meter, preview, " ", duration);
+    restore.setAttribute("aria-controls", scope.identify(dock, "ep-radio"));
+    restore.title = show;
+    restore.hidden = true;
+  }
+  const tools = el("div", "ep-listen-tools");
   drawer.append(heading, rail, tools);
   bar.append(audio);
   dock.append(bar, drawer);
   if (toolsSlot) {
-    toolsSlot.prepend(restore);
-    restore.dataset.header = "";
-    scope.cleanup(() => restore.remove());
+    if (!existingLauncher) {
+      toolsSlot.prepend(restore);
+      restore.dataset.header = "";
+      scope.cleanup(() => restore.remove());
+    }
   } else dock.append(restore);
   (slot || root).append(dock);
   scope.cleanup(() => dock.remove());
@@ -241,7 +254,7 @@ window.EdgePress.register("music", "body", (root, scope) => {
   async function syncAssets(nextDoc) {
     const existingStyles = loadedStyles();
     const waits = [];
-    for (const link of nextDoc.head.querySelectorAll('link[rel="stylesheet"]')) {
+    for (const link of nextDoc.head.querySelectorAll('link[rel="stylesheet"], link[data-ep-deferred-style]')) {
       const href = new URL(link.getAttribute("href") || "", location.href).href;
       if (!href || existingStyles.has(href)) continue;
       const clone = document.createElement("link");

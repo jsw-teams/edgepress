@@ -28,6 +28,26 @@
     const EU_COUNTRIES = new Set("AT,BE,BG,HR,CY,CZ,DK,EE,FI,FR,DE,GR,HU,IE,IT,LV,LT,LU,MT,NL,PL,PT,RO,SK,SI,ES,SE,IS,LI,NO".split(","));
     const ASEAN_COUNTRIES = new Set(["SG", "MY", "TH", "ID", "PH", "VN", "BN", "KH", "LA", "MM"]);
     const LATAM_COUNTRIES = new Set(["BR", "AR", "CO", "CL", "MX", "PE", "UY", "EC"]);
+    const KNOWN_ISO2 = new Set([
+      ...EU_COUNTRIES, ...ASEAN_COUNTRIES, ...LATAM_COUNTRIES,
+      "GB", "UK", "CH", "US", "CN", "HK", "TW", "MO", "JP", "KR", "CA", "AU", "NZ", "IN",
+      "AE", "SA", "IL", "TR", "ZA", "NG", "EG", "RU", "UA", "PK", "BD", "LK", "NP", "KZ"
+    ]);
+    const CF_COLO_COUNTRY = {
+      HKG: "HK", TPE: "TW", KHH: "TW", MFM: "MO",
+      PEK: "CN", PVG: "CN", SHA: "CN", CAN: "CN", SZX: "CN", CTU: "CN", HGH: "CN", NKG: "CN", WUH: "CN", TSN: "CN",
+      NRT: "JP", HND: "JP", KIX: "JP", FUK: "JP", OKA: "JP",
+      ICN: "KR", GMP: "KR", PUS: "KR",
+      SIN: "SG", KUL: "MY", BKK: "TH", CGK: "ID", MNL: "PH", SGN: "VN", HAN: "VN",
+      LHR: "GB", MAN: "GB", EDI: "GB", ZRH: "CH", GVA: "CH",
+      FRA: "DE", MUC: "DE", DUS: "DE", AMS: "NL", CDG: "FR", MRS: "FR", MAD: "ES", BCN: "ES", MXP: "IT", FCO: "IT",
+      WAW: "PL", ARN: "SE", HEL: "FI", CPH: "DK", DUB: "IE", VIE: "AT", BRU: "BE", PRG: "CZ", LIS: "PT", ATH: "GR", OSL: "NO",
+      SYD: "AU", MEL: "AU", BNE: "AU", PER: "AU", AKL: "NZ",
+      BOM: "IN", DEL: "IN", BLR: "IN", MAA: "IN", HYD: "IN",
+      YYZ: "CA", YVR: "CA", YUL: "CA", YYC: "CA",
+      GRU: "BR", GIG: "BR", EZE: "AR", BOG: "CO", SCL: "CL", MEX: "MX",
+      SJC: "US", LAX: "US", SEA: "US", DEN: "US", DFW: "US", ORD: "US", IAD: "US", EWR: "US", JFK: "US", ATL: "US", MIA: "US", BOS: "US", PHX: "US", HNL: "US"
+    };
     function mapCountryToJurisdiction(code) {
       const cc = String(code || "").trim().toUpperCase();
       if (!cc) return null;
@@ -36,7 +56,9 @@
       if (cc === "CH") return "CH";
       if (cc === "US") return "US";
       if (cc === "CN") return "CN";
-      if (cc === "HK" || cc === "TW" || cc === "MO") return "HKTW";
+      if (cc === "HK") return "HK";
+      if (cc === "TW") return "TW";
+      if (cc === "MO") return "MO";
       if (cc === "JP") return "JP";
       if (cc === "KR") return "KR";
       if (ASEAN_COUNTRIES.has(cc)) return "SG";
@@ -49,7 +71,9 @@
     function inferCountryFromClient() {
       const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; } })();
       if (/^Asia\/(Shanghai|Chongqing|Harbin|Urumqi|Beijing)/i.test(tz)) return "CN";
-      if (/^Asia\/(Hong_Kong|Taipei|Macau)/i.test(tz)) return "TW";
+      if (/^Asia\/Hong_Kong/i.test(tz)) return "HK";
+      if (/^Asia\/Taipei/i.test(tz)) return "TW";
+      if (/^Asia\/Macau/i.test(tz)) return "MO";
       if (/^Asia\/Tokyo/i.test(tz)) return "JP";
       if (/^Asia\/Seoul/i.test(tz)) return "KR";
       if (/^Asia\/(Singapore|Kuala_Lumpur|Bangkok|Jakarta|Manila|Ho_Chi_Minh)/i.test(tz)) return "SG";
@@ -63,7 +87,30 @@
       if (/^(Australia|Pacific\/Auckland)/i.test(tz)) return "AU";
       const navLang = String(navigator.language || document.documentElement.lang || "").toUpperCase();
       const regionMatch = navLang.match(/[-_]([A-Z]{2})\b/);
-      if (regionMatch) return regionMatch[1];
+      if (regionMatch && KNOWN_ISO2.has(regionMatch[1])) return regionMatch[1];
+      return "";
+    }
+    function countryFromHeaders(headers) {
+      if (!headers) return "";
+      for (const name of ["x-esa-country", "x-geo-country", "cf-ipcountry", "x-vercel-ip-country", "cloudfront-viewer-country", "x-country-code", "geoip-country-code", "ali-cdn-country"]) {
+        const val = String(headers.get(name) || "").trim().toUpperCase();
+        if (/^[A-Z]{2}$/.test(val) && val !== "XX" && val !== "T1") return val;
+      }
+      // Alibaba Cloud ESA edge PoP via header: take the LAST visitor-facing L1 hop (e.g. ens-cache12.cn7812 -> CN, ens-cache01.hk02 -> HK)
+      const via = String(headers.get("via") || "");
+      if (via) {
+        const hops = via.split(",").map(s => s.trim()).filter(Boolean).reverse();
+        for (const hop of hops) {
+          const m = hop.match(/\.(?:l\d)?([a-z]{2})\d+(?:\[|$|\s)/i);
+          if (m) {
+            const cc = m[1].toUpperCase();
+            if (KNOWN_ISO2.has(cc)) return cc;
+          }
+        }
+      }
+      const ray = String(headers.get("cf-ray") || "");
+      const colo = ray.match(/-([A-Z]{3})$/i)?.[1]?.toUpperCase();
+      if (colo && CF_COLO_COUNTRY[colo]) return CF_COLO_COUNTRY[colo];
       return "";
     }
     const jurisdictions = config.jurisdictions || {};
@@ -78,25 +125,40 @@
       if (config.defaultJurisdiction && jurisdictions[config.defaultJurisdiction]) return jurisdictions[config.defaultJurisdiction];
       return jurisdictions.GLOBAL || Object.values(jurisdictions)[0] || { code: "GLOBAL", name: "International", law: "Global Privacy", note: "" };
     }
+    let geoProbed = false;
     async function detectGeoFromEdge() {
-      if (detectedCountry || !config.geoEndpoint) return;
+      if (detectedCountry || geoProbed) return;
       if (/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname)) return;
+      geoProbed = true;
+      const applyCountry = (cc) => {
+        if (!/^[A-Z]{2}$/.test(cc) || cc === "XX" || cc === "T1") return false;
+        detectedCountry = cc;
+        try { sessionStorage.setItem(geoCacheKey, cc); } catch {}
+        refreshPanel?.();
+        return true;
+      };
+      if (config.geoEndpoint) {
+        try {
+          const res = await fetch(config.geoEndpoint, { credentials: "same-origin", cache: "no-store" });
+          if (res.ok) {
+            const fromHeader = countryFromHeaders(res.headers);
+            const text = await res.text();
+            let cc = "";
+            if (text.trim().startsWith("{")) {
+              const parsed = JSON.parse(text);
+              cc = String(parsed.country || parsed.countryCode || parsed.loc || "").trim().toUpperCase();
+            } else {
+              cc = (text.match(/^loc=([A-Z]{2})\b/m)?.[1] || "").toUpperCase();
+            }
+            if (applyCountry(cc || fromHeader)) return;
+          }
+        } catch {}
+      }
+      // Fallback: lightweight same-origin HEAD probe to read Alibaba Cloud ESA / edge CDN headers
       try {
-        const res = await fetch(config.geoEndpoint, { credentials: "same-origin", cache: "no-store" });
-        if (!res.ok) return;
-        const text = await res.text();
-        let cc = "";
-        if (text.trim().startsWith("{")) {
-          const parsed = JSON.parse(text);
-          cc = String(parsed.country || parsed.countryCode || parsed.loc || "").trim().toUpperCase();
-        } else {
-          cc = (text.match(/^loc=([A-Z]{2})\b/m)?.[1] || "").toUpperCase();
-        }
-        if (/^[A-Z]{2}$/.test(cc)) {
-          detectedCountry = cc;
-          try { sessionStorage.setItem(geoCacheKey, cc); } catch {}
-          refreshPanel?.();
-        }
+        const res = await fetch(location.pathname || "/", { method: "HEAD", credentials: "same-origin", cache: "no-store" });
+        const cc = countryFromHeaders(res.headers);
+        if (applyCountry(cc)) return;
       } catch {}
     }
     let gpc = navigator.globalPrivacyControl === true;

@@ -1,4 +1,10 @@
 (() => {
+  // Activate preloaded non-render-blocking overlay stylesheets without inline script handlers (CSP-safe)
+  for (const link of document.querySelectorAll("link[data-ep-deferred-style]")) {
+    link.rel = "stylesheet";
+    link.removeAttribute("as");
+    link.removeAttribute("data-ep-deferred-style");
+  }
   if (window.EdgePress) return;
   const events = new Map();
   const state = new Map();

@@ -2,14 +2,38 @@
   const engine = window.EdgePress;
   if (!engine) return;
   const defaults = engine.messages({
-    en: { label: "Image viewer", open: "Inspect image", close: "Close", prev: "Previous", next: "Next", zoomIn: "Zoom 2×", zoomOut: "Reset zoom", download: "Source" },
-    "zh-CN": { label: "图片查看器", open: "查看大图", close: "关闭", prev: "上一张", next: "下一张", zoomIn: "放大 2×", zoomOut: "还原比例", download: "原图" },
-    "zh-TW": { label: "圖片檢視器", open: "檢視大圖", close: "關閉", prev: "上一張", next: "下一張", zoomIn: "放大 2×", zoomOut: "還原比例", download: "原圖" },
-    ja: { label: "画像ビューアー", open: "画像を拡大", close: "閉じる", prev: "前へ", next: "次へ", zoomIn: "2倍拡大", zoomOut: "等倍に戻す", download: "元画像" }
+    en: {
+      label: "Image viewer",
+      hint: "Wheel zoom   Drag pan   Double-click toggle   R rotate   Esc close",
+      hintGallery: "Wheel zoom   Drag pan   Arrow keys switch   R rotate   Esc close",
+      zoomAnnounce: "Zoom",
+      rotateAnnounce: "Rotated"
+    },
+    "zh-CN": {
+      label: "图片查看器",
+      hint: "滚轮缩放   拖拽平移   双击切换   R 旋转   Esc 关闭",
+      hintGallery: "滚轮缩放   拖拽平移   方向键切换   R 旋转   Esc 关闭",
+      zoomAnnounce: "缩放",
+      rotateAnnounce: "旋转"
+    },
+    "zh-TW": {
+      label: "圖片檢視器",
+      hint: "滾輪縮放   拖曳平移   雙擊切換   R 旋轉   Esc 關閉",
+      hintGallery: "滾輪縮放   拖曳平移   方向鍵切換   R 旋轉   Esc 關閉",
+      zoomAnnounce: "縮放",
+      rotateAnnounce: "旋轉"
+    },
+    ja: {
+      label: "画像ビューアー",
+      hint: "ホイール拡大   ドラッグ移動   ダブルクリック切替   R 回転   Esc 閉じる",
+      hintGallery: "ホイール拡大   ドラッグ移動   矢印キー切替   R 回転   Esc 閉じる",
+      zoomAnnounce: "拡大率",
+      rotateAnnounce: "回転"
+    }
   });
 
   engine.register("imageViewer", "body", (body, scope) => {
-    const cfg = { autoEnhance: true, interactive: true, zoom: true, download: false, ...defaults, ...(scope.config("image-viewer") || {}) };
+    const cfg = { autoEnhance: true, interactive: true, zoom: true, ...defaults, ...(scope.config("image-viewer") || {}) };
     if (!cfg.interactive) return;
     const { element, listen, announce } = scope;
     let activeDialog = null;
@@ -66,126 +90,274 @@
       if (activeDialog || !eligible(triggerImg)) return;
       if (document.querySelector("dialog:modal")) return;
       const items = collectGroup(triggerImg);
+      const allowZoom = cfg.zoom && triggerImg.closest("[data-ep-image-zoom]")?.dataset.epImageZoom !== "false";
       let index = Math.max(0, items.indexOf(triggerImg));
-      let zoomed = false;
+      let scale = 1;
       let panX = 0;
       let panY = 0;
-      let dragging = null;
+      let rotation = 0;
+      const pointers = new Map();
+      let dragStart = null;
+      let swipeX = 0;
+      let pinchStart = null;
+      let hudTimer = null;
 
       const dialog = element("dialog", "ep-dialog ep-lightbox-dialog");
       dialog.setAttribute("aria-label", cfg.label);
 
-      const bar = element("header", "ep-lightbox-bar");
-      const counter = element("span", "ep-lightbox-counter");
-      const controls = element("div", "ep-lightbox-controls");
-      const zoomBtn = cfg.zoom && triggerImg.closest("[data-ep-image-zoom]")?.dataset.epImageZoom !== "false"
-        ? element("button", "ep-lightbox-btn", cfg.zoomIn)
-        : null;
-      const downloadLink = cfg.download ? element("a", "ep-lightbox-btn", cfg.download) : null;
-      if (downloadLink) downloadLink.setAttribute("download", "");
-      const closeBtn = element("button", "ep-lightbox-btn ep-lightbox-close", cfg.close);
-      if (zoomBtn) controls.append(zoomBtn);
-      if (downloadLink) controls.append(downloadLink);
-      controls.append(closeBtn);
-      bar.append(counter, controls);
-
       const stage = element("div", "ep-lightbox-stage");
-      const prevBtn = element("button", "ep-lightbox-nav ep-lightbox-prev", "‹");
-      prevBtn.setAttribute("aria-label", cfg.prev);
-      const nextBtn = element("button", "ep-lightbox-nav ep-lightbox-next", "›");
-      nextBtn.setAttribute("aria-label", cfg.next);
-      const frame = element("div", "ep-lightbox-frame");
+      stage.tabIndex = -1;
       const picture = element("img", "ep-lightbox-img");
       picture.draggable = false;
-      frame.append(picture);
-      stage.append(prevBtn, frame, nextBtn);
+      stage.append(picture);
 
-      const caption = element("p", "ep-lightbox-caption");
-      dialog.append(bar, stage, caption);
+      // Minimal floating HUD — zero toolbar buttons; pure keyboard & mouse/touch control
+      const hud = element("footer", "ep-lightbox-hud");
+      const metaRow = element("div", "ep-lightbox-meta");
+      const caption = element("span", "ep-lightbox-caption");
+      const status = element("span", "ep-lightbox-status");
+      metaRow.append(caption, status);
+      const hint = element("p", "ep-lightbox-hint", items.length > 1 ? cfg.hintGallery : cfg.hint);
+      hud.append(metaRow, hint);
 
-      function applyTransform() {
-        picture.style.transform = zoomed ? `translate(${panX}px, ${panY}px) scale(2)` : "";
-        picture.classList.toggle("is-zoomed", zoomed);
-        if (zoomBtn) {
-          zoomBtn.textContent = zoomed ? cfg.zoomOut : cfg.zoomIn;
-          zoomBtn.setAttribute("aria-pressed", String(zoomed));
-        }
+      dialog.append(stage, hud);
+
+      function clampPan(nx, ny, s = scale) {
+        if (s <= 1.01) return [0, 0];
+        const rect = stage.getBoundingClientRect();
+        const maxX = Math.max(120, ((rect.width || window.innerWidth) * (s - 1)) * 0.62);
+        const maxY = Math.max(100, ((rect.height || window.innerHeight) * (s - 1)) * 0.62);
+        return [Math.max(-maxX, Math.min(maxX, nx)), Math.max(-maxY, Math.min(maxY, ny))];
       }
 
-      function render() {
+      function bumpHud() {
+        hud.classList.remove("is-quiet");
+        clearTimeout(hudTimer);
+        hudTimer = setTimeout(() => {
+          if (scale > 1.05) hud.classList.add("is-quiet");
+        }, 1800);
+      }
+
+      function updateStatus() {
+        const parts = [];
+        if (items.length > 1) parts.push(`${index + 1} / ${items.length}`);
+        if (allowZoom) parts.push(`${Math.round(scale * 100)}%`);
+        if (rotation % 360 !== 0) parts.push(`${((rotation % 360) + 360) % 360}°`);
+        status.textContent = parts.join("   ");
+      }
+
+      function applyTransform(instant = false) {
+        picture.classList.toggle("is-dragging", instant);
+        picture.classList.toggle("is-zoomed", scale > 1.02);
+        stage.dataset.epZoomed = scale > 1.02 ? "true" : "false";
+        const tx = panX + swipeX;
+        picture.style.transform = `translate3d(${tx.toFixed(1)}px, ${panY.toFixed(1)}px, 0) scale(${scale.toFixed(3)}) rotate(${rotation}deg)`;
+        updateStatus();
+      }
+
+      function zoomTo(targetScale, clientX, clientY, instant = false) {
+        if (!allowZoom) return;
+        const nextScale = Math.max(1, Math.min(5, targetScale));
+        if (nextScale <= 1.01) {
+          scale = 1;
+          panX = 0;
+          panY = 0;
+        } else {
+          const rect = stage.getBoundingClientRect();
+          const cx = (clientX ?? (rect.left + rect.width / 2)) - (rect.left + rect.width / 2);
+          const cy = (clientY ?? (rect.top + rect.height / 2)) - (rect.top + rect.height / 2);
+          const ratio = nextScale / scale;
+          const [nx, ny] = clampPan(cx - (cx - panX) * ratio, cy - (cy - panY) * ratio, nextScale);
+          scale = nextScale;
+          panX = nx;
+          panY = ny;
+        }
+        applyTransform(instant);
+        bumpHud();
+      }
+
+      function resetView() {
+        scale = 1;
+        panX = 0;
+        panY = 0;
+        rotation = 0;
+        swipeX = 0;
+        applyTransform(false);
+        bumpHud();
+      }
+
+      function render(direction = 0) {
         const current = items[index];
         if (!current) return;
         window.EdgePressLoading?.loadElement?.(current);
         const src = imageSource(current);
-        zoomed = false;
+        scale = 1;
         panX = 0;
         panY = 0;
-        applyTransform();
-        picture.src = src;
-        picture.alt = current.getAttribute("alt") || "";
+        rotation = 0;
+        swipeX = 0;
+        if (direction) {
+          picture.classList.add("is-switching");
+          picture.style.transform = `translate3d(${direction * 28}px, 0, 0) scale(0.985)`;
+          picture.style.opacity = "0";
+          requestAnimationFrame(() => {
+            picture.src = src;
+            picture.alt = current.getAttribute("alt") || "";
+            requestAnimationFrame(() => {
+              picture.classList.remove("is-switching");
+              picture.style.opacity = "";
+              applyTransform(false);
+            });
+          });
+        } else {
+          picture.src = src;
+          picture.alt = current.getAttribute("alt") || "";
+          applyTransform(false);
+        }
         const text = captionFor(current);
         caption.textContent = text;
         caption.hidden = !text;
-        counter.textContent = items.length > 1 ? `${index + 1} / ${items.length}` : "";
-        counter.hidden = items.length <= 1;
-        prevBtn.hidden = nextBtn.hidden = items.length <= 1;
-        if (downloadLink) downloadLink.href = src;
+        bumpHud();
         announce(text || `${index + 1} / ${items.length}`);
       }
 
       function step(delta) {
         if (items.length < 2) return;
         index = (index + delta + items.length) % items.length;
-        render();
+        render(delta > 0 ? 1 : -1);
       }
 
       const view = scope.dialog(dialog, {
         opener: triggerImg,
-        focus: closeBtn,
-        close: () => { activeDialog = null; }
+        focus: stage,
+        close: () => {
+          clearTimeout(hudTimer);
+          activeDialog = null;
+        }
       });
       activeDialog = view;
 
-      view.listen(closeBtn, "click", view.dispose);
-      view.listen(prevBtn, "click", () => step(-1));
-      view.listen(nextBtn, "click", () => step(1));
-      if (zoomBtn) {
-        view.listen(zoomBtn, "click", () => {
-          zoomed = !zoomed;
-          panX = 0;
-          panY = 0;
-          applyTransform();
-        });
-        view.listen(picture, "dblclick", () => {
-          zoomed = !zoomed;
-          panX = 0;
-          panY = 0;
-          applyTransform();
-        });
-        view.listen(picture, "pointerdown", (e) => {
-          if (!zoomed || e.button !== 0) return;
-          e.preventDefault();
-          dragging = { id: e.pointerId, x: e.clientX - panX, y: e.clientY - panY };
-          picture.setPointerCapture?.(e.pointerId);
-        });
-        view.listen(picture, "pointermove", (e) => {
-          if (!dragging || dragging.id !== e.pointerId) return;
-          panX = Math.max(-420, Math.min(420, e.clientX - dragging.x));
-          panY = Math.max(-320, Math.min(320, e.clientY - dragging.y));
-          applyTransform();
-        });
-        const stopDrag = () => { dragging = null; };
-        view.listen(picture, "pointerup", stopDrag);
-        view.listen(picture, "pointercancel", stopDrag);
-      }
-      view.listen(dialog, "keydown", (e) => {
-        if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
-        else if (e.key === "ArrowRight") { e.preventDefault(); step(1); }
-        else if ((e.key === "+" || e.key === "=") && zoomBtn) { e.preventDefault(); zoomed = true; applyTransform(); }
-        else if ((e.key === "-" || e.key === "0") && zoomBtn) { e.preventDefault(); zoomed = false; panX = panY = 0; applyTransform(); }
+      // Backdrop click outside image closes smoothly
+      view.listen(stage, "click", (e) => {
+        if (e.target === stage && !dragStart?.moved) view.dispose();
       });
 
-      render();
+      // Mouse wheel zooms around cursor coordinates
+      view.listen(stage, "wheel", (e) => {
+        if (!allowZoom) return;
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
+        zoomTo(scale * factor, e.clientX, e.clientY, true);
+      }, { passive: false });
+
+      // Double-click toggles crisp 2.4x zoom anchored at pointer (or resets to 1x)
+      view.listen(picture, "dblclick", (e) => {
+        if (!allowZoom) return;
+        e.preventDefault();
+        if (scale > 1.05) resetView();
+        else zoomTo(2.4, e.clientX, e.clientY, false);
+      });
+
+      // Pointer drag (pan when zoomed; horizontal swipe to switch images at 1x) + 2-finger pinch zoom
+      view.listen(stage, "pointerdown", (e) => {
+        if (e.button && e.button !== 0) return;
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pointers.size === 2 && allowZoom) {
+          const [a, b] = [...pointers.values()];
+          pinchStart = {
+            dist: Math.hypot(b.x - a.x, b.y - a.y) || 1,
+            scale,
+            cx: (a.x + b.x) / 2,
+            cy: (a.y + b.y) / 2
+          };
+          dragStart = null;
+          return;
+        }
+        if (e.target === picture) {
+          e.preventDefault();
+          dragStart = { id: e.pointerId, x: e.clientX, y: e.clientY, panX, panY, moved: false };
+          stage.setPointerCapture?.(e.pointerId);
+        }
+      });
+
+      view.listen(stage, "pointermove", (e) => {
+        if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pointers.size === 2 && pinchStart && allowZoom) {
+          const [a, b] = [...pointers.values()];
+          const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+          zoomTo(pinchStart.scale * (dist / pinchStart.dist), (a.x + b.x) / 2, (a.y + b.y) / 2, true);
+          return;
+        }
+        if (!dragStart || dragStart.id !== e.pointerId) return;
+        const dx = e.clientX - dragStart.x;
+        const dy = e.clientY - dragStart.y;
+        if (Math.hypot(dx, dy) > 4) dragStart.moved = true;
+        if (scale > 1.02) {
+          const [nx, ny] = clampPan(dragStart.panX + dx, dragStart.panY + dy);
+          panX = nx;
+          panY = ny;
+          applyTransform(true);
+        } else if (items.length > 1) {
+          swipeX = dx * 0.45;
+          applyTransform(true);
+        }
+      });
+
+      const endPointer = (e) => {
+        pointers.delete(e.pointerId);
+        if (pointers.size < 2) pinchStart = null;
+        if (!dragStart || dragStart.id !== e.pointerId) return;
+        const dx = e.clientX - dragStart.x;
+        const wasSwipe = scale <= 1.02 && items.length > 1 && Math.abs(dx) > 56;
+        dragStart = null;
+        swipeX = 0;
+        if (wasSwipe) step(dx < 0 ? 1 : -1);
+        else applyTransform(false);
+      };
+      view.listen(stage, "pointerup", endPointer);
+      view.listen(stage, "pointercancel", endPointer);
+
+      // Full keyboard control: Esc, Arrows (switch or pan when zoomed), +/-/0 zoom, R/Shift+R rotate
+      view.listen(dialog, "keydown", (e) => {
+        if (e.key === "Escape") { e.preventDefault(); view.dispose(); return; }
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          if (scale > 1.02 && (items.length === 1 || e.shiftKey)) { [panX, panY] = clampPan(panX + 72, panY); applyTransform(false); }
+          else step(-1);
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          if (scale > 1.02 && (items.length === 1 || e.shiftKey)) { [panX, panY] = clampPan(panX - 72, panY); applyTransform(false); }
+          else step(1);
+        } else if (e.key === "ArrowUp" && scale > 1.02) {
+          e.preventDefault();
+          [panX, panY] = clampPan(panX, panY + 72);
+          applyTransform(false);
+        } else if (e.key === "ArrowDown" && scale > 1.02) {
+          e.preventDefault();
+          [panX, panY] = clampPan(panX, panY - 72);
+          applyTransform(false);
+        } else if ((e.key === "+" || e.key === "=") && allowZoom) {
+          e.preventDefault();
+          zoomTo(scale * 1.35);
+          announce(`${cfg.zoomAnnounce} ${Math.round(scale * 100)}%`);
+        } else if ((e.key === "-" || e.key === "_") && allowZoom) {
+          e.preventDefault();
+          zoomTo(scale / 1.35);
+          announce(`${cfg.zoomAnnounce} ${Math.round(scale * 100)}%`);
+        } else if (e.key === "0") {
+          e.preventDefault();
+          resetView();
+          announce(`${cfg.zoomAnnounce} 100%`);
+        } else if (e.key === "r" || e.key === "R") {
+          e.preventDefault();
+          rotation += e.shiftKey ? -90 : 90;
+          applyTransform(false);
+          bumpHud();
+          announce(`${cfg.rotateAnnounce} ${((rotation % 360) + 360) % 360}°`);
+        }
+      });
+
+      render(0);
     }
 
     listen(body, "click", (e) => {

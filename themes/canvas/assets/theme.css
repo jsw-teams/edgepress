@@ -829,3 +829,72 @@ dialog.ep-dialog::backdrop {
   text-decoration: none !important;
   background-size: 100% 1.5px;
 }
+
+/* Zero-CLS SSR header search & music launcher baseline styles */
+.ep-search-trigger {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  justify-content: center;
+  cursor: pointer;
+}
+.ep-search-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 1.1rem;
+  block-size: 1.1rem;
+  position: relative;
+}
+.ep-search-icon--search::before {
+  content: "";
+  inline-size: .64rem;
+  block-size: .64rem;
+  border: 1.7px solid currentColor;
+  border-radius: 50%;
+  transform: translate(-1.5px, -1.5px);
+}
+.ep-search-icon--search::after {
+  content: "";
+  position: absolute;
+  inline-size: .34rem;
+  block-size: 1.7px;
+  background: currentColor;
+  transform: translate(4.2px, 4.2px) rotate(45deg);
+  border-radius: 1px;
+}
+@media (max-width: 850px) {
+  .ep-search-trigger-label { display: none; }
+}
+.ep-listen-restore[data-header] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .52rem;
+  min-inline-size: max(40px, 2.2rem);
+  min-block-size: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--ep-color-text);
+  padding-inline: .4em;
+  font: 640 .83rem/1.25 var(--ep-font-body);
+  text-align: start;
+}
+.ep-radio-meter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: .15em;
+  block-size: 1.4rem;
+  font-size: .9rem;
+  color: var(--ep-color-brand);
+}
+.ep-radio-meter i { display: block; inline-size: .16em; block-size: 36%; background: currentColor; }
+.ep-radio-meter i:nth-child(2) { block-size: 76%; }
+.ep-radio-meter i:nth-child(3) { block-size: 52%; }
+.ep-radio-meter i:nth-child(4) { block-size: 88%; }
+.ep-radio-meter i:nth-child(5) { block-size: 44%; }
+.ep-radio-track { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-inline-size: var(--ep-preview-width, 10em); }
+.ep-radio-duration { font: 500 .76rem/1 var(--ep-font-mono); color: var(--ep-color-muted); }
+@media (max-width: 72rem) { [data-header] .ep-radio-track { display: none; } }
+@media (max-width: 48rem) { [data-header] .ep-radio-duration { display: none; } }

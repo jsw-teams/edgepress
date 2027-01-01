@@ -185,6 +185,26 @@ test("unified components render tags on demand, support theme.dataSaver, and emi
     const extSrc = await readFile(new URL("../src/components/external-links/manager.js", import.meta.url), "utf8");
     assert.match(extSrc, /url\.href/, "externalLinks dialog displays full destination URL");
     assert.match(extSrc, /selfHosts/, "externalLinks auto-trusts current site host");
+    // HK and TW are separate jurisdictions (never combined), and ESA via headers are parsed
+    const consentComp = createBuiltInComponents({ site: { title: "Geo", url: "https://geo.example", language: "zh-CN" }, components: { consent: { enabled: true } } }).consent.pageConfig("zh-CN");
+    assert.ok(consentComp.jurisdictions.HK && consentComp.jurisdictions.TW && !consentComp.jurisdictions.HKTW);
+    assert.doesNotMatch(consentComp.jurisdictions.HK.law, /台湾|台灣|PDPA/i);
+    assert.doesNotMatch(consentComp.jurisdictions.TW.law, /香港|PDPO/i);
+    assert.match(consentJs, /x-esa-country/, "consent runtime supports ESA geo header detection");
+    // Appearance has no privacy choices link
+    const uiSrc = await readFile(new URL("../themes/canvas/assets/ui.js", import.meta.url), "utf8");
+    assert.doesNotMatch(uiSrc, /ep-appearance-privacy/, "appearance panel does not embed privacy choices link");
+    // Image viewer uses keyboard & pointer/wheel gestures without a toolbar button bar
+    const ivSrc = await readFile(new URL("../src/components/image-viewer/manager.js", import.meta.url), "utf8");
+    assert.match(ivSrc, /"wheel"/, "image viewer supports mouse wheel zoom");
+    assert.doesNotMatch(ivSrc, /ep-lightbox-btn|ep-lightbox-nav/, "image viewer removes button toolbar clutter");
+    // Unused design-presets CSS is pruned per page and overlay CSS is deferred non-blocking
+    const siteCssHref = home.match(/<link rel="stylesheet" href="(\/assets\/ep-site\.[a-f0-9]+\.css)">/)?.[1];
+    assert.ok(siteCssHref, "page emits a single pruned critical stylesheet");
+    const siteCss = await readFile(join(root, "dist", siteCssHref.slice(1)), "utf8");
+    assert.doesNotMatch(siteCss, /data-ep-design="de-stijl"/, "unused design presets are pruned from critical CSS");
+    assert.match(home, /data-ep-deferred-style/, "overlay component CSS loads non-render-blocking");
+    assert.match(home, /data-ep-search-open/, "search trigger is SSR-rendered to prevent header layout shift");
     const codeJsFile = assets.find((f) => f.startsWith("ep-code.") && f.endsWith(".js"));
     assert.ok(codeJsFile);
     const codeJs = await readFile(join(root, "dist/assets", codeJsFile), "utf8");

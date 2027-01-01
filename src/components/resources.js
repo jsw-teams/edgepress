@@ -60,8 +60,6 @@ export function createResources({ config, theme, builtIns, directory, compactScr
     const requested = page.icons;
     for (const name of config.theme?.icons || []) requested.add(name);
     if (page.code) for (const name of ["code","copy","check","alert-circle"]) requested.add(name);
-    if (page.tags.includes("ep-language-switch")) requested.add("world");
-    if (builtIns.search.enabled) { requested.add("search"); requested.add("x"); }
     if (!requested.size) return "";
     return once("icons:" + [...requested].sort().join(","), async () => {
       await once("license", async () => writeFile(join(directory, "ep-tabler-icons.LICENSE"),

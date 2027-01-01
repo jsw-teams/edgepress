@@ -146,9 +146,7 @@
         section.append(speechBtn);
       }
       if (section.childElementCount) {
-        const privacyBtn = panel.querySelector(".ep-appearance-privacy");
-        if (privacyBtn) privacyBtn.before(section);
-        else panel.append(section);
+        panel.append(section);
         tools.push(section);
       }
     }

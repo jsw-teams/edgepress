@@ -183,14 +183,8 @@ export function createConsentComponent(config = {}) {
         closeNotice: localized({default:"Close without allowing extras","zh-CN":"关闭并保持可选功能关闭","zh-TW":"關閉並維持選用功能停用",ja:"許可せずに閉じる"},language,fallbackLanguage),
         retention: localized({default:"We remember your choice for {days} days. Change it in the footer at any time.","zh-CN":"选择保留 {days} 天。可随时在页脚更改或撤回。","zh-TW":"選擇會保留 {days} 天。隨時可在頁尾變更或撤回。",ja:"選択を {days} 日間保存します。いつでもページ下部から変更できます。"},language,fallbackLanguage).replace("{days}",String(expiryDays)),
         localTitle: localized({ default: "Privacy and local data", "zh-CN": "隐私与本地数据", "zh-TW": "隱私與本機資料", ja: "プライバシーと端末のデータ" }, language, fallbackLanguage),
-        standardsLabel: localized({ default: "Applicable law", "zh-CN": "适用法规", "zh-TW": "適用法規", ja: "適用法令" }, language, fallbackLanguage),
-        regionLabel: localized({ default: "Detected region", "zh-CN": "识别执法区", "zh-TW": "偵測執法區", ja: "検出地域" }, language, fallbackLanguage),
-        regionSwitchLabel: localized({ default: "Switch jurisdiction", "zh-CN": "切换全球执法区版本", "zh-TW": "切換全球執法區版本", ja: "法域バージョンを切替" }, language, fallbackLanguage),
-        signalLabel: localized({ default: "Privacy signal", "zh-CN": "隐私信号", "zh-TW": "隱私訊號", ja: "プライバシー信号" }, language, fallbackLanguage),
-        gpcInactive: localized({ default: "No GPC signal detected", "zh-CN": "未检测到 GPC 信号", "zh-TW": "未偵測到 GPC 訊號", ja: "GPC 信号なし" }, language, fallbackLanguage),
         retentionLabel: localized({ default: "Retention", "zh-CN": "保留期限", "zh-TW": "保留期限", ja: "保存期間" }, language, fallbackLanguage),
         policyHeading: localized({ default: "Policy", "zh-CN": "政策文档", "zh-TW": "政策文件", ja: "ポリシー" }, language, fallbackLanguage),
-        basisLabel: localized({ default: "Legal basis", "zh-CN": "法律依据", "zh-TW": "法律依據", ja: "法的根拠" }, language, fallbackLanguage),
         providerLabel: localized({ default: "Provider", "zh-CN": "提供方", "zh-TW": "提供方", ja: "提供元" }, language, fallbackLanguage),
         purposeLabel: localized({ default: "Purpose", "zh-CN": "用途说明", "zh-TW": "用途說明", ja: "利用目的" }, language, fallbackLanguage),
         detailsToggle: localized({ default: "Storage and providers", "zh-CN": "查看存储与提供方", "zh-TW": "檢視儲存與提供方", ja: "保存方法と提供元を表示" }, language, fallbackLanguage),
@@ -247,15 +241,23 @@ export function createConsentComponent(config = {}) {
               optional: localized({ default: "Separate informed consent with free withdrawal (PIPL Art. 14-15)", "zh-CN": "单独告知同意与随时撤回权（《个人信息保护法》第十四、十五条）", "zh-TW": "單獨告知同意與隨時撤回權（《個人資訊保護法》第十四、十五條）", ja: "個別同意と撤回権（PIPL 第14・15条）" }, language, fallbackLanguage)
             }
           },
-          HKTW: {
-            code: "HKTW",
-            name: localized({ default: "Hong Kong / Taiwan / Macau", "zh-CN": "中国香港 / 台湾 / 澳门", "zh-TW": "香港 / 台灣 / 澳門", ja: "香港・台湾・マカオ" }, language, fallbackLanguage),
-            law: localized({ default: "PDPO (HK) & PDPA (TW)", "zh-CN": "香港《个人资料（私隐）条例》/ 台湾《个人资料保护法》", "zh-TW": "香港 PDPO / 台灣《個人資料保護法》", ja: "香港 PDPO・台湾 PDPA" }, language, fallbackLanguage),
-            note: localized({ default: "Specifies collection purpose, storage scope, and your right to access, stop use, or clear local browser data.", "zh-CN": "明确披露存储目的与资料类别，保障您查阅、停止使用及随时清除本机数据的权利。", "zh-TW": "明確揭露儲存目的與資料類別，保障您查閱、停止使用及隨時清除本機資料的權利。", ja: "利用目的と保存範囲を明示し、利用停止や削除の権利を保障します。" }, language, fallbackLanguage),
-            basis: {
-              essential: localized({ default: "Directly related to requested service", "zh-CN": "与提供所请求服务直接相关", "zh-TW": "與提供所請求服務直接相關", ja: "サービス提供に直接関連" }, language, fallbackLanguage),
-              optional: localized({ default: "Prescribed consent and right to cease use", "zh-CN": "明确同意并可随时要求停止使用", "zh-TW": "明確同意並可隨時要求停止使用", ja: "明示的同意および利用停止権" }, language, fallbackLanguage)
-            }
+          HK: {
+            code: "HK",
+            name: localized({ default: "Hong Kong", "zh-CN": "中国香港", "zh-TW": "香港", ja: "香港" }, language, fallbackLanguage),
+            law: localized({ default: "Hong Kong PDPO (Cap. 486)", "zh-CN": "香港《个人资料（私隐）条例》（PDPO）", "zh-TW": "香港《個人資料（私隱）條例》（PDPO）", ja: "香港個人データ（プライバシー）条例（PDPO）" }, language, fallbackLanguage),
+            note: localized({ default: "In accordance with the Hong Kong Personal Data (Privacy) Ordinance (PDPO), this panel states the purpose and scope of local browser storage, and you may review or clear optional preferences at any time.", "zh-CN": "依据香港《个人资料（私隐）条例》（PDPO）保障资料原则，说明本地存储用途与范围，您可随时查阅、拒绝或清除可选偏好。", "zh-TW": "依據香港《個人資料（私隱）條例》（PDPO）保障資料原則，說明本機儲存用途與範圍，您可隨時查閱、拒絕或清除選用偏好。", ja: "香港 PDPO に基づき、保存目的と範囲を明示し、いつでも任意設定を拒否・削除できます。" }, language, fallbackLanguage)
+          },
+          TW: {
+            code: "TW",
+            name: localized({ default: "Taiwan", "zh-CN": "中国台湾", "zh-TW": "台灣", ja: "台湾" }, language, fallbackLanguage),
+            law: localized({ default: "Taiwan PDPA", "zh-CN": "台湾《个人资料保护法》（PDPA）", "zh-TW": "台灣《個人資料保護法》", ja: "台湾個人情報保護法（PDPA）" }, language, fallbackLanguage),
+            note: localized({ default: "Under the Taiwan Personal Data Protection Act (PDPA), this site clearly discloses storage purpose, retention period, and your right to stop use or delete local data at any time.", "zh-CN": "依据台湾《个人资料保护法》（PDPA）明确告知本地存储目的、保存期限与方式，您可随时要求停止使用或清除本机数据。", "zh-TW": "依據台灣《個人資料保護法》明確告知本機儲存目的、保存期間與方式，您可隨時停止使用或清除本機資料。", ja: "台湾個人情報保護法（PDPA）に基づき、利用目的・保存期間・利用停止および削除の権利を明示します。" }, language, fallbackLanguage)
+          },
+          MO: {
+            code: "MO",
+            name: localized({ default: "Macau", "zh-CN": "中国澳门", "zh-TW": "澳門", ja: "マカオ" }, language, fallbackLanguage),
+            law: localized({ default: "Macau PDPA (Law 8/2005)", "zh-CN": "澳门《个人资料保护法》（第 8/2005 号法律）", "zh-TW": "澳門《個人資料保護法》（第 8/2005 號法律）", ja: "マカオ個人データ保護法（第8/2005号法）" }, language, fallbackLanguage),
+            note: localized({ default: "In accordance with the Macau Personal Data Protection Act (Law No. 8/2005), optional browser preferences require explicit consent and may be withdrawn or cleared anytime.", "zh-CN": "依据澳门《个人资料保护法》（第 8/2005 号法律），可选本地偏好须经明确同意且可随时撤回或清除。", "zh-TW": "依據澳門《個人資料保護法》（第 8/2005 號法律），選用本機偏好須經明確同意且可隨時撤回或清除。", ja: "マカオ個人データ保護法に基づき、任意設定は明示的同意のもと管理・削除できます。" }, language, fallbackLanguage)
           },
           JP: {
             code: "JP",

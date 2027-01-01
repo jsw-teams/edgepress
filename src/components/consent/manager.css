@@ -401,21 +401,6 @@ dialog.ep-consent-dialog {
 }
 @media print { .ep-consent-banner, .ep-consent-manage, .ep-consent-feedback { display: none; } }
 
-.ep-appearance-privacy {
-  display: block;
-  background: none;
-  color: var(--ep-color-brand);
-  border: 0;
-  border-block-start: 1px solid var(--ep-color-border);
-  font: 500 .85rem/1.4 var(--ep-font-body);
-  padding: .65rem .1rem .2rem;
-  margin-block-start: .45rem;
-  width: 100%;
-  text-align: start;
-  text-decoration: underline;
-  text-underline-offset: .24em;
-  min-block-size: 40px;
-}
 @media (max-width: 32rem) {
   .ep-consent-banner { font-size: .875rem; line-height: 1.44; }
   .ep-consent-banner .ep-consent-actions { margin-block-start: .55rem; }
