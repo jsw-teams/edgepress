@@ -33,9 +33,9 @@ export default {
     "saleShareInfo": "Allows services that may sell your personal information or share it with other companies.",
     "alwaysOn": "Always on",
     "gpc": "Your browser asked sites not to sell or share your information. This site has turned off the related ad and sharing services.",
-    "acceptAll": "Allow all extras",
-    "rejectAll": "Turn off all extras",
-    "customize": "Choose what to allow",
+    "acceptAll": "Accept all",
+    "rejectAll": "Reject all",
+    "customize": "Choose by purpose",
     "save": "Save choices",
     "close": "Close",
     "preferenceStorageTitle": "Remember your privacy choice",
@@ -63,6 +63,12 @@ export default {
   },
   "dataSaver": {
     "dataSaverManualLoad": "Load media",
+    "loadImage": "Load image",
+    "loadVideo": "Load video",
+    "loadAudio": "Load audio",
+    "loadDocument": "Load document",
+    "loadModel": "Load 3D model",
+    "toggleLabel": "Data saver",
     "mediaDeferred": "Media is not loaded in data saver mode",
     "mediaFailed": "This media could not be loaded",
     "mediaRetry": "Retry",
@@ -70,5 +76,37 @@ export default {
     "loadingFallbackTitle": "Still loading?",
     "loadingFallbackMessage": "This page is taking longer than expected.",
     "tryDataSaver": "Open text-first version"
+  },
+  "docViewer": {
+    "title": "Document",
+    "openSource": "Open source",
+    "download": "Download",
+    "ready": "Interactive preview ready.",
+    "externalFormat": "Open or download the original document."
+  },
+  "imageViewer": {
+    "label": "Image viewer",
+    "open": "Inspect image",
+    "close": "Close",
+    "prev": "Previous",
+    "next": "Next",
+    "zoomIn": "Zoom 2×",
+    "zoomOut": "Reset zoom",
+    "download": "Source"
+  },
+  "sponsor": {
+    "title": "Support this work",
+    "description": "Independent publishing supported directly by readers.",
+    "trigger": "Support"
+  },
+  "accessibility": {
+    "section": "Accessibility",
+    "readPage": "Read page aloud",
+    "stopReading": "Stop reading",
+    "readingStarted": "Reading page content aloud.",
+    "readingStopped": "Stopped reading.",
+    "reduceMotion": "Reduce motion",
+    "motionReduced": "Reduced motion enabled.",
+    "motionNormal": "Standard motion enabled."
   }
 };

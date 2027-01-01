@@ -2,7 +2,7 @@
 <a class="ep-skip-link" href="#main-content">{{site.ui.skipToContent}}</a>
 <header class="ep-header" data-menu-open="false">
   <div class="ep-container ep-header-inner ep-header-inner--grouped">
-    <a class="ep-brand" href="/" aria-label="{{site.title}}">
+    <a class="ep-brand" href="{{site.homeUrl}}">
       <span class="ep-brand-mark" aria-hidden="true">{{#if site.logo}}<img src="{{site.logo}}" alt="" data-ep-essential>{{else}}{{site.brandMark}}{{/if}}</span>
       <span class="ep-brand-name">{{#if site.headerLabel}}{{site.headerLabel}}{{else}}{{site.title}}{{/if}}</span>
     </a>
@@ -16,7 +16,7 @@
     {{/if}}
     <div class="ep-header-actions ep-header-toolbar" id="ep-header-actions" data-ep-header-tools>
       {{#if site.languageSelectorHtml}}
-      <div class="ep-language-choice" data-ep-language-picker>{{{site.languageSelectorHtml}}}</div>
+      <details class="ep-language-choice ep-languages" name="ep-header-settings" data-ep-language-picker><summary><span class="ep-sr-only">{{site.languageSelectorLabel}} </span><span class="ep-language-name">{{site.languageName}}</span><span aria-hidden="true" class="ep-language-short">{{site.languageShort}}</span></summary>{{{site.languageSelectorHtml}}}</details>
       {{/if}}
       <details class="ep-appearance" name="ep-header-settings" data-ep-theme-picker data-theme-toggle hidden>
         <summary data-label="{{site.ui.themeLabel}}" aria-label="{{site.ui.themeLabel}}">
@@ -30,10 +30,10 @@
             <button type="button" class="ep-appearance-option" role="radio" data-ep-appearance="dark" aria-checked="false">{{site.ui.appearance.dark}}</button>
           </div>
           <div class="ep-appearance-divider" role="separator"></div>
-          <div class="ep-font-controls" role="group" aria-label="字体大小调整" data-ep-font-controls>
-            <button type="button" class="ep-font-btn" data-ep-font-dec aria-label="缩小字体">A-</button>
-            <button type="button" class="ep-font-btn ep-font-btn--reset" data-ep-font-reset aria-label="重置字体大小">100%</button>
-            <button type="button" class="ep-font-btn" data-ep-font-inc aria-label="放大字体">A+</button>
+          <div class="ep-font-controls" role="group" data-ep-font-controls>
+            <button type="button" class="ep-font-btn" data-ep-font-dec>A-</button>
+            <button type="button" class="ep-font-btn ep-font-btn--reset" data-ep-font-reset>100%</button>
+            <button type="button" class="ep-font-btn" data-ep-font-inc>A+</button>
           </div>
         </div>
       </details>

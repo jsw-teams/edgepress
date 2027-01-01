@@ -1,17 +1,34 @@
-.external-confirm-layer { position: fixed; z-index: 12000; inset: 0; display: grid; place-items: center; padding: 1rem; background: rgb(12 19 23 / .58); }
-.external-confirm-layer[hidden] { display: none; }
-.external-confirm-panel { width: min(100%, 31rem); padding: clamp(1.15rem, 4vw, 1.65rem); border: 1px solid var(--ep-color-border); border-block-start: 4px solid var(--ep-color-brand); border-radius: 7px; background: var(--ep-color-surface); color: var(--ep-color-text); box-shadow: 0 20px 60px rgb(0 0 0 / .25); }
-.external-confirm-eyebrow { margin: 0 0 .4rem; color: var(--ep-color-brand); font-size: .72rem; font-weight: 760; letter-spacing: .09em; }
-.external-confirm-title { margin: 0; color: var(--ep-color-text); font-size: clamp(1.25rem, 4vw, 1.65rem); line-height: 1.2; }
-.external-confirm-description { margin: .55rem 0 .9rem; color: var(--ep-color-muted); font-size: .95rem; line-height: 1.55; }
-.external-confirm-destination-label { display: block; color: var(--ep-color-muted); font-size: .76rem; }
-.external-confirm-destination { display: block; overflow-wrap: anywhere; margin-block-start: .12rem; color: var(--ep-color-text); font-size: .95rem; }
-.external-confirm-controls { display: flex; justify-content: flex-end; gap: .5rem; margin-block-start: 1.1rem; }
-.external-confirm-button { display: inline-flex; min-height: 42px; align-items: center; justify-content: center; padding: .5rem .8rem; border: 1px solid var(--ep-color-border); border-radius: 4px; background: var(--ep-color-surface); color: var(--ep-color-text); font: inherit; font-size: .88rem; font-weight: 700; text-decoration: none; cursor: pointer; }
-.external-confirm-button--open { border-color: var(--ep-color-brand); background: var(--ep-color-brand); color: var(--ep-color-on-brand); }
-.external-confirm-button--open:hover { border-color: var(--ep-color-brand-hover); background: var(--ep-color-brand-hover); color: var(--ep-color-on-brand); }
-.external-confirm-button:focus-visible { outline: 3px solid var(--ep-color-focus); outline-offset: 3px; }
-@media (max-width: 420px) { .external-confirm-controls { display: grid; grid-template-columns: 1fr 1fr; } }
-
-.external-confirm-layer .external-confirm-panel { border:0; border-radius:1.4rem; }
-.external-confirm-panel .external-confirm-button { appearance:none; border:0; border-radius:2rem; padding-inline:1.4rem; }
+.external-confirm-panel {
+  width: min(100%, 30rem);
+  padding: 1.5rem 1.75rem;
+  border: 1px solid var(--ep-color-border-strong);
+  border-block-start: 2px solid var(--ep-color-brand);
+  border-radius: 0;
+  background: var(--ep-color-surface);
+  color: var(--ep-color-text);
+  box-shadow: none;
+}
+.external-confirm-title { margin: 0; color: var(--ep-color-text); font-size: clamp(1.2rem, 3vw, 1.5rem); line-height: 1.25; }
+.external-confirm-description { margin: 0.55rem 0 0.9rem; color: var(--ep-color-muted); font-size: 0.92rem; line-height: 1.55; }
+.external-confirm-destination { display: block; overflow-wrap: anywhere; margin-block-start: 0.2rem; color: var(--ep-color-text); font: 500 0.88rem/1.45 var(--ep-font-mono, monospace); }
+.external-confirm-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 1.4rem; margin-block-start: 1.35rem; padding-block-start: 0.9rem; border-block-start: 1px solid var(--ep-color-border); }
+.external-confirm-button {
+  appearance: none;
+  display: inline-flex;
+  min-height: max(44px, 2.5rem);
+  align-items: center;
+  justify-content: center;
+  padding: 0.15rem 0;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ep-color-muted);
+  font: 600 0.86rem/1.2 var(--ep-font-body, system-ui, sans-serif);
+  text-decoration: none;
+  cursor: pointer;
+}
+.external-confirm-button:hover { color: var(--ep-color-text); border-block-end-color: var(--ep-color-border-strong); }
+.external-confirm-button--open { color: var(--ep-color-brand); border-block-end-color: var(--ep-color-brand); }
+.external-confirm-button--open:hover { color: var(--ep-color-brand-hover); border-block-end-color: var(--ep-color-brand-hover); }
+.external-confirm-button:focus-visible { outline: 2px solid var(--ep-color-focus); outline-offset: 3px; }

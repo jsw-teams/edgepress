@@ -1,180 +1,178 @@
-(() => {
-  const __epBoot = () => {
-(() => {
-  const header = document.querySelector(".ep-header");
-  const menu = document.getElementById("ep-header-menu");
-  const menuButton = document.querySelector("[data-nav-toggle]");
-  const compact = window.matchMedia?.("(max-width: 900px)");
-  const toolbar = header?.querySelector("[data-ep-header-tools]");
-  const locales = toolbar?.querySelector("[data-ep-language-picker]");
-  const appearance = toolbar?.querySelector("[data-ep-theme-picker]");
-
-  // Global Screen-Reader ARIA Live Region Announcer
-  const announce = (message) => {
-    if (!message) return;
-    let live = document.getElementById("ep-sr-announcer");
-    if (!live) {
-      live = document.createElement("div");
-      live.id = "ep-sr-announcer";
-      live.className = "ep-sr-only";
-      live.setAttribute("role", "status");
-      live.setAttribute("aria-live", "polite");
-      live.setAttribute("aria-atomic", "true");
-      document.body.appendChild(live);
+(()=>{
+  const engine = window.EdgePress;
+  const root = document.documentElement;
+  engine.register("header", ".ep-header", (header, scope) => {
+    const menu = header.querySelector(".ep-header-menu");
+    const button = header.querySelector("[data-nav-toggle]");
+    const pickers = [...header.querySelectorAll('details[name="ep-header-settings"]')];
+    function closeTools(except) {
+      for (const picker of pickers) if (picker !== except) picker.open = false;
     }
-    live.textContent = "";
-    requestAnimationFrame(() => { live.textContent = String(message); });
-  };
-  window.EdgePressAnnounce = announce;
-
-  // Accessible Font Size Zoom Controls (85% - 150%, persisted + screen-reader announced)
-  const language = (document.documentElement.lang || "en").toLowerCase();
-  const localeKey = language.startsWith("zh")
-    ? (/(?:^|-)(?:tw|hk|mo|hant)(?:-|$)/.test(language) ? "tw" : "cn")
-    : (language.startsWith("ja") ? "ja" : "en");
-
-  const fontI18n = {
-    en: { group: "Font size", dec: "Decrease font size", reset: "Reset font size to 100%", inc: "Increase font size", announced: (v) => `Font size set to ${v}%` },
-    cn: { group: "字体大小调整", dec: "缩小字体", reset: "重置字体大小为 100%", inc: "放大字体", announced: (v) => `字体大小已调整为 ${v}%` },
-    tw: { group: "字體大小調整", dec: "縮小字體", reset: "重設字體大小為 100%", inc: "放大字體", announced: (v) => `字體大小已調整為 ${v}%` },
-    ja: { group: "文字サイズ", dec: "文字を小さくする", reset: "文字サイズを100%に戻す", inc: "文字を大きくする", announced: (v) => `文字サイズを ${v}% に変更しました` }
-  }[localeKey];
-
-  const fontGroup = document.querySelector("[data-ep-font-controls]");
-  if (fontGroup) {
-    const decBtn = fontGroup.querySelector("[data-ep-font-dec]");
-    const resetBtn = fontGroup.querySelector("[data-ep-font-reset]");
-    const incBtn = fontGroup.querySelector("[data-ep-font-inc]");
-    fontGroup.setAttribute("aria-label", fontI18n.group);
-    decBtn?.setAttribute("aria-label", fontI18n.dec);
-    resetBtn?.setAttribute("aria-label", fontI18n.reset);
-    incBtn?.setAttribute("aria-label", fontI18n.inc);
-
-    const MIN = 85, MAX = 150, STEP = 10;
-    const readScale = () => {
-      const saved = Number(document.documentElement.dataset.fontScale || localStorage.getItem("ep-font-scale") || 100);
-      return Number.isFinite(saved) && saved >= MIN && saved <= MAX ? saved : 100;
-    };
-    const applyScale = (next, shouldAnnounce = true) => {
-      const clamped = Math.max(MIN, Math.min(MAX, Math.round(next)));
-      document.documentElement.style.fontSize = `${clamped}%`;
-      document.documentElement.dataset.fontScale = String(clamped);
-      try { localStorage.setItem("ep-font-scale", String(clamped)); } catch {}
-      if (resetBtn) resetBtn.textContent = `${clamped}%`;
-      if (decBtn) decBtn.disabled = clamped <= MIN;
-      if (incBtn) incBtn.disabled = clamped >= MAX;
-      if (shouldAnnounce) announce(fontI18n.announced(clamped));
-    };
-
-    applyScale(readScale(), false);
-    decBtn?.addEventListener("click", () => applyScale(readScale() - STEP));
-    incBtn?.addEventListener("click", () => applyScale(readScale() + STEP));
-    resetBtn?.addEventListener("click", () => applyScale(100));
-  }
-
-  const closeTools = () => {
-    if (locales) locales.open = false;
-    if (appearance) appearance.open = false;
-  };
-  document.addEventListener("ep:search-open", closeTools);
-  if (locales) {
-    locales.addEventListener("keydown", (event) => {
-      if (!locales.open || event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      locales.open = false;
-      locales.querySelector("summary")?.focus();
-    });
-    document.addEventListener("pointerdown", (event) => {
-      if (locales.open && !locales.contains(event.target)) locales.open = false;
-    });
-  }
-
-  if (header && menu && menuButton && compact) {
-    const setMenuOpen = (open, returnFocus = false) => {
-      const expanded = compact.matches && open;
-      if (expanded) closeTools();
-      header.dataset.menuOpen = String(expanded);
-      menuButton.setAttribute("aria-expanded", String(expanded));
-      menuButton.setAttribute("aria-label", expanded
-        ? (menuButton.dataset.labelClose || "Close navigation")
-        : (menuButton.dataset.labelOpen || "Open navigation"));
-      if (!expanded && returnFocus) menuButton.focus();
-    };
-
-    document.documentElement.classList.add("ep-has-js");
-    menuButton.hidden = false;
-    setMenuOpen(false);
-    menuButton.addEventListener("click", () => {
-      setMenuOpen(menuButton.getAttribute("aria-expanded") !== "true");
-    });
-    toolbar?.addEventListener("focusin", () => {
-      if (header.dataset.menuOpen === "true") setMenuOpen(false);
-    });
-    document.addEventListener("ep:search-open", () => setMenuOpen(false));
-    menu.addEventListener("click", (event) => {
-      if (compact.matches && event.target.closest("a")) setMenuOpen(false);
-    });
-    document.addEventListener("pointerdown", (event) => {
-      if (compact.matches && header.dataset.menuOpen === "true" && !header.contains(event.target)) setMenuOpen(false);
-    });
-    document.addEventListener("keydown", (event) => {
-      if (!event.defaultPrevented && event.key === "Escape" && compact.matches && header.dataset.menuOpen === "true") setMenuOpen(false, true);
-    });
-    const syncBreakpoint = () => setMenuOpen(false);
-    if (compact.addEventListener) compact.addEventListener("change", syncBreakpoint);
-    else compact.addListener(syncBreakpoint);
-  }
-
-  const feedback = {
-    en: ["Copied", "Copy failed"],
-    cn: ["已复制", "复制失败"],
-    tw: ["已複製", "複製失敗"],
-    ja: ["コピーしました", "コピーできませんでした"]
-  };
-  const [copied, failed] = feedback[localeKey];
-  document.querySelectorAll("[data-copy-code]").forEach((button) => {
-    const label = button.querySelector(".ep-code-copy-label");
-    const icon = button.querySelector(".ep-icon");
-    const block = button.closest(".ep-code-block");
-    const code = block?.querySelector("pre code");
-    if (!label || !icon || !code) return;
-    button.hidden = false;
-    const initial = label.textContent;
-    const announcement = document.createElement("span");
-    announcement.setAttribute("role", "status");
-    announcement.className = "ep-copy-announcement";
-    block.append(announcement);
-    let timer;
-    let pending = false;
-    const setFeedback = (state, message, symbol) => {
-      button.dataset.copyState = state;
-      icon.className = `ep-icon ti ti-${symbol}`;
-      label.textContent = message;
-    };
-    button.addEventListener("click", async () => {
-      if (pending) return;
-      pending = true;
-      clearTimeout(timer);
-      announcement.textContent = "";
-      try {
-        await navigator.clipboard.writeText(code.textContent);
-        setFeedback("copied", copied, "check");
-        announcement.textContent = copied;
-        announce(copied);
-      } catch {
-        setFeedback("failed", failed, "alert-circle");
-        announcement.textContent = failed;
-        announce(failed);
-      } finally {
-        pending = false;
-        timer = setTimeout(() => setFeedback("", initial, "copy"), 2400);
+    function menuOpen(open, restore = false) {
+      if (!button || !menu) return;
+      if (open) closeTools();
+      header.dataset.menuOpen = String(open);
+      button.setAttribute("aria-expanded", String(open));
+      button.setAttribute("aria-label", open ? button.dataset.labelClose : button.dataset.labelOpen);
+      if (restore) button.focus();
+    }
+    function dismiss() {
+      closeTools();
+      menuOpen(false);
+    }
+    if (menu && button) {
+      header.dataset.navigation = "";
+      button.hidden = false;
+      scope.listen(button, "click", () => menuOpen(header.dataset.menuOpen !== "true"));
+      scope.listen(menu, "click", e => {
+        if (e.target.closest("a")) menuOpen(false);
+      });
+    }
+    for (const picker of pickers) {
+      scope.listen(picker, "toggle", () => {
+        if (picker.open) { closeTools(picker); menuOpen(false); }
+      });
+    }
+    function outside(e) {
+      if (!header.contains(e.target)) {
+        if (!e.target.closest("dialog")) dismiss();
+        return;
       }
+      closeTools(pickers.find(picker => picker.contains(e.target)));
+      if (!menu?.contains(e.target) && !button?.contains(e.target)) menuOpen(false);
+    }
+    scope.listen(document, "ep:search-open", dismiss);
+    scope.listen(document, "pointerdown", outside);
+    scope.listen(document, "focusin", outside);
+    scope.listen(document, "keydown", e => {
+      if (e.defaultPrevented || e.key !== "Escape") return;
+      const active = pickers.find(picker => picker.open);
+      if (active) {
+        active.open = false;
+        active.querySelector("summary").focus();
+      } else if (header.dataset.menuOpen === "true") menuOpen(false, true);
+      else return;
+      e.preventDefault();
     });
+    function measure() {
+      const sticky = ["sticky", "fixed"].includes(getComputedStyle(header).position);
+      const size = sticky ? header.offsetHeight : 0;
+      if (scope.getState("headerHeight") !== size) {
+        root.style.setProperty("--ep-header-height", size + "px");
+        scope.setState("headerHeight", size);
+      }
+      if (button && !button.getClientRects().length && header.dataset.menuOpen === "true") menuOpen(false);
+    }
+    scope.resize(header, measure);
+    scope.listen(window, "resize", measure);
+    measure();
+    return () => {
+      delete header.dataset.navigation;
+      if (button) button.hidden = true;
+      root.style.removeProperty("--ep-header-height");
+      scope.setState("headerHeight", 0);
+    };
   });
-})();
 
-  };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', __epBoot, { once: true });
-  else __epBoot();
+  const labels = engine.messages({
+    en: ["Font size", "Decrease font size", "Restore default size", "Increase font size"],
+    "zh-CN": ["字号", "缩小字号", "恢复默认字号", "放大字号"],
+    "zh-TW": ["字級", "縮小字級", "還原預設字級", "放大字級"],
+    ja: ["文字サイズ", "文字を小さくする", "文字サイズを戻す", "文字を大きくする"]
+  });
+  engine.register("appearance", "[data-ep-theme-picker]", (picker, scope) => {
+    const trigger = picker.querySelector("summary");
+    const choices = [...picker.querySelectorAll("[data-ep-appearance]")];
+    const group = picker.querySelector("[data-ep-font-controls]");
+    const dec = picker.querySelector("[data-ep-font-dec]");
+    const reset = picker.querySelector("[data-ep-font-reset]");
+    const inc = picker.querySelector("[data-ep-font-inc]");
+    const policy = engine.config("consent");
+    const allowed = () => !policy || window.EdgePressConsent?.canRememberAppearance();
+    function remember(key, value) {
+      if (!allowed()) {
+        if (value != null) scope.emit("settings:request");
+        return;
+      }
+      try {
+        if (value == null) localStorage.removeItem(key);
+        else localStorage.setItem(key, String(value));
+      } catch {}
+    }
+    const query = matchMedia("(prefers-color-scheme: dark)");
+    function mode(value, persist = true) {
+      if (value === "light" || value === "dark") root.dataset.themeMode = value;
+      else delete root.dataset.themeMode;
+      const current = root.dataset.themeMode || "system";
+      for (const option of choices) {
+        const active = option.dataset.epAppearance === current;
+        option.setAttribute("aria-checked", String(active));
+        option.tabIndex = active ? 0 : -1;
+        if (active) trigger.setAttribute("aria-label", [trigger.dataset.label, option.textContent].join(" · "));
+      }
+      if (persist) remember("ep-theme-mode", root.dataset.themeMode);
+      scope.setState("theme", root.dataset.themeMode || (query.matches ? "dark" : "light"));
+    }
+    function scale(input, persist = true) {
+      const value = Math.max(85, Math.min(150, Math.round(Number(input) || 100)));
+      root.style.fontSize = value === 100 ? "" : value + "%";
+      root.dataset.fontScale = String(value);
+      if (reset) {
+        reset.textContent = value + "%";
+        reset.setAttribute("aria-label", value + "% · " + labels[2]);
+      }
+      if (dec) dec.disabled = value <= 85;
+      if (inc) inc.disabled = value >= 150;
+      if (persist) {
+        remember("ep-font-scale", value === 100 ? null : value);
+        scope.announce(labels[0] + " " + value + "%");
+      }
+      scope.setState("fontScale", value);
+    }
+    group?.setAttribute("aria-label", labels[0]);
+    dec?.setAttribute("aria-label", "A- · " + labels[1]);
+    inc?.setAttribute("aria-label", "A+ · " + labels[3]);
+    scope.listen(dec, "click", () => scale(Number(root.dataset.fontScale) - 10));
+    scope.listen(reset, "click", () => scale(100));
+    scope.listen(inc, "click", () => scale(Number(root.dataset.fontScale) + 10));
+    scope.listen(picker, "click", e => {
+      const option = e.target.closest("[data-ep-appearance]");
+      if (option) mode(option.dataset.epAppearance);
+    });
+    scope.listen(picker, "keydown", e => {
+      const index = choices.indexOf(e.target);
+      if (index < 0) return;
+      const end = choices.length;
+      const forward = getComputedStyle(picker).direction === "rtl" ? -1 : 1;
+      const delta = { ArrowRight: forward, ArrowDown: 1, ArrowLeft: -forward, ArrowUp: -1, End: end - 1 - index, Home: -index };
+      if (!Object.hasOwn(delta, e.key)) return;
+      e.preventDefault();
+      const next = choices[(index + delta[e.key] + end) % end];
+      mode(next.dataset.epAppearance);
+      next.focus();
+    });
+    scope.listen(query, "change", () => mode(root.dataset.themeMode, false));
+    scope.listen(window, "storage", e => {
+      if (!allowed()) return;
+      if (e.key === "ep-theme-mode" || e.key == null) mode(e.newValue, false);
+      if (e.key === "ep-font-scale" || e.key == null) scale(e.newValue, false);
+    });
+    scope.on("settings:reset", () => { mode(null, false); scale(100, false); });
+    scope.on("settings:remember", () => {
+      if (!allowed()) return;
+      remember("ep-theme-mode", root.dataset.themeMode);
+      remember("ep-font-scale", root.dataset.fontScale === "100" ? null : root.dataset.fontScale);
+    });
+    mode(root.dataset.themeMode, false);
+    scale(root.dataset.fontScale, false);
+    const manage = policy?.rememberAppearance && scope.element("button", "ep-appearance-privacy", policy.manage);
+    if (manage) {
+      manage.type = "button";
+      manage.dataset.privacySettings = "";
+      manage.setAttribute("aria-haspopup", "dialog");
+      picker.querySelector(".ep-appearance-panel")?.append(manage);
+    }
+    picker.hidden = false;
+    return () => { picker.hidden = true; if (manage) manage.remove(); };
+  });
 })();

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 
+const core = await readFile(new URL("../src/runtime/core.js", import.meta.url), "utf8");
 const source = await readFile(new URL("../src/components/media-player.js", import.meta.url), "utf8");
 
 class Element {
@@ -24,6 +25,8 @@ class Element {
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.children = [...children]; }
   setAttribute(name, value) { this.attributes.set(name, String(value)); }
+  removeAttribute(name) { this.attributes.delete(name); }
+  toggleAttribute(name, force) { if (force) this.setAttribute(name, ""); else this.removeAttribute(name); }
   getAttribute(name) { return this.attributes.get(name) ?? null; }
   hasAttribute(name) { return this.attributes.has(name); }
   addEventListener(name, listener) {
@@ -32,7 +35,7 @@ class Element {
     this.listeners.set(name, handlers);
   }
   removeEventListener(name, listener) { this.listeners.set(name, (this.listeners.get(name) || []).filter((item) => item !== listener)); }
-  emit(name) { for (const listener of this.listeners.get(name) || []) listener({ target: this }); }
+  emit(name, data = {}) { for (const listener of this.listeners.get(name) || []) listener({ target: this, preventDefault(){}, stopPropagation(){}, ...data }); }
   click() { this.emit("click"); }
   matches(selector) { return selector === ".ep-media-placeholder" && this.className === "ep-media-placeholder"; }
   remove() { this.removed = true; }
@@ -53,7 +56,7 @@ function walk(root, out = []) {
   return out;
 }
 
-test("deferred media uses custom hairline scrubber (zero native inputs), shows duration, and loads on play", () => {
+test("deferred media shows duration, queues keyboard seeking before playback and releases on dispose", () => {
   const sourceElement = new Element("source");
   sourceElement.dataset.epMediaSrc = "/clip.mp4";
   const media = new Element("video");
@@ -91,7 +94,9 @@ test("deferred media uses custom hairline scrubber (zero native inputs), shows d
     querySelectorAll: (selector) => selector === "[data-ep-player]" || selector === '[data-ep-player-mode="custom"],[data-ep-player-mode="minimal"]' ? [media] : []
   };
   const window = { matchMedia: () => ({ matches: false }) };
-  runInNewContext(source, { document, window, HTMLVideoElement: Element });
+  document.documentElement.matches = () => false;
+  const context = { document, window, HTMLVideoElement: Element, getComputedStyle: () => ({direction:"ltr"}), AbortController, console };
+  runInNewContext(core + "\n" + source, context);
   const controls = wrapper.children.find((child) => child.className.startsWith("ep-media-controls"));
   const nodes = walk(controls);
   assert.equal(nodes.some((n) => n.tagName === "INPUT" || n.tagName === "SELECT"), false, "no native input or select controls");
@@ -110,10 +115,14 @@ test("deferred media uses custom hairline scrubber (zero native inputs), shows d
   assert.equal(media.loadCount, 0);
   assert.equal(download.href, "/clip.mp4");
   assert.equal(download.hasAttribute("download"), true);
-  assert.equal(seek.disabled, false);
-  assert.equal(seek.max, "25.3");
+  assert.equal(seek.getAttribute("aria-disabled"), "false");
+  assert.equal(seek.getAttribute("aria-valuemax"), "25.3");
   assert.equal(seek.style.values.get("--ep-media-progress"), "0%");
-  seek.value = "12"; seek.emit("input");
+  for (let i=0; i<2; i++) seek.emit("keydown", {key:"ArrowRight"});
+  for (let i=0; i<4; i++) seek.emit("keydown", {key:"ArrowUp",shiftKey:true});
+  assert.equal(seek.getAttribute("aria-valuenow"), "12");
+  assert.equal(media.loadCount, 0);
+  assert.equal(media.playCount, 0);
   assert.equal(media.currentTime, 0, "an unknown native duration keeps the requested seek pending");
 
   media.duration = 25.3; media.emit("loadedmetadata");
@@ -125,4 +134,13 @@ test("deferred media uses custom hairline scrubber (zero native inputs), shows d
   assert.equal(media.loadCount, 1);
   assert.equal(media.playCount, 1);
   assert.equal(placeholder.removed, true);
+  const level = nodes.find(child => child.dataset.epPart === "volume");
+  level.emit("keydown", { key: "Home" });
+  assert.equal(media.muted, true);
+  level.emit("keydown", { key: "ArrowRight" });
+  assert.equal(media.muted, false);
+  assert.equal(media.volume, .05);
+  window.EdgePress.dispose(media);
+  assert.equal(media.paused, true);
+  assert.equal(controls.removed, true);
 });

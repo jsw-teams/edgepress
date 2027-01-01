@@ -15,7 +15,8 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { deriveAccessibleThemeTokens } from "./color-system.js";
 import { resolveSpatialConfig } from "./components/spatial/config.js";
-import { escapeHtml } from "./content.js";
+import { compileTemplate } from "./template.js";
+export { compileTemplate, renderTemplate } from "./template.js";
 import { parseSafeJson } from "./html.js";
 import { canvasDesignStyle, canvasDesignTokenEntries, canvasDesignDarkTokenEntries, resolveCanvasDesign } from "./design-system.js";
 
@@ -50,185 +51,6 @@ function assertThemeTokens(tokens, label) {
     if (!value || value.length > 512 || /[;{}<>\\\u0000-\u001f\u007f]/.test(value) ||
         /(?:url|expression)\s*\(|@import|javascript\s*:/i.test(value))
       throw new Error(`Unsafe CSS token value: ${name}`);
-  }
-}
-
-function getByPath(ctx, path) {
-  if (path === ".") return ctx;
-  const parts = String(path).trim().split(".");
-  let cur = ctx;
-  for (let i = 0; i < parts.length; i++) {
-    if (cur == null || !Object.hasOwn(Object(cur), parts[i])) return undefined;
-    cur = cur[parts[i]];
-  }
-  return cur;
-}
-
-/**
- * 轻量高性能模板渲染器（支持循环、条件、插槽、转义/原始输出）
- */
-export function renderTemplate(template, context, slots = {}, helpers = {}) {
-  let out = String(template);
-
-  // 1. 替换命名插槽 {{slot:name}}
-  out = out.replace(/\{\{\{\s*slot:([A-Za-z0-9_-]+)\s*\}\}\}/g, (_, name) => slots[name] ?? "");
-  out = out.replace(/\{\{\s*slot:([A-Za-z0-9_-]+)\s*\}\}/g, (_, name) => {
-    return slots[name] ?? "";
-  });
-
-  // 2. Parse each blocks with balanced boundaries so nested data arrays work.
-  out = expandEachBlocks(out, context, slots, helpers);
-
-  // 3. Resolve conditional blocks by balanced boundaries so nested `if` / `unless`
-  // blocks keep their own `else` and closing markers.
-  out = expandIfBlocks(out, context, slots, helpers);
-  out = expandUnlessBlocks(out, context, slots, helpers);
-
-  const invokeHelper = (name, source) => {
-    const helper = helpers[name];
-    if (typeof helper !== "function") throw new Error(`Theme helper is not registered: ${name}`);
-    const tokens = String(source || "").match(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s]+/g) || [];
-    const values = tokens.map((token) => {
-      if (token.startsWith('"')) {
-        try { return JSON.parse(token); } catch { throw new Error(`Invalid quoted argument for theme helper: ${name}`); }
-      }
-      if (token.startsWith("'")) return token.slice(1, -1).replace(/\\(['\\])/g, "$1");
-      if (token === "true") return true;
-      if (token === "false") return false;
-      if (token === "null") return null;
-      if (/^-?(?:\d+\.?\d*|\.\d+)$/.test(token)) return Number(token);
-      return getByPath(context, token);
-    });
-    const value = helper(...values, { context, escapeHtml });
-    if (value && typeof value.then === "function") throw new Error(`Theme helper must be synchronous: ${name}`);
-    return value == null ? "" : String(value);
-  };
-
-  // Helpers are trusted theme code. Double braces escape their result; triple
-  // braces are the explicit opt-in for a helper that returns markup.
-  out = out.replace(/\{\{\{\s*helper:([A-Za-z][A-Za-z0-9_-]*)(?:\s+([^{}]*?))?\s*\}\}\}/g,
-    (_, name, args = "") => invokeHelper(name, args));
-  out = out.replace(/\{\{\s*helper:([A-Za-z][A-Za-z0-9_-]*)(?:\s+([^{}]*?))?\s*\}\}/g,
-    (_, name, args = "") => escapeHtml(invokeHelper(name, args)));
-
-  // 4. 原始 HTML {{{expr}}}
-  out = out.replace(/\{\{\{\s*([@A-Za-z0-9_.-]+)\s*\}\}\}/g, (_, expr) => {
-    const val = getByPath(context, expr);
-    return val == null ? "" : String(val);
-  });
-
-  // 5. 安全转义 {{expr}}
-  out = out.replace(/\{\{\s*([@A-Za-z0-9_.-]+)\s*\}\}/g, (_, expr) => {
-    const val = getByPath(context, expr);
-    return val == null ? "" : escapeHtml(val);
-  });
-
-  return out;
-}
-
-function expandIfBlocks(source, context, slots, helpers) {
-  let remaining = String(source);
-  let output = "";
-  const token = /\{\{#if\s+([@A-Za-z0-9_.-]+)\s*\}\}|\{\{else\}\}|\{\{\/if\}\}/g;
-
-  while (true) {
-    token.lastIndex = 0;
-    const opening = token.exec(remaining);
-    if (!opening || !opening[1]) return output + remaining;
-
-    output += remaining.slice(0, opening.index);
-    const bodyStart = token.lastIndex;
-    let depth = 1;
-    let elseStart = -1;
-    let elseEnd = -1;
-    let closeStart = -1;
-    let closeEnd = -1;
-    let match;
-
-    while ((match = token.exec(remaining))) {
-      if (match[1]) {
-        depth++;
-      } else if (match[0] === "{{else}}" && depth === 1 && elseStart < 0) {
-        elseStart = match.index;
-        elseEnd = token.lastIndex;
-      } else if (match[0] === "{{/if}}") {
-        depth--;
-        if (depth === 0) {
-          closeStart = match.index;
-          closeEnd = token.lastIndex;
-          break;
-        }
-      }
-    }
-
-    if (closeStart < 0) return output + remaining.slice(opening.index);
-
-    const truthy = remaining.slice(bodyStart, elseStart < 0 ? closeStart : elseStart);
-    const falsy = elseStart < 0 ? "" : remaining.slice(elseEnd, closeStart);
-    const value = getByPath(context, opening[1]);
-    const isTruthy = Array.isArray(value) ? value.length > 0 : Boolean(value);
-    output += renderTemplate(isTruthy ? truthy : falsy, context, slots, helpers);
-    remaining = remaining.slice(closeEnd);
-  }
-}
-
-function expandUnlessBlocks(source, context, slots, helpers) {
-  let remaining = String(source);
-  let output = "";
-  const token = /\{\{#unless\s+([@A-Za-z0-9_.-]+)\s*\}\}|\{\{else\}\}|\{\{\/unless\}\}/g;
-  while (true) {
-    token.lastIndex = 0;
-    const opening = token.exec(remaining);
-    if (!opening || !opening[1]) return output + remaining;
-    output += remaining.slice(0, opening.index);
-    const bodyStart = token.lastIndex;
-    let depth = 1, elseStart = -1, elseEnd = -1, closeStart = -1, closeEnd = -1, match;
-    while ((match = token.exec(remaining))) {
-      if (match[1]) depth++;
-      else if (match[0] === "{{else}}" && depth === 1 && elseStart < 0) { elseStart = match.index; elseEnd = token.lastIndex; }
-      else if (match[0] === "{{/unless}}") { depth--; if (depth === 0) { closeStart = match.index; closeEnd = token.lastIndex; break; } }
-    }
-    if (closeStart < 0) return output + remaining.slice(opening.index);
-    const falsyBody = remaining.slice(bodyStart, elseStart < 0 ? closeStart : elseStart);
-    const truthyBody = elseStart < 0 ? "" : remaining.slice(elseEnd, closeStart);
-    const value = getByPath(context, opening[1]);
-    const isTruthy = Array.isArray(value) ? value.length > 0 : Boolean(value);
-    output += renderTemplate(isTruthy ? truthyBody : falsyBody, context, slots, helpers);
-    remaining = remaining.slice(closeEnd);
-  }
-}
-
-function expandEachBlocks(source, context, slots, helpers) {
-  let remaining = String(source);
-  let output = "";
-  const open = /\{\{#each\s+([A-Za-z0-9_.-]+)\s*\}\}/g;
-  const token = /\{\{#each\s+[A-Za-z0-9_.-]+\s*\}\}|\{\{\/each\}\}/g;
-  while (true) {
-    open.lastIndex = 0;
-    const start = open.exec(remaining);
-    if (!start) return output + remaining;
-    token.lastIndex = start.index;
-    let depth = 0;
-    let close;
-    let match;
-    while ((match = token.exec(remaining))) {
-      if (match[0].startsWith("{{#each")) depth++;
-      else if (--depth === 0) { close = match; break; }
-    }
-    if (!close) throw new Error(`Unclosed theme template each block for ${start[1]}`);
-    output += remaining.slice(0, start.index);
-    const body = remaining.slice(start.index + start[0].length, close.index);
-    const list = getByPath(context, start[1]);
-    if (Array.isArray(list)) {
-      output += list.map((item, index) => {
-        const meta = { this: item, "@index": index, "@first": index === 0, "@last": index === list.length - 1 };
-        const childCtx = item && typeof item === "object"
-          ? { ...context, ...item, ...meta }
-          : { ...context, ...meta };
-        return renderTemplate(body, childCtx, slots, helpers);
-      }).join("");
-    }
-    remaining = remaining.slice(close.index + close[0].length);
   }
 }
 
@@ -362,6 +184,7 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
 
   const partialCache = new Map();
   const layoutCache = new Map();
+  const compiled = new Map();
   const blockTemplates = new Map();
   const localeCache = new Map();
   const blockStamp = createHash("sha256");
@@ -397,7 +220,7 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
       const name = entry.name.slice(0, -5);
       if (!/^[a-z][a-z0-9-]{0,40}$/.test(name)) throw new Error(`Invalid theme block filename: ${entry.name}`);
       const template = await readFile(join(blocksDir, entry.name), "utf8");
-      blockTemplates.set(name, template);
+      blockTemplates.set(name, compileTemplate(template));
       blockStamp.update(name).update("\0").update(template);
       markdownBlocks[name] ||= { template: `blocks/${entry.name}` };
     }
@@ -430,12 +253,14 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
         content = await readFile(file, "utf8");
         partialCache.set(name, content);
       }
-      out = out.replace(m[0], await expandPartials(content, depth + 1));
+      const partial = await expandPartials(content, depth + 1);
+      out = out.replace(m[0], () => partial);
     }
     return out;
   }
 
   async function getLayout(layoutName = "base") {
+    if (!/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(layoutName)) throw new Error("Invalid layout name: " + layoutName);
     if (layoutCache.has(layoutName)) return layoutCache.get(layoutName);
     const file = await resolveThemeFile(join("layouts", `${layoutName}.html`));
     if (!file) throw new Error(`Theme layout not found: ${layoutName}`);
@@ -473,13 +298,12 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
 
   // 聚合所有层级的 hooks（子主题优先）
   const activeHooks = chain.map((c) => c.hooks).filter(Boolean);
-  const helpers = {};
+  const helpers = Object.create(null);
   for (let i = activeHooks.length - 1; i >= 0; i--) {
     const declared = activeHooks[i].helpers;
     if (declared && typeof declared === "object") Object.assign(helpers, declared);
   }
   helpers.t = (key, options = {}) => {
-    const locale = String(options.context?.page?.lang || options.context?.site?.language || "en").toLowerCase();
     const value = options.context?.themeLocale?.[String(key)] ?? String(key);
     return String(value);
   };
@@ -501,9 +325,26 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
     name: chain[0].name,
     chain: chain.map((c) => c.name),
     manifest: chain[0].manifest,
+    sceneModules: Object.assign(Object.create(null),...chain.slice().reverse().map(layer=>layer.manifest.sceneModules || {})),
     config: themeConfig,
     design,
-    resolveDesign: resolveCanvasDesign,
+    resolveDesign(...layers) {
+      let merged = {};
+      for (let layer of [userThemeConfig?.design ?? themeDefaults.design, ...layers]) {
+        if (layer == null) continue;
+        if (typeof layer === "string") layer = { preset: layer };
+        if (!layer || typeof layer !== "object" || Array.isArray(layer)) throw new Error("Invalid design override");
+        if (layer.preset) merged = {};
+        const next = { ...merged, ...layer };
+        for (const name of ["colors", "darkColors", "typography"]) {
+          if (layer[name] && !Array.isArray(layer[name]) && typeof layer[name] === "object" && typeof merged[name] === "object") {
+            next[name] = { ...merged[name], ...layer[name] };
+          }
+        }
+        merged = next;
+      }
+      return resolveCanvasDesign(merged);
+    },
     designStyle: canvasDesignStyle,
     tokens: mergedTokens,
     darkTokens: mergedDarkTokens,
@@ -529,7 +370,7 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
     renderMarkdownBlock(name, context) {
       const template = blockTemplates.get(name);
       if (template === undefined) return null;
-      return renderTemplate(template, { ...context.attrs, ...context, theme: themeConfig }, context.slots || {}, helpers);
+      return template({ ...context.attrs, ...context, theme: themeConfig }, context.slots || {}, helpers);
     },
     async render(layoutName, context) {
       const tpl = await getLayout(layoutName);
@@ -543,7 +384,8 @@ export async function loadTheme(themesRoot, themeName, userTokenOverrides = {}, 
       }
       const hasSidebar = Boolean(String(slots.sidebar ?? "").replace(/<!--[\s\S]*?-->/g, "").trim());
       const page = context.page && { ...context.page, hasSidebar };
-      let html = renderTemplate(tpl, { ...context, ...(page ? { page } : {}), theme: themeConfig, themeLocale, themeTokensStyle: tokenStyleTag }, slots, helpers);
+      if (!compiled.has(tpl)) compiled.set(tpl, compileTemplate(tpl));
+      let html = compiled.get(tpl)({ ...context, ...(page ? { page } : {}), theme: themeConfig, themeLocale, themeTokensStyle: tokenStyleTag }, slots, helpers);
       for (let i = activeHooks.length - 1; i >= 0; i--) {
         if (typeof activeHooks[i].transformHtml === "function") {
           html = await activeHooks[i].transformHtml(html, context);

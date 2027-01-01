@@ -72,3 +72,18 @@ test("privacy disclosures explain common storage methods in every built-in langu
   assert.match(core.pageConfig("zh-HK").services[0].storage, /這台裝置的瀏覽器/);
   assert.match(core.pageConfig("en-GB").services[0].storage, /this browser on this device/);
 });
+
+test("privacy uses a standalone overlay, localized policy links and explicit optional disclosures", () => {
+  const core = plugin({ placement: "overlay", rememberAppearance: true, policyUrl:{default:"/privacy/", "zh-TW":"/zh-tw/privacy/"} });
+  const config = core.pageConfig("zh-Hant");
+  assert.equal(config.policyUrl, "/zh-tw/privacy/");
+  assert.equal(config.showBanner, true);
+  assert.throws(() => plugin({policyUrl:"javascript:alert(1)"}),/policyUrl/);
+  assert.equal(config.disclosures[0].category, "preferences");
+  assert.match(config.appearanceLabel, /字級/);
+  assert.throws(() => plugin({ placement: "appearance", rememberAppearance: true, services: [service] }), /independent overlay/);
+  assert.throws(() => plugin({ services: [service, service] }), /Duplicate/);
+  assert.throws(() => plugin({ disclosures: [{id:"metrics",category:"essential"}],services:[service] }), /Inconsistent/);
+  assert.throws(() => plugin({ services: {} }), /must be an array/);
+  assert.equal(plugin({ requiredSettings: true }).pageConfig("en").noticeOnly, true);
+});

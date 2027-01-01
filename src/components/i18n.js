@@ -7,7 +7,7 @@ const locales = Object.freeze({ en, "zh-CN": zhCN, "zh-TW": zhTW, ja });
 
 export function localeFamily(language = "en") {
   const tag = String(language).toLowerCase();
-  if (tag.startsWith("zh-tw") || tag.startsWith("zh-hk") || tag.includes("hant") || tag.startsWith("hak")) return "zh-TW";
+  if (tag.startsWith("hak") || /^zh-(?:hant|(?:tw|mo|hk)\b)/.test(tag)) return "zh-TW";
   if (tag.startsWith("zh")) return "zh-CN";
   if (tag.startsWith("ja")) return "ja";
   return "en";
@@ -17,6 +17,10 @@ export const searchMessages = Object.freeze(Object.fromEntries(Object.entries(lo
 export const consentMessages = Object.freeze(Object.fromEntries(Object.entries(locales).map(([tag, pack]) => [tag, pack.consent])));
 export const tocMessages = Object.freeze(Object.fromEntries(Object.entries(locales).map(([tag, pack]) => [tag, pack.toc])));
 export const dataSaverMessages = Object.freeze(Object.fromEntries(Object.entries(locales).map(([tag, pack]) => [tag, pack.dataSaver])));
+export const docViewerMessages = Object.freeze(Object.fromEntries(Object.entries(locales).map(([tag, pack]) => [tag, pack.docViewer])));
+export const imageViewerMessages = Object.freeze(Object.fromEntries(Object.entries(locales).map(([tag, pack]) => [tag, pack.imageViewer])));
+export const sponsorMessages = Object.freeze(Object.fromEntries(Object.entries(locales).map(([tag, pack]) => [tag, pack.sponsor])));
+export const accessibilityMessages = Object.freeze(Object.fromEntries(Object.entries(locales).map(([tag, pack]) => [tag, pack.accessibility])));
 export function componentMessages(source, language) {
   return source[localeFamily(language)] || source.en;
 }

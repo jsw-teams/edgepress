@@ -2,7 +2,7 @@ import { open, stat } from "node:fs/promises";
 import { extname, relative, resolve, sep } from "node:path";
 
 const DEFAULT_WINDOW = 4 * 1024 * 1024;
-const MEDIA_EXTENSIONS = new Set([".mp4", ".m4v", ".mov", ".m4a", ".webm", ".mp3", ".ogg", ".opus", ".wav"]);
+const MEDIA_EXTENSIONS = new Set([".mp4", ".m4v", ".mov", ".m4a", ".webm", ".mp3", ".ogg", ".opus", ".wav", ".flac"]);
 
 export function formatMediaDuration(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) return "Unknown duration";
@@ -136,8 +136,9 @@ function scanWebm(buffer) {
     if (!size) return null;
     const data = position + id.length + size.length;
     const end = size.unknown ? buffer.length : data + size.value;
+    // Segment size covers the entire film. Only Info must fit the probe.
+    if (id.value === 0x18538067) { segmentStart = data; segmentEnd = Math.min(end, buffer.length); break; }
     if (end > buffer.length) return null;
-    if (id.value === 0x18538067) { segmentStart = data; segmentEnd = end; break; }
     position = end;
   }
   if (segmentStart < 0) return null;
@@ -201,9 +202,20 @@ function scanMp3(buffer, totalBytes) {
   const crcBytes = header.crc ? 2 : 0;
   const sideInfoBytes = header.version === 1 ? (header.mode === 3 ? 17 : 32) : (header.mode === 3 ? 9 : 17);
   const xingAt = firstAt + 4 + crcBytes + sideInfoBytes;
-  if (buffer.toString("ascii", xingAt, xingAt + 4) === "Xing" || buffer.toString("ascii", xingAt, xingAt + 4) === "Info") {
+  if (xingAt + 12 <= firstAt + header.frameLength && ["Xing", "Info"].includes(buffer.toString("ascii", xingAt, xingAt + 4))) {
     const flags = buffer.readUInt32BE(xingAt + 4);
-    if ((flags & 1) && xingAt + 12 <= buffer.length) return result(buffer.readUInt32BE(xingAt + 8) * header.samples / header.sampleRate, "mp3");
+    if (flags & 1) {
+      let samples = buffer.readUInt32BE(xingAt + 8) * header.samples;
+      // The extension follows the *present* Xing fields. The two 12-bit
+      // counts describe encoder priming and end padding, not audible content.
+      const encoder = xingAt + 12 + (flags & 2 ? 4 : 0) + (flags & 4 ? 100 : 0) + (flags & 8 ? 4 : 0);
+      if (encoder + 24 <= firstAt + header.frameLength && /^(?:LAME|Lavc|Lavf|GOGO)/.test(buffer.toString("ascii", encoder, encoder + 4))) {
+        const packed = buffer.readUIntBE(encoder + 21, 3);
+        const trim = (packed >>> 12) + (packed & 4095);
+        if (trim < samples) samples -= trim;
+      }
+      if (samples > 0) return result(samples / header.sampleRate, "mp3");
+    }
   }
   const vbriAt = buffer.indexOf("VBRI", firstAt + 4);
   if (vbriAt >= firstAt && vbriAt + 18 <= firstAt + header.frameLength) {
@@ -230,11 +242,16 @@ function scanOgg(head, tail) {
   if (opusAt >= 0 && opusAt + 12 <= head.length) preSkip = head.readUInt16LE(opusAt + 10);
   else {
     const vorbisAt = head.indexOf("\x01vorbis");
-    if (vorbisAt >= 0 && vorbisAt + 16 <= head.length) sampleRate = head.readUInt32LE(vorbisAt + 12);
+    if (vorbisAt < 0 || vorbisAt + 16 > head.length) return null;
+    sampleRate = head.readUInt32LE(vorbisAt + 12);
   }
+  const first = head.indexOf(signature);
+  if (first < 0 || first + 27 > head.length) return null;
+  const serial = head.readUInt32LE(first + 14);
   let lastGranule = null, lastEnd = -1;
   for (let at = tail.indexOf(signature); at >= 0; at = tail.indexOf(signature, at + 4)) {
     if (at + 27 > tail.length) continue;
+    if (tail[at + 4] !== 0 || tail.readUInt32LE(at + 14) !== serial) continue;
     const segments = tail[at + 26];
     if (at + 27 + segments > tail.length) continue;
     let payload = 0;
@@ -246,36 +263,66 @@ function scanOgg(head, tail) {
   return lastGranule !== null && sampleRate > 0 ? result(Math.max(0, lastGranule - preSkip) / sampleRate, opusAt >= 0 ? "opus" : "ogg") : null;
 }
 
+function scanFlac(head) {
+  if (head.length < 42 || head.toString("ascii", 0, 4) !== "fLaC" ||
+      (head[4] & 127) !== 0 || head.readUIntBE(5, 3) !== 34) return null;
+  const sampleRate = head.readUIntBE(18, 3) >>> 4;
+  const samples = head.readUIntBE(21, 5) % 2 ** 36;
+  return sampleRate ? result(samples / sampleRate, "flac") : null;
+}
+
 export async function readMediaMetadata(file, { maxWindow = DEFAULT_WINDOW } = {}) {
   const extension = extname(file).toLowerCase();
   if (!MEDIA_EXTENSIONS.has(extension)) return null;
   const info = await stat(file);
   if (!info.isFile() || info.size < 16) return null;
-  const windowSize = Math.max(64 * 1024, Math.min(DEFAULT_WINDOW, Number(maxWindow) || DEFAULT_WINDOW));
-  const headSize = Math.min(info.size, extension === ".wav" ? 64 * 1024 : windowSize);
+  const limit = Math.min(info.size, Math.max(65536, Math.min(DEFAULT_WINDOW, Math.floor(Number(maxWindow) || DEFAULT_WINDOW))));
   const handle = await open(file, "r");
+  const read = async (start, size) => {
+    const bytes = Buffer.allocUnsafe(Math.min(size, info.size - start));
+    const { bytesRead } = await handle.read(bytes, 0, bytes.length, start);
+    return bytes.subarray(0, bytesRead);
+  };
   try {
-    const head = Buffer.alloc(headSize);
-    const readHead = await handle.read(head, 0, headSize, 0);
-    const first = head.subarray(0, readHead.bytesRead);
-    if ([".wav"].includes(extension)) return scanWav(first);
-    if ([".mp4", ".m4v", ".mov", ".m4a"].includes(extension)) {
-      let found = scanMp4(first);
-      if (found || info.size <= headSize) return found;
-      const tailSize = Math.min(info.size, windowSize);
-      const tail = Buffer.alloc(tailSize);
-      const readTail = await handle.read(tail, 0, tailSize, info.size - tailSize);
-      return scanMp4(tail.subarray(0, readTail.bytesRead));
+    const head = await read(0, Math.min(limit, 65536));
+    const more = () => limit <= head.length ? head : read(0, limit);
+    switch (extension) {
+      case ".flac": return scanFlac(head);
+      case ".wav": return scanWav(head) || scanWav(await more());
+      case ".webm": return scanWebm(head) || scanWebm(await more());
+      case ".mp3": {
+        const indexed = scanMp3(head, info.size);
+        if (indexed || head.length >= limit) return indexed;
+        // Large ID3 artwork can occupy most of the file. Seek straight past
+        // the tag instead of allocating a buffer for its contents.
+        let start = 0;
+        if (head.toString("ascii", 0, 3) === "ID3") {
+          start = 10 + ((head[5] & 16) ? 10 : 0);
+          for (let i = 6; i < 10; i++) start += (head[i] & 127) * 128 ** (9 - i);
+        }
+        return start < info.size ? scanMp3(await read(start, limit), info.size - start) : null;
+      }
+      case ".ogg": case ".opus": {
+        const length = Math.min(131072, limit);
+        return scanOgg(head, info.size <= head.length ? head : await read(info.size - length, length));
+      }
+      default: {
+        // Jump over mdat, even when it is gigabytes long. Probe a bounded
+        // tail only for malformed box tables.
+        const early = scanMp4(head);
+        if (early || info.size <= head.length) return early;
+        let at = 0;
+        for (let count = 0; count < 128 && at + 8 <= info.size; count++) {
+          const prefix = at + 16 <= head.length ? head.subarray(at, at + 16) : await read(at, 16);
+          if (prefix.length < 8 || (prefix.readUInt32BE(0) === 1 && prefix.length < 16)) break;
+          const box = boxHeader(prefix, 0, info.size - at);
+          if (!box) break;
+          if (box.type === "moov") return mp4DurationFromMovie(await read(at, Math.min(box.size, limit)));
+          at += box.size;
+        }
+        return scanMp4(await read(info.size - limit, limit));
+      }
     }
-    if ([".webm"].includes(extension)) return scanWebm(first);
-    if ([".mp3"].includes(extension)) return scanMp3(first, info.size);
-    if ([".ogg", ".opus"].includes(extension)) {
-      const tailSize = Math.min(info.size, windowSize);
-      const tail = Buffer.alloc(tailSize);
-      const readTail = await handle.read(tail, 0, tailSize, info.size - tailSize);
-      return scanOgg(first, tail.subarray(0, readTail.bytesRead));
-    }
-    return null;
   } finally { await handle.close(); }
 }
 
@@ -307,19 +354,26 @@ async function collectFiles(directory) {
   return files;
 }
 
+export function mediaInfo(index, src, pageUrl = "/") {
+  if (!src || /^(?:[a-z][\w+.-]*:|\/\/|\\)/i.test(src)) return;
+  try {
+    const base = new URL(pageUrl, "https://local.invalid");
+    const route = decodeURIComponent(new URL(src.replaceAll("&amp;", "&"), base).pathname);
+    return Object.hasOwn(index, route) ? index[route] : undefined;
+  } catch { return; }
+}
+
 function mediaSource(attributes, inner) {
-  const direct = attributes.match(/\b(?:src|data-ep-media-src)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i);
+  const direct = attributes.match(/(?:^|\s)(?:src|data-ep-media-src)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i);
   if (direct) return direct[1] || direct[2] || direct[3] || "";
-  const source = inner.match(/<source\b[^>]*\b(?:src|data-ep-media-src)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i);
+  const source = inner.match(/<source\b[^>]*\s(?:src|data-ep-media-src)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i);
   return source ? source[1] || source[2] || source[3] || "" : "";
 }
 
-export function annotateMediaDurations(html, index = {}) {
+export function annotateMediaDurations(html, index = {}, pageUrl) {
   return String(html || "").replace(/<(audio|video)\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi, (whole, type, attributes, inner) => {
     const source = mediaSource(attributes, inner);
-    if (!source || !source.startsWith("/") || source.startsWith("//")) return whole;
-    const route = decodeURIComponent(source.split(/[?#]/, 1)[0]);
-    const metadata = index[route];
+    const metadata = mediaInfo(index, source, pageUrl);
     if (!metadata || !Number.isFinite(metadata.durationSeconds)) return whole;
     const updated = attributes.replace(/\sdata-ep-duration(?:-label)?\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
     const dims = type.toLowerCase() === "video" && metadata.width && metadata.height && !/\bwidth\s*=/i.test(updated) && !/\bheight\s*=/i.test(updated)

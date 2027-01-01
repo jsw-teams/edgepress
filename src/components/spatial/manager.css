@@ -21,28 +21,6 @@ html[data-ep-spatial="true"] body {
   overflow-x: clip;
 }
 
-/* Scroll progress */
-html[data-ep-spatial="true"] .ep-header,
-html[data-ep-spatial="true"] .ep-main,
-html[data-ep-spatial="true"] .ep-footer {
-  position: relative;
-  z-index: 1;
-}
-
-.ep-scroll-depth-bar {
-  position: fixed;
-  inset-block-start: 0;
-  inset-inline: 0;
-  block-size: 3px;
-  z-index: 60;
-  pointer-events: none;
-  transform-origin: 0 50%;
-  transform: scaleX(var(--ep-scroll-progress, 0));
-  background: linear-gradient(90deg, var(--ep-color-brand), var(--ep-color-accent));
-  box-shadow: 0 0 12px color-mix(in srgb, var(--ep-color-brand) 55%, transparent);
-  will-change: transform;
-}
-
 /* 2. Floating 3D Navigation Dock (applies only when design navigation chrome is default/contextual) */
 html[data-ep-nav-3d="true"]:not([data-ep-design-navigation="command-strip"]):not([data-ep-design-navigation="editorial-masthead"]):not([data-ep-design-navigation="minimal-rail"]):not([data-ep-design-navigation="archive-ledger"]) .ep-header {
   position: sticky;
@@ -110,8 +88,8 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
   --ep-glare-x: 50%;
   --ep-glare-y: 50%;
   --ep-glare-opacity: 0;
-  transform: translate(var(--ep-float-x),calc(var(--ep-scroll-ty) + var(--ep-float-y) - var(--ep-hover-tz) * .16))
-    scale(var(--ep-scroll-scale));
+  translate: var(--ep-float-x) calc(var(--ep-scroll-ty) + var(--ep-float-y) - var(--ep-hover-tz) * .16);
+  scale: var(--ep-scroll-scale);
   transition: transform 220ms var(--ep-motion-ease), box-shadow 260ms var(--ep-motion-ease);
 }
 
@@ -151,73 +129,20 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
 [data-ep-depth="deep"] { --ep-tz: calc(30px * var(--ep-3d-depth-scale)); }
 [data-ep-depth="hero"] { --ep-tz: calc(42px * var(--ep-3d-depth-scale)); }
 
-/* @start-scene */
-/* 5. Entrance & Continuous Kinetic Motion (applied cleanly without clipping) */
-[data-ep-motion]:not([data-ep-motion="none"]) {
-  transition-property: opacity, transform, box-shadow, filter, clip-path;
-  transition-duration: var(--ep-motion-duration);
-  transition-timing-function: var(--ep-motion-ease);
-}
 
-[data-ep-motion="fade"]:not(.is-inview),
-[data-ep-motion="rise"]:not(.is-inview),
-[data-ep-motion="zoom"]:not(.is-inview),
-[data-ep-motion="flip"]:not(.is-inview),
-[data-ep-motion="slide-left"]:not(.is-inview),
-[data-ep-motion="slide-right"]:not(.is-inview),
-[data-ep-motion="clip-curtain"]:not(.is-inview),
-[data-ep-motion="blur-focus"]:not(.is-inview),
-[data-ep-motion="unfold-3d"]:not(.is-inview) {
-  opacity: 0;
-}
-
-[data-ep-motion="clip-curtain"]:not(.is-inview) { clip-path: inset(0 0 100%); }
-[data-ep-motion="blur-focus"]:not(.is-inview) { filter: blur(12px); transform: translateY(12px) scale(.985); }
-[data-ep-motion="unfold-3d"]:not(.is-inview) { transform: perspective(1200px) rotateX(-12deg) translateY(16px); transform-origin: top center; }
-
-[data-ep-motion="rise"]:not(.is-inview) {
-  transform: translateY(22px);
-}
-[data-ep-motion="zoom"]:not(.is-inview) {
-  transform: translateY(12px) scale(.96);
-}
-[data-ep-motion="flip"]:not(.is-inview) {
-  transform: translateY(16px) skewX(-2deg);
-}
-[data-ep-motion="slide-left"]:not(.is-inview) {
-  transform: translateX(-28px);
-}
-[data-ep-motion="slide-right"]:not(.is-inview) {
-  transform: translateX(28px);
-}
-
-[data-ep-motion="float"] {
-  animation: ep-spatial-float 5.2s ease-in-out infinite;
-}
-[data-ep-motion="pulse"] {
-  animation: ep-spatial-pulse 3.8s ease-in-out infinite;
-}
-
-@keyframes ep-spatial-float {
-  0%, 100% { translate: 0 0; }
-  50% { translate: 0 -8px; }
-}
-
-@keyframes ep-spatial-pulse {
-  0%, 100% { filter: drop-shadow(0 8px 18px color-mix(in srgb, var(--ep-color-brand) 16%, transparent)); }
-  50% { filter: drop-shadow(0 16px 32px color-mix(in srgb, var(--ep-color-brand) 34%, transparent)); }
-}
-
-@property --ep-scroll-p { syntax: "<number>"; inherits: false; initial-value: 0; }
-@keyframes ep-motion-scroll-progress { from { --ep-scroll-p: 0; } to { --ep-scroll-p: 1; } }
+/* Entry motion and scroll timing live in the shared motion runtime. */
 @supports (animation-timeline: view()) {
-  [data-ep-scroll-linked="true"] {
-    animation: ep-motion-scroll-progress linear both;
-    animation-timeline: view();
-    animation-range: entry 0% exit 100%;
+  @media(prefers-reduced-motion:no-preference) {
+    html[data-ep-scroll-3d="true"]:not([data-ep-data-saver="low"]) [data-ep-scroll3d="true"]:not([data-ep-object3d]) {
+      animation: ep-depth-scroll linear both;
+      animation-timeline: view();
+    }
+    @keyframes ep-depth-scroll {
+      from {translate:0 calc(var(--ep-layer-z,1rem) * .5)}
+      to {translate:0 calc(var(--ep-layer-z,1rem) * -.5)}
+    }
   }
 }
-
 /* 6. Open Borderless 3D Scene Stage (ZERO overflow:hidden, ZERO rigid 2D border) */
 .ep-scene, .ep-block--scene {
   position: relative;
@@ -280,7 +205,7 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
   inline-size:100%; block-size:100%; object-fit:contain; max-inline-size:100%;
   border:none!important; box-shadow:none!important; background:none!important;
 }
-[data-ep-backend="layers"] :is(canvas,.ep-object3d__controls,.ep-object3d__hud) {display:none}
+[data-ep-backend="layers"] canvas {display:none}
 @media(prefers-reduced-motion:reduce) {.ep-planes,.ep-planes img {transition:none}}
 /* The outer scene contains a single stage. Its child slot owns the split. */
 .ep-block--scene.ep-layout--split {grid-template-columns:minmax(0,1fr)}
@@ -300,7 +225,7 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
   border-radius: 0;
   background: transparent;
   cursor: grab;
-  touch-action: none;
+  touch-action: pan-y;
   user-select: none;
   outline: none;
 }
@@ -337,64 +262,75 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
   opacity: 0;
 }
 
-/* Flush hairline architectural 3D controls — zero select dropdowns, zero pill buttons, zero native range inputs */
-.ep-object3d__hud {
-  position: absolute;
-  inset-block-start: 0.35rem;
-  inset-inline-end: 0;
-  z-index: 6;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.25rem 0.9rem;
-  max-inline-size: 100%;
+.ep-block--object3d {
+  min-inline-size: 0;
+  container-type: inline-size;
+  isolation: isolate;
+  --ep-model-ink: var(--ep-color-text);
+  --ep-model-paper: var(--ep-color-surface);
 }
-.ep-spatial-mat {
-  appearance: none;
-  padding: 0.2rem 0;
-  border: 0;
-  border-block-end: 2px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: var(--ep-color-muted);
-  font: 500 0.74rem/1.2 var(--ep-font-mono, ui-monospace, monospace);
-  letter-spacing: 0.04em;
-  cursor: pointer;
-  transition: color 140ms ease, border-color 140ms ease;
+.ep-block--object3d .ep-object3d__viewport {
+  block-size: min(var(--ep-object3d-height),max(15rem,110cqi),75svh);
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
 }
-.ep-spatial-mat:hover { color: var(--ep-color-text); }
-.ep-spatial-mat[aria-checked="true"] {
-  color: var(--ep-color-brand);
-  border-block-end-color: var(--ep-color-brand);
-  font-weight: 700;
+.ep-object3d__fallback img {
+  height:100%; width:100%; object-fit:contain; position:absolute;
 }
-
-.ep-object3d__controls {
-  position: absolute;
-  inset-block-end: 0;
-  inset-inline: 0;
-  z-index: 6;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.45rem 1.4rem;
-  padding-block-start: 0.55rem;
-  border-block-start: 1px solid color-mix(in srgb, var(--ep-color-border-strong) 72%, transparent);
-  pointer-events: none;
+.ep-block--object3d[aria-busy] .ep-object3d__fallback::after {
+  content:"";
+  position:absolute;inset-inline:12%;bottom:.5rem;height:2px;
+  background:linear-gradient(90deg,transparent,currentColor,transparent) 0% 0 / 40% 100% no-repeat;
 }
-.ep-object3d__controls > * { pointer-events: auto; }
-.ep-spatial-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.95rem;
+@media (prefers-reduced-motion:no-preference) {
+  .ep-block--object3d[aria-busy] .ep-object3d__fallback::after {
+    animation:ep-assembling var(--ep-motion-duration) alternate ease-in-out infinite;
+  }
+  @keyframes ep-assembling { to {background-position:100% 0} }
 }
-
-.ep-object3d__readout {
-  display: none;
+[data-ep-object3d][data-ep-backend]:not([data-ep-backend="layers"]) .ep-object3d__viewport::before {
+  content:"";pointer-events:none;position:absolute;z-index:-1;
+  inset:82% 17% 0;
+  opacity:var(--ep-model-shadow,.34);
+  background:radial-gradient(ellipse closest-side,color-mix(in srgb,var(--ep-model-ink) 60%,transparent),transparent);
+  scale:calc(1 + var(--ep-explode,0)*.35) 1;
 }
-
+.ep-object3d__probe {
+  position:absolute;
+  left:0;top:0;
+  display:grid;
+  max-inline-size:min(18rem,68%);pointer-events:none;
+  color:var(--ep-model-ink);
+  background:color-mix(in srgb,var(--ep-model-paper) 96%,transparent);
+  padding:.4rem .7rem;
+  border-inline-start:2px solid var(--ep-color-accent);
+  font-size:clamp(.78rem,2.9cqi,.94rem);line-height:1.5;
+  overflow-wrap:anywhere;
+  box-shadow:0 .45rem 1.5rem #0002;
+}
+.ep-object3d__guide,.ep-deck-guide,.ep-object3d__help {
+  display:block;
+  color:inherit;
+  text-align:center;
+  line-height:1.55;
+  margin-block:.35rem;
+  font-size:var(--ep-text-sm,.9rem);
+  text-wrap:balance;
+}
+.ep-object3d__guide[hidden],.ep-object3d__probe[hidden] { display:none }
+.ep-object3d__viewport:not(:focus-visible) + .ep-object3d__help {
+  position:absolute;
+  inline-size:1px;
+  block-size:1px;
+  clip-path:inset(50%);
+  overflow:hidden;
+}
+.ep-object3d__viewport:focus-visible + .ep-object3d__help ~ .ep-object3d__guide { display:none }
+.ep-object3d__viewport:focus-visible { outline-color:currentColor }
+[data-ep-model-error] .ep-object3d__viewport {cursor:progress}
+.ep-block--object3d:not(.is-ready):not([aria-busy]) .ep-object3d__viewport {cursor:pointer}
+.ep-block--object3d[data-ep-interactive="false"] .ep-object3d__viewport {cursor:default}
 .ep-object3d__caption {
   margin-block-start: 0.75rem;
   text-align: start;
@@ -402,41 +338,6 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
   color: var(--ep-color-muted);
 }
 
-/* Bare typographic architectural triggers — ZERO bordered rounded pill boxes */
-.ep-spatial-btn {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.3rem;
-  min-block-size: 1.95rem;
-  padding: 0.15rem 0;
-  font: 500 0.76rem/1.2 var(--ep-font-mono, ui-monospace, monospace);
-  letter-spacing: 0.04em;
-  color: var(--ep-color-muted);
-  background: transparent;
-  border: 0;
-  border-block-end: 2px solid transparent;
-  border-radius: 0;
-  cursor: pointer;
-  transition: color 140ms ease, border-color 140ms ease;
-}
-
-.ep-spatial-btn:hover {
-  color: var(--ep-color-text);
-  border-block-end-color: color-mix(in srgb, var(--ep-color-brand) 45%, transparent);
-}
-
-.ep-spatial-btn[aria-pressed="true"],
-.ep-spatial-btn[aria-current="true"],
-.ep-spatial-btn.is-active {
-  background: transparent;
-  color: var(--ep-color-brand);
-  border-block-end-color: var(--ep-color-brand);
-  font-weight: 700;
-}
-
-body:has(.ep-host-chat.at-dock) .ep-listen:has(.ep-listen-panel[hidden]):not(:focus-within) { visibility: hidden; }
 .ep-host-chat {
   scroll-margin-block: 6rem;
   position: relative;
@@ -452,58 +353,47 @@ body:has(.ep-host-chat.at-dock) .ep-listen:has(.ep-listen-panel[hidden]):not(:fo
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
-.ep-host-chat button {
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  min-height: 44px;
-  font: inherit;
-  font-weight: 700;
-  color: var(--ep-tone,var(--ep-color-brand));
-  text-decoration: underline;
-  text-underline-offset: .3em;
-  padding-inline: .65rem;
+
+
+/* Both sides remain readable without script. Only an enhanced deck stacks
+   content, and only its visible face participates in focus navigation. */
+:is(.ep-flipcard__inner,.ep-carousel3d__viewport,.ep-cube3d__stage) {
+  touch-action:pan-y;
+  outline-offset:.3rem;
+  perspective:var(--ep-3d-perspective);
 }
-.ep-host-chat button:is(:hover,:focus-visible) { text-decoration-thickness: .16em; }
-.ep-host-chat button:active { transform: translateY(2px); }
-/* @end-scene */
-/* @start-widgets */
-/* Ink, shadow and scale separate planes without a perspective context. */
-.ep-flipcard__inner {display:grid;cursor:pointer}
-.ep-flipcard__face {
-  grid-area:1/1; padding:1.5rem; border-radius:1rem; background:var(--ep-color-surface);
-  box-shadow:var(--ep-3d-shadow-soft); transition:opacity .25s,transform .32s,visibility .25s;
+[data-ep-enhanced] > :is(.ep-flipcard__inner,.ep-carousel3d__viewport,.ep-cube3d__stage) {
+  cursor:grab;
+  user-select:none;
 }
-.ep-block--flipcard:not(.is-flipped) .ep-flipcard__face--back,
-.ep-block--flipcard.is-flipped .ep-flipcard__face--front {
-  visibility:hidden; opacity:0; transform:translateY(.8rem) scale(.96);pointer-events:none;
+[data-ep-enhanced] > :is(.ep-flipcard__inner,.ep-carousel3d__viewport,.ep-cube3d__stage).is-dragging {cursor:grabbing}
+[data-ep-enhanced] :is(.ep-flipcard__inner,.ep-carousel3d__ring,.ep-cube3d__box) {
+  display:grid;
+  isolation:isolate;
+  transform-style:preserve-3d;
+  --turn:calc(var(--ep-swipe,0)*30deg);
 }
-.ep-cube3d__stage,.ep-carousel3d__viewport {
-  width:100%;cursor:grab;touch-action:pan-y;user-select:none;
-  padding:1.5rem 0 2.2rem;position:relative;
+[data-ep-enhanced] :is(.ep-cube3d__face,.ep-carousel3d__slide,.ep-flipcard__face) {
+  grid-area:1/1;
+  align-self:stretch;
+  padding:var(--ep-scene-padding,clamp(.75rem,3vw,1.8rem));
+  min-inline-size:0;
+  transform-origin:50% 50%;
+  z-index:calc(4 - var(--away,0));
+  transition:transform var(--ep-motion-duration) var(--ep-motion-ease),opacity var(--ep-motion-duration);
+  transform:translateX(calc((var(--step,0) + var(--ep-swipe,0))*28%)) rotateY(calc(var(--turn) - var(--step,0)*35deg));
 }
-.ep-cube3d__box,.ep-carousel3d__ring {
-  display:grid; width:min(68%,34rem); margin:auto; isolation:isolate;
+[data-ep-enhanced] .ep-cube3d__face {
+  transform:rotateY(calc(var(--turn) - var(--step,0)*90deg)) translateZ(calc(var(--ep-cube-size)*.5));
 }
-.ep-cube3d__face,.ep-carousel3d__slide {
-  grid-area:1/1; align-self:stretch; display:grid; align-content:center;
-  min-block-size:13rem; gap:.6rem; padding:clamp(1rem,3vw,2rem);
-  background:var(--ep-color-surface); border-radius:1.4rem;
-  box-shadow:var(--ep-3d-shadow-lift); z-index:calc(4 - var(--away,0));
-  transform:translate(calc(var(--step,0)*30%),calc(var(--away,0)*.7rem)) scale(calc(1 - var(--away,0)*.09));
-  opacity:clamp(0,calc(1 - var(--away,0)*.56),1);
-  transition:transform .4s var(--ep-motion-ease),opacity .3s;
-}
-.ep-cube3d__face[data-ep-active="false"],.ep-carousel3d__slide[data-ep-active="false"] {pointer-events:none}
-:is(.ep-cube3d__face,.ep-carousel3d__slide)[data-ep-active="false"] > * {visibility:hidden}
-:is(.ep-cube3d__face,.ep-carousel3d__slide)[data-ep-active="false"] {background:color-mix(in srgb,var(--ep-color-brand) 22%,var(--ep-color-surface))}
-.ep-cube3d__controls,.ep-carousel3d__nav {display:flex;justify-content:center;gap:.55rem;flex-wrap:wrap}
-:is(.ep-cube3d__controls,.ep-carousel3d__nav) [aria-current="true"] {background:var(--ep-color-brand);color:var(--ep-color-on-brand)}
+[data-ep-enhanced] .ep-flipcard__face {transform:rotateY(calc(var(--step,0)*180deg + var(--turn)))}
+[data-ep-enhanced] .ep-carousel3d__slide {min-block-size:min(60svh,var(--ep-carousel3d-height))}
+[data-ep-enhanced] [data-ep-active="false"] {opacity:0;pointer-events:none}
+[data-ep-enhanced] .is-dragging [data-ep-active] {transition:none}
 @media(prefers-reduced-motion:reduce) {
-  .ep-cube3d__face,.ep-carousel3d__slide,.ep-flipcard__face {transition:none}
+  [data-ep-enhanced] [data-ep-active] {transform:none;transition:none}
 }
 
-/* @end-widgets */
 /* 11. Reduced Motion & Data Saver Graceful Degradation */
 @media (prefers-reduced-motion: reduce) {
   .ep-scroll-depth-bar {
@@ -555,21 +445,6 @@ html[data-ep-nav-3d="true"] .ep-header-inner {
 html[data-ep-nav-3d="true"] .ep-header-actions {
   flex-wrap: nowrap;
   gap: 0.45rem;
-}
-
-/* Editorial auto-hide nav when reading (scroll down hides, scroll up / top-edge / Tab reveals) */
-html[data-ep-nav-3d="true"] .ep-header {
-  transition: transform 300ms var(--ep-motion-ease), opacity 240ms ease, box-shadow 260ms var(--ep-motion-ease), background 260ms ease;
-}
-html[data-ep-nav-3d="true"].ep-nav-hidden .ep-header {
-  transform: translateY(-140%);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.ep-foley[aria-pressed="true"] {
-  background: var(--ep-color-brand);
-  color: var(--ep-color-on-brand);
 }
 
 /* Keep reading text in the page plane. Lift individual interactive surfaces. */
@@ -643,7 +518,7 @@ html[data-ep-nav-3d="true"] .ep-header .ep-depth-surface:is(:focus-visible,.is-t
   html[data-ep-nav-3d="true"].ep-nav-hidden .ep-header { opacity: 1; pointer-events: auto; }
 }
 
-/* @start-scene */
+
 /* A continuous canvas for spatial homepages. Leave controls and focus rings intact. */
 .ep-main .ep-home-layout:has(.ep-spatial-hero) :is(.ep-home-introduction,.ep-home-content,.ep-home-feed,.ep-post-list,.ep-post,.ep-block--entry,.ep-block--collection,.ep-spatial-hero,.ep-object3d,.ep-object3d__viewport,.ep-block--layer3d,.ep-section-heading) {
   background: transparent !important;
@@ -720,7 +595,7 @@ html[data-ep-nav-3d="true"] .ep-header .ep-depth-surface:is(:focus-visible,.is-t
   transform: translate(var(--ep-parallax-x,0px),var(--ep-parallax-y,0px));
   pointer-events: none;
 }
-.ep-home-layout .ep-spatial-hero .ep-foley { position: absolute; inset: 6% 1% auto auto; min-height: 44px; z-index: 3; }
+
 .ep-home-layout .ep-spatial-hero .ep-object3d__canvas { position: relative; }
 .ep-home-layout:has(.ep-spatial-hero) :is(.ep-depth-surface,.ep-post)::after { display: none; }
 .ep-home-layout:has(.ep-spatial-hero) .ep-depth-surface { transition: transform .24s ease; }
@@ -728,107 +603,6 @@ html[data-ep-nav-3d="true"] .ep-header .ep-depth-surface:is(:focus-visible,.is-t
   --ep-hover-tz: 30px;
   text-shadow: .05em .25em .8em color-mix(in srgb,var(--ep-color-brand) 36%,transparent);
 }
-/* Exploded-View Hairline Track, Camera Viewpoints, and 3D-Projected Hotspots */
-.ep-spatial-views {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 1.05rem;
-}
-.ep-spatial-explode {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.7rem;
-  min-block-size: 1.95rem;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--ep-color-muted);
-  font: 500 0.75rem/1 var(--ep-font-mono, ui-monospace, monospace);
-  cursor: pointer;
-  touch-action: none;
-  user-select: none;
-}
-.ep-spatial-explode__track {
-  position: relative;
-  display: block;
-  inline-size: 7.5rem;
-  block-size: 2px;
-  background: var(--ep-color-border-strong);
-}
-.ep-spatial-explode__fill {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  inline-size: var(--ep-explode-progress, 0%);
-  background: var(--ep-color-brand);
-}
-.ep-spatial-explode__thumb {
-  position: absolute;
-  inset-block-start: 50%;
-  inset-inline-start: var(--ep-explode-progress, 0%);
-  inline-size: 2px;
-  block-size: 12px;
-  background: var(--ep-color-brand);
-  transform: translate(-50%, -50%);
-  transition: block-size 120ms ease;
-}
-.ep-spatial-explode:hover .ep-spatial-explode__thumb,
-.ep-spatial-explode.is-dragging .ep-spatial-explode__thumb {
-  block-size: 16px;
-}
-.ep-spatial-explode:focus-visible,
-.ep-spatial-mat:focus-visible,
-.ep-spatial-btn:focus-visible {
-  outline: 2px solid var(--ep-color-focus);
-  outline-offset: 3px;
-}
-.ep-object3d__hotspots {
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  pointer-events: none;
-}
-.ep-spatial-pin {
-  position: absolute;
-  pointer-events: auto;
-  transform: translate(-50%, -50%);
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
-  border: 2px solid var(--ep-color-surface);
-  border-radius: 50%;
-  background: var(--ep-color-brand);
-  color: var(--ep-color-on-brand);
-  font: 700 .72rem/1 var(--ep-font-mono, monospace);
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--ep-color-text) 28%, transparent);
-  cursor: pointer;
-  transition: transform 160ms ease, background-color 160ms ease, opacity 160ms ease;
-}
-.ep-spatial-pin:hover,
-.ep-spatial-pin[aria-expanded="true"] {
-  transform: translate(-50%, -50%) scale(1.16);
-  background: var(--ep-color-accent);
-}
-.ep-spatial-pin-card {
-  position: absolute;
-  inset-block-start: .75rem;
-  inset-inline-start: .75rem;
-  z-index: 6;
-  max-inline-size: min(17rem, calc(100% - 1.5rem));
-  padding: .6rem .8rem;
-  border: 1px solid var(--ep-color-border-strong);
-  border-radius: var(--ep-design-radius, .35rem);
-  background: color-mix(in srgb, var(--ep-color-surface) 94%, transparent);
-  backdrop-filter: blur(10px);
-  color: var(--ep-color-text);
-  font-size: .82rem;
-  line-height: 1.45;
-  pointer-events: auto;
-  display: grid;
-  gap: .2rem;
-  box-shadow: var(--ep-shadow-overlay, 0 10px 28px #0003);
-}
-.ep-spatial-pin-card strong { font-size: .84rem; color: var(--ep-color-brand); }
-
 @media (min-width: 52rem) {
   .ep-home-layout .ep-spatial-hero[data-ep-layout="split"] .ep-scene__stage { grid-template-columns: minmax(0,1fr); }
   .ep-home-layout .ep-spatial-hero[data-ep-layout="split"] .ep-scene__stage > .ep-block__slot--body { grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); gap: 0; }
@@ -859,10 +633,10 @@ html[data-ep-nav-3d="true"] .ep-header .ep-depth-surface:is(:focus-visible,.is-t
   .ep-home-layout .ep-block--scene::before { inset-inline: 0; }
 }
 
-.ep-orbiting .ep-object3d__viewport { cursor: grabbing; }
-.ep-orbiting .ep-header { backdrop-filter: none !important; }
 
-/* @end-scene */
+
+
+
 /* Keep the page surface continuous beyond the hero. */
 html[data-ep-nav-3d="true"]:has(.ep-spatial-hero) .ep-header {
   border: none;

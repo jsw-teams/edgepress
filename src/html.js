@@ -35,7 +35,7 @@ export function parseSafeJson(source, label = "JSON") {
   return assertSafeObjectKeys(JSON.parse(source), label);
 }
 
-function assertSafeUrl(tag, attribute, value) {
+export function assertSafeUrl(tag, attribute, value) {
   const compact = String(value).replace(/[\u0000-\u0020\u007f-\u009f]/g, "");
   if (!compact) return;
   if (/^[\\/]{2}/.test(compact))
@@ -57,10 +57,11 @@ export function renderHtmlTree(node) {
 
   const name = String(node.name || "");
   if (!safeTagName.test(name)) return renderHtmlTree(node.children);
+  if (/^(?:script|style|base|meta|link|embed|object)$/i.test(name)) throw new Error("Unsafe HTML element: " + name);
   const attributes = [];
   for (const [key, raw] of Object.entries(node.attributes || {})) {
     if (raw == null) continue;
-    if (!safeAttributeName.test(key) || /^on/i.test(key)) throw new Error(`Unsafe HTML attribute: ${key}`);
+    if (!safeAttributeName.test(key) || /^(?:on|srcdoc$)/i.test(key)) throw new Error(`Unsafe HTML attribute: ${key}`);
     const value = String(raw);
     if (/^(?:href|src|action|formaction|poster|xlink:href|cite|data|manifest|longdesc|usemap)$/i.test(key)) {
       assertSafeUrl(name, key, value);

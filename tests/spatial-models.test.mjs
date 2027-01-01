@@ -204,3 +204,105 @@ test("the shipped fan matches the generator and animates its rig independently o
   assert.equal(model.duration,6);
   assert.equal(model.meshes[0].material.pbr.doubleSided,true);
 });
+
+test("quantized assemblies stay joined, keep their axis while oscillating and release resources",async()=>{
+  const {deskFan}=await import("../scripts/desk-fan.mjs");
+  const {parseGLB}=await engine();
+  const model=parseGLB(Uint8Array.from(deskFan()).buffer);
+  assert.deepEqual([...model.getParts()],["Stand","Motor","Rotor","Rear guard","Front guard","Pennant"]);
+  model.setExplode(1);
+  const front=model.bindings.filter(p=>p.name==="Front guard");
+  const cloth=model.bindings.find(p=>p.skin);
+  const start=[...cloth.offset];
+  assert.equal(front.length,2);
+  model.seek(1.5);
+  assert.notDeepEqual([...cloth.offset],start);
+  for(const part of front) assert.deepEqual(part.offset,cloth.offset);
+  for(const dir of cloth.geo.normals) assert.ok(Math.abs(Math.hypot(...dir)-1)<1e-5);
+  const v=cloth.geo.vertices.at(-1).slice();
+  model.seek(.18,false);
+  assert.notDeepEqual(cloth.geo.vertices.at(-1),v);
+  model.selectClip("none");
+  assert.equal(model.duration,0);
+  model.selectClip(0);
+  assert.equal(model.duration,6);
+  model.dispose();
+  model.dispose();
+  assert.equal(model.bindings.length,0);
+  assert.equal(model.meshes.length,0);
+});
+
+test("GLB rejects malformed transforms and material data and obeys triangle fan winding",async()=>{
+  const {parseGLB}=await engine();
+  assert.throws(()=>parseGLB(fixture(d=>d.nodes[0].scale=[1,1])),/node scale/);
+  assert.throws(()=>parseGLB(fixture(d=>d.nodes[0].rotation=[0,0,0,0])),/node rotation/);
+  assert.throws(()=>parseGLB(fixture(d=>d.materials[0].pbrMetallicRoughness.metallicFactor=2)),/material/);
+  assert.throws(()=>parseGLB(fixture(d=>d.bufferViews[0].byteStride=13)),/accessor bounds/);
+  assert.throws(()=>parseGLB(fixture(d=>d.nodes[1].extras={edgepress:{explode:[8]}})),/explode/);
+  for (const mode of [4,5,6]) {
+    const model=parseGLB(fixture(d=>d.meshes[0].primitives[0].mode=mode));
+    assert.equal(model.bindings[0].normals,null);
+    assert.deepEqual([...model.bindings[0].indices],[0,1,2]);
+    assert.throws(()=>model.seek(NaN),/invalid time/);
+  }
+});
+
+test("projection and hit testing share the camera, the closest surface, pan and grouped transforms",async()=>{
+  const api=await engine();
+  runInNewContext(await readFile(new URL("../src/components/spatial/picking.js",import.meta.url),"utf8"),{window:{EdgePress3D:api}});
+  const scene=new api.Scene();
+  const camera=new api.PerspectiveCamera({rotation:[-.1,.17,.05],pan:[.16,-.18],fov:38,distance:4,zoom:1.3});
+  const group=new api.Group(), nested=new api.Group();
+  group.scale=[.9,1.05,.7];group.rotation=[.4,.3,.2];
+  nested.rotation=[-.42,-.29,-.17];
+  nested.position=[-.1,.13,.55];
+  const front=new api.Mesh(api.Primitives.box(.5,.55,.2));
+  const back=new api.Mesh(api.Primitives.box(3,3,.2));
+  group.add(nested);nested.add(front);
+  assert.throws(()=>nested.add(group),/cycle/);
+  scene.add(group,back);
+  const [flat]=api.flattenScene(scene).children;
+  const world=api.transform(api.meshMatrix(group),api.transform(api.meshMatrix(nested),[0,0,0]));
+  for(let k=0;k<3;k++) assert.ok(Math.abs(world[k]-flat.position[k])<1e-9);
+  const {x,y}=camera.project(world,890,410);
+  assert.equal(api.pick(scene,camera,x,y,890,410).mesh,front);
+  group.visible=false;
+  assert.equal(api.pick(scene,camera,x,y,890,410).mesh,back);
+  assert.equal(api.pick(scene,camera,-500,-500,890,410),null);
+  assert.throws(()=>new api.PerspectiveCamera({fov:181}),/camera/);
+  assert.ok(api.focalLength(camera,890,410)>api.focalLength(new api.PerspectiveCamera(),890,410));
+});
+
+test("OBJ keeps UV and normal seams, negative indices and a concave exterior",async()=>{
+  const api=await engine();
+  const shape=[[3,3],[7,3],[7,4],[4,4],[4,7],[3,7]];
+  const obj=shape.map(([x,y])=>"v "+x+" "+y+" 0").join("\n")+
+    "\nvt 0 0\nvt .4 .7\nvn 0 0 2\nf -6/1/1 -5/1/1 -4/1/1 -3/1/1 -2/1/1 -1/1/1\nf 1/2/1 2/1/1 4/1/1";
+  const g=api.parseOBJ(obj);
+  assert.equal(g.vertices.length,7);
+  assert.equal(g.faces.length,5);
+  assert.deepEqual([...g.normals[0]],[0,0,1]);
+  assert.deepEqual([...g.uv[6]],[.4,.7]);
+  assert.throws(()=>api.parseOBJ("v NaN 0 0\nf 1 1 1"),/attribute/);
+  assert.throws(()=>api.parseOBJ("v 0 0 0\nf 1 2 3"),/index/);
+  const solid=api.Primitives.extrude(shape,.5);
+  assert.equal(solid.vertices.length,12);
+  const top=solid.faces.filter(f=>f.every(i=>i>=6));
+  const area=top.reduce((n,f)=>{
+    const [a,b,c]=f.map(i=>solid.vertices[i]);
+    return n+api.Vec3.cross(api.Vec3.sub(b,a),api.Vec3.sub(c,a))[2]*.5;
+  },0);
+  assert.equal(area,7);
+});
+
+test("twisted band is watertight and has continuous normals at the flipped seam",async()=>{
+  const api=await engine(),geo=api.geometry("mobius")();
+  const edges=new Map();
+  for(const f of geo.faces) for(let i=0;i<3;i++) {
+    const index=f[i],next=f[(i+1)%3];
+    const key=[index,next].sort((a,b)=>a-b).join(":");
+    edges.set(key,(edges.get(key)||0)+1);
+    assert.ok(api.Vec3.dot(geo.normals[index],geo.normals[next])>-.02);
+  }
+  assert.ok([...edges.values()].every(n=>n===2));
+});

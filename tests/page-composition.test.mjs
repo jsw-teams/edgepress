@@ -27,7 +27,7 @@ async function fixture(t) {
   return { root, write, html, config, themesDir };
 }
 
-test("Canvas omits the empty sidebar, preserving the floating TOC and author and theme extension slots", async (t) => {
+test("Canvas omits the empty sidebar, preserving the article TOC and author and theme extension slots", async (t) => {
   const { root, write, html, config, themesDir } = await fixture(t);
   await write("pages", "empty-toc", "---\ntitle: Landing section\nurl: /no-toc/\ntoc: true\n---\n\n## Landing section\n\nNo surviving heading.\n");
   await write("posts", "long", "---\ntitle: Reading with contents\nurl: /long/\n---\n\nAuthor introduction.\n\n## Section one\n\nExample prose.\n");
@@ -38,13 +38,13 @@ test("Canvas omits the empty sidebar, preserving the floating TOC and author and
   await writeFile(join(themesDir, "derived", "theme.hooks.js"), "export default { provideSlots({page}) { return page.title === 'Hook sidebar' ? { sidebar: '<p>Theme hook sidebar.</p>' } : page.title === 'Landing section' ? { sidebar: '  <!-- empty hook -->\\n' } : {}; } };");
   await buildSite({ ...config, theme: { name: "derived" } }, root);
   const empty = await html("no-toc");
-  assert.match(empty, /class="ep-article-layout ep-page-layout--project-index"/);
+  assert.match(empty, /class="ep-article-layout ep-page-layout--long-read"/);
   assert.doesNotMatch(empty, /class="ep-page-aside"|data-ep-toc|ep-toc\.[0-9a-f]+\.(js|css)/);
   assert.match(empty, /<h1>Landing section<\/h1>[\s\S]*No surviving heading/);
   const long = await html("long");
-  assert.match(long, /class="ep-article-layout ep-page-layout--project-index"/);
+  assert.match(long, /class="ep-article-layout ep-page-layout--long-read"/);
   assert.doesNotMatch(long, /ep-article-layout--with-sidebar/);
-  assert.ok(long.indexOf("data-ep-toc") > long.indexOf("</main>"));
+  assert.match(long, /<main\b[\s\S]*data-ep-toc[\s\S]*<article\b[\s\S]*<\/main>/);
   assert.equal((long.match(/data-ep-toc\b/g) || []).length, 1);
   assert.match(long, /<h1>Reading with contents<\/h1>[\s\S]*Author introduction\./);
   assert.match(await html("sidebar"), /class="ep-page-aside"[^>]*>[\s\S]*?Sidebar chosen by author/);

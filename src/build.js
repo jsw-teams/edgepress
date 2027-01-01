@@ -4,40 +4,31 @@
  * - SHA-256 增量哈希缓存：未修改文章跳过 Markdown 解析
  * - 输出：静态 HTML、指纹化/压缩 CSS & JS、搜索/RSS、robots.txt 与 sitemap.xml
  */
+import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
-import { copyFile, mkdir, readdir, readFile, writeFile, rm, stat, lstat } from "node:fs/promises";
-import { validateSiteConfig } from "./config.js";
-import { resolve, join, basename, extname, dirname, relative, sep, isAbsolute } from "node:path";
+import { copyFile, mkdir, readdir, readFile, writeFile, rm, stat, rename } from "node:fs/promises";
+import { checkBuildPaths, stageOutput } from "./output.js";
+import { validateSiteConfig, validateLanguage } from "./config.js";
+import { resolve, join, basename, extname, dirname, relative, sep } from "node:path";
 import { mapPool, parseFrontmatter, parseYaml, renderMarkdown, minifyCss, escapeHtml } from "./content.js";
 import { loadTheme } from "./theme-engine.js";
 import { assertAccessibleHtml, validateDesignTokens } from "./accessibility.js";
+import { imageAttribute, createImagePipeline, prioritizeMainContentImage, preloadPriorityImages } from "./images.js";
 import { createFaviconIco } from "./favicon.js";
 import { createBuiltInComponents } from "./components/index.js";
 import { loadSiteComponents } from "./components/site.js";
 import { emitComponentAssets } from "./components/assets.js";
 import { languageName } from "./components/i18n.js";
-import { writeTablerIconAssets } from "./tabler-icons.js";
-import { formatDocumentUrl } from "./permalinks.js";
+import { inspectPage, createResources } from "./components/resources.js";
+import { formatDocumentUrl, normalizeRoute } from "./permalinks.js";
 import { localeFamily } from "./components/i18n.js";
 import { minifyJavaScript } from "./javascript-minifier.js";
 import { isSafeObjectKey, parseSafeJson } from "./html.js";
-import { annotateMediaDurations, createMediaMetadataIndex } from "./media-metadata.js";
+import { annotateMediaDurations, createMediaMetadataIndex, mediaInfo } from "./media-metadata.js";
 
-function compactScript(source, config, profile = "") {
-  if (config.build?.minifyJs === false && !profile) return source;
-  // Named runtime profiles strip feature blocks before lightweight compaction.
-  let input = profile === "solid"
-    ? source.toString().replace(/\/\* @full-start \*\/[\s\S]*?\/\* @full-end \*\//g, "")
-    : source.toString();
-  if (["planes","surfaces"].includes(profile)) {
-    input = input.replace(/\/\* @model-start \*\/[\s\S]*?\/\* @model-end \*\//, "");
-    if (profile==="surfaces") input = input.replace(/\/\* @illustration-start \*\/[\s\S]*?\/\* @illustration-end \*\//, "");
-  }
-  if (profile === "host") input = input.replace(/\/\* @orbit-start \*\/[\s\S]*?\/\* @orbit-end \*\//g, "");
-  if (profile) {
-    input = `(() => { const EP_PLANES_ONLY = ${profile === "planes"}; const EP_SURFACES_ONLY = ${profile === "surfaces"}; const EP_MASCOT_ONLY = ${profile === "host"}; const EP_SOLID_ONLY = ${profile === "solid"};\n${input}\n})();`;
-  }
-  return config.build?.minifyJs === false ? input : minifyJavaScript(input);
+const { version: engineVersion } = JSON.parse(await readFile(new URL("../package.json",import.meta.url),"utf8"));
+function compactScript(source, config) {
+  return config.build?.minifyJs===false ? source : minifyJavaScript(source);
 }
 
 function sha256(str) {
@@ -84,7 +75,7 @@ function normalizeVisibleText(value) {
 function stripRedundantPageIntro(html, page = {}) {
   let output = String(html || "");
   const title = normalizeVisibleText(page.heading || page.title);
-  const firstHeading = /<h([1-6])\b([^>]*)>([\s\S]*?)<\/h\1>/i.exec(output);
+  const firstHeading = /^\s*<h([1-6])\b([^>]*)>([\s\S]*?)<\/h\1>/i.exec(output);
   if (title && firstHeading && normalizeVisibleText(firstHeading[3]) === title) {
     const id = firstHeading[2].match(/\bid\s*=\s*(["'])(.*?)\1/i)?.[2];
     const anchor = id ? `<span id="${escapeHtml(id)}" class="ep-anchor-target" aria-hidden="true"></span>` : "";
@@ -93,9 +84,8 @@ function stripRedundantPageIntro(html, page = {}) {
 
   const description = normalizeVisibleText(Object.hasOwn(page, "authoredDescription") ? page.authoredDescription : page.description || page.summary);
   if (description) {
-    const paragraphs = [...output.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)];
-    const duplicate = paragraphs.find((match) => normalizeVisibleText(match[1]) === description);
-    if (duplicate) output = output.slice(0, duplicate.index) + output.slice(duplicate.index + duplicate[0].length);
+    const intro = /^(\s*(?:<span [^>]*class="ep-anchor-target"[^>]*><\/span>\s*)?)<p>([^<]+)<\/p>/i.exec(output);
+    if (intro && normalizeVisibleText(intro[2]) === description) output = intro[1] + output.slice(intro[0].length);
   }
   return output;
 }
@@ -179,9 +169,10 @@ function pageSeo(page, site, canonical, siteBaseUrl, translations) {
 
 async function renderEngineStamp() {
   const digest = createHash("sha256");
-  for (const source of ["./build.js", "./config.js", "./content.js", "./html.js", "./markdown-parser.js", "./markdown.js", "./permalinks.js", "./theme-engine.js", "./design-system.js", "./media-metadata.js", "./accessibility.js", "./tabler-icons.js", "./runtime/core.js", "./runtime/language-detect.js", "./color-system.js", "./javascript-minifier.js", "./components/motion/motion.js", "./components/motion/experience.js", "./components/spatial/config.js", "./components/spatial/component.js", "./components/spatial/manager.css", "./components/spatial/manager.js", "./components/spatial/mascot.js", "./components/spatial/glb.js", "./components/spatial/layers.js", "./components/spatial/horizon.css", "./components/spatial/horizon.html"]) {
-    digest.update(await readFile(new URL(source, import.meta.url)));
-  }
+  const directory = fileURLToPath(new URL("./", import.meta.url));
+  const inputs = (await listFilesRecursively(directory)).filter(path => /\.(?:js|css|html|json)$/.test(path));
+  const hashes = await mapPool(inputs, 8, async path => [relative(directory,path),sha256(await readFile(path))]);
+  digest.update(JSON.stringify([engineVersion,hashes]));
   return digest.digest("hex").slice(0, 16);
 }
 
@@ -194,6 +185,7 @@ async function listFilesRecursively(dir) {
   try { entries = await readdir(dir, { withFileTypes: true }); }
   catch (error) { if (error.code === "ENOENT") return []; throw error; }
   const files = [];
+  entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
   for (const entry of entries) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) files.push(...await listFilesRecursively(path));
@@ -240,173 +232,12 @@ async function loadSiteData(contentDir) {
   return result;
 }
 
-async function copyDirectory(source, destination) {
-  let entries;
-  try {
-    entries = await readdir(source, { withFileTypes: true });
-  } catch (error) {
-    if (error.code === "ENOENT") return;
-    throw error;
-  }
-  await mkdir(destination, { recursive: true });
-  await Promise.all(entries.map(async (entry) => {
-    const from = join(source, entry.name);
-    const to = join(destination, entry.name);
-    if (entry.isDirectory()) await copyDirectory(from, to);
-    else if (entry.isFile()) await copyFile(from, to);
-  }));
-}
-
-async function listHtmlFiles(directory) {
-  let entries;
-  try { entries = await readdir(directory, { withFileTypes: true }); }
-  catch (error) { if (error.code === "ENOENT") return []; throw error; }
-  const nested = await Promise.all(entries.map(async (entry) => {
-    const path = join(directory, entry.name);
-    return entry.isDirectory() ? listHtmlFiles(path) : entry.isFile() && /\.html?$/i.test(entry.name) ? [path] : [];
-  }));
-  return nested.flat(Infinity);
-}
-
-async function emptyBuildDirectory(directory) {
-  let entries;
-  try { entries = await readdir(directory, { withFileTypes: true }); }
-  catch (error) { if (error.code === "ENOENT") return; throw error; }
-  for (const entry of entries) {
-    const target = join(directory, entry.name);
-    if (entry.isDirectory() && !entry.isSymbolicLink()) {
-      await emptyBuildDirectory(target);
-      try {
-        await rm(target, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 });
-      } catch (error) {
-        if (!["EBUSY", "EPERM"].includes(error.code)) throw error;
-        const remaining = await readdir(target, { withFileTypes: true });
-        if (remaining.some((item) => !item.isDirectory())) throw error;
-      }
-    } else {
-      await rm(target, { force: true, maxRetries: 8, retryDelay: 100 });
-    }
-  }
-}
-
-function imageDimensions(bytes, extension) {
-  if (bytes.length >= 24 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
-    return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
-  }
-  if (bytes.length >= 10 && (bytes.toString("ascii", 0, 6) === "GIF87a" || bytes.toString("ascii", 0, 6) === "GIF89a")) {
-    return { width: bytes.readUInt16LE(6), height: bytes.readUInt16LE(8) };
-  }
-  if (bytes.length >= 30 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP") {
-    const kind = bytes.toString("ascii", 12, 16);
-    if (kind === "VP8X") return { width: 1 + bytes.readUIntLE(24, 3), height: 1 + bytes.readUIntLE(27, 3) };
-    if (kind === "VP8L" && bytes[20] === 0x2f) {
-      return {
-        width: 1 + bytes[21] + ((bytes[22] & 0x3f) << 8),
-        height: 1 + (bytes[22] >> 6) + (bytes[23] << 2) + ((bytes[24] & 0x0f) << 10)
-      };
-    }
-    if (kind === "VP8 " && bytes.length >= 30) {
-      return { width: bytes.readUInt16LE(26) & 0x3fff, height: bytes.readUInt16LE(28) & 0x3fff };
-    }
-  }
-  if (extension === ".jpg" || extension === ".jpeg" || bytes[0] === 0xff && bytes[1] === 0xd8) {
-    let offset = 2;
-    while (offset + 4 < bytes.length) {
-      if (bytes[offset] !== 0xff) { offset++; continue; }
-      while (bytes[offset] === 0xff) offset++;
-      const marker = bytes[offset++];
-      if (marker === 0xd8 || marker === 0xd9 || marker === 0x01 || marker >= 0xd0 && marker <= 0xd7) continue;
-      const size = bytes.readUInt16BE(offset);
-      if (size < 2 || offset + size > bytes.length) break;
-      if ([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(marker)) {
-        return { width: bytes.readUInt16BE(offset + 5), height: bytes.readUInt16BE(offset + 3) };
-      }
-      offset += size;
-    }
-  }
-  if (bytes.length >= 24 && bytes.toString("ascii").includes("ispe")) {
-    const offset = bytes.indexOf("ispe");
-    if (offset >= 0 && offset + 16 <= bytes.length) return { width: bytes.readUInt32BE(offset + 8), height: bytes.readUInt32BE(offset + 12) };
-  }
-  if (extension === ".svg" || bytes.toString("utf8", 0, 512).includes("<svg")) {
-    const svg = bytes.toString("utf8");
-    const tag = svg.match(/<svg\b[^>]*>/i)?.[0] || "";
-    const read = (key) => Number(tag.match(new RegExp("\\b" + key + "=[\"']([0-9.]+)(?:px)?[\"']", "i"))?.[1]);
-    let width = read("width"), height = read("height");
-    if (!(width > 0 && height > 0)) {
-      const viewBox = tag.match(/\bviewBox=["']\s*[-0-9.]+[ ,]+[-0-9.]+[ ,]+([0-9.]+)[ ,]+([0-9.]+)/i);
-      if (viewBox) { width = Number(viewBox[1]); height = Number(viewBox[2]); }
-    }
-    if (width > 0 && height > 0) return { width: Math.round(width), height: Math.round(height) };
-  }
-  return null;
-}
-
-function imageAttribute(tag, name) {
-  const match = tag.match(new RegExp("\\s" + name + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))", "i"));
-  return match ? (match[1] ?? match[2] ?? match[3]) : null;
-}
-
-async function addImageDimensions(html, outputDir, targetDir, cache) {
-  const root = resolve(outputDir);
-  const images = [...html.matchAll(/<img\b[^>]*>/gi)];
-  for (const match of images) {
-    let tag = match[0];
-    const width = imageAttribute(tag, "width");
-    const height = imageAttribute(tag, "height");
-    if (Number(width) > 0 && Number(height) > 0) continue;
-    const source = imageAttribute(tag, "src") || imageAttribute(tag, "data-ep-media-src");
-    if (!source || /^(?:data:|blob:|https?:|\/\/|#)/i.test(source)) continue;
-    let pathname;
-    try { pathname = decodeURIComponent(source.split(/[?#]/, 1)[0]); } catch { continue; }
-    const file = resolve(pathname.startsWith("/") ? root : targetDir, pathname.replace(/^\/+/, ""));
-    if (file !== root && !file.startsWith(root + sep)) continue;
-    let dimensions = cache.get(file);
-    if (dimensions === undefined) {
-      try { dimensions = imageDimensions(await readFile(file), extname(file).toLowerCase()) || null; }
-      catch (error) { if (error.code !== "ENOENT") throw error; dimensions = null; }
-      cache.set(file, dimensions);
-    }
-    if (!dimensions) continue;
-    const additions = [
-      width === null ? `width="${dimensions.width}"` : "",
-      height === null ? `height="${dimensions.height}"` : "",
-      imageAttribute(tag, "decoding") === null ? 'decoding="async"' : "",
-      imageAttribute(tag, "loading") === null
-        ? (/\sdata-ep-essential(?:\s|=|\/?>)/i.test(tag) ? 'loading="eager"' : 'loading="lazy"')
-        : ""
-    ].filter(Boolean).join(" ");
-    const updated = tag.replace(/\s*\/?>$/, (close) => " " + additions + close);
-    html = html.replace(tag, updated);
-  }
-  return html;
-}
-
-function prioritizeMainContentImage(html) {
-  const main = html.match(/<main\b[^>]*>[\s\S]*?<\/main\s*>/i);
-  if (!main) return html;
-  let prioritized = false;
-  let content = main[0].replace(/<img\b[^>]*>/gi, (tag) => {
-    if (prioritized || /\sdata-ep-essential(?:\s|=|\/?>)/i.test(tag)) return tag;
-    const deferredSrc = imageAttribute(tag, "data-ep-media-src");
-    const deferredSrcset = imageAttribute(tag, "data-ep-media-srcset");
-    if (!imageAttribute(tag, "src") && !deferredSrc && !deferredSrcset) return tag;
-    prioritized = true;
-    const set = (name, value, source) => {
-      const pattern = new RegExp("\\s" + name + "\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s>]+)", "i");
-      return pattern.test(source)
-        ? source.replace(pattern, ` ${name}="${value}"`)
-        : source.replace(/\s*\/?>(?=$)/, (close) => ` ${name}="${value}"${close}`);
-    };
-    let output = tag;
-    if (!imageAttribute(output, "src") && deferredSrc) output = set("src", deferredSrc, output);
-    if (!imageAttribute(output, "srcset") && deferredSrcset) output = set("srcset", deferredSrcset, output);
-    output = output.replace(/\sdata-ep-media-src(?:set)?\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
-    return set("fetchpriority", "high", set("loading", "eager", output));
-  });
-  // Both planes form a single illustration, including when scripts are disabled.
-  content = content.replace(/(<div class="ep-planes"[^>]*><img\b[^>]*fetchpriority="high"[^>]*><img\b)(?![^>]*data-ep-essential)/i, "$1 data-ep-essential");
-  return html.slice(0, main.index) + content + html.slice(main.index + main[0].length);
+async function copyDirectory(source, destination, concurrency) {
+  const files = await listFilesRecursively(source);
+  const dirs = new Set(files.map(file => dirname(join(destination, relative(source, file)))));
+  await mapPool([...dirs], concurrency, dir => mkdir(dir, { recursive: true }));
+  await mapPool(files, concurrency, file => copyFile(file, join(destination, relative(source, file))));
+  return files.filter(file => /\.html?$/i.test(file)).map(file => relative(source, file));
 }
 
 function localStylesheetUrl(reference, baseHref = "/") {
@@ -428,6 +259,7 @@ async function inlineStylesheetImports(css, href, outputDir, stack = new Set()) 
     offset = match.index + match[0].length;
     const reference = String(match[2] ?? match[4] ?? "").trim();
     const media = String(match[5] || "").trim();
+    if (/^(?:layer|supports)\b/i.test(media)) return null;
     const resolved = localStylesheetUrl(reference, href);
     if (!resolved) return null;
     const file = resolve(outputDir, resolved.pathname.replace(/^\/+/, ""));
@@ -469,27 +301,31 @@ async function bundleRenderBlockingStylesheets(html, outputDir, assetsOutDir, bu
     const hrefs = entries.map((entry) => imageAttribute(entry.tag, "href"));
     if (hrefs.some((href) => !href || !href.startsWith("/") || href.startsWith("//"))) return;
     const cacheKey = hrefs.join("\0");
-    let filename = bundleCache.get(cacheKey);
-    if (filename === undefined) {
+    const buildBundle = async () => {
       const chunks = [];
       for (const href of hrefs) {
         const resolved = localStylesheetUrl(href);
-        if (!resolved) { bundleCache.set(cacheKey, null); return; }
+        if (!resolved) return null;
         const file = resolve(outputDir, resolved.pathname.replace(/^\/+/, ""));
-        if (!file.startsWith(`${resolve(outputDir)}${sep}`)) { bundleCache.set(cacheKey, null); return; }
-        let source;
-        try { source = await readFile(file, "utf8"); }
-        catch { bundleCache.set(cacheKey, null); return; }
-        const expanded = await inlineStylesheetImports(source, resolved.href, outputDir, new Set([file]));
-        if (expanded === null) { bundleCache.set(cacheKey, null); return; }
+        if (!file.startsWith(resolve(outputDir) + sep)) return null;
+        const chunkKey = "css:" + file;
+        if (!bundleCache.has(chunkKey)) {
+          bundleCache.set(chunkKey, readFile(file, "utf8").then(
+            css => inlineStylesheetImports(css, resolved.href, outputDir, new Set([file])),
+            error => { if (error.code !== "ENOENT") throw error; return null; }
+          ));
+        }
+        const expanded = await bundleCache.get(chunkKey);
+        if (expanded === null) return null;
         chunks.push(expanded);
       }
       const bundle = chunks.join("\n");
-      filename = `ep-site.${sha256(bundle)}.css`;
-      await mkdir(assetsOutDir, { recursive: true });
+      const filename = "ep-site." + sha256(bundle) + ".css";
       await writeFile(join(assetsOutDir, filename), bundle, "utf8");
-      bundleCache.set(cacheKey, filename);
-    }
+      return filename;
+    };
+    if (!bundleCache.has(cacheKey)) bundleCache.set(cacheKey, buildBundle());
+    const filename = await bundleCache.get(cacheKey);
     if (!filename) return;
     replacements.set(entries[0].index, `<link rel="stylesheet" href="/assets/${filename}">`);
     for (const entry of entries.slice(1)) replacements.set(entry.index, "");
@@ -505,23 +341,14 @@ async function bundleRenderBlockingStylesheets(html, outputDir, assetsOutDir, bu
   return html.slice(0, head.index) + bundledHead + html.slice(head.index + head[0].length);
 }
 
-function preloadPriorityImages(html) {
-  const links = [];
-  const seen = new Set([...html.matchAll(/<link\b[^>]*>/gi)]
-    .filter((match) => /^preload$/i.test(imageAttribute(match[0], "rel") || "") && /^image$/i.test(imageAttribute(match[0], "as") || ""))
-    .map((match) => imageAttribute(match[0], "href"))
-    .filter(Boolean));
-  for (const match of html.matchAll(/<img\b[^>]*>/gi)) {
-    const tag = match[0];
-    if (!/\bfetchpriority=["']high["']/i.test(tag)) continue;
-    const src = imageAttribute(tag, "src");
-    if (!src || seen.has(src) || /^(?:data:|blob:|https?:|\/\/)/i.test(src)) continue;
-    seen.add(src);
-    const srcset = imageAttribute(tag, "srcset");
-    const sizes = imageAttribute(tag, "sizes");
-    links.push(`<link rel="preload" as="image" href="${escapeHtml(src)}"${srcset ? ` imagesrcset="${escapeHtml(srcset)}"` : ""}${sizes ? ` imagesizes="${escapeHtml(sizes)}"` : ""} fetchpriority="high">`);
-  }
-  return links.length ? html.replace(/<\/head\s*>/i, links.join("\n") + "\n</head>") : html;
+const viewDates = new Map();
+function formatViewDate(date, language) {
+  const isoDay = /^(\d{4}-\d\d-\d\d)(?:T|$)/.exec(String(date))?.[1];
+  if (!isoDay) return "";
+  const time = new Date(isoDay + "T00:00:00Z");
+  if (!Number.isFinite(+time) || !time.toISOString().startsWith(isoDay)) return "";
+  if (!viewDates.has(language)) viewDates.set(language, new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC" }));
+  return viewDates.get(language).format(time);
 }
 
 function estimateReadMinutes(text) {
@@ -896,73 +723,61 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid component settings: " + name);
     merged[name] = { ...merged[name], ...value };
   }
-  config = { ...config, components: merged };
-  const engineStamp = await renderEngineStamp();
-  const siteBaseUrl = normalizeSiteBaseUrl(config.site?.url);
-  const contentDir = resolve(cwd, config.build?.contentDir || "content");
-  const pagesDir = resolve(cwd, config.build?.pagesDir || join(contentDir, "pages"));
-  const siteDataFiles = await loadSiteData(contentDir);
-  const themesDir = resolve(cwd, config.build?.themesDir || "themes");
-  const projectRoot = resolve(cwd);
-  const outputDir = resolve(projectRoot, config.build?.outputDir || "dist");
-  const projectFromOutput = relative(outputDir, projectRoot);
-  const outputContainsProject = !projectFromOutput || (!isAbsolute(projectFromOutput) && projectFromOutput !== ".." && !projectFromOutput.startsWith(`..${sep}`));
-  if (outputContainsProject) {
-    throw new Error(`Build output directory must not contain the project root: ${outputDir}`);
-  }
-  const cacheDir = resolve(cwd, config.build?.cacheDir || ".edgepress");
-  const inputDirectories = [contentDir, pagesDir, themesDir, cacheDir,
-    ...[config.build?.staticDir, config.build?.assetsDir].filter(Boolean).map((path) => resolve(cwd, path))];
-  const overlapsInput = inputDirectories.some((inputDir) => {
-    const outputFromInput = relative(inputDir, outputDir);
-    const inputFromOutput = relative(outputDir, inputDir);
-    const isInside = (path) => !isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`);
-    return !outputFromInput || isInside(outputFromInput) || !inputFromOutput || isInside(inputFromOutput);
-  });
-  if (overlapsInput) {
-    throw new Error(`Build output directory overlaps a source or cache directory: ${outputDir}`);
-  }
-  try {
-    const outputInfo = await lstat(outputDir);
-    if (outputInfo.isSymbolicLink() || !outputInfo.isDirectory()) {
-      throw new Error(`Build output path must be a real directory: ${outputDir}`);
-    }
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-  }
+  const build = { staticDir: "static", assetsDir: join(config.build?.contentDir || "content", "assets"), ...config.build };
+  config = validateSiteConfig({ ...config, build, components: merged });
+  const project = resolve(cwd);
+  const contentDir = resolve(project, build.contentDir || "content");
+  const pagesDir = resolve(project, build.pagesDir || join(contentDir, "pages"));
+  const themesDir = resolve(project, build.themesDir || "themes");
+  const outputDir = resolve(project, build.outputDir || "dist");
+  const cacheDir = resolve(project, build.cacheDir || ".edgepress");
+  const staticRoots = [build.staticDir, build.assetsDir].filter(Boolean).map(dir => resolve(project, dir));
+  await checkBuildPaths(project, outputDir, cacheDir, [contentDir, pagesDir, themesDir, ...staticRoots]);
+  const result = await stageOutput(outputDir, stage => compileSite(config, project, options, {
+    outputDir: stage, contentDir, pagesDir, themesDir, cacheDir, t0
+  }));
+  return { ...result, durationMs: Number((performance.now() - t0).toFixed(2)) };
+}
+
+async function compileSite(config, cwd, options, paths) {
+  const { outputDir, contentDir, pagesDir, themesDir, cacheDir, t0 } = paths;
+  const [engineStamp, siteDataFiles] = await Promise.all([renderEngineStamp(), loadSiteData(contentDir)]);
+  const siteBaseUrl = normalizeSiteBaseUrl(config.site.url);
+  const merged = config.components;
   const builtIns = createBuiltInComponents(config);
+  const musicPlugin = builtIns.music;
+  const mediaPlugin = builtIns.media;
+  const docViewerPlugin = builtIns.docViewer;
+  const imageViewerPlugin = builtIns.imageViewer;
   const searchPlugin = builtIns.search;
   const consentPlugin = builtIns.consent;
   const rssPlugin = builtIns.rss;
   const robotsPlugin = builtIns.robots;
   const sitemapPlugin = builtIns.sitemap;
   const tocPlugin = builtIns.toc;
+  const sponsorPlugin = builtIns.sponsor;
+  const accessibilityPlugin = builtIns.accessibility;
+  const codePlugin = builtIns.code;
   const dataSaverPlugin = builtIns.dataSaver;
   const spatialPlugin = builtIns.spatial;
   const consentEnabled = consentPlugin.enabled;
   const rssEnabled = rssPlugin.enabled;
   const robotsEnabled = robotsPlugin.enabled;
   const sitemapEnabled = sitemapPlugin.enabled;
-  const llmsEnabled = config.components?.llms?.enabled !== false;
+  const llmsEnabled = merged.llms !== false && merged.llms?.enabled !== false;
   const rssLinkEnabled = rssEnabled && rssPlugin.showLink;
   const sitemapLinkEnabled = sitemapEnabled && sitemapPlugin.showLink;
-  const dataSaverSource = config.components?.dataSaver ?? null;
+  const dataSaverSource = config.theme?.dataSaver ?? config.components?.dataSaver ?? null;
   const dataSaverEnabled = dataSaverPlugin.enabled;
   const postNavigationEnabled = config.components?.postNavigation?.enabled === true;
   const siteSearchEnabled = searchPlugin.enabled;
   const concurrency = config.build?.concurrency || 8;
-  const generatedHtmlPaths = new Set();
-  const copiedHtmlPaths = new Set();
+  const auxiliaryHtml = new Set();
 
-  await mkdir(outputDir, { recursive: true });
-  await emptyBuildDirectory(outputDir);
   await mkdir(cacheDir, { recursive: true });
   for (const directory of [config.build?.staticDir, config.build?.assetsDir].filter(Boolean)) {
     const source = resolve(cwd, directory);
-    await copyDirectory(source, outputDir);
-    for (const file of await listHtmlFiles(source)) {
-      copiedHtmlPaths.add(relative(source, file).split(sep).join("/"));
-    }
+    for (const file of await copyDirectory(source, outputDir, concurrency)) auxiliaryHtml.add(file);
   }
   const mediaMetadata = await createMediaMetadataIndex([config.build?.staticDir, config.build?.assetsDir], cwd);
   await writeFile(join(outputDir, "media-metadata.json"), JSON.stringify(mediaMetadata), "utf8");
@@ -1015,17 +830,6 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const assetsOutDir = join(outputDir, "assets");
   await mkdir(assetsOutDir, { recursive: true });
 
-  const themeAssetManifestFile = join(cacheDir, "theme-assets.json");
-  try {
-    const previous = parseSafeJson(await readFile(themeAssetManifestFile, "utf8"), "theme asset manifest");
-    for (const name of Array.isArray(previous) ? previous : []) {
-      if (typeof name === "string" && !name.split(/[\\/]/).some((part) => !part || part === "." || part === "..")) {
-        const stale = resolve(assetsOutDir, name);
-        if (stale.startsWith(`${resolve(assetsOutDir)}${sep}`)) await rm(stale, { force: true });
-      }
-    }
-  } catch {}
-
   const siteAssets = await fingerprintTrustedSiteAssets(config, cwd, outputDir);
   siteAssets.stylesheets ||= [];
   siteAssets.clientModules ||= [];
@@ -1033,9 +837,14 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
 
   const stylesheets = [];
   const scripts = [];
-  const themeAssetNames = [];
+  const sceneFiles = new Set(Object.values(theme.sceneModules));
+  for (const name of sceneFiles) {
+    if(typeof name!=="string" || !/^[\w./-]+\.js$/.test(name) || !assetMap.has(name))
+      throw new Error("Missing or invalid theme scene module "+String(name));
+  }
 
   for (const [name, fullPath] of assetMap.entries()) {
+    if(sceneFiles.has(name)) continue;
     const ext = extname(name).toLowerCase();
     const bytes = await readFile(fullPath);
     const raw = ext === ".js" ? compactScript(bytes, config) : bytes;
@@ -1054,21 +863,19 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       await writeFile(outputPath, raw);
       if (ext === ".js") scripts.push(`/assets/${outputName.split(sep).join("/")}`);
     }
-    themeAssetNames.push(outputName);
   }
   const layoutsSource = await readFile(new URL("./runtime/layouts.css", import.meta.url), "utf8");
   const layoutsText = config.build?.minifyCss !== false ? minifyCss(layoutsSource) : layoutsSource;
   const layoutsName = `ep-layouts.${sha256(layoutsText)}.css`;
   await writeFile(join(assetsOutDir, layoutsName), layoutsText, "utf8");
   stylesheets.push(`/assets/${layoutsName}`);
-  themeAssetNames.push(layoutsName);
-  const accessibilityCss = await readFile(new URL("./runtime/accessibility.css", import.meta.url));
-  const accessibilityText = config.build?.minifyCss !== false ? minifyCss(accessibilityCss.toString("utf8")) : accessibilityCss.toString("utf8");
-  const accessibilityName = `ep-accessibility.${sha256(accessibilityText)}.css`;
-  await writeFile(join(assetsOutDir, accessibilityName), accessibilityText, "utf8");
-  stylesheets.push(`/assets/${accessibilityName}`);
-  themeAssetNames.push(accessibilityName);
-  await writeFile(themeAssetManifestFile, JSON.stringify(themeAssetNames), "utf8");
+  if (accessibilityPlugin.enabled) {
+    const accessibilityCss = await readFile(accessibilityPlugin.runtimeStylesheet);
+    const accessibilityText = config.build?.minifyCss !== false ? minifyCss(accessibilityCss.toString("utf8")) : accessibilityCss.toString("utf8");
+    const accessibilityName = `ep-accessibility.${sha256(accessibilityText)}.css`;
+    await writeFile(join(assetsOutDir, accessibilityName), accessibilityText, "utf8");
+    stylesheets.push(`/assets/${accessibilityName}`);
+  }
 
   // Keep the optional CSS foundation below the theme tokens and theme overrides.
   stylesheets.sort((a, b) => {
@@ -1083,13 +890,9 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     return rank(a) - rank(b);
   });
 
-  for (const [name, configuredOptions] of [["external", merged.externalLinks], ["music", merged.music], ["toolbar", merged.toolbar]]) {
-    const options = name === "music" && configuredOptions?.tracks
-      ? { ...configuredOptions, tracks: Object.fromEntries(Object.entries(configuredOptions.tracks).map(([key, track]) => [key, {
-        ...track,
-        ...(mediaMetadata[track.src] ? { durationSeconds: mediaMetadata[track.src].durationSeconds, durationLabel: mediaMetadata[track.src].durationLabel } : {})
-      }])) }
-      : configuredOptions;
+  let musicRuntime;
+  const musicOptions = musicPlugin.resolveOptions(mediaMetadata, mediaInfo);
+  for (const [name, options] of [["external", merged.externalLinks], ["music", musicOptions]]) {
     if (!options?.enabled) continue;
     for (const ext of ["css", "js"]) {
       let source = await readFile(new URL("./runtime/" + name + "." + ext, import.meta.url), "utf8");
@@ -1098,7 +901,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       else if (config.build?.minifyCss !== false) source = minifyCss(source);
       const filename = "ep-" + name + "." + sha256(source) + "." + ext;
       await writeFile(join(assetsOutDir, filename), source);
-      (ext === "css" ? stylesheets : scripts).push("/assets/" + filename);
+      if (name === "music" && ext === "js") musicRuntime = "/assets/" + filename;
+      else (ext === "css" ? stylesheets : scripts).push("/assets/" + filename);
     }
   }
   const coreRuntimeSource = await readFile(new URL("./runtime/core.js", import.meta.url), "utf8");
@@ -1106,7 +910,6 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const coreRuntimeName = `ep-core.${sha256(coreRuntimeScript)}.js`;
   await writeFile(join(assetsOutDir, coreRuntimeName), coreRuntimeScript);
   scripts.unshift(`/assets/${coreRuntimeName}`);
-  themeAssetNames.push(coreRuntimeName);
   const themeInitIndex = scripts.findIndex((src) => /^\/assets\/theme-init\.[a-f0-9]+\.js$/.test(src));
   const themeInitSrc = themeInitIndex === -1 ? "" : scripts.splice(themeInitIndex, 1)[0];
   const themeInitTag = themeInitSrc ? `<script src="${themeInitSrc}"></script>` : "";
@@ -1119,7 +922,16 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     scripts.push(`/assets/${detectionName}`);
   }
   const scriptTags = scripts.map((src) => `<script defer src="${src}"></script>`).join("\n  ");
-  const imageDimensionCache = new Map();
+  const optimizeImages = createImagePipeline(outputDir, config.build.imageSizes);
+  const bundleCache = new Map();
+  async function finalizeHtml(html, file) {
+    const key = relative(outputDir, file);
+    auxiliaryHtml.delete(key);
+    html = await optimizeImages(prioritizeMainContentImage(html), dirname(file));
+    html = preloadPriorityImages(html);
+    html = await bundleRenderBlockingStylesheets(html, outputDir, assetsOutDir, bundleCache);
+    await writeFile(file, html, "utf8");
+  }
 
   // 4. 并发解析所有文章与独立页面（支持增量哈希命中）
   const postFiles = await listMarkdownFiles(join(contentDir, "posts"));
@@ -1131,18 +943,24 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
   const rawDocs = new Map();
   const docIndex = [];
   for (const [kind, files] of [["post", postFiles], ["page", pageFiles]]) {
-    for (const file of files) {
-      const raw = await readFile(file, "utf8");
-      const parsed = parseFrontmatter(raw);
-      rawDocs.set(resolve(file), { raw, ...parsed });
-      const language = String(parsed.data.lang || config.site.language || "en");
+    const documents = await mapPool(files, concurrency, async file => {
+      const raw = getOverride(file)?.raw ?? await readFile(file, "utf8");
+      try { return { file, raw, ...parseFrontmatter(raw) }; }
+      catch (error) { throw new Error(file + ": " + error.message, { cause: error }); }
+    });
+    for (const parsed of documents) {
+      const { file } = parsed;
+      rawDocs.set(resolve(file), parsed);
+      const language = validateLanguage(parsed.data.lang || config.site.language || "en", file + " lang");
       const slug = documentSlug(file, kind, language);
       const sourceRoot = documentSourceRoot(kind, contentDir, pagesDir);
       const sourcePath = relative(sourceRoot, file).replace(/\\/g, "/").replace(/\.md$/i, "");
       const date = parsed.data.date || "2026-01-01";
       const url = formatDocumentUrl({ explicit: parsed.data.url || parsed.data.permalink, pattern: config.permalinks?.[kind], kind, slug, data: { ...parsed.data, date, sourcePath, permalinkDefaults: config.permalink_defaults || config.permalinks?.defaults, default_category: config.default_category }, language });
       const plain = parsed.body.replace(/[#*`>\[\]()_-]/g, " ").replace(/\s+/g, " ").trim();
-      docIndex.push({ kind: `${kind}s`, slug, sourcePath, url, title: parsed.data.title || slug, summary: parsed.data.summary || parsed.data.description || plain.slice(0, 140), description: parsed.data.description || parsed.data.summary || "", lang: language, tags: Array.isArray(parsed.data.tags) ? parsed.data.tags : [], category: parsed.data.category || "", date, draft: Boolean(parsed.data.draft), ...parsed.data });
+      docIndex.push({
+        ...parsed.data, readMinutes: estimateReadMinutes(plain), year: String(date).slice(0,4),
+        dateLabel: formatViewDate(date, language), kind: `${kind}s`, slug, sourcePath, url, title: parsed.data.title || slug, summary: parsed.data.summary || parsed.data.description || plain.slice(0, 140), description: parsed.data.description || parsed.data.summary || "", lang: language, tags: Array.isArray(parsed.data.tags) ? parsed.data.tags : [], category: parsed.data.category || "", date, draft: Boolean(parsed.data.draft) });
     }
   }
   const dataDigest = sha256(JSON.stringify(siteDataFiles));
@@ -1153,6 +971,8 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     navigation: config.navigation,
     homeFeed: config.homeFeed,
     archive: config.archive,
+    components: config.components,
+    permalinks: config.permalinks,
     categoryPages: config.build?.categoryPages,
     blogExports: config.build?.blogExports,
   }));
@@ -1187,17 +1007,16 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         return key(left).localeCompare(key(right), locale, { numeric: true, sensitivity: "base" }) * direction;
       });
     }
+    if (attrs.offset) items = items.slice(attrs.offset);
     if (attrs.limit != null) items = items.slice(0, Math.max(0, Math.min(500, Math.floor(Number(attrs.limit) || 0))));
     return items;
   };
   const parseDoc = async (file, kind) => {
-    const override = getOverride(file);
-    const raw = override?.raw ?? rawDocs.get(resolve(file))?.raw ?? await readFile(file, "utf8");
-    const { data, body: sourceBody } = parseFrontmatter(raw);
+    const { raw, data, body: sourceBody } = rawDocs.get(resolve(file));
     const categoryPageOptions = config.build?.categoryPages;
     const categoryDirectory = String(categoryPageOptions?.directory || "categories").replace(/^\/+|\/+$/g, "");
     const relativePagePath = relative(pagesDir, file).replace(/\\/g, "/");
-    const isConfiguredCategoryPage = Boolean(categoryPageOptions?.enabled !== false
+    const isConfiguredCategoryPage = Boolean(categoryPageOptions && categoryPageOptions.enabled !== false
       && kind === "page"
       && categoryDirectory
       && relativePagePath.startsWith(`${categoryDirectory}/`)
@@ -1256,7 +1075,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       }
     }
     const cacheLanguage = String(data.lang || config.site.language || "en");
-    const hash = sha256(`${engineStamp}\0${theme.stamp}\0${siteComponents.stamp}\0${dataDigest}\0${renderConfigDigest}\0${kind}\0${cacheLanguage}\0${isConfiguredCategoryPage ? docIndexDigest : ""}\0${config.build?.minifyCss !== false}\0${raw}`);
+    const hash = sha256(`${engineStamp}\0${theme.stamp}\0${siteComponents.stamp}\0${dataDigest}\0${renderConfigDigest}\0${kind}\0${relative(cwd, file)}\0${cacheLanguage}\0${isConfiguredCategoryPage ? docIndexDigest : ""}\0${config.build?.minifyCss !== false}\0${raw}`);
     let parsed = renderCache[hash];
     if (!parsed || (parsed.docIndexDigest && parsed.docIndexDigest !== docIndexDigest)) {
       let usesDocumentIndex = false;
@@ -1264,6 +1083,9 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       const source = typeof markdownSource === "string" ? markdownSource : body;
       const renderOptions = {
         themeBlocks: theme.markdownBlocks,
+        renderView: context => siteComponents.renderView(context, {
+          ...siteDataFiles.default, ...siteDataFiles.languages[cacheLanguage.toLowerCase()]
+        }),
         renderBlock: (name, context) => theme.renderMarkdownBlock(name, { ...context, language: data.lang || config.site.language || "en" }),
         blockRenderers: siteComponents.blocks,
         resolveBlockItems: (name, attrs) => {
@@ -1274,6 +1096,11 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         file,
         language: data.lang || config.site.language || "en",
         data: siteDataFiles,
+        mediaConfig: mediaPlugin,
+        docViewerConfig: docViewerPlugin,
+        imageViewerConfig: imageViewerPlugin,
+        sponsorConfig: sponsorPlugin,
+        codeConfig: codePlugin,
         ...(theme.highlightCode ? { highlight: theme.highlightCode, highlightContext: { site: config.site, page: data, file } } : {})
       };
       const rendered = renderMarkdown(source, renderOptions);
@@ -1304,7 +1131,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       seenTagKeys.add(key);
       return true;
     });
-    const language = String(parsed.data.lang || config.site.language || "en");
+    const language = validateLanguage(parsed.data.lang || config.site.language || "en", file + " lang");
     const date = parsed.data.date || "2026-01-01";
     const slug = documentSlug(file, kind, language);
     const sourceRoot = documentSourceRoot(kind, contentDir, pagesDir);
@@ -1373,148 +1200,19 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     group.push(doc);
     translationGroups.set(doc.translationKey, group);
   }
-  const usesTabs = [...posts, ...pages].some((doc) => doc.html.includes("data-ep-tabs="));
-  const usesMotion = [...posts, ...pages].some((doc) => /data-ep-motion=/.test(doc.html));
-  const usesExperience = [...posts, ...pages].some((doc) => doc.html.includes("data-ep-experience=") || /data-ep-layout="(?:orbital|knowledge-network)"/.test(doc.html) || doc.html.includes("ep-generative-field"));
-  const usesInfiniteCanvas = [...posts, ...pages].some((doc) => doc.html.includes('data-ep-layout="infinite-canvas"'));
-  const usesCustomMedia = [...posts, ...pages].some((doc) => /data-ep-player-mode="(?:custom|minimal)"/.test(doc.html));
-  const spatialMarker = /data-ep-(?:scene|layer3d|object3d|flipcard|carousel3d|cube3d|tilt|motion|depth|parallax)=/;
-  const glbMarker = /data-ep-src="[^"]+\.glb(?:[?#][^"]*)?"/i;
-  const mascotMarker = /data-ep-shape="custom:(?:panda|bear)-host"/;
-  const spatialByPage = config.build?.spatialByPage ?? (theme.name === "canvas");
-  const usesSpatial = Boolean(spatialPlugin?.enabled) && ((spatialPlugin.autoUpgradeTheme && theme.chain.includes("canvas")) || [...posts, ...pages].some((doc) => spatialMarker.test(doc.html)));
-  const hasCodeBlocks = [...posts, ...pages].some((doc) => doc.html.includes("ep-code-bar"));
-  const hasElementIcons = [...posts, ...pages].some((doc) => doc.html.includes("data-ep-icon="));
-  const configuredIcons = Array.isArray(config.theme?.icons) ? config.theme.icons : [];
-  const languageIconEnabled = config.i18n?.languageSelector === true && new Set([config.i18n?.defaultLanguage || config.site.defaultLanguage || config.site.language || "en", ...posts.map(({ lang }) => lang), ...pages.map(({ lang }) => lang)]).size > 1;
-  const usesIcons = hasCodeBlocks || hasElementIcons || siteSearchEnabled || languageIconEnabled || configuredIcons.length > 0;
-  const hasTocPages = [...posts, ...pages].some((page) => tocPlugin.isEnabledForPage(page));
-  const runtimeOut = assetsOutDir;
-  const runtimeManifestFile = join(cacheDir, "runtime-assets.json");
-  try {
-    const previous = parseSafeJson(await readFile(runtimeManifestFile, "utf8"), "runtime asset manifest");
-    for (const name of Array.isArray(previous) ? previous : []) {
-      if (typeof name === "string" && basename(name) === name) await rm(join(runtimeOut, name), { force: true });
-    }
-  } catch {}
-  const runtimeAssets = [];
-  const writeRuntime = async (name, sourceUrl, contentType = "js") => {
-    let content = await readFile(sourceUrl);
-    if (contentType === "js") content = compactScript(content, config, ["host", "surfaces", "planes", "solid"].includes(name) ? name : "");
-    if (contentType === "css" && ["surfaces", "mascot", "solid"].includes(name)) {
-      content = content.toString().replace(/\/\* @start-(scene|widgets) \*\/[\s\S]*?\/\* @end-\1 \*\//g,
-        (section, group) => name === "surfaces" || group === "widgets" ? "" : section);
-    }
-    if (contentType === "css" && config.build?.minifyCss !== false) content = Buffer.from(minifyCss(content.toString("utf8")), "utf8");
-    const ext = contentType === "css" ? ".css" : ".js";
-    const file = `ep-${name}.${sha256(content)}${ext}`;
-    await writeFile(join(runtimeOut, file), content);
-    runtimeAssets.push(file);
-    return `/assets/${file}`;
-  };
-  if (usesTabs || usesSpatial || usesMotion || usesExperience || usesInfiniteCanvas || usesCustomMedia || consentEnabled || siteSearchEnabled || dataSaverEnabled || hasTocPages || usesIcons) await mkdir(runtimeOut, { recursive: true });
-  const runtimeUrls = {};
-  if (usesIcons) {
-    const requestedIcons = new Set([
-      ...[...posts, ...pages].flatMap((doc) => [...doc.html.matchAll(/data-ep-icon="([a-z0-9-]+)"/gi)].map((match) => match[1].toLowerCase())),
-      ...configuredIcons
-    ]);
-    if (hasCodeBlocks) for (const icon of ["code", "copy", "check", "alert-circle"]) requestedIcons.add(icon);
-    if (languageIconEnabled) requestedIcons.add("world");
-    if (siteSearchEnabled) { requestedIcons.add("search"); requestedIcons.add("x"); }
-    const emitted = await writeTablerIconAssets(requestedIcons, runtimeOut);
-    runtimeUrls.icons = emitted.href;
-    runtimeAssets.push(...emitted.assets);
-    const license = "ep-tabler-icons.LICENSE";
-    await writeFile(join(runtimeOut, license), await readFile(new URL("./icons/TablerIcons.LICENSE", import.meta.url)));
-    runtimeAssets.push(license);
-  }
-  if (usesTabs) runtimeUrls.primitives = await writeRuntime("primitives", new URL("./runtime/primitives.js", import.meta.url));
-  let horizon = "";
-  if (usesSpatial) {
-    runtimeUrls.layers = await writeRuntime("layers", new URL("./components/spatial/layers.js", import.meta.url));
-    if (theme.chain.includes("canvas") && spatialPlugin.resolveConfig(theme.spatial).ambient) {
-      horizon = await readFile(new URL("./components/spatial/horizon.html",import.meta.url),"utf8");
-      // Keep decorative vectors external and cache each plane across pages.
-      const tones = [
-        ["#bed6c2","#605372"],["#8abbb0","#443f63"],["#42898a","#263951"],
-        ["#1f595e","#122333"],["#f5e2be","#1b303a"],["#fdf9f0","#101b27"]
-      ];
-      const tokens=["far","mid","ink","dark","sand","paper"];
-      const colors = mode=>tokens.map((key,i)=>"--coast-"+key+":"+tones[i][mode]).join(";");
-      for (const [markup,cls] of horizon.matchAll(/<svg\b[^>]*class="(ep-[\w-]+)"[^>]*>[\s\S]*?<\/svg>/g)) {
-        const svg = markup.replace(/<svg[^>]+>/,tag=>tag+`<style>:root{${colors(0)};color:#fff9eb99}@media(prefers-color-scheme:dark){:root{${colors(1)};color:#fffaec42}}</style>`);
-        const file = cls+"."+sha256(svg)+".svg";
-        await writeFile(join(runtimeOut,file),svg);
-        runtimeAssets.push(file);
-        horizon = horizon.replace(markup,`<img class="${cls}" src="/assets/${file}" alt="" decoding="async">`);
-      }
-      runtimeUrls.horizon = await writeRuntime("horizon", new URL("./components/spatial/horizon.css", import.meta.url),"css");
-    }
-    if (spatialByPage) {
-      if (Array.isArray(config.build?.solidScenes) && config.build.solidScenes.length) {
-        runtimeUrls.solid = await writeRuntime("solid", spatialPlugin.runtimeScript);
-        runtimeUrls.solidCss = await writeRuntime("solid", spatialPlugin.runtimeStylesheet, "css");
-      }
-      runtimeUrls.planes = await writeRuntime("planes", spatialPlugin.runtimeScript);
-      runtimeUrls.surfaces = await writeRuntime("surfaces", spatialPlugin.runtimeScript);
-      runtimeUrls.surfacesCss = await writeRuntime("surfaces", spatialPlugin.runtimeStylesheet, "css");
-    }
-    if ([...posts, ...pages].some(doc => mascotMarker.test(doc.html))) {
-      if (spatialByPage) runtimeUrls.host = await writeRuntime("host", spatialPlugin.runtimeScript);
-      runtimeUrls.mascot = await writeRuntime("mascot", new URL("./components/spatial/mascot.js", import.meta.url));
-      runtimeUrls.mascotCss = await writeRuntime("mascot", spatialPlugin.runtimeStylesheet, "css");
-    }
-    if ([...posts, ...pages].some(doc => glbMarker.test(doc.html))) {
-      runtimeUrls.glb = await writeRuntime("glb", new URL("./components/spatial/glb.js", import.meta.url));
-    }
-    runtimeUrls.spatial = await writeRuntime("spatial", spatialPlugin.runtimeScript);
-    runtimeUrls.spatialCss = await writeRuntime("spatial", spatialPlugin.runtimeStylesheet, "css");
-    if (usesMotion) runtimeUrls.motion = await writeRuntime("motion", new URL("./components/motion/motion.js", import.meta.url));
-  }
-  if (usesMotion && !runtimeUrls.motion) runtimeUrls.motion = await writeRuntime("motion", new URL("./components/motion/motion.js", import.meta.url));
-  if (usesExperience || usesInfiniteCanvas) runtimeUrls.experience = await writeRuntime("experience", new URL("./components/motion/experience.js", import.meta.url));
-  if (usesCustomMedia) {
-    runtimeUrls.media = await writeRuntime("media", new URL("./components/media-player.js", import.meta.url));
-    runtimeUrls.mediaCss = await writeRuntime("media", new URL("./components/media-player.css", import.meta.url), "css");
-  }
-  if (consentEnabled) {
-    runtimeUrls.consent = await writeRuntime("consent", consentPlugin.runtimeScript);
-    runtimeUrls.consentCss = await writeRuntime("consent", consentPlugin.runtimeStylesheet, "css");
-  }
-  if (siteSearchEnabled) {
-    runtimeUrls.search = await writeRuntime("search", searchPlugin.runtimeScript);
-    runtimeUrls.searchCss = await writeRuntime("search", searchPlugin.runtimeStylesheet, "css");
-  }
-  if (hasTocPages) {
-    runtimeUrls.toc = await writeRuntime("toc", tocPlugin.runtimeScript);
-    runtimeUrls.tocCss = await writeRuntime("toc", tocPlugin.runtimeStylesheet, "css");
-  }
-  if (dataSaverEnabled) {
-    runtimeUrls.dataSaver = await writeRuntime("data-saver", dataSaverPlugin.runtimeScript);
-    runtimeUrls.dataSaverBootstrap = await writeRuntime("data-saver-bootstrap", dataSaverPlugin.bootstrapScript);
-    runtimeUrls.dataSaverCss = await writeRuntime("data-saver", dataSaverPlugin.runtimeStylesheet, "css");
-  }
-  const activeRuntimeAssets = new Set(runtimeAssets);
-  const builtInComponentAsset = /^(?:ep-icons\.[a-f0-9]{12}\.svg|ep-(?:tabler-icons\.[a-f0-9]{64}|search|consent|toc|sound|data-saver|data-saver-bootstrap|primitives|spatial|motion|experience|media)\.[a-f0-9]{12,64}\.(?:js|css))$/;
-  try {
-    for (const entry of await readdir(runtimeOut, { withFileTypes: true })) {
-      if (entry.isFile() && builtInComponentAsset.test(entry.name) && !activeRuntimeAssets.has(entry.name)) {
-        await rm(join(runtimeOut, entry.name), { force: true });
-      }
-    }
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-  }
-  await writeFile(runtimeManifestFile, JSON.stringify(runtimeAssets), "utf8");
+  const resourcesFor = createResources({ config, theme, builtIns, directory: assetsOutDir, compactScript, assetMap });
   const homepageLanguage = config.i18n?.defaultLanguage || config.site.defaultLanguage || config.site.language || "en";
   const homePages = pages.filter((page) => page.homepage);
   const homePage = homePages.find((page) => page.lang === homepageLanguage) || homePages[0];
+  if (new Set(homePages.map(page => page.lang.toLowerCase())).size !== homePages.length) throw new Error("Multiple homepages in one language");
   const localizedHomePages = homePages.filter((page) => page !== homePage);
   const archiveSources = pages.filter((page) => page.archive);
+  if (new Set(archiveSources.map(page => page.lang.toLowerCase())).size !== archiveSources.length) throw new Error("Multiple archives in one language");
   const regularPages = pages.filter((page) => !page.homepage && !page.archive);
 
   // 5. 构建页面公共上下文
+  const blogExports = config.build.blogExports;
+  const exportPrefix = blogExports?.enabled ? (blogExports.pathPrefix || "/blog/") : "";
   const siteBase = {
     ...config.site,
     language: config.site.language || "en",
@@ -1571,6 +1269,23 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     return home?.url || `/${language.toLowerCase()}/`;
   }
 
+  const primaryDocs = new Map([...pages, ...posts, ...archivePages]
+    .filter(doc => doc.lang === defaultLanguage).map(doc => [doc.url, doc]));
+  function localizedLinks(links, language) {
+    const entries = selectLocaleValue(links, language);
+    return entries.map(entry => {
+      const label = selectLocaleValue(entry.label, language, selectLocaleValue(entry.label, defaultLanguage, ""));
+      if (!label) throw new Error("Missing link label for " + language + " " + entry.url);
+      if (!entry.localized || language === defaultLanguage) return { label, url: entry.url };
+      const internal = entry.url.startsWith("/");
+      const dest = new URL(entry.url, "https://edgepress.invalid");
+      const doc = internal && primaryDocs.get(dest.pathname);
+      const translated = doc && languageDocuments(doc).find(item => item.lang === language);
+      const path = translated?.url || localizedHomeUrl(language).replace(/\/$/, "") + dest.pathname;
+      return { label, url: (internal ? "" : dest.origin) + path + dest.search + dest.hash };
+    });
+  }
+
   function languageSelectorLabel(language) {
     const label = { en: "Language", "zh-CN": "语言", "zh-TW": "語言", ja: "言語" }[localeFamily(language)] || "Language";
     return selectLocaleValue(config.i18n?.languageSelectorLabel, language, label) || label;
@@ -1593,12 +1308,21 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     return `<div class="ep-language-switch" role="group" aria-label="${escapeHtml(selectorLabel)}">${links}</div>`;
   }
 
+  const published = new Set();
+  function reserveRoute(route) {
+    const key = decodeURIComponent(route).normalize("NFC").toLowerCase().replace(/\/+$/, "") || "/";
+    if (published.has(key)) throw new Error("Duplicate output route: " + route);
+    published.add(key);
+  }
+
   async function emitPage(relUrl, layoutName, pageData) {
+    reserveRoute(normalizeRoute(relUrl));
     const clean = relUrl.replace(/^\/+|\/+$/g, "");
-    const targetDir = clean ? join(outputDir, clean) : outputDir;
+    const targetDir = clean ? resolve(outputDir, decodeURIComponent(clean)) : outputDir;
+    if (targetDir !== outputDir && !targetDir.startsWith(outputDir + sep)) throw new Error("Unsafe output path: " + relUrl);
     await mkdir(targetDir, { recursive: true });
 
-    const language = String(pageData.lang || siteBase.language);
+    const language = validateLanguage(pageData.lang || siteBase.language, relUrl + " lang");
     const languageDocs = languageDocuments(pageData);
     const canonicalDocs = languageDocs.filter((doc) => doc.canonical);
     const hreflangHtml = languageDocs.length > 1 && canonicalDocs.length === languageDocs.length
@@ -1640,9 +1364,10 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const languageHasRss = language === defaultLanguage || (/^[A-Za-z0-9-]{1,64}$/.test(language) && outputLanguages.includes(language));
     const hasRss = Boolean(rssLinkEnabled && siteBaseUrl && languageHasRss);
     const hasSitemap = Boolean(sitemapLinkEnabled && siteBaseUrl);
-    const rssHref = language === defaultLanguage ? "/rss.xml" : "/rss/" + language + ".xml";
+    const rssHref = language !== defaultLanguage ? "/rss/" + language + ".xml" :
+      exportPrefix ? blogExports.rssPath || exportPrefix + "rss.xml" : "/rss.xml";
     const dataSaverLabels = { ...dataSaverPlugin.pageConfig(language, config.site.url || config.site.title), ...(selectLocaleValue(dataSaverSource?.labels, language, {}) || {}) };
-    const footerLinks = buildFooterLinkItems(selectLocaleValue(config.site.footerLinks, language, []));
+    const footerLinks = buildFooterLinkItems(localizedLinks(config.site.footerLinks, language));
     const ui = uiFor(language);
     const homeFeedHeading = selectLocaleValue(config.homeFeed?.heading, language, ui.latest) || ui.latest;
     const footerText = selectLocaleValue(config.site.footer, language, "");
@@ -1664,8 +1389,18 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       ? sourcePageHtml
       : sourcePageHtml.replace(/<\/?h1\b/gi, (tag) => tag.replace(/h1/i, "h2"));
     const tocHtml = tocPlugin.isEnabledForPage(pageData) ? tocPlugin.render(pageData.toc, language, pageHtml) : "";
-    const pageDesign = pageData.design ? theme.resolveDesign(pageData.design) : theme.design;
+    const context = pageData.homepage || layoutName === "home" ? "home" : pageData.isArchive ? "archive" : pageData.isPost ? "post" : "page";
+    const designOverride = config.theme?.contexts?.[context];
+    const customDesign = designOverride || pageData.design;
+    const documentLayout = context === "post" || context === "page";
+    const pageDesign = customDesign
+      ? theme.resolveDesign(designOverride, pageData.design)
+      : documentLayout ? { ...theme.design, layout: "long-read" } : theme.design;
     const templateSlots = { ...(pageData.templateSlots || {}) };
+    if (sponsorPlugin.autoPost && pageData.isPost) {
+      const sponsorHtml = sponsorPlugin.renderForPost(language);
+      if (sponsorHtml) templateSlots.afterContent = `${templateSlots.afterContent || ""}${sponsorHtml}`;
+    }
     if (postNavigationEnabled && pageData.isPost) {
       const nav = renderPostNavigation(pageData, localPosts, language, defaultLanguage);
       if (nav) templateSlots.afterContent = `${templateSlots.afterContent || ""}${nav}`;
@@ -1675,6 +1410,9 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         ...siteBase,
         language,
         defaultLanguage,
+        homeUrl: localizedHomeUrl(language),
+        languageName: displayLanguage(language),
+        languageShort: ({"zh-TW":"繁","zh-CN":"简"})[localeFamily(language)] || language.split("-")[0].toUpperCase(),
         headerLabel: selectLocaleValue(config.site.headerLabel, language, config.site.title),
         footer: footerText,
         footerContentHtml,
@@ -1688,7 +1426,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         postCount: localPosts.length,
         pageCount: localPages.length,
         data: localizedSiteData,
-        navHtml: buildNavHtml(selectLocaleValue(config.navigation, language, []), relUrl),
+        navHtml: buildNavHtml(localizedLinks(config.navigation, language), relUrl),
         rssHref,
         hasRss,
         hasSitemap,
@@ -1702,6 +1440,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         ...pageData,
         categoryLabel: categoryLabelFor(pageData.category, projectTitles, config.homeFeed?.labels, language),
         html: pageHtml,
+        tocHtml,
         ...seo,
         canonical,
         hreflangHtml
@@ -1721,7 +1460,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       showPostKicker: config.site?.postKicker !== false
     });
     const designAttributes = [
-      ["design", pageDesign.preset], ["design-composition", pageDesign.composition], ["design-surface", pageDesign.surface],
+      ["context", context], ["design", pageDesign.preset], ["design-composition", pageDesign.composition], ["design-surface", pageDesign.surface],
       ["design-motion", pageDesign.motion], ["design-navigation", pageDesign.navigation], ["design-density", pageDesign.density], ["design-layout", pageDesign.layout],
       ...(pageDesign.atmosphere && pageDesign.atmosphere !== "none" ? [["design-atmosphere", pageDesign.atmosphere]] : [])
     ].map(([key, value]) => ` data-ep-${key}="${escapeHtml(value)}"`).join("");
@@ -1729,24 +1468,19 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const pageLayoutClass = `ep-page-layout--${pageDesign.layout}`;
     html = html.replace(/(<div\b(?=[^>]*\bclass="[^"]*\bep-article-layout\b)[^>]*\bclass=")([^"]*)(")/i, (_match, before, classes, after) => `${before}${classes} ${pageLayoutClass}${after}`);
     html = html.replace(/(<main\b[^>]*\bclass=")([^"]*)(")/i, (_match, before, classes, after) => `${before}${classes} ep-page-layout--${pageDesign.layout}${after}`);
-    if (pageData.design) {
-      html = html.replace(/<\/head\s*>/i, `<style id="ep-page-design">${theme.designStyle(pageDesign)}</style>\n</head>`);
+    if (customDesign) {
+      html = html.replace(/<\/head\s*>/i, () => `<style id="ep-page-design">${theme.designStyle(pageDesign)}</style>\n</head>`);
     }
-    html = annotateMediaDurations(html, mediaMetadata);
-    html = ensureSkipLink(html, language);
-    html = await addImageDimensions(html, outputDir, targetDir, imageDimensionCache);
+    if (accessibilityPlugin.skipLink) html = ensureSkipLink(html, language);
     html = prioritizeMainContentImage(html);
     if (pageData.homepage) {
       if (![...html.matchAll(/<h1\b/gi)].length) {
         const heading = escapeHtml(pageData.heading || config.site?.title || "Home");
         const homeArticle = html.match(/<article\b(?=[^>]*\bclass="[^"]*\bep-home-content\b[^"]*")[^>]*>/i)?.[0];
         html = homeArticle
-          ? html.replace(homeArticle, `${homeArticle}<h1 class="ep-home-title">${heading}</h1>`)
+          ? html.replace(homeArticle, () => `${homeArticle}<h1 class="ep-home-title">${heading}</h1>`)
           : html.replace(/<main\b[^>]*>/i, (main) => `${main}<h1 class="ep-home-title">${heading}</h1>`);
       }
-    }
-    if (dataSaverEnabled) {
-      html = deferPageMedia(html, dataSaverLabels.dataSaverManualLoad);
     }
     for (const injection of siteComponents.injections) {
       if (Array.isArray(injection.options.routes) && !injection.options.routes.includes(relUrl)) continue;
@@ -1754,19 +1488,23 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       const fragment = await injection.fn({ page: pageData, route: relUrl, site: siteBase, data: siteDataFiles.default });
       if (typeof fragment !== "string") continue;
       const close = injection.slot === "head_end" ? /<\/head\s*>/i : /<\/body\s*>/i;
-      html = html.replace(close, `${fragment}\n${injection.slot === "head_end" ? "</head>" : "</body>"}`);
+      html = html.replace(close, () => `${fragment}\n${injection.slot === "head_end" ? "</head>" : "</body>"}`);
     }
+    html = annotateMediaDurations(html, mediaMetadata, relUrl);
+    if (dataSaverEnabled) html = deferPageMedia(html, dataSaverLabels.dataSaverManualLoad);
     const componentHeadTags = [];
     const componentRuntimeTags = [];
     const emittedComponentTags = new Set();
-    if (spatialByPage && !/ep-layout--(?:masthead|workbench|lead-rail|directory)\b/.test(html)) {
+    if (!/ep-layout--(?:masthead|workbench|lead-rail|directory)\b/.test(html)) {
       html = html.replace(`<link rel="stylesheet" href="/assets/${layoutsName}">`, "");
     }
-    if (spatialByPage && !/data-ep-shape="custom:(?:office-bear|kinetic-portal)"/.test(html)) {
-      html = html.replace(/<script defer src="\/assets\/office-bear-3d\.[a-f0-9]+\.js"><\/script>/g, "");
-    }
-    const mountedComponents = new Set(Array.from(html.matchAll(/\sdata-ep-component="([a-z0-9-]+)"/g), (match) => match[1]));
+    const features = inspectPage(html);
+    if (musicRuntime) features.media = true;
+    const mountedComponents = features.components;
+    const runtimeUrls = await resourcesFor(features, { toc: Boolean(tocHtml) });
+    const horizon = runtimeUrls.landscape;
     for (const asset of componentAssets) {
+      if (asset.view && !features.views.has(asset.view)) continue;
       if (asset.component && !mountedComponents.has(asset.component)) continue;
       if (Array.isArray(asset.routes) && !asset.routes.includes(relUrl)) continue;
       const tag = asset.type === "css" ? `<link rel="stylesheet" href="${asset.url}">` : `<script type="module" src="${asset.url}"></script>`;
@@ -1775,13 +1513,14 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       if (asset.type === "css") componentHeadTags.push(tag);
       else componentRuntimeTags.push(tag);
     }
+    componentHeadTags.push(`<meta name="generator" content="EdgePress ${escapeHtml(engineVersion)}">`);
     if (runtimeUrls.icons) componentHeadTags.push(`<link rel="stylesheet" href="${escapeHtml(runtimeUrls.icons)}">`);
-    const pageUsesSpatial = usesSpatial && (spatialByPage
-      ? spatialMarker.test(html)
-      : ((spatialPlugin.autoUpgradeTheme && theme.chain.includes("canvas")) || spatialMarker.test(html)));
-    if (pageUsesSpatial) {
+    if (runtimeUrls.spatial) {
       const spatialPageConfig = spatialPlugin.pageConfig(language, theme.spatial);
-      html = html.replace(/<html\b/i, `<html data-ep-spatial="true" data-ep-depth-mode="2.5d" data-ep-nav-3d="${spatialPageConfig.nav3d ? "true" : "false"}" data-ep-footer-3d="${spatialPageConfig.footer3d ? "true" : "false"}" data-ep-scroll-3d="${spatialPageConfig.scroll3d ? "true" : "false"}"`);
+      spatialPageConfig.version=engineVersion;
+      if(runtimeUrls.gpu) spatialPageConfig.gpu=runtimeUrls.gpu;
+      const mode=features.objects.some(tag=>!tag.includes('data-ep-renderer="layers"'))?"3d":"2.5d";
+      html = html.replace(/<html\b/i, `<html data-ep-spatial="true" data-ep-depth-mode="${mode}" data-ep-nav-3d="${spatialPageConfig.nav3d ? "true" : "false"}" data-ep-footer-3d="${spatialPageConfig.footer3d ? "true" : "false"}" data-ep-scroll-3d="${spatialPageConfig.scroll3d ? "true" : "false"}"`);
       if (html.includes("data-ep-object3d=")) spatialPageConfig.layers = runtimeUrls.layers;
       if (horizon && spatialPageConfig.ambient) {
         const hero = /<section\b[^>]*class="[^"]*\bep-spatial-hero\b[^"]*"[^>]*data-ep-scene="true"[^>]*>/i;
@@ -1797,34 +1536,31 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       }
       const spatialData = Buffer.from(JSON.stringify(spatialPageConfig), "utf8").toString("base64");
       componentHeadTags.push(`<meta name="ep-spatial-config" content="${spatialData}">`);
-      const lightweight = runtimeUrls.surfaces && !spatialMarker.test(html) && !html.includes("data-ep-behavior=");
-      const objects = html.match(/<figure\b[^>]*data-ep-object3d="true"[^>]*>/gi) || [];
-      const planes = runtimeUrls.planes && !lightweight && !/data-ep-(?:flipcard|behavior)=/.test(html) &&
-        objects.length === (html.match(/data-ep-object3d=/g) || []).length &&
-        objects.every(tag=>tag.includes('data-ep-renderer="layers"') && tag.includes('data-ep-poster="') && !tag.includes('data-ep-src='));
-      const mascot = runtimeUrls.mascot && mascotMarker.test(html);
-      const hostOnly = mascot && runtimeUrls.host && (html.match(/data-ep-object3d=/g) || []).length === 1 &&
-        !/data-ep-(?:flipcard|carousel3d|cube3d|behavior|motion|hud)=/.test(html);
-      const shapes = Array.from(html.matchAll(/data-ep-shape="custom:([^"]+)"/g), m => m[1]);
-      const compact = runtimeUrls.solid && !mascot && !spatialPageConfig.ambient && shapes.length &&
-        shapes.length === (html.match(/data-ep-object3d=/g) || []).length &&
-        shapes.every(name => config.build.solidScenes.includes(name)) &&
-        !/data-ep-(?:flipcard|carousel3d|cube3d|behavior|hud|wireframe|src|animate|motion|layer3d|scroll3d)=/.test(html);
-      const css = compact ? runtimeUrls.solidCss : lightweight ? runtimeUrls.surfacesCss :
-        mascot && !/data-ep-(?:flipcard|carousel3d|cube3d)=/.test(html) ? runtimeUrls.mascotCss : runtimeUrls.spatialCss;
-      componentHeadTags.push(`<link rel="stylesheet" href="${css}">`);
-      if (runtimeUrls.glb && glbMarker.test(html)) componentRuntimeTags.push(`<script defer src="${runtimeUrls.glb}"></script>`);
-      if (mascot) componentRuntimeTags.push(`<script defer src="${runtimeUrls.mascot}"></script>`);
-      componentRuntimeTags.push(`<script defer src="${compact ? runtimeUrls.solid : planes ? runtimeUrls.planes : lightweight ? runtimeUrls.surfaces : hostOnly ? runtimeUrls.host : runtimeUrls.spatial}"></script>`);
+      componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.spatialCss}">`);
+      for (const url of [...(runtimeUrls.scenes||[]),runtimeUrls.glb, runtimeUrls.mascot, runtimeUrls.spatial]) {
+        if (url) componentRuntimeTags.push(`<script defer src="${url}"></script>`);
+      }
     }
-    if (usesMotion && /data-ep-motion=/.test(html)) componentRuntimeTags.push(`<script defer src="${runtimeUrls.motion}"></script>`);
-    if ((usesExperience && (html.includes("data-ep-experience=") || /data-ep-layout="(?:orbital|knowledge-network)"/.test(html) || html.includes("ep-generative-field"))) || (usesInfiniteCanvas && html.includes('data-ep-layout="infinite-canvas"'))) componentRuntimeTags.push(`<script defer src="${runtimeUrls.experience}"></script>`);
-    if (usesCustomMedia && /data-ep-player-mode="(?:custom|minimal)"/.test(html)) {
-      componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.mediaCss}">`);
-      componentRuntimeTags.push(`<script defer src="${runtimeUrls.media}"></script>`);
+    if (runtimeUrls.mediaCss) componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.mediaCss}">`);
+    if (runtimeUrls.docViewerCss) componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.docViewerCss}">`);
+    if (runtimeUrls.imageViewerCss) {
+      const ivData = Buffer.from(JSON.stringify(imageViewerPlugin.pageConfig(language)), "utf8").toString("base64");
+      componentHeadTags.push(`<meta name="ep-image-viewer-config" content="${ivData}">`);
+      componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.imageViewerCss}">`);
+    }
+    if (runtimeUrls.sponsorCss) componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.sponsorCss}">`);
+    if (accessibilityPlugin.enabled && runtimeUrls.accessibility) {
+      const a11yData = Buffer.from(JSON.stringify(accessibilityPlugin.pageConfig(language)), "utf8").toString("base64");
+      componentHeadTags.push(`<meta name="ep-accessibility-config" content="${a11yData}">`);
+    }
+    for (const url of [runtimeUrls.primitives, runtimeUrls.motion, runtimeUrls.experience, runtimeUrls.media, runtimeUrls.docViewer, runtimeUrls.imageViewer, runtimeUrls.sponsor, runtimeUrls.accessibility, musicRuntime]) {
+      if (url) componentRuntimeTags.push(`<script defer src="${url}"></script>`);
     }
     if (siteSearchEnabled) {
       const searchPageConfig = searchPlugin.pageConfig(language, defaultLanguage);
+      if (exportPrefix && language === defaultLanguage && relUrl.startsWith(exportPrefix)) {
+        searchPageConfig.indexUrl = blogExports.searchIndexPath || exportPrefix + "search-index.json";
+      }
       const searchData = Buffer.from(JSON.stringify(searchPageConfig), "utf8").toString("base64");
       componentHeadTags.push(`<meta name="ep-search-config" content="${searchData}">`);
       componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.searchCss}">`);
@@ -1837,16 +1573,22 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       }
       const consentData = Buffer.from(JSON.stringify(consentPageConfig), "utf8").toString("base64");
       const consentMeta = `<meta name="ep-consent-config" content="${consentData}">`;
-      if (consentPageConfig.rememberAppearance) {
-        html = html.replace(/<head(?:\s[^>]*)?>(?:\s*<meta\s+charset=[^>]+>)?/i, head => head + consentMeta);
-      } else componentHeadTags.push(consentMeta);
+      html = html.replace(/<head(?:\s[^>]*)?>(?:\s*<meta\s+charset=[^>]+>)?/i, head => head + consentMeta);
       componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.consentCss}">`);
       componentRuntimeTags.push(`<script defer src="${runtimeUrls.consent}"></script>`);
-      componentRuntimeTags.push(`<noscript><aside class="ep-consent-noscript" role="status">${escapeHtml(consentPlugin.noScriptMessage(language))}</aside></noscript>`);
+    }
+    if (runtimeUrls.code) {
+      if (codePlugin.previewLines || codePlugin.wrap === false || codePlugin.collapse === false || codePlugin.lineCount === false) {
+        const codeData = Buffer.from(JSON.stringify(codePlugin.pageConfig()), "utf8").toString("base64");
+        componentHeadTags.push(`<meta name="ep-code-config" content="${codeData}">`);
+      }
+      componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.codeCss}">`);
+      componentRuntimeTags.push(`<script defer src="${runtimeUrls.code}"></script>`);
     }
     if (tocHtml) {
-      componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.tocCss}">`);
-      componentRuntimeTags.push(tocHtml, `<script defer src="${runtimeUrls.toc}"></script>`);
+      if (runtimeUrls.tocCss) componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.tocCss}">`);
+      if (!html.includes("data-ep-toc")) html = html.replace(/<main\b[^>]*>/i, tag => tag + tocHtml);
+      if (runtimeUrls.toc) componentRuntimeTags.push(`<script defer src="${runtimeUrls.toc}"></script>`);
     }
     if (dataSaverEnabled) {
       const { loadingFallbackTitle, loadingFallbackMessage, tryDataSaver, loadFullVersion } = dataSaverLabels;
@@ -1857,26 +1599,22 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.dataSaverCss}">`);
       componentRuntimeTags.push(`<script defer src="${runtimeUrls.dataSaver}"></script>`);
     }
-    if (componentHeadTags.length) html = html.replace(/<\/head\s*>/i, `${componentHeadTags.join("\n")}\n</head>`);
-    const runtimeTags = [
-      pageData.html?.includes("data-ep-tabs=") ? `<script defer src="${runtimeUrls.primitives}"></script>` : "",
-      ...componentRuntimeTags
-    ].filter(Boolean).join("\n");
-    if (runtimeTags) html = html.replace(/<\/body\s*>/i, `${runtimeTags}\n</body>`);
+    if (componentHeadTags.length) html = html.replace(/<\/head\s*>/i, () => `${componentHeadTags.join("\n")}\n</head>`);
+    const runtimeTags = componentRuntimeTags.join("\n");
+    if (runtimeTags) html = html.replace(/<\/body\s*>/i, () => `${runtimeTags}\n</body>`);
     html = html.replace(/\sdata-ep-icon="[a-z0-9-]+"/gi, "");
     assertAccessibleHtml(html, relUrl || "/");
-    await writeFile(join(targetDir, "index.html"), html, "utf8");
-    generatedHtmlPaths.add(relative(outputDir, join(targetDir, "index.html")).split(sep).join("/"));
+    await finalizeHtml(html, join(targetDir, "index.html"));
   }
 
   // 6. 并发渲染全部 HTML 页面（首页 / 归档 / 每篇文章 / 每个独立页）
   const generatedPages = await siteComponents.runGenerators({ config, cwd, site: siteBase, data: siteBase.data, dataByLanguage: siteDataFiles.languages, posts, pages, writeArtifact: async (path, content) => {
-    if (typeof path !== "string" || path.startsWith("/") || path.split(/[\\/]/).some((part) => !part || part === "." || part === "..") || typeof content !== "string" && !Buffer.isBuffer(content)) throw new Error(`Generator returned an unsafe artifact path: ${path}`);
+    if (typeof path !== "string" || path.startsWith("/") || /[:\\\u0000-\u001f]/.test(path) || path.split(/[\\/]/).some((part) => !part || part === "." || part === "..") || typeof content !== "string" && !Buffer.isBuffer(content)) throw new Error(`Generator returned an unsafe artifact path: ${path}`);
     const target = resolve(outputDir, path);
     if (!target.startsWith(`${resolve(outputDir)}${sep}`)) throw new Error(`Generator artifact must stay inside the output directory: ${path}`);
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, content);
-    if (/\.html?$/i.test(path)) generatedHtmlPaths.add(relative(outputDir, target).split(sep).join("/"));
+    if (/\.html?$/i.test(path)) auxiliaryHtml.add(relative(outputDir, target));
   } });
   const tasks = [
     () =>
@@ -1966,7 +1704,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const pageHtml = `<section class="ep-error-page" aria-labelledby="ep-error-code"><p class="ep-error-code" id="ep-error-code">${escapeHtml(spec.code)}</p>${contentHtml}<p class="ep-error-home"><a class="ep-error-home-link" href="/">${escapeHtml(homeLabel)}</a></p></section>`;
     const hasRss = Boolean(rssLinkEnabled && siteBaseUrl);
     const hasSitemap = Boolean(sitemapLinkEnabled && siteBaseUrl);
-    const errorFooterLinks = buildFooterLinkItems(selectLocaleValue(config.site.footerLinks, defaultErrorLanguage, []));
+    const errorFooterLinks = buildFooterLinkItems(localizedLinks(config.site.footerLinks, defaultErrorLanguage));
     const errorResourceLinks = [
       ...errorFooterLinks,
       ...(hasRss ? ['<a href="/rss.xml">' + escapeHtml(errorUi.rss) + '</a>'] : []),
@@ -1983,7 +1721,7 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
         ui: { ...errorUi, appearance: APPEARANCE_STRINGS[localeFamily(defaultErrorLanguage)] },
         postCount: posts.filter((post) => post.lang === defaultErrorLanguage).length,
         pageCount: regularPages.filter((page) => page.lang === defaultErrorLanguage).length,
-        navHtml: buildNavHtml(selectLocaleValue(config.navigation, defaultErrorLanguage, []), "/"),
+        navHtml: buildNavHtml(localizedLinks(config.navigation, defaultErrorLanguage), "/"),
         rssHref: defaultErrorLanguage === defaultLanguage ? "/rss.xml" : `/rss/${defaultErrorLanguage}.xml`,
         hasRss,
         hasSitemap,
@@ -2011,31 +1749,27 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     html = html.replace(/<\/head\s*>/i, '<meta name="robots" content="noindex, nofollow">\n</head>');
     html = ensureSkipLink(html, defaultErrorLanguage);
     assertAccessibleHtml(html, `/${spec.filename}`);
-    await writeFile(join(outputDir, spec.filename), html, "utf8");
-    generatedHtmlPaths.add(spec.filename);
+    await finalizeHtml(html, join(outputDir, spec.filename));
   }
 
-  const builtHtmlPaths = new Set([...generatedHtmlPaths, ...copiedHtmlPaths]);
-  const bundleCache = new Map();
-  const outputHtmlFiles = await listHtmlFiles(outputDir);
-  await mapPool(outputHtmlFiles, concurrency, async (file) => {
-    const outputPath = relative(outputDir, file).split(sep).join("/");
-    if (!builtHtmlPaths.has(outputPath)) {
-      await rm(file, { force: true });
-      return;
-    }
-    const original = await readFile(file, "utf8");
-    let html = await addImageDimensions(original, outputDir, dirname(file), imageDimensionCache);
-    html = prioritizeMainContentImage(html);
-    html = preloadPriorityImages(html);
-    html = await bundleRenderBlockingStylesheets(html, outputDir, assetsOutDir, bundleCache);
-    if (html !== original) await writeFile(file, html, "utf8");
+  await mapPool([...auxiliaryHtml], concurrency, async path => {
+    const file = join(outputDir, path);
+    await finalizeHtml(await readFile(file, "utf8"), file);
   });
 
   // 7. 生成离线搜索索引 search-index.json、RSS 与 Sitemap
   const absoluteSiteUrl = (path) => siteBaseUrl ? new URL(path, siteBaseUrl).href : "";
   const languages = [...new Set([...posts, ...pages].map((doc) => doc.lang))];
-  const indexFor = (docs) => docs.map((doc) => ({ title: doc.title, url: doc.url, date: doc.date, category: doc.category, tags: doc.tags, summary: doc.summary }));
+  const indexFor = docs => docs.map(doc => {
+    const headings = new Set([...doc.html.matchAll(/<h[2-6]\b[^>]*\sid="([^"]+)"/gi)].map(match => match[1]));
+    const sections = doc.toc.filter(item => item.text && item.text !== doc.title && headings.has(escapeHtml(item.id)))
+      .map(({ id, text }) => ({ id, text }));
+    return {
+      title: doc.title, url: doc.url, date: doc.date || undefined,
+      category: doc.category === "General" ? undefined : doc.category, tags: doc.tags, summary: doc.summary,
+      ...(sections.length ? { sections } : {})
+    };
+  });
   const writeFeed = async (language, localizedPosts, target) => {
     const rssItems = localizedPosts.slice(0, 20).map((post) =>
       `<item><title>${escapeHtml(post.title)}</title><link>${escapeHtml(absoluteSiteUrl(post.url))}</link><guid>${escapeHtml(absoluteSiteUrl(post.url))}</guid><description>${escapeHtml(post.summary)}</description>${Number.isFinite(new Date(post.date).getTime()) ? `<pubDate>${new Date(post.date).toUTCString()}</pubDate>` : ""}</item>`
@@ -2072,7 +1806,6 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
       rm(join(outputDir, "rss"), { recursive: true, force: true })
     ]);
   }
-  const blogExports = config.build?.blogExports;
   if (blogExports?.enabled) {
     if (!siteBaseUrl) throw new Error("build.blogExports requires site.url to be a valid absolute URL");
     const prefix = String(blogExports.pathPrefix || "/blog/");
@@ -2107,15 +1840,6 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     const feedFile = join(outputDir, feedPath);
     await mkdir(dirname(feedFile), { recursive: true });
     await writeFile(feedFile, feed, "utf8");
-    for (const htmlFile of await listHtmlFiles(outputDir)) {
-      let html = await readFile(htmlFile, "utf8");
-      const relativePath = relative(outputDir, htmlFile).replace(/\\/g, "/");
-      html = html.replaceAll('href="/rss.xml"', `href="${feedPath}"`);
-      if (relativePath.startsWith(prefix.slice(1))) {
-        html = html.replaceAll('content="/search-index.json"', `content="${searchPath}"`);
-      }
-      await writeFile(htmlFile, html, "utf8");
-    }
   }
   if (sitemapEnabled && siteBaseUrl) {
     const sitemapDocuments = [
@@ -2174,15 +1898,13 @@ export async function buildSite(config, cwd = process.cwd(), options = {}) {
     await rm(join(outputDir, "llms.txt"), { force: true });
   }
 
-  // 8. 持久化增量缓存
-  await writeFile(cacheFile, JSON.stringify(nextCache), "utf8");
-
   await theme.runHook("afterBuild", { config, cwd, outputDir, posts, pages, startedAt: t0 });
   await siteComponents.run("afterBuild", { config, cwd, outputDir, posts, pages, generatedPages }, { config, cwd, outputDir, theme });
 
-  const durationMs = Number((performance.now() - t0).toFixed(2));
+  const temporaryCache = join(cacheDir, basename(dirname(outputDir)) + ".tmp");
+  await writeFile(temporaryCache, JSON.stringify(nextCache), "utf8");
+  await rename(temporaryCache, cacheFile);
   return {
-    durationMs,
     postsCount: posts.length,
     pagesCount: pages.length,
     theme: theme.name,

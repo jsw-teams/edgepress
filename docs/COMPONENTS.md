@@ -1,70 +1,174 @@
-# Component development
+# Component Development & Built-in Component Specification
 
-Components are trusted build-time ESM modules. Put local modules in `components/*.js` and edit them directly; EdgePress loads them during generation. They can add data-driven pages, content blocks, filters, assets, helpers, or trusted page injections.
+EdgePress unifies site capabilities into **first-class components**. Built-in components follow the same token, lifecycle, on-demand asset loading, accessibility, and cancelable interaction rules as site-local components in `components/`.
 
-## Make a simple component
+---
 
-Create `components/notice.js`:
+## 1. Twelve Unified Built-in Components
+
+Every built-in capability is configured under `components.<name>` in `site.config.js` (or overridden in `components.json`). Set any component to `false` or `{ enabled: false }` to disable it cleanly.
+
+| Component | Config Key | Markdown Tag / Trigger | Responsibility |
+| --- | --- | --- | --- |
+| **Music Player** | `components.music` | `[data-ep-radio]` or header/dock launcher | Multi-track site audio with build-time real durations, waveform `peaks`, collapsible header/dock/inline modes, and `preload="none"`. |
+| **Video & Audio Player** | `components.media` (`components.video` alias) | `{% media ... /%}` / `{% video ... /%}` | Unified custom transport (`role="slider"`, chapters, captions, rates, PiP, fullscreen, deep-link timestamps `#id@seconds`). |
+| **Document Viewer** | `components.docViewer` | `{% docviewer ... /%}` | Architectural inline viewer for PDF/TXT/MD/JSON + structured download bar for DOCX/XLSX/PPTX, theater expand, unload/cancel, and Data-Saver gate. |
+| **Image Viewer** | `components.imageViewer` | `{% imageviewer ... /%}` + `.ep-prose img` | Theme-matched `<dialog>` lightbox with 2× zoom/pan, gallery Prev/Next, keyboard navigation, and Data-Saver on-demand loading. |
+| **Site Search** | `components.search` | `[data-ep-search-open]` / `Ctrl+K` / `⌘K` | Static offline search index (`search-index.json`) with heading-level section hits, CJK IME safety, and keyboard listbox. |
+| **XML Sitemap** | `components.sitemap` | Build artifact `/sitemap.xml` | Canonical URL sitemap with explicit `lastmod` (never build time) and optional footer link (`showLink`). |
+| **Robots Generator** | `components.robots` | Build artifact `/robots.txt` | Configurable `userAgent`, `allow`, `disallow`, and absolute `Sitemap:` directive. |
+| **Cookies & Privacy Choice** | `components.consent` | Footer trigger + flush edge banner + `<dialog>` | Explicit category opt-in (`preferences`, `analytics`, `targetedAds`, `saleShare`), GPC honoring, custom `role="switch"` controls, localized storage disclosures. |
+| **Table of Contents (TOC)** | `components.toc` | Post/page headings (`toc: true/false`) | Container-query adaptive sticky rail vs inline reading bar with scroll progress, active section tracking, and collapsible/static modes. |
+| **Sponsor Colophon** | `components.sponsor` | `{% sponsor ... /%}` or `autoPost: true` | Editorial hairline colophon with cancelable disclosure, `role="tablist"` channel switcher, lazy/Data-Saver-aware QR plates, and direct links. |
+| **Accessibility** | `components.accessibility` | Automatic (`skipLink`, `#ep-sr-announcer`, header panel) | Skip link, ARIA live screen-reader announcements, cancelable Web Speech page reader (`speech`), font scaling (`A-`/`100%`/`A+`), reduced-motion switch, high-contrast `:focus-visible`. |
+| **Code Block** | `components.code` | Fenced Markdown code blocks | Sticky language/line-count bar, Range-based `hidden="until-found"` fold/expand (preserves `Ctrl+F` & full copy), wrap toggle, subtle edge fade, clipboard fallback. |
+
+> **Note:** Data-Saver (`省流模式`) is developed as a **Theme Development** capability (`theme.dataSaver`) that orchestrates manual multimedia loading across these components. See [Theme Development](THEME_DEV.md) and [Data Saver](DATA-SAVER.md).
+
+---
+
+## 2. Configuration Reference
 
 ```js
-export function register(api) {
+// site.config.js
+export default {
+  site: { title: "Example", url: "https://example.org", language: "en" },
+  components: {
+    music: {
+      enabled: true,
+      launcher: "header",      // "header" | "dock" | "inline"
+      collapsed: true,
+      collapsible: true,
+      interactive: true,
+      volume: 28,
+      tracks: {
+        morning: { src: "/audio/track.mp3", title: "Morning", artist: "Studio" }
+      }
+    },
+    media: { enabled: true, interactive: true, skin: "editorial" }, // or components.video
+    docViewer: { enabled: true, interactive: true, height: 540, download: true, defer: false },
+    imageViewer: { enabled: true, autoEnhance: true, interactive: true, zoom: true, download: false },
+    search: { enabled: true },
+    sitemap: { enabled: true, showLink: true },
+    robots: { enabled: true, userAgent: "*", allow: ["/"], disallow: [] },
+    consent: { enabled: true, showBanner: true, rememberAppearance: true, policyUrl: "/privacy/" },
+    toc: { enabled: true, depth: 3, interactive: true, collapsible: true },
+    sponsor: {
+      enabled: true,
+      autoPost: false,
+      interactive: true,
+      collapsed: true,
+      channels: [
+        { id: "github", label: "GitHub Sponsors", url: "https://github.com/sponsors/example" },
+        { id: "wechat", label: "WeChat", qr: "/images/wechat-qr.webp" }
+      ]
+    },
+    accessibility: {
+      enabled: true,
+      skipLink: true,
+      screenReader: true,
+      speech: true,
+      fontScale: true,
+      reduceMotionToggle: true
+    },
+    code: {
+      enabled: true,
+      copy: true,
+      wrap: true,
+      collapse: true,
+      lineCount: true,
+      previewLines: 18,
+      interactive: true
+    }
+  }
+};
+```
+
+### Markdown Tag Examples
+
+```md
+{% video src="/videos/demo.mp4" poster="/videos/poster.webp" title="Overview" /%}
+
+{% docviewer src="/docs/spec.pdf" title="Architecture Spec" format="pdf" height=560 /%}
+
+{% imageviewer src="/images/diagram.webp" alt="System topology" caption="Edge request flow" gallery="arch" /%}
+
+{% sponsor title="Support this journal" channels=[{"label":"GitHub","url":"https://github.com/sponsors/example"}] /%}
+```
+
+---
+
+## 3. Component Design, Palette & Interaction Standard
+
+All built-in and custom components MUST follow these engineering rules so they integrate harmoniously with any Canvas theme configuration:
+
+1. **Theme Palette Inheritance (Zero Hardcoded Palettes)**
+   Read colors, borders, radii, typography, and motion exclusively from Canvas CSS custom properties:
+   - Surfaces & inks: `--ep-color-canvas`, `--ep-color-surface`, `--ep-color-surface-muted`, `--ep-color-text`, `--ep-color-muted`, `--ep-color-brand`, `--ep-color-brand-hover`, `--ep-color-on-brand`, `--ep-color-accent`, `--ep-color-border`, `--ep-color-border-strong`, `--ep-color-focus`, `--ep-color-danger`.
+   - Geometry & motion: `--ep-design-radius`, `--ep-design-motion`, `--ep-design-ease`, `--ep-duration-fast`.
+   - Layout coordination: `--ep-header-height`, `--ep-dock-height`, `--ep-reading-inset`, `--ep-gutter`, `--ep-content-width`.
+2. **Cancelable & Non-Intrusive Interaction**
+   - Every modal, drawer, lightbox, disclosure, expanded viewer, speech session, and drag gesture MUST cancel cleanly via `Escape`, backdrop/outside click, and an explicit close/collapse button, restoring focus to its opener.
+   - Interactive components MUST support `interactive: false` (globally or per tag) to render clean, passive, static HTML without injecting unnecessary scripts.
+   - Honor both OS `prefers-reduced-motion: reduce` and the site's `html[data-ep-reduced-motion="true"]` accessibility state (via `window.EdgePress.reducedMotion()`).
+3. **Zero Unstyled Native Controls or Floating Card Clichés**
+   - Never emit native `<input type="checkbox">`, `<input type="radio">`, `<input type="range">`, or `<select>` inside component chrome. Use semantic `<button role="switch">`, `<button role="radio">`, `<div role="slider">`, and `<button role="tab">`.
+   - Avoid floating drop-shadow boxes; use flush architectural hairline rules (`border-block-start: 2px solid var(--ep-color-brand)`).
+4. **Scoped Runtime Lifecycle (`window.EdgePress`)**
+   - Register browser modules with `window.EdgePress.register(name, selector, (el, scope) => cleanup)`.
+   - Use `scope.listen`, `scope.resize`, `scope.visibility`, `scope.animation`, `scope.timeout`, `scope.dialog`, and `scope.cleanup` so every observer, timer, and listener releases automatically when nodes detach.
+   - Always keep static HTML meaningful and accessible when JavaScript is disabled.
+
+---
+
+## 4. Authoring Custom Site Components
+
+Place trusted ESM modules in `components/*.js` (auto-discovered during build). Export `register(api, options)`:
+
+```js
+export function register(api, options = {}) {
   api.addComponent("notice", {
     attributes: {
       title: { type: "string", required: true },
       tone: { type: "enum", values: ["note", "warning"], default: "note" }
     },
     render({ attrs, body, escapeHtml, html }) {
-      const title = `<strong>${escapeHtml(attrs.title)}</strong>`;
+      const heading = `<strong>${escapeHtml(attrs.title)}</strong>`;
       return html("aside", {
         class: `site-notice site-notice--${attrs.tone}`,
+        "data-ep-component": "notice",
         role: attrs.tone === "warning" ? "alert" : "note"
-      }, `${title}${body}`);
+      }, `${heading}${body}`);
     }
+  });
+
+  api.addAsset({
+    path: new URL("./notice.css", import.meta.url),
+    type: "css",
+    component: "notice"
   });
 }
 ```
 
-Use it from Markdown:
+### Build API Methods
+
+| Method | Purpose |
+| --- | --- |
+| `addComponent(name, def)` | Register a typed Markdown tag (`attributes`, optional `selfClosing`, synchronous `render(context)`). |
+| `addAsset({ path, type, component, view, routes })` | Fingerprint CSS/JS and emit strictly on pages matching `component`, `view`, or `routes`. |
+| `addGenerator(name, fn)` | Generate virtual pages (`{ url, layout, title, html, ... }`) or static files via `writeArtifact(path, content)`. |
+| `addFilter(hook, fn)` | Transform data at `beforeBuild`, `beforeRender`, `afterParse`, `afterRenderHtml`, or `afterBuild`. |
+| `addHelper(name, fn)` | Register a synchronous template helper. |
+| `inject(slot, fn, options)` | Inject trusted HTML at `head_end` or `body_end`. |
+| `readData(path)` | Read JSON/YAML project data and automatically include it in the incremental cache key. |
+
+### Data-Driven Component Views (`components/views/`)
+
+For expressive editorial layouts backed by `posts`, `pages`, or `content/data/*.json`, place `<name>.html` alongside optional `<name>.css` / `<name>.js` in `components/views/` and invoke it from Markdown:
 
 ```md
-{% notice title="Check this first" tone="warning" %}
-The body remains ordinary Markdown.
-{% /notice %}
+{% collection view="projects-index" from="data:projects" as="section" %}
+{% /collection %}
 ```
 
-The render function receives typed `attrs`, already rendered Markdown `body` and named `slots`, an `escapeHtml` helper for text, and `html(tag, attrs, children)` for a small HTML wrapper. Component code is trusted project code. Do not place unescaped user or content text into an HTML attribute.
-
-Set `selfClosing: true` for a tag that has no Markdown body. Its Markdown form ends with `/%`. The same attribute types as theme components are available: `string`, `number`, `boolean`, `array`, `object`, and `enum` with explicit `values`.
-
-## Other registration methods
-
-| Method | Use |
-| --- | --- |
-| `addGenerator(name, fn)` | Return virtual pages with `url`, `layout`, and page fields. The context includes site data, pages, posts, and `writeArtifact(path, content)`. |
-| `addComponent(name, definition)` | Add a typed content block with `attributes`, optional `selfClosing`, and a synchronous `render(context)` function. |
-| `addFilter(hook, fn)` | Change a value at `beforeBuild`, `beforeRender`, `afterParse`, `afterRenderHtml`, or `afterBuild`. |
-| `addHelper(name, fn)` | Add a synchronous HTML-template helper. The final argument contains `{ context, escapeHtml }`. |
-| `inject(slot, fn, options)` | Add trusted HTML at `head_end` or `body_end`, optionally restricted to routes. |
-| `addAsset({ path, type, routes })` | Fingerprint a project-local CSS or JavaScript file and optionally limit it to routes. |
-
-Site-local `components/*.js` and `components/*.mjs` register automatically. The matching key in `components` passes settings into `register(api, options)`. For example, `components.notice` configures `components/notice.js`. Set the entry to `false` or `{ enabled: false }` to disable it. List external packages or nested modules in `components.load` using module names or `{ name, options }`. Component modules execute as trusted build code.
-
-## Interactive assets
-
-Use a native button, disclosure, or form in the static HTML. Register browser code with `api.addAsset({ path, type: "js", component: "notice" })`, and include `data-ep-component="notice"` on the component root. EdgePress links the asset only on pages that render that marker. The same option works for CSS. Use `new URL("./client.js", import.meta.url)` for a module-relative build-time path, or a project-relative string. Browser scripts are native ES modules. Put local dependencies in `static/` and import them with a site-rooted URL such as `/status-model.js`.
-
-Read JSON from a component configuration or data file with `await api.readData(path)`. EdgePress includes the loaded data in the rendering cache key.
-
-## Built-in generated files and privacy settings
-
-EdgePress generates `robots.txt` by default with `User-agent: *` and `Allow: /`. It adds the absolute sitemap URL when `site.url` is configured and sitemap generation is enabled. Set `components.robots.enabled` to `false` to omit it, or configure `components.robots.userAgent`, `allow`, and `disallow` with a user-agent name and absolute URL paths.
-
-The XML sitemap is enabled by default when `site.url` is valid. It lists canonical pages and includes `<lastmod>` only when the document has an explicit `lastmod`, `lastModified`, `dateModified`, `modified`, or `updated` date (or a publication `date`). Build time is never used as a page update date. `components.sitemap.showLink` controls whether the theme adds a footer link; it does not disable the file.
-
-Set `components.consent.enabled` to `true` to generate the privacy settings manager, including when no optional services are configured. The first-visit banner appears only when optional services or disclosures exist; `showBanner: false` keeps the settings launcher without that banner. Each optional script service must be explicitly configured with its HTTPS URL, purpose, provider, and consent category before it can load.
-
-Set `components.toc.enabled` to `true` to add a generated table of contents to posts that contain headings. Posts include a table of contents by default when the component is enabled; set `toc: false` in a post's front matter to opt out. The table of contents uses the rendered heading IDs and opens from a fixed viewport control.
-
-### Music
-
-Sites can enable `components.music` and provide named tracks with `src`, `title`, and optional `concept` and `artist` fields. Local track paths are site-relative. Free Music Archive stream URLs are also supported. The player requests audio only when the reader starts playback. Player colors and layout tokens belong to the active theme configuration.
+Views enforce safe auto-escaping (`{{field}}`), validated dynamic URLs (`{{url:href}}`), and named Markdown slots (`{{slot:body}}`). Co-located `.css`/`.js` assets are emitted only on pages using that view.

@@ -16,10 +16,10 @@ html[data-ep-design] :where(a,button,input,select,summary,[tabindex]):focus-visi
 .ep-canvas-control:focus-visible { outline: 3px solid var(--ep-color-focus); outline-offset: 2px; }
 @view-transition { navigation: auto; }
 
-html[data-ep-design-density="dense"] { --ep-gutter: clamp(1rem, 2.4vw, 2.4rem); --ep-design-content-width: 1480px; }
+html[data-ep-design-density="dense"] { --ep-gutter: clamp(1rem, 2.4vw, 2.4rem); }
 html[data-ep-design-density="compact"] { --ep-gutter: clamp(1rem, 3vw, 2.25rem); }
 html[data-ep-design-density="airy"] { --ep-gutter: clamp(1.5rem, 6vw, 6rem); }
-html[data-ep-design-density="editorial"] { --ep-design-content-width: 1360px; }
+html[data-ep-design-density="editorial"] { --ep-gutter: clamp(1rem, 3.6vw, 4rem); }
 html[data-ep-design-density="standard"] { --ep-gutter: clamp(1.15rem, 4vw, 3.5rem); }
 
 html[data-ep-design-surface="paper"] body,
@@ -272,7 +272,7 @@ html[data-ep-design-layout="free-composition"] .ep-home-feed .ep-post:nth-child(
 html[data-ep-design-layout="free-composition"] .ep-home-feed .ep-post:nth-child(3n) { grid-column: 3 / span 8; }
 
 /* Page layout is also a rendering contract for authored documents and posts. */
-.ep-article-layout.ep-page-layout--long-read > .ep-reading-column { inline-size: min(100%, 74ch); margin-inline: auto; }
+.ep-article-layout.ep-page-layout--long-read > .ep-reading-column { inline-size: 100%; max-inline-size: var(--ep-article-width, 66rem); margin-inline: auto; }
 .ep-article-layout.ep-page-layout--editorial-columns > .ep-reading-column > :not(.ep-page-header) { column-count: 2; column-gap: clamp(2rem,5vw,5rem); column-rule: 1px solid var(--ep-color-border); }
 .ep-article-layout.ep-page-layout--newspaper > .ep-reading-column > :not(.ep-page-header) { column-count: 3; column-gap: 1.4rem; column-rule: 1px solid var(--ep-color-border); }
 .ep-article-layout.ep-page-layout--newspaper > .ep-reading-column > .ep-page-header { border-block-end: .3rem double var(--ep-color-text); }
@@ -297,7 +297,7 @@ html[data-ep-design-layout="free-composition"] .ep-home-feed .ep-post:nth-child(
 .ep-article-layout.ep-page-layout--comic-panels > .ep-reading-column { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; }
 .ep-article-layout.ep-page-layout--comic-panels > .ep-reading-column > .ep-page-header { grid-column: 1 / -1; }
 .ep-article-layout.ep-page-layout--comic-panels > .ep-reading-column > :not(.ep-page-header) { border: 2px solid var(--ep-color-text); padding: clamp(.8rem,2vw,1.5rem); }
-.ep-article-layout.ep-page-layout--scroll-chapters > .ep-reading-column > :not(.ep-page-header) { min-block-size: min(62vh,42rem); display: flow-root; padding-block: clamp(2rem,8vh,7rem); border-block-start: 1px solid var(--ep-color-border); }
+.ep-article-layout.ep-page-layout--scroll-chapters > .ep-reading-column > :not(.ep-page-header) { display: flow-root; padding-block: var(--ep-chapter-space, 1rem); border-block-start: 1px solid var(--ep-color-border); }
 .ep-article-layout.ep-page-layout--horizontal-sequence > .ep-reading-column { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min(82vw,38rem),1fr); gap: 2rem; overflow-x: auto; overscroll-behavior-inline: contain; scroll-snap-type: inline mandatory; }
 .ep-article-layout.ep-page-layout--horizontal-sequence > .ep-reading-column > .ep-page-header { grid-row: 1; }
 .ep-article-layout.ep-page-layout--horizontal-sequence > .ep-reading-column > * { scroll-snap-align: start; }
@@ -308,7 +308,7 @@ html[data-ep-design-layout="free-composition"] .ep-home-feed .ep-post:nth-child(
 .ep-article-layout.ep-page-layout--storyboard > .ep-reading-column { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(16rem,30vw); gap: 1rem; overflow-x: auto; scroll-snap-type: inline mandatory; }
 .ep-article-layout.ep-page-layout--storyboard > .ep-reading-column > .ep-page-header { grid-column: 1 / -1; }
 .ep-article-layout.ep-page-layout--storyboard > .ep-reading-column > * { scroll-snap-align: start; }
-.ep-article-layout.ep-page-layout--continuous-scroll > .ep-reading-column > :not(.ep-page-header) { margin-block: clamp(2.5rem,9vh,7rem); }
+.ep-article-layout.ep-page-layout--continuous-scroll > .ep-reading-column > .ep-block { margin-block: var(--ep-chapter-space, clamp(1rem,3vh,2.5rem)); }
 .ep-article-layout.ep-page-layout--continuous-scroll > .ep-reading-column > :is(h2,h3) { position: relative; inline-size: min(100%,26ch); margin-inline-start: clamp(0rem,6vw,6rem); }
 .ep-article-layout.ep-page-layout--timeline > .ep-reading-column > :not(.ep-page-header) { position: relative; margin-inline-start: clamp(1rem,5vw,4rem); padding: 0 0 2.5rem clamp(1.5rem,4vw,3rem); border-inline-start: 1px solid var(--ep-color-brand); }
 .ep-article-layout.ep-page-layout--timeline > .ep-reading-column > :not(.ep-page-header)::before { content: ""; position: absolute; inset-inline-start: -.34rem; inset-block-start: .45rem; inline-size: .6rem; aspect-ratio: 1; border-radius: 50%; background: var(--ep-color-brand); }
@@ -327,7 +327,7 @@ html[data-ep-design-layout="free-composition"] .ep-home-feed .ep-post:nth-child(
 .ep-article-layout.ep-page-layout--depth-layers > .ep-reading-column { isolation: isolate; }
 .ep-article-layout.ep-page-layout--depth-layers > .ep-reading-column figure { position: relative; z-index: 1; inline-size: min(74%,58rem); margin-inline-start: auto; box-shadow: -2rem 2rem 0 color-mix(in srgb,var(--ep-color-brand) 22%,transparent); }
 .ep-article-layout.ep-page-layout--depth-layers > .ep-reading-column figure + * { position: relative; z-index: 2; inline-size: min(66%,48rem); margin-block-start: -4rem; }
-.ep-article-layout.ep-page-layout--exhibition > .ep-reading-column > :not(.ep-page-header) { margin-block: clamp(3rem,12vh,9rem); }
+.ep-article-layout.ep-page-layout--exhibition > .ep-reading-column > :is(figure, .ep-block) { margin-block: var(--ep-chapter-space, clamp(1.5rem,4vh,4rem)); }
 .ep-article-layout.ep-page-layout--exhibition > .ep-reading-column figure { inline-size: min(88%,62rem); margin-inline: auto; }
 .ep-article-layout.ep-page-layout--infinite-canvas > .ep-reading-column { min-block-size: min(72vh,54rem); padding: clamp(1rem,5vw,4rem); background-image: radial-gradient(var(--ep-color-border-strong) .65px,transparent .75px); background-size: 24px 24px; }
 .ep-article-layout.ep-page-layout--spatial-map > .ep-reading-column { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: .8rem; }

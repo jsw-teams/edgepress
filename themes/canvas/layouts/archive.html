@@ -7,6 +7,7 @@
   {{> header}}
   <main class="ep-main" id="main-content">
     <div class="ep-container">
+      {{#if posts}}
       {{#if archiveGalleryMode}}
       <header class="ep-page-header ep-page-header--minimal"><div><h1>{{page.heading}}</h1></div></header>
       {{#if page.html}}<article class="ep-prose ep-archive-intro">{{{page.html}}}</article>{{/if}}
@@ -15,8 +16,9 @@
         <article class="ep-exhibit{{#if @first}} ep-exhibit--lead{{/if}}">
           <a class="ep-exhibit-link" href="{{url}}">
             {{#if displayCover}}<figure class="ep-exhibit-media"><img src="{{displayCover}}" alt="" loading="lazy" decoding="async"></figure>{{/if}}
-            <span class="ep-exhibit-meta">{{#if dateLabel}}<time datetime="{{date}}">{{dateLabel}}</time>{{/if}}{{#if categoryLabel}}<span class="ep-exhibit-cat">{{categoryLabel}}</span>{{/if}}</span>
+            <span class="ep-exhibit-meta">{{#if dateLabel}}<time datetime="{{date}}">{{dateLabel}}</time>{{/if}}{{#if categoryLabel}}<span class="ep-exhibit-cat">{{categoryLabel}}</span>{{/if}}{{#if readMinutes}}<span class="ep-exhibit-read">{{readMinutes}} {{../site.ui.readMinutes}}</span>{{/if}}</span>
             <h2 class="ep-exhibit-title">{{title}}</h2>
+            {{#if summary}}<p class="ep-exhibit-summary">{{summary}}</p>{{/if}}
           </a>
         </article>
         {{/each}}
@@ -32,6 +34,12 @@
         </article>
         {{/each}}
       </section>
+      {{/if}}
+      {{else}}
+      <article class="ep-reading-column ep-prose">
+        <header class="ep-page-header"><div><h1>{{page.heading}}</h1></div></header>
+        {{{page.html}}}
+      </article>
       {{/if}}
     </div>
   </main>

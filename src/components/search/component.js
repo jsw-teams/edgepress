@@ -5,6 +5,8 @@ export function createSearchComponent(config = {}) {
   const settings = source && typeof source === "object" ? source : {};
   const maxResults = Number.isInteger(settings.maxResults) ? Math.max(1, Math.min(30, settings.maxResults)) : 8;
 
+  const timeout = settings.timeout ?? 12000;
+  if (!Number.isInteger(timeout) || timeout < 1 || timeout > 120000) throw new Error("Invalid search timeout");
   return {
     name: "search",
     enabled: source !== false && settings.enabled !== false,
@@ -15,7 +17,7 @@ export function createSearchComponent(config = {}) {
       const indexUrl = language === defaultLanguage
         ? "/search-index.json"
         : `/search-index/${encodeURIComponent(language)}.json`;
-      return { ...localized, indexUrl, maxResults };
+      return { ...localized, indexUrl, maxResults, timeout };
     }
   };
 }

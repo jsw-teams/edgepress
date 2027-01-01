@@ -1,466 +1,569 @@
 (() => {
-  const labels = (() => {
-    const language = document.documentElement.lang || "en";
-    if (/zh-tw|zh-hant/i.test(language)) return { controls: "媒體控制", play: "播放", pause: "暫停", mute: "靜音", unmute: "取消靜音", volume: "音量", position: "播放進度", speed: "速度", captions: "字幕", captionsOff: "關閉字幕", fullscreen: "全螢幕", pip: "子母畫面", download: "下載", previous: "上一段", next: "下一段", repeat: "循環", retry: "重試", loading: "正在載入媒體", failed: "媒體載入失敗", retrying: "正在重試", chapters: "章節" };
-    if (/zh/i.test(language)) return { controls: "媒体控制", play: "播放", pause: "暂停", mute: "静音", unmute: "取消静音", volume: "音量", position: "播放进度", speed: "速度", captions: "字幕", captionsOff: "关闭字幕", fullscreen: "全屏", pip: "画中画", download: "下载", previous: "上一段", next: "下一段", repeat: "循环", retry: "重试", loading: "正在加载媒体", failed: "媒体加载失败", retrying: "正在重试", chapters: "章节" };
-    return { controls: "Media controls", play: "Play", pause: "Pause", mute: "Mute", unmute: "Unmute", volume: "Volume", position: "Playback position", speed: "Speed", captions: "CC", captionsOff: "Captions off", fullscreen: "Full", pip: "PiP", download: "Download", previous: "Prev", next: "Next", repeat: "Loop", retry: "Retry", loading: "Loading media", failed: "Media failed to load", retrying: "Retrying media", chapters: "Chapters" };
-  })();
-
-  const format = (seconds) => {
-    if (!Number.isFinite(seconds) || seconds < 0) return "—";
-    const whole = Math.floor(seconds + .5), hours = Math.floor(whole / 3600);
-    const minutes = Math.floor((whole % 3600) / 60), rest = whole % 60;
-    return hours ? `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}` : `${String(Math.floor(whole / 60)).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
-  };
-
-  let activeMedia = null;
-  const pauseOthers = (current) => {
-    for (const candidate of document.querySelectorAll("audio,video")) {
-      if (candidate !== current && !candidate.paused) candidate.pause();
-    }
-    window.EdgePress?.emit?.("media:play", current);
-  };
-  document.addEventListener("play", (event) => {
-    const current = event.target;
-    if (typeof HTMLMediaElement !== "undefined" && !(current instanceof HTMLMediaElement)) return;
-    pauseOthers(current);
-  }, true);
-
-  const make = (tag, className, text) => {
-    const element = document.createElement(tag);
-    if (className) element.className = className;
-    if (text !== undefined) element.textContent = text;
-    return element;
-  };
-  const button = (label, text = label) => {
-    const control = make("button", "ep-media-control", text);
-    control.type = "button";
-    control.setAttribute("aria-label", label);
-    control.title = label;
-    return control;
-  };
-
-  function makeScrubber({ className, min = 0, max = 0, step = 0.1, value = 0, disabled = false, label }) {
-    if (window.EdgePress?.createScrubber) {
-      return window.EdgePress.createScrubber({ className, min, max, step, value, disabled, label });
-    }
-    let lo = min, hi = max, cur = value, isDisabled = disabled;
-    const el = make("div", className);
-    el.setAttribute("role", "slider");
-    el.setAttribute("tabindex", isDisabled ? "-1" : "0");
-    if (label) el.setAttribute("aria-label", label);
-    const track = make("span", "ep-media-rail__track");
-    const fill = make("span", "ep-media-rail__fill");
-    const thumb = make("span", "ep-media-rail__thumb");
-    track.append(fill, thumb);
-    el.append(track);
-    const sync = () => {
-      const span = hi - lo;
-      const pct = `${span > 0 ? Math.min(100, Math.max(0, ((cur - lo) / span) * 100)) : 0}%`;
-      el.style.setProperty("--ep-media-progress", pct);
-      fill.style.inlineSize = pct;
-      thumb.style.insetInlineStart = pct;
-      el.setAttribute("aria-valuemin", String(lo));
-      el.setAttribute("aria-valuemax", String(hi));
-      el.setAttribute("aria-valuenow", String(cur));
-      el.setAttribute("aria-disabled", String(isDisabled));
-      el.setAttribute("tabindex", isDisabled ? "-1" : "0");
-    };
-    const updateAt = (clientX, commit) => {
-      if (isDisabled || hi <= lo) return;
-      const rect = el.getBoundingClientRect?.();
-      if (!rect || !rect.width) return;
-      const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-      cur = lo + ratio * (hi - lo);
-      sync();
-      if (typeof Event === "function" && typeof el.dispatchEvent === "function") {
-        el.dispatchEvent(new Event("input", { bubbles: true }));
-        if (commit) el.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-    };
-    let dragging = false;
-    el.addEventListener("pointerdown", (event) => {
-      if (isDisabled || event.button !== 0) return;
-      event.preventDefault?.();
-      dragging = true;
-      el.classList.add?.("is-dragging");
-      el.setPointerCapture?.(event.pointerId);
-      updateAt(event.clientX, false);
+  const engine = window.EdgePress;
+  const { element: el } = engine;
+  const [controls, play, pause, mute, unmute, volume, seek, speed, loop, captions, off, fullscreen, pip, download,
+    previous, next, chapters, loading, failed, retry, blocked, unavailable, cancel, missingCaptions] = engine.messages({
+      en: ["Media controls","Play","Pause","Mute","Unmute","Volume","Playback position","Speed","Loop","Captions","Off","Fullscreen","Picture in picture","Download","Previous","Next","Chapters","Loading…","Cannot load media","Retry","Press play to resume","Unavailable","Cancel","Captions unavailable"],
+      "zh-CN": ["媒体控制","播放","暂停","静音","取消静音","音量","播放进度","速度","循环","字幕","关闭","全屏","画中画","下载","上一段","下一段","章节","加载中…","媒体加载失败","重试","请按播放继续","暂不可用","取消","字幕加载失败"],
+      "zh-TW": ["媒體控制","播放","暫停","靜音","取消靜音","音量","播放進度","速度","循環","字幕","關閉","全螢幕","子母畫面","下載","上一段","下一段","章節","載入中…","媒體載入失敗","重試","請按播放繼續","暫時無法使用","取消","字幕載入失敗"],
+      ja: ["メディア操作","再生","一時停止","消音","消音を解除","音量","再生位置","再生速度","リピート","字幕","オフ","全画面","ピクチャーインピクチャー","ダウンロード","前へ","次へ","チャプター","読込中…","読込に失敗しました","再試行","再生してください","使用できません","キャンセル","字幕を取得できません"]
     });
-    el.addEventListener("pointermove", (event) => { if (dragging) updateAt(event.clientX, false); });
-    const stop = (event) => { if (!dragging) return; dragging = false; el.classList.remove?.("is-dragging"); updateAt(event.clientX, true); };
-    el.addEventListener("pointerup", stop);
-    el.addEventListener("pointercancel", () => { dragging = false; el.classList.remove?.("is-dragging"); });
-    el.addEventListener("keydown", (event) => {
-      if (isDisabled || hi <= lo) return;
-      const delta = Math.max(step, (hi - lo) / 30);
-      let next = null;
-      if (event.key === "ArrowRight" || event.key === "ArrowUp") next = Math.min(hi, cur + delta);
-      else if (event.key === "ArrowLeft" || event.key === "ArrowDown") next = Math.max(lo, cur - delta);
-      else if (event.key === "Home") next = lo;
-      else if (event.key === "End") next = hi;
-      if (next === null) return;
-      event.preventDefault?.();
-      cur = next;
-      sync();
-      if (typeof Event === "function" && typeof el.dispatchEvent === "function") {
-        el.dispatchEvent(new Event("input", { bubbles: true }));
-        el.dispatchEvent(new Event("change", { bubbles: true }));
-      }
-    });
-    Object.defineProperties(el, {
-      min: { get: () => String(lo), set: (v) => { lo = Number(v) || 0; sync(); } },
-      max: { get: () => String(hi), set: (v) => { hi = Number(v) || 0; sync(); } },
-      step: { get: () => String(step), set: (v) => { step = Number(v) || 0.1; } },
-      value: { get: () => String(cur), set: (v) => { cur = Math.min(Math.max(lo, hi), Math.max(lo, Number(v) || 0)); sync(); } },
-      disabled: { get: () => isDisabled, set: (v) => { isDisabled = Boolean(v); sync(); } }
-    });
-    sync();
-    return el;
+  const bounded = (value, max) => Math.min(max, Math.max(0, Number(value) || 0));
+  const percent = (value, max) => (max ? bounded(value, max) / max * 100 : 0) + "%";
+  const seconds = value => Number.isFinite(value) && value > 0 ? value : 0;
+  const text = (node, label) => { if (node.textContent !== label) node.textContent = label; };
+  function format(value) {
+    if (!Number.isFinite(value)) return "—";
+    const t = Math.max(0, Math.round(value));
+    return [...(t >= 3600 ? [Math.floor(t / 3600)] : []), Math.floor(t / 60) % 60, t % 60]
+      .map(n => String(n).padStart(2, "0")).join(":");
+  }
+  function name(node, label) {
+    node.title = label;
+    node.setAttribute("aria-label", label);
+    return node;
+  }
+  function button(part, label, symbol = false) {
+    const node = el("button", "ep-media-control ep-media-" + part);
+    node.dataset.epPart = part;
+    if (symbol) {
+      const mark = el("span", "ep-media-symbol");
+      mark.setAttribute("aria-hidden", "true");
+      node.append(mark);
+    } else if (label) text(node, label);
+    return name(node, label);
   }
 
-  function parseChapters(media) {
-    if (!media.dataset.epChapters) return [];
-    try {
-      const list = JSON.parse(media.dataset.epChapters);
-      if (!Array.isArray(list)) return [];
-      return list
-        .filter((c) => c && Number.isFinite(Number(c.time)) && Number(c.time) >= 0 && typeof c.title === "string")
-        .map((c) => ({ time: Number(c.time), title: c.title }))
-        .sort((a, b) => a.time - b.time);
-    } catch { return []; }
+  // Preview while dragging. Commit one seek on release, or cancel it entirely
+  // when scrolling, losing capture, or switching recordings.
+  function slider(scope, part, label, step, commit, preview) {
+    const node = el("div", "ep-media-slider ep-media-" + part);
+    node.dataset.epPart = part;
+    name(node, label);
+    node.setAttribute("role", "slider");
+    node.setAttribute("aria-valuemin", "0");
+    const rail = el("span", "ep-media-rail");
+    rail.append(el("span","ep-media-buffer"), el("span","ep-media-fill"), el("span","ep-media-thumb"));
+    node.append(rail);
+    let pointer = null, rtl = false, value = 0, max = 0, previousValue;
+    function show(n, limit, title) {
+      value = bounded(n, limit);
+      if (max !== limit || !node.hasAttribute("aria-valuemax")) {
+        max = limit;
+        node.setAttribute("aria-valuemax", String(max));
+        node.setAttribute("aria-disabled", String(!max));
+        node.tabIndex = max ? 0 : -1;
+      }
+      node.setAttribute("aria-valuenow", String(+value.toFixed(3)));
+      node.setAttribute("aria-valuetext", title);
+      node.style.setProperty("--ep-media-progress", percent(value, limit));
+    }
+    function position(e) {
+      const box = node.getBoundingClientRect();
+      const fraction = box.width ? bounded((e.clientX - box.left) / box.width, 1) : 0;
+      return max * (rtl ? 1 - fraction : fraction);
+    }
+    function abort() {
+      if (pointer === null) return;
+      const id = pointer;
+      pointer = null;
+      node.classList.remove("is-dragging");
+      if (node.hasPointerCapture(id)) node.releasePointerCapture(id);
+      if (preview) preview(null);
+      else commit(previousValue);
+    }
+    scope.listen(node, "pointerdown", e => {
+      if (!max || e.button !== 0 || pointer !== null) return;
+      e.preventDefault();
+      node.focus({ preventScroll:true });
+      node.setPointerCapture(e.pointerId);
+      node.classList.add("is-dragging");
+      pointer = e.pointerId;
+      previousValue = value;
+      rtl = getComputedStyle(node).direction === "rtl";
+      (preview || commit)(position(e));
+    });
+    scope.listen(node, "pointermove", e => {
+      if (pointer === e.pointerId) (preview || commit)(position(e));
+    });
+    for (const event of ["lostpointercapture", "pointercancel"]) {
+      scope.listen(node, event, e => { if (pointer === e.pointerId) abort(); });
+    }
+    scope.listen(node, "pointerup", e => {
+      if (pointer !== e.pointerId) return;
+      pointer = null;
+      node.classList.remove("is-dragging");
+      commit(position(e));
+    });
+    scope.listen(node, "keydown", e => {
+      if (!max || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === "Escape") return abort();
+      const unit = Math.min(step, max / 5) * (e.shiftKey ? .1 : 1);
+      const dx = getComputedStyle(node).direction === "rtl" ? -unit : unit;
+      const to = { ArrowLeft:value - dx, ArrowRight:value + dx, ArrowDown:value - unit, ArrowUp:value + unit,
+        PageUp:value + max / 10, PageDown:value - max / 10, Home:0, End:max };
+      if (!Object.hasOwn(to, e.key)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      abort();
+      commit(bounded(to[e.key], max));
+    });
+    return { node, show, abort };
   }
 
-  function mount(media) {
-    if (media.dataset.epMediaPlayerReady || ["native", "none"].includes(media.dataset.epPlayerMode)) return;
-    const wrapper = media.closest("figure") || media.parentElement;
-    if (!wrapper) return;
+  function waveform(scope, seekBar, media, live) {
+    const canvas = el("canvas", "ep-media-waveform");
+    const context = canvas.getContext("2d");
+    canvas.setAttribute("aria-hidden", "true");
+    let audio, analyser, stream, bins, values, source, playing = false, visible = true, progress = 0;
+    function draw() {
+      if (!context || !visible || !values?.length) return;
+      const { width, height } = canvas;
+      context.clearRect(0, 0, width, height);
+      const style = getComputedStyle(seekBar);
+      context.fillStyle = style.color;
+      const count = Math.min(values.length, Math.floor(width / 4));
+      for (let i = 0; i < count; i++) {
+        const h = bounded(values[Math.floor(i * values.length / count)], 1) * height;
+        context.globalAlpha = (i + .5) / count <= progress ? 1 : .36;
+        context.fillRect(i * width / count, (height - h) / 2, width / count * .64, Math.max(2, h));
+      }
+    }
+    function update(data) {
+      values = data;
+      if (!data?.length) { canvas.remove(); return; }
+      if (!canvas.isConnected) seekBar.append(canvas);
+      scope.frame(draw);
+    }
+    scope.resize(seekBar, () => {
+      canvas.width = Math.round(seekBar.clientWidth * Math.min(2, devicePixelRatio));
+      canvas.height = Math.round(seekBar.clientHeight * 1.5);
+      scope.frame(draw);
+    });
+    function sample() {
+      if (!playing || !analyser || !visible || document.hidden || engine.reducedMotion()) return;
+      analyser.getByteFrequencyData(bins);
+      update(Array.from(bins, v => v / 255));
+      scope.frame(sample);
+    }
+    scope.visibility(seekBar, on => { visible = on; if (on) { scope.frame(draw); scope.frame(sample); } });
+    scope.listen(document, "visibilitychange", () => { if (!document.hidden) scope.frame(sample); });
+    function stop() {
+      playing = false;
+      source?.disconnect();
+      analyser?.disconnect();
+      stream?.getTracks().forEach(track => track.stop());
+      audio?.close().catch(() => {});
+      source = analyser = stream = audio = null;
+    }
+    // Observe a copy. The original output remains audible if Web Audio,
+    // capture, a remote URL or a browser policy prevents analysis.
+    if (live && media.captureStream && window.AudioContext) {
+      scope.listen(media, "playing", () => {
+        stop();
+        if (engine.reducedMotion() || document.documentElement.dataset.epDataSaver === "low") return;
+        try {
+          if (new URL(media.currentSrc).origin !== location.origin) return;
+          stream = media.captureStream();
+          if (!stream.getAudioTracks().length) return stop();
+          audio = new AudioContext();
+          source = audio.createMediaStreamSource(stream);
+          analyser = audio.createAnalyser();
+          analyser.fftSize = 256;
+          bins = new Uint8Array(analyser.frequencyBinCount);
+          source.connect(analyser);
+          playing = true;
+          scope.frame(sample);
+        } catch { stop(); }
+      });
+      for (const event of ["pause","ended","emptied","waiting"]) scope.listen(media, event, stop);
+      scope.cleanup(stop);
+    }
+    return { update, progress(value) { progress = value; if (values?.length) scope.frame(draw); } };
+  }
+
+  function arrange(parent, rows, items) {
+    rows.forEach((row, index) => {
+      const line = el("div", "ep-media-row");
+      line.dataset.epRow = String(index);
+      for (const key of row.trim().split(/\s+/)) {
+        if (!Object.hasOwn(items, key) || !items[key]) continue;
+        const part = items[key];
+        part.dataset.epPart = key;
+        line.append(part);
+      }
+      if (line.children.length) parent.append(line);
+    });
+  }
+
+  const players = new WeakMap();
+  function mount(media, scope, wrapper, options = {}) {
+    const { listen, emit } = scope;
+    const video = media.tagName === "VIDEO";
     const mode = media.dataset.epPlayerMode || "custom";
-    const skin = media.dataset.epPlayerSkin || "editorial";
-    wrapper.dataset.epMediaSkin = skin;
-
-    const controls = make("div", `ep-media-controls ep-media-controls--${mode} ep-media-controls--skin-${skin}`);
-    controls.setAttribute("role", "group");
-    controls.setAttribute("aria-label", media.getAttribute("aria-label") || labels.controls);
-
-    const playlist = [...document.querySelectorAll('[data-ep-player-mode="custom"],[data-ep-player-mode="minimal"]')];
-    const seek = makeScrubber({ className: "ep-media-seek", min: 0, max: 0, step: 0.1, value: 0, disabled: true, label: labels.position });
-    controls.append(seek);
-
-    const bar = make("div", "ep-media-bar");
-    const transport = make("div", `ep-media-transport${playlist.length < 2 ? " ep-media-transport--single" : ""}`);
-    const previous = button(labels.previous, "←");
-    const next = button(labels.next, "→");
-    previous.hidden = next.hidden = playlist.length < 2;
-    const play = button(labels.play, labels.play);
-    play.classList.add("ep-media-play");
-    const current = make("span", "ep-media-time", "00:00");
-    const divider = make("span", "ep-media-sep", "/");
-    const total = make("span", "ep-media-time", media.dataset.epDurationLabel || format(Number(media.dataset.epDuration)));
-    transport.append(previous, play, next, current, divider, total);
-
-    const tools = make("div", "ep-media-tools");
-    const mute = button(labels.mute, labels.volume);
-    mute.setAttribute("aria-pressed", "false");
-    const volume = makeScrubber({ className: "ep-media-volume", min: 0, max: 1, step: 0.02, value: media.volume, label: labels.volume });
-    const rates = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
-    const speed = button(labels.speed, `${media.playbackRate || 1}×`);
-    speed.classList.add("ep-media-speed");
-    const showSpeed = () => {
-      speed.textContent = `${media.playbackRate || 1}×`;
-      speed.title = `${labels.speed} ${media.playbackRate || 1}×`;
-      speed.setAttribute("aria-label", `${labels.speed} ${media.playbackRate || 1}×`);
-    };
-    showSpeed();
-
-    const tracks = [...media.querySelectorAll('track[kind="captions"],track[kind="subtitles"]')];
-    const captions = button(labels.captions, labels.captions);
-    captions.setAttribute("aria-pressed", "false");
-    captions.hidden = tracks.length === 0;
-    let activeTrackIndex = tracks.findIndex((t) => t.hasAttribute("default"));
-    const syncCaptions = () => {
-      if (!tracks.length) return;
-      tracks.forEach((t, idx) => {
-        if (t.track) t.track.mode = idx === activeTrackIndex ? "showing" : "disabled";
+    const title = media.getAttribute("aria-label");
+    const previousControls = media.controls;
+    const sources = [media, ...media.querySelectorAll("source")];
+    const address = node => node.getAttribute("src") || node.dataset.epMediaSrc;
+    const original = sources.map(address);
+    const group = media.closest("[data-ep-playlist]");
+    const list = () => [...group.querySelectorAll("[data-ep-player]")].filter(n => n.closest("[data-ep-playlist]") === group && n.dataset.epPlayerMode !== "native");
+    const panel = el("div", "ep-media-controls ep-media-controls--" + mode);
+    panel.setAttribute("role", "group");
+    panel.setAttribute("aria-label", title || controls);
+    const state = el("span", "ep-media-status");
+    state.setAttribute("role", "status");
+    const action = button("play", play, true);
+    const clock = el("span", "ep-media-clock");
+    const current = el("span", "ep-media-time", "00:00");
+    const total = el("span", "ep-media-time", "—");
+    clock.dir = "ltr";
+    clock.append(current, el("span", "ep-media-sep", "/"), total);
+    const sound = button("mute", mute);
+    const tempo = button("speed", speed);
+    const repeat = button("loop", loop);
+    const back = button("previous", previous, true);
+    const skip = button("next", next, true);
+    const save = el("a", "ep-media-control ep-media-download", download);
+    save.setAttribute("download", "");
+    save.href = original.find(Boolean) || "";
+    const cc = button("captions", captions);
+    const captionsList = [...media.querySelectorAll("track")].filter(t => t.kind === "captions" || t.kind === "subtitles");
+    let captionIndex = captionsList.findIndex(t => t.default || t.hasAttribute("data-ep-default"));
+    const pop = button("pip", pip);
+    const full = button("fullscreen", fullscreen);
+    const chapterList = el("div", "ep-media-chapters");
+    chapterList.setAttribute("role", "group");
+    chapterList.setAttribute("aria-label", chapters);
+    const sections = options.chapters || [];
+    const channel = wrapper.dataset.epLink || wrapper.id || media.id;
+    const channelKey = channel && "media:chapter:" + channel;
+    if (channelKey) scope.cleanup(() => {
+      if (scope.getState(channelKey)?.media === media) scope.setState(channelKey, undefined);
+    });
+    const chapterButtons = sections.map(section => {
+      const node = button("chapter", format(section.time) + " " + section.title);
+      listen(node, "click", () => {
+        seekTo(section.time);
+        if (media.paused) start();
       });
-      const active = activeTrackIndex >= 0 ? tracks[activeTrackIndex] : null;
-      captions.setAttribute("aria-pressed", String(Boolean(active)));
-      const text = active ? `${labels.captions}: ${active.getAttribute("label") || active.getAttribute("srclang") || ""}` : labels.captionsOff;
-      captions.setAttribute("aria-label", text);
-      captions.title = text;
+      chapterList.append(node);
+      return node;
+    });
+    const rates = options.rates || [.5, .75, 1, 1.25, 1.5, 1.75, 2];
+    const step = options.step || 5;
+    const position = slider(scope, "seek", seek, step, seekTo, n => { preview = n; progress(); });
+    const level = slider(scope, "volume", volume, 5, changeVolume);
+    const wave = options.waveform || options.peaks ? waveform(scope, position.node, media, options.waveform && !options.peaks) : null;
+    wave?.update(options.peaks);
+    let preview = null, pending = null, generation = 0, requested = false, error = false, chapter = -1;
+    let lastVolume = media.volume || 1;
+    let recording = null;
+    const duration = () => seconds(media.duration) || seconds(Number(recording ? recording.durationSeconds : media.dataset.epDuration));
+    const active = () => requested || !media.paused && !media.ended;
+    const report = message => text(state, message);
+    const items = {
+      play:action, seek:position.node, clock, volume:level.node, mute:sound, speed:tempo, loop:repeat,
+      previous: group || options.previous ? back : null, next: group || options.next ? skip : null,
+      download:save.href ? save : null, chapters:sections.length ? chapterList : null, captions:captionsList.length ? cc : null,
+      pip:video && document.pictureInPictureEnabled && media.requestPictureInPicture && !media.disablePictureInPicture ? pop : null,
+      fullscreen:video && (wrapper.requestFullscreen || media.webkitEnterFullscreen) ? full : null, ...options.parts
     };
 
-    const repeat = button(labels.repeat, labels.repeat);
-    repeat.setAttribute("role", "switch");
-    repeat.setAttribute("aria-checked", String(Boolean(media.loop)));
-    const fullscreen = button(labels.fullscreen, labels.fullscreen);
-    fullscreen.hidden = !(wrapper.requestFullscreen || media.requestFullscreen || document.exitFullscreen);
-    const pip = button(labels.pip, labels.pip);
-    pip.hidden = !(typeof HTMLVideoElement !== "undefined" && media instanceof HTMLVideoElement && document.pictureInPictureEnabled && media.requestPictureInPicture);
-    const download = make("a", "ep-media-control ep-media-download", labels.download);
-    download.setAttribute("aria-label", labels.download);
-    download.title = labels.download;
-    download.setAttribute("download", "");
-    const sourceElement = media.querySelector("source[src],source[data-ep-media-src]");
-    const source = media.getAttribute("src") || sourceElement?.getAttribute("src") || sourceElement?.dataset.epMediaSrc || "";
-    if (source) download.href = source;
-    else download.hidden = true;
-
-    tools.append(mute, volume, speed, captions, repeat, pip, download, fullscreen);
-    bar.append(transport, tools);
-    controls.append(bar);
-
-    const chapters = parseChapters(media);
-    let chapterButtons = [];
-    if (chapters.length) {
-      const strip = make("div", "ep-media-chapters");
-      strip.setAttribute("aria-label", labels.chapters);
-      chapterButtons = chapters.map((chap) => {
-        const btn = make("button", "ep-media-chapter", `${format(chap.time)} ${chap.title}`);
-        btn.type = "button";
-        btn.addEventListener("click", () => seekTo(chap.time, true));
-        strip.append(btn);
-        return { chap, btn };
-      });
-      controls.append(strip);
-    }
-
-    let waveCanvas = null, waveCtx = null, waveRaf = 0, audioCtx = null, analyser = null, freqBins = null;
-    if (media.tagName === "AUDIO" && (media.dataset.epWaveform === "true" || skin === "studio" || skin === "tape") && typeof window.requestAnimationFrame === "function") {
-      waveCanvas = make("canvas", "ep-media-waveform");
-      waveCanvas.setAttribute("aria-hidden", "true");
-      waveCanvas.width = 320;
-      waveCanvas.height = 36;
-      controls.append(waveCanvas);
-      try { waveCtx = waveCanvas.getContext?.("2d") || null; } catch { waveCtx = null; }
-    }
-
-    const status = make("span", "ep-media-status", "");
-    status.setAttribute("role", "status");
-    const retry = button(labels.retry, labels.retry);
-    retry.classList.add("ep-media-retry");
-    retry.hidden = true;
-    controls.append(status, retry);
-
-    let pendingSeek = null;
-    let isSeekingInput = false;
-
-    const drawWave = (playing) => {
-      if (!waveCtx || !waveCanvas) return;
-      const w = waveCanvas.width, h = waveCanvas.height;
-      waveCtx.clearRect(0, 0, w, h);
-      const bars = 48, gap = 3, barW = Math.max(2, (w - gap * (bars - 1)) / bars);
-      const color = (window.getComputedStyle?.(controls)?.getPropertyValue("--ep-color-brand") || "").trim() || "#1352e2";
-      const muted = (window.getComputedStyle?.(controls)?.getPropertyValue("--ep-color-border-strong") || "").trim() || "#99a3b0";
-      const dur = Number.isFinite(media.duration) && media.duration > 0 ? media.duration : Number(media.dataset.epDuration) || 1;
-      const prog = Math.min(1, Math.max(0, (media.currentTime || 0) / dur));
-      if (analyser && freqBins && playing) analyser.getByteFrequencyData(freqBins);
-      const t = performance.now() * 0.004;
-      for (let i = 0; i < bars; i++) {
-        let amp = 0.14 + 0.1 * Math.sin(i * 0.7);
-        if (playing) {
-          if (freqBins) amp = Math.max(0.12, freqBins[Math.min(freqBins.length - 1, Math.floor(i * freqBins.length / bars))] / 255);
-          else amp = 0.2 + 0.72 * Math.abs(Math.sin(t + i * 0.42) * Math.cos(t * 0.6 + i * 0.19));
+    function progress() {
+      const max = duration();
+      const elapsed = preview ?? pending ?? media.currentTime ?? 0;
+      text(current, format(elapsed));
+      text(total, max ? format(max) : "—");
+      position.show(elapsed, max, current.textContent + " / " + total.textContent);
+      wave?.progress(max ? elapsed / max : 0);
+      if (sections.length && preview == null) {
+        const index = sections.findLastIndex(s => elapsed >= s.time);
+        if (index !== chapter) {
+          chapterButtons[chapter]?.removeAttribute("aria-current");
+          chapter = index;
+          chapterButtons[chapter]?.setAttribute("aria-current","true");
+          const detail = { media, channel, index:chapter, section:sections[chapter] };
+          if (channelKey) scope.setState(channelKey, detail);
+          emit("media:chapter", detail);
         }
-        const bh = Math.max(2, amp * (h - 4));
-        waveCtx.fillStyle = (i / bars) <= prog ? color : muted;
-        waveCtx.fillRect(i * (barW + gap), (h - bh) / 2, barW, bh);
       }
-      if (playing && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-        waveRaf = requestAnimationFrame(() => drawWave(!media.paused && !media.ended));
-      } else waveRaf = 0;
-    };
-
-    const connectAnalyser = () => {
-      if (!waveCtx || audioCtx || typeof window.AudioContext === "undefined") return;
-      try {
-        audioCtx = new window.AudioContext();
-        const srcNode = audioCtx.createMediaElementSource(media);
-        analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 128;
-        freqBins = new Uint8Array(analyser.frequencyBinCount);
-        srcNode.connect(analyser);
-        analyser.connect(audioCtx.destination);
-      } catch { audioCtx = null; analyser = null; }
-    };
-
-    const sync = () => {
-      const duration = Number.isFinite(media.duration) && media.duration > 0 ? media.duration : Number(media.dataset.epDuration);
-      const known = Number.isFinite(duration) && duration > 0;
-      if (Number.isFinite(media.duration) && media.duration > 0) total.textContent = format(media.duration);
-      else if (known) total.textContent = media.dataset.epDurationLabel || format(duration);
-      const position = isSeekingInput && pendingSeek !== null
-        ? pendingSeek
-        : (Number.isFinite(media.currentTime) ? media.currentTime : 0);
-      current.textContent = format(position);
-      seek.setAttribute("aria-valuetext", `${current.textContent} / ${total.textContent}`);
-      seek.disabled = !known;
-      seek.max = known ? String(duration) : "0";
-      seek.value = known ? String(Math.min(position, duration)) : "0";
-      const playing = !media.paused && !media.ended;
-      wrapper.toggleAttribute?.("data-ep-playing", playing);
-      play.textContent = playing ? labels.pause : labels.play;
-      play.setAttribute("aria-label", playing ? labels.pause : labels.play);
-      play.setAttribute("aria-pressed", String(playing));
-      mute.setAttribute("aria-pressed", String(media.muted));
-      mute.setAttribute("aria-label", media.muted ? labels.unmute : labels.mute);
-      mute.textContent = media.muted ? labels.mute : labels.volume;
-      showSpeed();
-      repeat.setAttribute("aria-checked", String(Boolean(media.loop)));
-      volume.disabled = media.muted;
-      volume.value = media.muted ? "0" : String(media.volume);
-      if (chapterButtons.length) {
-        let activeIdx = -1;
-        for (let i = 0; i < chapterButtons.length; i++) {
-          if (position >= chapterButtons[i].chap.time - 0.25) activeIdx = i;
-        }
-        chapterButtons.forEach(({ btn }, idx) => btn.setAttribute("aria-current", idx === activeIdx ? "true" : "false"));
+    }
+    function buffer() {
+      let end = 0;
+      const ranges = media.buffered;
+      for (let i = 0; i < (ranges?.length || 0); i++) {
+        if (ranges.start(i) <= media.currentTime && media.currentTime <= ranges.end(i)) end = ranges.end(i);
       }
-      if (waveCtx) {
-        if (playing && !waveRaf) drawWave(true);
-        else if (!playing) drawWave(false);
+      position.node.style.setProperty("--ep-media-buffer", percent(end, duration()));
+    }
+    function seekTo(target) {
+      preview = null;
+      pending = duration() ? bounded(target, duration()) : target;
+      if (Number.isFinite(media.duration) && media.duration > 0) {
+        try {
+          media.currentTime = bounded(target, media.duration);
+          pending = null;
+        } catch { /* The first seekable range may not exist yet. */ }
       }
-    };
-
-    const activateDeferredMedia = (target = media) => {
+      progress();
+    }
+    function changeVolume(value) {
+      media.volume = bounded(value, 100) / 100;
+      media.muted = !media.volume;
+      tools();
+    }
+    function tools() {
+      if (media.volume) lastVolume = media.volume;
+      const muted = media.muted || !media.volume;
+      const value = muted ? 0 : Math.round(media.volume * 100);
+      name(sound, muted ? unmute : mute);
+      text(sound, sound.title);
+      level.show(value, 100, value + "%");
+      text(tempo, media.playbackRate + "×");
+      name(tempo, speed + " " + tempo.textContent);
+      repeat.setAttribute("aria-pressed", String(media.loop));
+      full.setAttribute("aria-pressed", String(document.fullscreenElement === wrapper));
+      pop.setAttribute("aria-pressed", String(document.pictureInPictureElement === media));
+      pop.disabled = !(media.readyState > 0);
+      if (group) back.hidden = skip.hidden = list().length < 2;
+    }
+    function captionDisplay(activate) {
+      const selected = captionsList[captionIndex];
+      const activeLabel = selected?.label || selected?.srclang || off;
+      name(cc, captions + " · " + activeLabel);
+      text(cc, cc.title);
+      if (activate) for (const track of captionsList) {
+        if (track.track) track.track.mode = track === selected ? "showing" : "disabled";
+      }
+    }
+    function playback() {
+      const label = error ? retry : requested ? cancel : active() ? pause : play;
+      name(action, label);
+      action.dataset.action = error ? "retry" : requested ? "cancel" : active() ? "pause" : "play";
+      wrapper.toggleAttribute("data-ep-playing", active());
+      wrapper.toggleAttribute("data-ep-loading", requested);
+    }
+    function activate() {
       let changed = false;
-      for (const element of [target, ...target.querySelectorAll("source")]) {
-        for (const [attribute, name] of [["src", "epMediaSrc"], ["poster", "epMediaPoster"]]) {
-          if (element.dataset[name] && !element.hasAttribute(attribute)) {
-            element.setAttribute(attribute, element.dataset[name]);
+      if (recording && address(media) !== recording.src) {
+        media.setAttribute("src", recording.src);
+        changed = true;
+      }
+      for (const node of sources) {
+        for (const [attribute, data] of [["src","epMediaSrc"],["poster","epMediaPoster"]]) {
+          if (node.dataset[data] && !node.hasAttribute(attribute)) {
+            node.setAttribute(attribute, node.dataset[data]);
             changed = true;
           }
         }
       }
-      if (!changed) return;
-      target.dataset.epMediaLoaded = "";
-      delete target.dataset.epMediaDeferred;
-      delete target.dataset.epMediaError;
-      if (target.nextElementSibling?.matches?.(".ep-media-placeholder")) target.nextElementSibling.remove();
-      target.load();
-    };
-
-    const applyPendingSeek = () => {
-      if (pendingSeek === null || !Number.isFinite(media.duration) || media.duration <= 0) return;
-      const destination = Math.min(media.duration, Math.max(0, pendingSeek));
-      pendingSeek = null;
-      isSeekingInput = false;
-      try { media.currentTime = destination; } catch { pendingSeek = destination; }
-    };
-
-    const seekTo = (destination, autoplay = false) => {
-      if (!Number.isFinite(destination) || destination < 0) return;
-      if (!Number.isFinite(media.duration) || media.duration <= 0) {
-        pendingSeek = destination;
-        activateDeferredMedia();
-        status.textContent = labels.loading;
-        if (autoplay) void media.play().catch(() => {});
-        sync();
-        return;
+      if (changed || error || media.error) {
+        media.dataset.epMediaLoaded = "";
+        delete media.dataset.epMediaDeferred;
+        delete media.dataset.epMediaError;
+        if (media.nextElementSibling?.matches(".ep-media-placeholder")) media.nextElementSibling.remove();
+        media.load();
       }
-      try { media.currentTime = Math.min(media.duration, destination); } catch { pendingSeek = destination; }
-      if (autoplay && media.paused) void media.play().catch(() => {});
-      sync();
-    };
-
-    const onPlay = () => {
-      if (activeMedia && activeMedia !== media) activeMedia.pause();
-      activeMedia = media;
-      pauseOthers(media);
-      if (audioCtx?.state === "suspended") void audioCtx.resume().catch(() => {});
-      status.textContent = "";
-      retry.hidden = true;
-      sync();
-    };
-    const onError = () => { status.textContent = labels.failed; retry.hidden = false; sync(); };
-
-    play.addEventListener("click", () => {
-      if (media.paused) {
-        activateDeferredMedia();
-        connectAnalyser();
-        status.textContent = labels.loading;
-        void media.play().catch(() => { status.textContent = labels.failed; retry.hidden = false; });
-      } else media.pause();
-    });
-    const selectTrack = (delta) => {
-      const index = playlist.indexOf(media);
-      const destination = playlist[index + delta];
-      if (destination) { activateDeferredMedia(destination); void destination.play().catch(() => {}); }
-    };
-    previous.addEventListener("click", () => selectTrack(-1));
-    next.addEventListener("click", () => selectTrack(1));
-    repeat.addEventListener("click", () => { media.loop = !media.loop; sync(); });
-    retry.addEventListener("click", () => {
-      status.textContent = labels.retrying;
-      retry.hidden = true;
-      activateDeferredMedia();
-      media.load();
-      void media.play().catch(() => { status.textContent = labels.failed; retry.hidden = false; });
-    });
-
-    seek.addEventListener("input", () => {
-      if (seek.disabled) return;
-      const destination = Number(seek.value);
-      if (!Number.isFinite(media.duration) || media.duration <= 0) {
-        pendingSeek = destination;
-        isSeekingInput = true;
-        current.textContent = format(destination);
-        const est = Number(media.dataset.epDuration);
-        if (Number.isFinite(est) && est > 0) {
-          seek.style.setProperty("--ep-media-progress", `${Math.min(100, Math.max(0, destination / est * 100))}%`);
-        }
-        status.textContent = labels.loading;
-        return;
-      }
-      try { media.currentTime = destination; } catch { pendingSeek = destination; }
-    });
-    seek.addEventListener("change", () => {
-      isSeekingInput = false;
-      if (pendingSeek !== null && (!Number.isFinite(media.duration) || media.duration <= 0)) {
-        activateDeferredMedia();
-      }
-    });
-
-    mute.addEventListener("click", () => { media.muted = !media.muted; sync(); });
-    volume.addEventListener("input", () => { media.volume = Number(volume.value); media.muted = media.volume === 0; sync(); });
-    speed.addEventListener("click", () => {
-      const index = rates.findIndex((rate) => rate === media.playbackRate);
-      media.playbackRate = rates[(index + 1 + rates.length) % rates.length];
-      showSpeed();
-    });
-    captions.addEventListener("click", () => {
-      if (!tracks.length) return;
-      activeTrackIndex = activeTrackIndex >= tracks.length - 1 ? -1 : activeTrackIndex + 1;
-      syncCaptions();
-    });
-    fullscreen.addEventListener("click", () => {
-      if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
-      else if (wrapper.requestFullscreen) void wrapper.requestFullscreen().catch(() => {});
-      else if (media.requestFullscreen) void media.requestFullscreen().catch(() => {});
-    });
-    pip.addEventListener("click", () => {
-      if (document.pictureInPictureElement) void document.exitPictureInPicture?.().catch(() => {});
-      else void media.requestPictureInPicture?.().catch(() => {});
-    });
-
-    for (const event of ["loadedmetadata", "durationchange", "timeupdate", "pause", "ended", "volumechange", "ratechange"]) {
-      media.addEventListener(event, () => {
-        if (event === "loadedmetadata" || event === "durationchange") applyPendingSeek();
-        sync();
-      });
+      captionDisplay(true);
     }
-    media.addEventListener("play", onPlay);
-    media.addEventListener("error", onError);
+    function fail(reason) {
+      requested = false;
+      error = reason?.name !== "NotAllowedError";
+      report(error ? failed : blocked);
+      playback();
+    }
+    async function start() {
+      const task = ++generation;
+      try {
+        activate();
+        requested = true;
+        error = false;
+        report(loading);
+        playback();
+        await media.play();
+        if (task !== generation) return;
+        requested = false;
+        report("");
+        playback();
+      } catch (reason) {
+        if (task !== generation) return;
+        if (reason?.name !== "AbortError") return fail(reason);
+        requested = false;
+        report("");
+        playback();
+      }
+    }
+    function stop() {
+      generation++;
+      const cancelLoad = requested && !media.readyState;
+      requested = false;
+      media.pause();
+      if (cancelLoad) media.load();
+      report("");
+      playback();
+    }
+    const toggle = () => active() && !error ? stop() : start();
+    function select(track, resume = active()) {
+      position.abort();
+      stop();
+      pending = preview = null;
+      error = false;
+      recording = track;
+      if (media.hasAttribute("src")) {
+        media.removeAttribute("src");
+        media.load();
+      }
+      wave?.update(track.peaks);
+      panel.setAttribute("aria-label", track.title);
+      save.href = track.src;
+      progress();
+      buffer();
+      playback();
+      if (resume) start();
+    }
+    function move(delta) {
+      if (!group) return delta < 0 ? options.previous?.() : options.next?.();
+      const playlist = list();
+      const other = playlist[(playlist.indexOf(media) + delta + playlist.length) % playlist.length];
+      const target = players.get(other);
+      if (!target) return;
+      target.items.play.focus();
+      target.start();
+    }
+    listen(action, "click", toggle);
+    listen(back, "click", () => move(-1));
+    listen(skip, "click", () => move(1));
+    listen(repeat, "click", () => { media.loop = !media.loop; tools(); });
+    listen(sound, "click", () => {
+      if (!media.volume) changeVolume(lastVolume * 100);
+      else { media.muted = !media.muted; tools(); }
+    });
+    listen(tempo, "click", () => {
+      const rate = rates[(rates.indexOf(media.playbackRate) + 1) % rates.length];
+      media.defaultPlaybackRate = rate;
+      media.playbackRate = rate;
+      tools();
+    });
+    listen(cc, "click", () => {
+      captionIndex = captionIndex + 1 < captionsList.length ? captionIndex + 1 : -1;
+      captionDisplay(!!media.readyState || active());
+      scope.announce(cc.title);
+    });
+    for (const track of captionsList) listen(track, "error", () => {
+      if (track === captionsList[captionIndex]) {
+        captionIndex = -1;
+        captionDisplay(true);
+        report(missingCaptions);
+      }
+    });
+    if (video) {
+      listen(media, "click", toggle);
+      listen(full, "click", async () => {
+        try {
+          if (document.fullscreenElement) await document.exitFullscreen();
+          else if (wrapper.requestFullscreen) await wrapper.requestFullscreen();
+          else media.webkitEnterFullscreen();
+        } catch { report(unavailable); }
+      });
+      listen(pop, "click", async () => {
+        try {
+          if (document.pictureInPictureElement === media) await document.exitPictureInPicture();
+          else await media.requestPictureInPicture();
+        } catch { report(unavailable); }
+      });
+      listen(document, "fullscreenchange", tools);
+      listen(media, "enterpictureinpicture", tools);
+      listen(media, "leavepictureinpicture", tools);
+    }
+    listen(panel, "keydown", e => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest('[role="slider"]')) return;
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        if (duration()) seekTo(bounded((pending ?? media.currentTime) + (e.key === "ArrowRight" ? step : -step), duration()));
+      } else if (e.key.toLowerCase() === "m") sound.click();
+      else if (e.key.toLowerCase() === "k") toggle();
+      else return;
+      e.preventDefault();
+    });
+    for (const event of ["loadedmetadata","durationchange","canplay"]) listen(media, event, () => {
+      if (pending != null) seekTo(pending);
+      else progress();
+      tools();
+      buffer();
+    });
+    listen(media, "timeupdate", progress);
+    listen(media, "progress", buffer);
+    listen(media, "seeked", buffer);
+    listen(media, "play", playback);
+    listen(media, "playing", () => { requested = error = false; report(""); playback(); });
+    listen(media, "waiting", () => { if (active()) report(loading); });
+    listen(media, "pause", () => {
+      if (!media.paused) return;
+      requested = false;
+      if (!error) report("");
+      playback();
+    });
+    listen(media, "ended", () => { if (media.ended && !media.loop) options.ended?.(); });
+    listen(media, "error", () => { if (media.error) fail(); });
+    listen(media, "volumechange", tools);
+    listen(media, "ratechange", tools);
+
+    const rows = options.controls || (mode === "minimal"
+      ? ["previous play next seek clock mute captions fullscreen", "chapters"]
+      : ["seek", "previous play next clock mute volume speed loop captions pip download fullscreen", "chapters"]);
+    arrange(panel, rows, items);
+    panel.append(state);
+    const controller = { panel, items, start, stop, select, seekTo, active };
+    players.set(media, controller);
+    scope.cleanup(() => {
+      generation++;
+      players.delete(media);
+      emit("media:release", media);
+      media.pause();
+      if (options.music || !media.isConnected) {
+        for (const node of sources) {
+          const url = node.getAttribute("src");
+          if (url && !options.music) node.dataset.epMediaSrc = url;
+          node.removeAttribute("src");
+        }
+        media.load();
+      }
+      media.controls = previousControls;
+      wrapper.removeAttribute("data-ep-playing");
+      wrapper.removeAttribute("data-ep-loading");
+      delete media.dataset.epMediaPlayerReady;
+      panel.remove();
+    });
     media.controls = false;
     media.dataset.epMediaPlayerReady = "true";
-    wrapper.append(controls);
-    syncCaptions();
-    sync();
+    if (media.parentElement === wrapper && media.after) media.after(panel);
+    else wrapper.append(panel);
+    captionDisplay(active());
+    playback();
+    progress();
+    tools();
+    return controller;
   }
 
-  const init = () => {
-    for (const el of document.querySelectorAll("[data-ep-player]")) mount(el);
-  };
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
-  else init();
+  engine.setState("media", Object.freeze({ mount, arrange, button, format, player: el => players.get(el) }));
+  engine.register("media", '[data-ep-player-mode="custom"],[data-ep-player-mode="minimal"]', (media, scope) => {
+    const opts = {};
+    for (const key of ["controls","chapters","peaks","waveform","rates","step"]) {
+      const raw = media.getAttribute("data-ep-" + key);
+      if (raw) opts[key] = JSON.parse(raw);
+    }
+    const wrapper = media.closest("figure") || media.parentElement;
+    const controller = mount(media, scope, wrapper, opts);
+    if (!wrapper.id) return;
+    function locate() {
+      const anchor = location.hash.slice(1);
+      const at = anchor.lastIndexOf("@");
+      if (at < 1 || anchor.slice(0, at) !== wrapper.id || !/^\d+(?:\.\d+)?$/.test(anchor.slice(at + 1))) return;
+      controller.seekTo(Number(anchor.slice(at + 1)));
+      controller.items.play.focus({preventScroll:true});
+      wrapper.scrollIntoView({block:"center"});
+    }
+    scope.listen(window, "hashchange", locate);
+    locate();
+  });
 })();

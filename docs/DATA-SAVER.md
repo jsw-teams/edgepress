@@ -1,17 +1,49 @@
-# Data saver
+# Theme Data Saver (省流模式)
 
-Enable the loading choice in `site.config.js`:
+Data-Saver is built into EdgePress as a **Theme Development capability** that lets readers manually choose which multimedia components to load.
+
+## Enable in `site.config.js`
 
 ```js
-components: {
-  dataSaver: { enabled: true, slowAfterMs: 2800 }
-}
+export default {
+  theme: {
+    name: "canvas",
+    dataSaver: {
+      enabled: true,
+      mode: "auto",       // "auto" | "manual"
+      slowAfterMs: 3000,
+      toggle: true,
+      targets: ["image", "video", "audio", "music", "spatial", "document", "sponsor"]
+    }
+  }
+};
 ```
 
-The lightweight HTML and its critical resources load first. The normal page appears as it arrives. If the browser has not finished its initial load by the configured threshold, a loading screen offers full loading or the text-first version. No choice is made from browser network hints. Escape continues with full loading. The threshold defaults to 3 seconds.
+> Legacy `components.dataSaver` remains supported as an alias when `theme.dataSaver` is not set.
 
-Choosing the text-first version keeps non-essential HTML media behind per-item controls and leaves each item available through its own load control. The explicit choice lasts for the current tab. The full-version button restores deferred resources in the current page.
+## How Manual Multimedia Loading Works
 
-The build marks important media with `data-ep-essential` or `fetchpriority="high"`. Trusted browser modules that fetch their own heavy assets can wait for `window.EdgePressLoading?.ready` and skip automatic work if it resolves to `"low"`. Sites can omit the loading choice by leaving the component disabled.
+- **Essential HTML & typography load first**. Brand logos and priority artwork marked `data-ep-essential` or `fetchpriority="high"` remain visible.
+- **Manual Theme Switch**: When `toggle !== false`, Canvas displays a **Data saver / 省流模式** `role="switch"` control inside the Appearance panel so any visitor can enter or exit Data-Saver mode at will (persisted for the current tab via `sessionStorage`).
+- **Slow-Load Prompt (`mode: "auto"`)**: If initial page load exceeds `slowAfterMs`, a cancelable `<dialog>` offers either full loading (`Escape` continues full load) or text-first mode. Set `mode: "manual"` to omit the timer prompt while keeping the manual theme switch.
+- **Selective Per-Component Loading**: In `low` mode (`html[data-ep-data-saver="low"]`), every configured multimedia target waits behind its own lightweight trigger:
+  - **Images & Image Viewer**: Click `Load image` (or inspect via lightbox) to load just that image.
+  - **Video & Audio Players**: Managed players show media type, title, and precomputed duration; click to reveal and play only that clip.
+  - **Music Player**: Keeps audio `preload="none"`, defers cover art, and pauses animations until played.
+  - **3D Models (`object3d`)**: Withholds GLB/OBJ fetches and WebGL startup until the reader activates the scene.
+  - **Document Viewer (`docviewer`)**: Withholds PDF iframe or text fetch until the reader clicks `Load document preview`.
+  - **Sponsor Card (`sponsor`)**: Withholds QR code image fetches until opened and manually confirmed.
+- **Restore All**: Clicking `Load full version` in the footer (or toggling the switch off) restores all deferred multimedia on the page.
 
-Without browser scripts, text and navigation remain available along with direct media links and any essential poster.
+## Theme Runtime API (`window.EdgePressLoading`)
+
+```js
+window.EdgePressLoading.ready.then((mode) => { /* "normal" | "low" */ });
+window.EdgePressLoading.mode();         // Current mode
+window.EdgePressLoading.enableLow();    // Switch to manual multimedia mode
+window.EdgePressLoading.loadFull();     // Load all deferred multimedia
+window.EdgePressLoading.setMode("low"); // Explicit mode change
+window.EdgePressLoading.loadElement(el);// Load one specific deferred image/media element
+```
+
+Listening for `ep:loading-mode` on `window` (`event.detail === "low" | "normal"`) lets any theme module react immediately when the reader toggles Data-Saver.

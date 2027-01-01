@@ -47,7 +47,7 @@ test("Canvas emits a native appearance chooser and generates the TOC before JS r
     assert.match(article, /<details class="ep-toc" data-ep-toc><summary[^>]*>On this page<\/summary>/);
     assert.match(article, /<a href="#overview">First &amp; second<\/a>/);
     assert.match(article, /<li class="level-3"><a href="#details">Details<\/a>/);
-    assert.ok(article.indexOf("data-ep-toc") > article.indexOf("</main>"));
+    assert.match(article, /<main\b[\s\S]*data-ep-toc[\s\S]*<article\b[\s\S]*<\/main>/);
     assert.doesNotMatch(article, /<aside class="ep-page-aside"/);
     assert.match(article, /<script defer src="\/assets\/ep-toc\.[a-f0-9]+\.js"><\/script>/);
     assert.match(article, /<script src="\/assets\/theme-init\.[a-f0-9]+\.js"><\/script>\s+<link rel="stylesheet"/);

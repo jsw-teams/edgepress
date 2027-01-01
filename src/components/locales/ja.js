@@ -33,9 +33,9 @@ export default {
     "saleShareInfo": "個人情報を販売したり、ほかの企業と共有したりする可能性のあるサービスを許可します。",
     "alwaysOn": "常に有効",
     "gpc": "ブラウザーから個人情報を販売・共有しないよう求められたため、関連する広告や共有サービスを無効にしました。",
-    "acceptAll": "追加機能をすべて許可",
-    "rejectAll": "追加機能をすべて無効",
-    "customize": "許可する機能を選ぶ",
+    "acceptAll": "すべて許可",
+    "rejectAll": "すべて拒否",
+    "customize": "目的ごとに選ぶ",
     "save": "選択を保存",
     "close": "閉じる",
     "preferenceStorageTitle": "プライバシーの選択を覚える",
@@ -63,6 +63,12 @@ export default {
   },
   "dataSaver": {
     "dataSaverManualLoad": "メディアを読み込む",
+    "loadImage": "画像を読み込む",
+    "loadVideo": "動画を読み込む",
+    "loadAudio": "音声を読み込む",
+    "loadDocument": "ドキュメントを読み込む",
+    "loadModel": "3D モデルを読み込む",
+    "toggleLabel": "省データモード",
     "mediaDeferred": "データ節約モードではメディアを読み込みません",
     "mediaFailed": "メディアを読み込めませんでした",
     "mediaRetry": "再試行",
@@ -70,5 +76,37 @@ export default {
     "loadingFallbackTitle": "まだ読み込み中ですか？",
     "loadingFallbackMessage": "ページの読み込みに時間がかかっています。",
     "tryDataSaver": "テキスト優先版を開く"
+  },
+  "docViewer": {
+    "title": "ドキュメント",
+    "openSource": "元ファイルを開く",
+    "download": "ダウンロード",
+    "ready": "プレビューの準備ができています。",
+    "externalFormat": "元のファイルを開くかダウンロードしてください。"
+  },
+  "imageViewer": {
+    "label": "画像ビューアー",
+    "open": "画像を拡大",
+    "close": "閉じる",
+    "prev": "前へ",
+    "next": "次へ",
+    "zoomIn": "2倍拡大",
+    "zoomOut": "等倍に戻す",
+    "download": "元画像"
+  },
+  "sponsor": {
+    "title": "この活動を支援する",
+    "description": "独立した発信と開発を任意で支援いただけます。",
+    "trigger": "支援する"
+  },
+  "accessibility": {
+    "section": "アクセシビリティ",
+    "readPage": "本文を読み上げ",
+    "stopReading": "読み上げを停止",
+    "readingStarted": "本文の読み上げを開始しました。",
+    "readingStopped": "読み上げを停止しました。",
+    "reduceMotion": "モーションを減らす",
+    "motionReduced": "モーション低減を有効にしました。",
+    "motionNormal": "標準のモーションに戻しました。"
   }
 };

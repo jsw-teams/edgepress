@@ -48,7 +48,8 @@ test("zero-WebGL2 3D Markdown components and custom extensible attributes render
   assert.match(html, /data-ep-scroll3d="true"/);
   assert.match(html, /data-ep-shape="custom:my-gear"/);
   assert.match(html, /data-ep-material="custom:pearl"/);
-  assert.match(html, /data-ep-3d-hud/);
+  assert.match(html, /data-ep-hud="true"/);
+  assert.doesNotMatch(html, /<button|role="(?:button|slider|radio|radiogroup)"|data-ep-3d-hud/);
   assert.match(html, /data-ep-behavior="magnetic-float"/);
   assert.match(html, /data-ep-carousel3d="true"/);
   assert.match(html, /data-ep-cube3d="true"/);
@@ -279,11 +280,12 @@ test("solid triangles intersect per pixel and do not depend on submission order"
   for (let pass = 0; pass < 2; pass++) {
     renderer.render(scene, camera);
     const { data, width } = ctx.image;
-    const sample = x => (width * 120 + x) * 4;
-    assert.ok(data[sample(98)] > data[sample(98) + 2]);
-    assert.ok(data[sample(142)] < data[sample(142) + 2]);
-    assert.equal(renderer.depthPass.hits[sample(98)/4], 1);
-    assert.equal(renderer.depthPass.hits[sample(142)/4], 2);
+    const sample = dx => (width * Math.floor(ctx.image.height / 2) + Math.round(width * (.5 + dx))) * 4;
+    const left=sample(-.09), right=sample(.09);
+    assert.ok(data[left] > data[left + 2]);
+    assert.ok(data[right] < data[right + 2]);
+    assert.equal(renderer.depthPass.hits[left/4], 1);
+    assert.equal(renderer.depthPass.hits[right/4], 2);
     assert.equal(renderer.depthPass.hits[0], 0);
     scene.children.reverse();
   }
@@ -364,6 +366,8 @@ test("orbit controls merge pointer bursts, ignore other pointers and bound relea
     documentElement: { classList: el.classList, style: { setProperty() {} }, getAttribute() {} }
   };
   runInNewContext(source, { window, document });
+  const orbit = await readFile(new URL("../src/components/spatial/orbit.js",import.meta.url),"utf8");
+  runInNewContext(orbit,{window,document});
   const { OrbitControls, PerspectiveCamera } = window.EdgePress3D;
   const camera = new PerspectiveCamera();
   const initial = camera.rotation[1];
@@ -396,9 +400,16 @@ test("orbit controls merge pointer bursts, ignore other pointers and bound relea
   assert.equal(camera.zoom, 1.5);
   assert.equal(controls.dragging, false);
   finger("pointerup", 1, 10);
-  finger("pointerup", 2, 130);
+  assert.equal(controls.dragging,true,"one remaining finger continues smoothly");
+  finger("pointermove",2,160);
+  controls.update(1/60);
+  assert.ok(Math.abs(camera.rotation[1] - initial - 9.36)<1e-5);
+  finger("pointerup", 2, 160);
   controls.reset();
   assert.equal(camera.zoom, 1);
+  controls.dispose();
+  send(el, "pointerdown", 2);
+  assert.equal(controls.dragging,false);
 });
 
 test("page-specific assets keep the renderer off articles and orbit controls off mascot pages", async () => {

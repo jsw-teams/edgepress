@@ -13,12 +13,21 @@ function routePath(value, fallback = "untitled") {
   return segments.map((segment) => routeSegment(segment, fallback)).join("/") || fallback;
 }
 
-function normalizeRoute(value) {
+export function normalizeRoute(value) {
   const raw = String(value || "").trim();
   if (!raw.startsWith("/") || raw.startsWith("//") || /[?#\\\u0000-\u001f]/.test(raw) || raw.split("/").includes("..")) {
     throw new Error(`Invalid document URL: ${raw}`);
   }
-  const path = `/${raw.split("/").filter(Boolean).join("/")}`;
+  for (const part of raw.split("/").filter(Boolean)) {
+    let decoded;
+    try { decoded = decodeURIComponent(part); }
+    catch { throw new Error("Invalid document URL: " + raw); }
+    if (/^(?:\.{1,2}|(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?)$/i.test(decoded) ||
+        /[\\/:*?"<>|\u0000-\u001f\u007f]|[. ]$/.test(decoded)) {
+      throw new Error("Invalid document URL: " + raw);
+    }
+  }
+  const path = "/" + raw.split("/").filter(Boolean).join("/");
   return path === "/" ? path : `${path}/`;
 }
 

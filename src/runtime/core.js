@@ -1,318 +1,312 @@
-/**
- * EdgePress Unified Client Core (window.EdgePress)
- * Provides component lifecycle (register/mount/dispose), reactive state, EventBus,
- * shared media mutex, and accessibility helpers with zero external dependencies.
- */
 (() => {
-  if (window.EdgePress && window.EdgePress.__version === 2) return;
-  const listeners = new Map();
-  const state = Object.create(null);
+  if (window.EdgePress) return;
+  const events = new Map();
+  const state = new Map();
   const registry = new Map();
-  const mounted = new WeakMap(); // Element -> Map<name, disposeFn>
-
-  function on(event, handler) {
-    if (typeof handler !== "function") return () => {};
-    let set = listeners.get(event);
-    if (!set) { set = new Set(); listeners.set(event, set); }
-    set.add(handler);
-    return () => { set.delete(handler); };
+  const mounted = new WeakMap();
+  const pending = new Set();
+  const sizes = new Map();
+  const visible = new Map();
+  const lastVisibility = new WeakMap();
+  let sizeObserver, viewObserver, tick, announcer, serial = 0, ready = false;
+  const report = (error) => window.reportError ? window.reportError(error) : console.error(error);
+  function call(fn, ...args) {
+    try { fn(...args); } catch (error) { report(error); }
   }
-
-  function emit(event, payload) {
-    const set = listeners.get(event);
-    if (!set || !set.size) return;
-    for (const fn of [...set]) {
-      try { fn(payload); } catch {}
+  function subscribe(map, key, fn, observer) {
+    let group = map.get(key);
+    if (!group) {
+      map.set(key, group = new Set());
+      observer?.observe(key);
     }
+    group.add(fn);
+    return () => {
+      if (!group.delete(fn) || group.size) return;
+      map.delete(key);
+      observer?.unobserve(key);
+    };
   }
-
+  const on = (event, fn) => subscribe(events, event, fn);
+  function emit(event, value) {
+    for (const fn of [...events.get(event) || []]) call(fn, value);
+  }
   function setState(key, value) {
-    const prev = state[key];
-    if (Object.is(prev, value)) return;
-    state[key] = value;
-    emit(`state:${key}`, { key, value, prev });
-    emit("state", { key, value, prev });
+    const prev = state.get(key);
+    if (Object.is(value, prev)) return;
+    if (value === undefined) state.delete(key);
+    else state.set(key, value);
+    const change = { key, value, prev };
+    emit("state:" + key, change);
+    emit("state", change);
   }
-
-  function getState(key, fallback) {
-    return Object.prototype.hasOwnProperty.call(state, key) ? state[key] : fallback;
-  }
-
-  function announce(message) {
-    const text = String(message || "").trim();
-    if (!text) return;
-    let region = document.getElementById("ep-sr-announcer");
-    if (!region && document.body) {
-      region = document.createElement("div");
-      region.id = "ep-sr-announcer";
-      region.className = "ep-sr-only";
-      region.setAttribute("role", "status");
-      region.setAttribute("aria-live", "polite");
-      region.setAttribute("aria-atomic", "true");
-      document.body.append(region);
-    }
-    if (!region) return;
-    region.textContent = "";
-    requestAnimationFrame(() => { region.textContent = text; });
-  }
-
-  function mountElement(name, el, factory) {
-    let map = mounted.get(el);
-    if (!map) { map = new Map(); mounted.set(el, map); }
-    if (map.has(name)) return;
-    let cleanup = null;
-    try { cleanup = factory(el, api); } catch {}
-    map.set(name, typeof cleanup === "function" ? cleanup : () => {});
-  }
-
-  function disposeElement(el) {
-    const map = mounted.get(el);
-    if (map) {
-      for (const cleanup of map.values()) {
-        try { cleanup(); } catch {}
-      }
-      mounted.delete(el);
-    }
-    if (el && el.querySelectorAll) {
-      for (const child of el.querySelectorAll("*")) {
-        const childMap = mounted.get(child);
-        if (childMap) {
-          for (const cleanup of childMap.values()) {
-            try { cleanup(); } catch {}
-          }
-          mounted.delete(child);
-        }
-      }
-    }
-  }
-
-  function scan(root = document) {
-    if (!root || !root.querySelectorAll) return;
-    for (const [name, { selector, factory }] of registry.entries()) {
-      if (root !== document && root.matches?.(selector)) mountElement(name, root, factory);
-      for (const el of root.querySelectorAll(selector)) mountElement(name, el, factory);
-    }
-  }
-
-  function register(name, selector, factory) {
-    if (!name || !selector || typeof factory !== "function") return;
-    registry.set(name, { selector, factory });
-    if (document.readyState !== "loading") scan(document);
-  }
-
-  function locale() {
-    const lang = String(document.documentElement?.lang || "en").toLowerCase();
-    if (/zh-(tw|hk|mo|hant)/.test(lang)) return "zh-TW";
+  const getState = (key, fallback) => state.has(key) ? state.get(key) : fallback;
+  const reducedMotion = () => document.documentElement?.dataset?.epReducedMotion === "true" || Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+  function locale(tag = document.documentElement.lang) {
+    const lang = String(tag).toLowerCase();
+    if (lang.startsWith("hak") || /^zh-(?:hant|(?:tw|mo|hk)\b)/.test(lang)) return "zh-TW";
     if (lang.startsWith("zh")) return "zh-CN";
     if (lang.startsWith("ja")) return "ja";
     return "en";
   }
-
-  function reducedMotion() {
-    return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+  function messages(table, lang = document.documentElement.lang) {
+    return table[lang] ?? table[locale(lang)] ?? table.en;
   }
-
-  /**
-   * Direct-manipulation accessible hairline scrubber (`role="slider"`).
-   * Zero native `<input type="range">` dependencies.
-   */
-  function createScrubber(options = {}) {
-    let min = Number.isFinite(options.min) ? options.min : 0;
-    let max = Number.isFinite(options.max) ? options.max : 100;
-    let step = Number.isFinite(options.step) && options.step > 0 ? options.step : 0.1;
-    let val = Number.isFinite(options.value) ? options.value : min;
-    let disabled = Boolean(options.disabled);
-    const el = document.createElement("div");
-    el.className = options.className ? `ep-scrubber ${options.className}` : "ep-scrubber";
-    el.setAttribute("role", "slider");
-    el.setAttribute("tabindex", disabled ? "-1" : "0");
-    if (options.label) el.setAttribute("aria-label", options.label);
-    const track = document.createElement("span");
-    track.className = "ep-scrubber__track";
-    const fill = document.createElement("span");
-    fill.className = "ep-scrubber__fill";
-    const thumb = document.createElement("span");
-    thumb.className = "ep-scrubber__thumb";
-    track.append(fill, thumb);
-    el.append(track);
-
-    const clampValue = (n) => {
-      const num = Number(n);
-      if (!Number.isFinite(num)) return min;
-      const hi = Math.max(min, max);
-      return Math.min(hi, Math.max(min, num));
-    };
-    const sync = () => {
-      const span = max - min;
-      const ratio = span > 0 ? Math.min(1, Math.max(0, (val - min) / span)) : 0;
-      const pct = `${ratio * 100}%`;
-      el.style.setProperty("--ep-scrubber-progress", pct);
-      el.style.setProperty("--ep-media-progress", pct);
-      fill.style.inlineSize = pct;
-      thumb.style.insetInlineStart = pct;
-      el.setAttribute("aria-valuemin", String(min));
-      el.setAttribute("aria-valuemax", String(max));
-      el.setAttribute("aria-valuenow", String(val));
-      el.setAttribute("aria-disabled", String(disabled));
-      el.setAttribute("tabindex", disabled ? "-1" : "0");
-      el.dataset.disabled = String(disabled);
-    };
-    const updateFromClientX = (clientX, commit = false) => {
-      if (disabled || max <= min) return;
-      const rect = el.getBoundingClientRect?.();
-      if (!rect || rect.width <= 0) return;
-      const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-      const raw = min + ratio * (max - min);
-      const next = step > 0 ? clampValue(Math.round((raw - min) / step) * step + min) : clampValue(raw);
-      val = next;
-      sync();
-      options.onInput?.(val);
-      el.dispatchEvent?.(new Event("input", { bubbles: true }));
-      if (commit) {
-        options.onChange?.(val);
-        el.dispatchEvent?.(new Event("change", { bubbles: true }));
-      }
-    };
-    let dragging = false;
-    el.addEventListener("pointerdown", (event) => {
-      if (disabled || event.button !== 0) return;
-      event.preventDefault();
-      event.stopPropagation();
-      dragging = true;
-      el.classList.add("is-dragging");
-      el.setPointerCapture?.(event.pointerId);
-      updateFromClientX(event.clientX, false);
-    });
-    el.addEventListener("pointermove", (event) => {
-      if (!dragging) return;
-      event.stopPropagation();
-      updateFromClientX(event.clientX, false);
-    });
-    const finishDrag = (event) => {
-      if (!dragging) return;
-      dragging = false;
-      el.classList.remove("is-dragging");
-      updateFromClientX(event.clientX, true);
-    };
-    el.addEventListener("pointerup", finishDrag);
-    el.addEventListener("pointercancel", () => { dragging = false; el.classList.remove("is-dragging"); });
-    el.addEventListener("keydown", (event) => {
-      if (disabled || max <= min) return;
-      const span = max - min;
-      const fine = Math.max(step, span / 40);
-      const coarse = Math.max(fine * 2, span / 10);
-      let next = null;
-      if (event.key === "ArrowRight" || event.key === "ArrowUp") next = clampValue(val + fine);
-      else if (event.key === "ArrowLeft" || event.key === "ArrowDown") next = clampValue(val - fine);
-      else if (event.key === "PageUp") next = clampValue(val + coarse);
-      else if (event.key === "PageDown") next = clampValue(val - coarse);
-      else if (event.key === "Home") next = min;
-      else if (event.key === "End") next = max;
-      if (next === null) return;
-      event.preventDefault();
-      val = next;
-      sync();
-      options.onInput?.(val);
-      options.onChange?.(val);
-      el.dispatchEvent?.(new Event("input", { bubbles: true }));
-      el.dispatchEvent?.(new Event("change", { bubbles: true }));
-    });
-    Object.defineProperties(el, {
-      min: { get: () => String(min), set: (v) => { min = Number(v) || 0; sync(); } },
-      max: { get: () => String(max), set: (v) => { max = Number(v) || 0; sync(); } },
-      step: { get: () => String(step), set: (v) => { step = Number(v) || 0.1; } },
-      value: { get: () => String(val), set: (v) => { val = clampValue(v); sync(); } },
-      disabled: { get: () => disabled, set: (v) => { disabled = Boolean(v); sync(); } }
-    });
-    sync();
-    return el;
+  function config(name) {
+    const data = document.querySelector('meta[name="ep-' + name + '-config"]')?.content;
+    if (!data) return;
+    return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(data), c => c.charCodeAt(0))));
   }
-
-  function createSwitch(options = {}) {
-    let checked = Boolean(options.checked);
-    let disabled = Boolean(options.disabled);
-    const el = document.createElement("button");
-    el.type = "button";
-    el.className = options.className ? `ep-switch ${options.className}` : "ep-switch";
-    el.setAttribute("role", "switch");
-    if (options.label) el.setAttribute("aria-label", options.label);
-    const rail = document.createElement("span");
-    rail.className = "ep-switch__rail";
-    const knob = document.createElement("span");
-    knob.className = "ep-switch__knob";
-    rail.append(knob);
-    el.append(rail);
-    const sync = () => {
-      el.setAttribute("aria-checked", String(checked));
-      el.disabled = disabled;
-    };
-    el.addEventListener("click", () => {
-      if (disabled) return;
-      checked = !checked;
-      sync();
-      options.onChange?.(checked);
-    });
-    Object.defineProperties(el, {
-      checked: { get: () => checked, set: (v) => { checked = Boolean(v); sync(); } }
-    });
-    sync();
-    return el;
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text != null) node.textContent = text;
+    if (tag === "button") node.type = "button";
+    return node;
   }
-
-  // Global media mutex so inline media, project films, and site ambient audio never collide
-  on("media:play", (source) => {
-    for (const el of document.querySelectorAll("audio,video")) {
-      if (el !== source && !el.paused) {
-        try { el.pause(); } catch {}
-      }
+  function identify(node, prefix = "ep") {
+    if (node.id) return node.id;
+    let id;
+    do { id = prefix + "-" + ++serial; } while (document.getElementById(id));
+    return node.id = id;
+  }
+  function announce(message) {
+    if (!message || !document.body) return;
+    const host = document.querySelector("dialog:modal") || document.body;
+    let region = host.querySelector(":scope > .ep-sr-only[data-ep-live]") || (host === document.body && document.getElementById("ep-sr-announcer"));
+    if (!region) {
+      region = element("div", "ep-sr-only");
+      region.dataset.epLive = "";
+      region.setAttribute("role", "status");
+      region.setAttribute("aria-atomic", "true");
+      host.append(region);
     }
-  });
+    region.textContent = "";
+    cancelAnimationFrame(announcer);
+    announcer = requestAnimationFrame(() => { region.textContent = String(message); });
+  }
 
-  document.addEventListener("play", (event) => {
-    const target = event.target;
-    if (typeof HTMLMediaElement !== "undefined" && target instanceof HTMLMediaElement) {
-      emit("media:play", target);
+  // Coalesce repeated invalidations. Work queued by a frame runs in the next one.
+  function frame(fn) {
+    pending.add(fn);
+    if (tick != null) return;
+    tick = requestAnimationFrame(time => {
+      tick = null;
+      const batch = [...pending];
+      pending.clear();
+      for (const work of batch) call(work, time);
+    });
+  }
+  const distribute = map => entries => {
+    for (const entry of entries) {
+      if (map === visible) lastVisibility.set(entry.target,entry);
+      for (const fn of [...map.get(entry.target) || []]) call(fn, entry);
     }
-  }, true);
+  };
 
+  function createScope(root) {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const tasks = new Set();
+    const frames = new Map();
+    function cleanup(fn) {
+      if (typeof fn !== "function") return;
+      if (signal.aborted) call(fn);
+      else tasks.add(fn);
+      return fn;
+    }
+    function listen(target, event, fn, options) {
+      if (signal.aborted || !target) return;
+      const opts = typeof options === "boolean" ? { capture: options } : options;
+      target.addEventListener(event, fn, { ...opts, signal });
+      return () => target.removeEventListener(event, fn, opts);
+    }
+    function enqueue(fn) {
+      if (signal.aborted || frames.has(fn)) return;
+      const work = time => {
+        frames.delete(fn);
+        if (!signal.aborted) fn(time);
+      };
+      frames.set(fn, work);
+      frame(work);
+    }
+    function timeout(fn, delay) {
+      const cancel = () => { clearTimeout(timer); tasks.delete(cancel); };
+      const timer = setTimeout(() => { tasks.delete(cancel); fn(); }, delay);
+      return cleanup(cancel);
+    }
+    function resize(target, fn) {
+      if (!window.ResizeObserver) return listen(window, "resize", fn);
+      sizeObserver ||= new ResizeObserver(distribute(sizes));
+      return cleanup(subscribe(sizes, target, fn, sizeObserver));
+    }
+    function visibility(target, fn) {
+      if (!window.IntersectionObserver) return fn(true);
+      viewObserver ||= new IntersectionObserver(distribute(visible));
+      const entry = visible.has(target) && lastVisibility.get(target);
+      const remove = cleanup(subscribe(visible, target, next => fn(next.isIntersecting, next), viewObserver));
+      if(entry) fn(entry.isIntersecting,entry);
+      return remove;
+    }
+    // Return a delay in milliseconds to request another frame. Remaining
+    // stationary costs no timer or RAF and the first frame after a gap has dt=0.
+    function animation(target, paint) {
+      let active = false, previous = null, delayed;
+      const pause = () => { delayed?.(); delayed=null; previous=null; };
+      const update = time => {
+        if(!active || document.hidden || !target.isConnected || signal.aborted) return;
+        const step = previous==null ? 0 : Math.min(.1,(time-previous)*.001);
+        previous = time;
+        const next = paint(time,step);
+        if(!Number.isFinite(next) || next<0) previous=null;
+        else if(next>0) delayed=timeout(request,next);
+        else enqueue(update);
+      };
+      function request() {
+        delayed?.(); delayed=null;
+        if(active && !document.hidden) enqueue(update);
+      }
+      visibility(target, next=>{ active=next; if(next) request(); else pause(); });
+      listen(document,"visibilitychange",()=>document.hidden?pause():request());
+      resize(target,request);
+      cleanup(pause);
+      return request;
+    }
+    function dispose() {
+      if (signal.aborted) return;
+      controller.abort();
+      for (const job of frames.values()) pending.delete(job);
+      frames.clear();
+      for (const task of [...tasks].reverse()) call(task);
+      tasks.clear();
+    }
+    function child(target = root) {
+      const local = createScope(target);
+      cleanup(local.dispose);
+      local.cleanup(() => tasks.delete(local.dispose));
+      return local;
+    }
+    function dialog(panel, { opener = document.activeElement, focus, close, remove = true } = {}) {
+      const local = child(panel);
+      if (!panel.isConnected) document.body.append(panel);
+      const finish = () => local.dispose();
+      local.listen(panel, "close", finish);
+      local.listen(panel, "click", e => {
+        if (e.target !== panel) return;
+        const box = panel.getBoundingClientRect();
+        if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) finish();
+      });
+      local.cleanup(() => {
+        if (panel.open) panel.close();
+        if (remove) panel.remove();
+        if (opener?.isConnected && !document.querySelector("dialog:modal")) opener.focus({ preventScroll: true });
+        close?.();
+      });
+      panel.showModal();
+      focus?.focus({ preventScroll: true });
+      return local;
+    }
+    return Object.freeze({
+      ...api, root, signal, listen, cleanup, frame: enqueue, resize, visibility, animation, child, dialog, timeout, dispose,
+      on: (event, fn) => cleanup(on(event, fn)),
+      part: name => root.querySelector('[data-ep-part="' + name + '"]'),
+      parts: name => [...root.querySelectorAll('[data-ep-part="' + name + '"]')]
+    });
+  }
+
+  function mountNode(node, entry) {
+    let components = mounted.get(node);
+    if (!components) mounted.set(node, components = new Map());
+    if (components.has(entry.name)) return components.get(entry.name);
+    const scope = createScope(node);
+    components.set(entry.name, scope);
+    scope.cleanup(() => components.delete(entry.name));
+    const fail = error => {
+      if (scope.signal.aborted) return;
+      scope.dispose();
+      report(error);
+    };
+    try {
+      const result = entry.mount(node, scope);
+      if (result?.then) Promise.resolve(result).then(scope.cleanup, fail);
+      else scope.cleanup(result);
+    } catch (error) { fail(error); }
+    return scope;
+  }
+  function mount(node,name,initialize) {
+    mounted.get(node)?.get(name)?.dispose();
+    return mountNode(node,{name,mount:initialize});
+  }
+  function traverse(root, entry, run) {
+    if (root.matches?.(entry.selector)) run(root, entry);
+    for (const node of root.querySelectorAll(entry.selector)) run(node, entry);
+  }
+  function scan(root = document) {
+    for (const entry of registry.values()) traverse(root, entry, mountNode);
+  }
+  function dispose(root, name) {
+    function release(node) {
+      const current = mounted.get(node);
+      if (!current) return;
+      if (name) current.get(name)?.dispose();
+      else for (const scope of [...current.values()]) scope.dispose();
+      if (!current.size) mounted.delete(node);
+    }
+    for (const node of [...root.querySelectorAll("*")].reverse()) release(node);
+    release(root);
+  }
+  function register(name, selector, mount) {
+    if (typeof selector === "function") {
+      mount = selector;
+      selector = '[data-ep-component="' + name + '"]';
+    }
+    if (!/^[a-z][\w-]*$/i.test(name) || !selector || typeof mount !== "function") throw new TypeError("Invalid component " + name);
+    if (registry.has(name)) throw new Error("Duplicate component " + name);
+    document.documentElement.matches(selector);
+    const entry = { name, selector, mount };
+    registry.set(name, entry);
+    if (ready) traverse(document, entry, mountNode);
+    return () => {
+      if (registry.get(name) !== entry) return;
+      registry.delete(name);
+      dispose(document, name);
+    };
+  }
   function boot() {
-    scan(document);
-    if (typeof MutationObserver === "function" && document.body) {
-      const observer = new MutationObserver((records) => {
-        for (const rec of records) {
-          for (const node of rec.removedNodes) {
-            if (node.nodeType === 1) disposeElement(node);
-          }
-          for (const node of rec.addedNodes) {
-            if (node.nodeType === 1) scan(node);
-          }
+    ready = true;
+    if (window.MutationObserver && document.body) {
+      const observer = new MutationObserver(records => {
+        const added = new Set(), removed = new Set();
+        for (const record of records) {
+          for (const node of record.removedNodes) if (node.nodeType === 1 && !node.isConnected) removed.add(node);
+          for (const node of record.addedNodes) if (node.nodeType === 1 && node.isConnected) added.add(node);
+        }
+        for (const node of removed) dispose(node);
+        for (const node of added) {
+          let ancestor = node.parentElement;
+          while (ancestor && !added.has(ancestor)) ancestor = ancestor.parentElement;
+          if (!ancestor) scan(node);
         }
       });
       observer.observe(document.body, { childList: true, subtree: true });
     }
+    scan();
   }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", boot, { once: true });
-  } else {
-    boot();
-  }
+  let playing;
+  on("media:play", source => {
+    const previous = playing;
+    playing = source;
+    if (previous && previous !== source && !previous.paused) previous.pause();
+  });
+  document.addEventListener("play", event => {
+    if (event.target instanceof HTMLMediaElement) emit("media:play", event.target);
+  }, true);
+  on("media:release", source => { if (playing === source) playing = null; });
 
   const api = Object.freeze({
-    __version: 2,
-    on,
-    emit,
-    getState,
-    setState,
-    announce,
-    register,
-    scan,
-    dispose: disposeElement,
-    locale,
-    reducedMotion,
-    createScrubber,
-    createSwitch
+    __version: 3, register, mount, scan, dispose, createScope, on, emit, getState, setState, frame, config,
+    locale, messages, element, identify, announce, reducedMotion
   });
-
-  Object.defineProperty(window, "EdgePress", { configurable: true, value: api });
+  Object.defineProperty(window, "EdgePress", { value: api });
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot, { once: true });
+  else boot();
 })();

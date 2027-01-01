@@ -7,16 +7,20 @@ export async function mapPool(items, concurrency, worker) {
   const limit = Math.max(1, Math.min(concurrency || 8, items.length || 1));
   const results = new Array(items.length);
   let cursor = 0;
+  let failure;
 
   async function run() {
-    while (true) {
+    while (!failure) {
       const idx = cursor++;
       if (idx >= items.length) break;
-      results[idx] = await worker(items[idx], idx);
+      try { results[idx] = await worker(items[idx], idx); }
+      catch (error) { failure ||= { error }; }
     }
   }
 
   await Promise.all(Array.from({ length: limit }, run));
+  // Finish in-flight writes before a failed build disposes its staging directory.
+  if (failure) throw failure.error;
   return results;
 }
 
@@ -25,19 +29,15 @@ function safeObjectKey(key) {
 }
 
 export function parseFrontmatter(raw) {
-  const text = String(raw || "").replace(/\r\n/g, "\n");
+  const text = String(raw ?? "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   if (!text.startsWith("---\n")) {
     return { data: {}, body: text };
   }
-  const closing = /\n---(?=\n|$)/.exec(text.slice(4));
-  if (!closing) {
-    return { data: {}, body: text };
-  }
-
-  const endIdx = closing.index + 4;
-  const yamlBlock = text.slice(4, endIdx);
-  const bodyStart = endIdx + 4 + (text[endIdx + 4] === "\n" ? 1 : 0);
-  const body = text.slice(bodyStart);
+  const closing = /^---[ \t]*(?:\n|$)/m.exec(text.slice(4));
+  if (!closing) return { data: {}, body: text };
+  const end = 4 + closing.index;
+  const yamlBlock = text.slice(4, end);
+  const body = text.slice(end + closing[0].length);
   return { data: parseYaml(yamlBlock), body };
 }
 
@@ -90,6 +90,7 @@ function parseYamlScalar(source, lineNumber) {
         if (!pair) throw new Error(`Invalid YAML flow object on line ${lineNumber}`);
         const key = String(parseYamlScalar(pair[1], lineNumber));
         if (!safeObjectKey(key)) throw new Error(`Unsafe YAML key on line ${lineNumber}`);
+        if (Object.hasOwn(object, key)) throw new Error("Duplicate YAML key " + key + " on line " + lineNumber);
         object[key] = parseYamlScalar(pair[2], lineNumber);
       }
       return object;
@@ -140,7 +141,7 @@ export function parseYaml(source) {
           const [item, nextIndex] = parseNode(index, rows[index].indent);
           value.push(item); index = nextIndex; continue;
         }
-        if (/^[A-Za-z_][A-Za-z0-9_.-]*\s*:/.test(itemText)) {
+        if (/^[A-Za-z_][A-Za-z0-9_.-]*\s*:(?:\s|$)/.test(itemText)) {
           const item = {};
           const [key, rawValue] = pairFrom(itemText, row.line);
           index = assign(item, key, rawValue, row, index);

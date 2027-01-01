@@ -13,29 +13,45 @@
   let dialog;
   let timer;
   let settled = false;
+  let currentMode = "pending";
 
   function finish(mode) {
+    const normalized = mode === "low" ? "low" : "normal";
     if (!settled) {
       settled = true;
       clearTimeout(timer);
       if (dialog?.open) dialog.close();
-      release(mode);
+      release(normalized);
     }
-    if (root.dataset.epDataSaver === mode) return;
-    root.dataset.epDataSaver = mode;
+    if (root.dataset.epDataSaver === normalized && currentMode === normalized) return;
+    currentMode = normalized;
+    root.dataset.epDataSaver = normalized;
     try {
-      if (mode === "low") sessionStorage.setItem(key, "low");
+      if (normalized === "low") sessionStorage.setItem(key, "low");
       else sessionStorage.removeItem(key);
     } catch {}
-    window.dispatchEvent(new CustomEvent("ep:loading-mode", { detail: mode }));
+    window.dispatchEvent(new CustomEvent("ep:loading-mode", { detail: normalized }));
   }
-  window.EdgePressLoading = { ready, loadFull: () => finish("normal") };
+
+  window.EdgePressLoading = {
+    ready,
+    mode: () => currentMode,
+    setMode: (next) => finish(next),
+    loadFull: () => finish("normal"),
+    enableLow: () => finish("low")
+  };
+
   try {
     if (sessionStorage.getItem(key) === "low") {
       finish("low");
       return;
     }
   } catch {}
+
+  if (config.mode === "manual") {
+    finish("normal");
+    return;
+  }
 
   function complete() {
     if (!settled && !dialog?.open) finish("normal");

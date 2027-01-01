@@ -1,68 +1,61 @@
-(() => {
-  const root = document.documentElement;
-  const lang = root.lang.toLowerCase();
-  const strings = /^zh-(tw|hk|mo|hant)/.test(lang)
-    ? ["回到頂部", "閱讀進度"]
-    : lang.startsWith("zh")
-      ? ["回到顶部", "阅读进度"]
-      : ["Back to top", "Reading progress"];
-
-  const main = document.querySelector("main");
-  if (!main) return;
-
-  const article = main.querySelector(".ep-reading-column:has(.ep-post-meta), article:has(time[datetime])");
-  const articleTitle = article?.querySelector("h1");
-  if (articleTitle) articleTitle.style.viewTransitionName = "paper-article-title";
-
-  main.addEventListener("click", (event) => {
-    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const link = event.target.closest?.("a[href]");
-    if (!link || !main.contains(link)) return;
-    let destination;
-    try { destination = new URL(link.href, location.href); } catch { return; }
-    if (destination.origin !== location.origin || (destination.pathname === location.pathname && destination.search === location.search)) return;
-    if (articleTitle) articleTitle.style.viewTransitionName = "none";
-    link.style.viewTransitionName = "paper-article-title";
-  });
-
-  let progress = null;
-  if (article) {
-    progress = document.createElement("progress");
-    Object.assign(progress, { max: 100, value: 0, className: "paper-reading-progress" });
-    progress.setAttribute("aria-label", strings[1]);
-    main.prepend(progress);
-  }
-
-  const top = document.createElement("button");
-  top.type = "button";
-  top.textContent = "↑";
-  top.className = "paper-action paper-top";
-  top.hidden = true;
-  top.setAttribute("aria-label", strings[0]);
-  top.addEventListener("click", () => {
-    if (!main.hasAttribute("tabindex")) main.tabIndex = -1;
-    main.focus({ preventScroll: true });
-    window.scrollTo({ top: 0, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  });
-  main.append(top);
-
-  const sync = () => {
-    top.hidden = scrollY < 620;
-    if (article && progress) {
+(()=>{
+  window.EdgePress.register("reading", "main.ep-main", (main, scope) => {
+    const [topLabel, progressLabel] = scope.messages({
+      en: ["Back to top", "Reading progress"],
+      "zh-CN": ["回到顶部", "阅读进度"],
+      "zh-TW": ["回到頂部", "閱讀進度"],
+      ja: ["先頭に戻る", "読書の進捗"]
+    });
+    const article = main.querySelector("article:has(.ep-post-meta)");
+    const title = article?.querySelector("h1");
+    let activeLink;
+    scope.listen(main, "click", event => {
+      if (scope.reducedMotion() || event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target.closest("a[href]");
+      if (!link || link.target || link.hasAttribute("download") || link.origin !== location.origin || link.pathname === location.pathname) return;
+      if (title) title.style.viewTransitionName = "none";
+      if (activeLink) activeLink.style.viewTransitionName = "";
+      activeLink = link;
+      link.style.viewTransitionName = "ep-page-title";
+    });
+    scope.listen(window, "pageshow", () => {
+      if (title) title.style.viewTransitionName = "";
+      if (activeLink) activeLink.style.viewTransitionName = "";
+    });
+    let progress;
+    if (article && !main.querySelector(".ep-toc")) {
+      progress = scope.element("progress", "paper-reading-progress");
+      progress.max = 100;
+      progress.value = 0;
+      progress.setAttribute("aria-label", progressLabel);
+      main.prepend(progress);
+    }
+    const top = scope.element("button", "paper-action paper-top", "↑");
+    top.setAttribute("aria-label", topLabel);
+    top.hidden = true;
+    scope.listen(top, "click", () => {
+      if (!main.hasAttribute("tabindex")) main.tabIndex = -1;
+      main.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, behavior: scope.reducedMotion() ? "instant" : "smooth" });
+    });
+    main.append(top);
+    const sync = () => {
+      top.hidden = scrollY < innerHeight;
+      if (!progress) return;
       const box = article.getBoundingClientRect();
-      progress.value = 100 * Math.max(0, Math.min(1, -box.top / Math.max(1, box.height - innerHeight)));
-    }
-  };
-  let frame = 0;
-  const requestSync = () => {
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.epDataSaver === "low") {
-      sync();
-      return;
-    }
-    if (!frame) frame = requestAnimationFrame(() => { frame = 0; sync(); });
-  };
-  addEventListener("scroll", requestSync, { passive: true });
-  addEventListener("resize", requestSync, { passive: true });
-  if (article && "ResizeObserver" in window) new ResizeObserver(requestSync).observe(article);
-  sync();
+      const start = scope.getState("headerHeight", 0);
+      const viewport = innerHeight - start - scope.getState("dockHeight", 0);
+      progress.value = 100 * Math.max(0, Math.min(1, (start - box.top) / Math.max(1, box.height - viewport)));
+    };
+    const request = () => scope.frame(sync);
+    scope.listen(window, "scroll", request, { passive: true });
+    scope.listen(window, "resize", request);
+    if (progress) scope.resize(article, request);
+    sync();
+    return () => {
+      top.remove();
+      progress?.remove();
+      if (activeLink) activeLink.style.viewTransitionName = "";
+    };
+  });
 })();

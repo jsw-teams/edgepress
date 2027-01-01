@@ -20,7 +20,7 @@ export async function emitComponentAssets(assets, cwd, outputDir) {
     if (asset.bundle) {
       throw new Error("Bundled component assets are not supported; use native browser modules and local static imports");
     }
-    const key = JSON.stringify([source, asset.type, asset.component || "", [...(asset.routes || [])].sort()]);
+    const key = JSON.stringify([source, asset.type, asset.component || "", asset.view || "", [...(asset.routes || [])].sort()]);
     if (seen.has(key)) continue;
     seen.add(key);
     const bytes = await readFile(source);

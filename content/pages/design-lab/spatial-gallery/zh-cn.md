@@ -11,14 +11,14 @@ design:
 
 ## 展区 A · 机械与风
 
-这件展品使用 EdgePress 仓库中的真实台扇模型。拖动模型旋转视角，滚轮缩放；键盘方向键也可以改变观察角度。
+这件展品使用 EdgePress 仓库中的真实台扇模型。拖动模型旋转视角，按住 Ctrl 再滚动滚轮缩放。键盘方向键也可以改变观察角度。
 
 {% section id="fan-exhibit" title="薄荷绿台扇" layout="exhibition" %}
-{% object3d src="/models/desk-fan.glb" clip="Breeze" spin=false height=500 scale=194 poster="/models/fan-back.svg" foreground="/models/fan-front.svg" label="薄荷绿台扇，四片扇叶旋转，红飘带随风起伏" /%}
+{% object3d src="/models/desk-fan.glb" clip="Breeze" spin=false height=500 hud=true explode=true poster="/models/desk-fan.webp" label="薄荷绿台扇，四片扇叶旋转，红飘带随风起伏" /%}
 
 **展签 / 视点研究**
 
-扇叶、网罩与飘带保留模型自身的材质和动画。若浏览器无法创建渲染器或模型加载失败，页面仍显示实际插画海报和这份展签。
+扇叶、网罩与飘带保留模型自身的材质和动画。若浏览器无法创建渲染器或模型加载失败，页面仍显示模型的静态预览和这份展签。
 {% /section %}
 
 ## 沿空间关系浏览

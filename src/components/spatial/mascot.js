@@ -94,7 +94,7 @@
       for (const mesh of body) mesh.userData.region = leftArm.includes(mesh) ? 2 : 3;
       for (const mesh of face) mesh.userData.region = 1;
       for (const mesh of arm) mesh.userData.region = 2;
-      function interact({ viewport, scene, camera, renderer, reduced }) {
+      function interact({ viewport, scene, camera, renderer, reduced, scope }) {
         scene.pickRegions = true;
         const chat = document.createElement("div");
         chat.className = "ep-host-chat";
@@ -102,44 +102,28 @@
         speech.setAttribute("role", "status");
         speech.textContent = lines.epGreeting || "";
         chat.append(speech);
-        if (lines.epGreeting) {
-          viewport.after(chat);
-          // Reserve the lower strip for the conversation while it crosses the music dock.
-          if (document.querySelector('.ep-listen, script[src*="/ep-music."]')) {
-            let dock;
-            const observeDock = () => {
-              dock?.disconnect();
-              dock = new IntersectionObserver(([entry]) => {
-                chat.classList.toggle("at-dock", entry.isIntersecting);
-              }, { rootMargin: "-" + Math.max(0, innerHeight-104) + "px 0px 0px" });
-              dock.observe(chat);
-            };
-            observeDock();
-            window.addEventListener("resize", observeDock);
-          }
-        }
-        viewport.setAttribute("role", "button");
+        if(lines.epGreeting || lines.epHead || lines.epAsk || lines.epMore) viewport.after(chat);
+        scope.cleanup(()=>{chat.remove();viewport.classList.remove("ep-mascot","is-greeted");});
         viewport.classList.add("ep-mascot");
         viewport.style.cursor = "pointer";
         viewport.style.touchAction = "pan-y";
         camera.rotation = [0,-.07,0];
-        camera.zoom = habitat ? 1.89 : 1.99;
+        camera.zoom = habitat ? 1.49 : 1.58;
         let action = 2;
         let x = 0, y = 0, targetX = 0, targetY = 0, wave = -Infinity;
-        let frame = 0, visible = false, last = 0, blink = -Infinity, timer, pointer;
+        let visible = false, last = 0, blink = -Infinity, timer, pointer;
         function request() {
-          if (!frame && visible && !document.hidden) frame = requestAnimationFrame(draw);
+          if (visible && !document.hidden) scope.frame(draw);
         }
         function scheduleBlink() {
-          clearTimeout(timer);
-          if (visible && !document.hidden && !reduced()) timer = setTimeout(() => {
+          timer?.();
+          if (visible && !document.hidden && !reduced()) timer = scope.timeout(() => {
             blink = performance.now();
             request();
             scheduleBlink();
           }, 4300);
         }
         function draw(now) {
-          frame = 0;
           if (!visible || !viewport.isConnected) return;
           const still = reduced();
           if (!still && now-last < 32) { request(); return; }
@@ -200,40 +184,50 @@
           }
           request();
         };
-        for (const [question, answer, region] of [[lines.epAsk, lines.epReply, 2], [lines.epMore, lines.epAnswer, 3]]) {
-          if (!question || !answer) continue;
-          const button = document.createElement("button");
-          button.type = "button";
-          button.textContent = question;
-          button.addEventListener("click", () => greet(region, answer));
-          chat.append(button);
-        }
-        const touch = region => greet(region, [null, lines.epHead, lines.epPaw, lines.epBelly][region]);
-        viewport.addEventListener("click", e => {
-          if (!e.detail) return touch(2);
-          const canvas = renderer.canvas, rect = canvas.getBoundingClientRect();
-          const px = Math.floor((e.clientX-rect.left)*canvas.width/rect.width);
-          const py = Math.floor((e.clientY-rect.top)*canvas.height/rect.height);
-          const region = renderer.depthPass?.hits?.[py*canvas.width+px];
-          if (region) touch(region);
-          else if (!lines.epGreeting) touch(2);
+        const prompts=[[lines.epAsk,lines.epReply,2],[lines.epMore,lines.epAnswer,3]].filter(([q,a])=>q&&a);
+        const replies=[lines.epHead,lines.epPaw,lines.epBelly];
+        const actions=replies.map((text,i)=>[text,text,i+1]).filter(([text])=>text).concat(prompts);
+        let index=-1;
+        const regionAt=e=>{
+          const {canvas}=renderer,r=canvas.getBoundingClientRect();
+          const px=Math.floor((e.clientX-r.left)*canvas.width/r.width);
+          const py=Math.floor((e.clientY-r.top)*canvas.height/r.height);
+          return renderer.depthPass?.hits?.[py*canvas.width+px];
+        };
+        const respond=(region)=>{
+          if(region && replies[region-1]) return greet(region,replies[region-1]);
+          if(prompts.length) {
+            index=(index+1)%prompts.length;
+            const [q,a,k]=prompts[index];
+            greet(k,q+" "+a);
+          } else greet(region||2,lines.epGreeting);
+        };
+        scope.listen(viewport,"click",e=>respond(regionAt(e)));
+        scope.listen(viewport,"keydown",e=>{
+          if(e.key==="Enter" || e.key===" ") {
+            e.preventDefault();
+            if(e.repeat) return;
+            if(actions[index]) greet(actions[index][2],actions[index][1]);
+            else respond(2);
+          } else if(e.key.startsWith("Arrow") && actions.length) {
+            e.preventDefault();
+            const step=e.key==="ArrowRight" || e.key==="ArrowDown"?1:-1;
+            index=(index+step+actions.length)%actions.length;
+            speech.textContent=actions[index][0];
+          }
         });
-        viewport.addEventListener("keydown", e => {
-          if ((e.key === "Enter" || e.key === " ") && !e.repeat) { e.preventDefault(); touch(2); }
-        });
-        document.addEventListener("pointermove", e => {
-          if (!visible || e.pointerType === "touch" || reduced()) return;
-          pointer = e;
+        scope.listen(viewport,"pointermove",e=>{
+          if(!visible || e.pointerType==="touch" || reduced()) return;
+          pointer=e;
           request();
-        }, { passive: true });
-        document.documentElement.addEventListener("pointerleave", () => { pointer = null; targetX = targetY = 0; request(); });
-        new ResizeObserver(request).observe(viewport);
-        new IntersectionObserver(([entry]) => {
-          visible = entry.isIntersecting;
-          request();
-          scheduleBlink();
-        }).observe(viewport);
-        document.addEventListener("visibilitychange", () => { request(); scheduleBlink(); });
+        },{passive:true});
+        scope.listen(viewport,"pointerleave",()=>{pointer=null;targetX=targetY=0;request();});
+        scope.resize(viewport,request);
+        scope.visibility(viewport,next=>{visible=next;request();scheduleBlink();});
+        const sync=()=>{request();scheduleBlink();};
+        scope.listen(document,"visibilitychange",sync);
+        scope.listen(window,"ep:loading-mode",sync);
+        scope.listen(window.matchMedia("(prefers-reduced-motion: reduce)"),"change",sync);
       }
       return { meshes, interact };
     });

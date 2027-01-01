@@ -8,20 +8,33 @@ const unit=v=>v.map(n=>n/(Math.hypot(...v)||1));
 const quaternion=(axis,angle)=>[...axis.map(v=>v*sin(angle/2)),cos(angle/2)];
 
 export function deskFan() {
+  // Coordinates are metres. Keep fasteners, trim and cloth on the same
+  // assembly even though their materials and deformation paths differ.
+  const metres=.125;
+  const axis=(z)=>({edgepress:{explode:[0,0,z],relativeTo:1}});
   const doc={asset:{version:"2.0",generator:"EdgePress"},scene:0,scenes:[{nodes:[0,1,2]}],
-    nodes:[{name:"Stand",mesh:0},{name:"Oscillator",mesh:1,children:[3,4]},
-      {name:"Pennant",mesh:3,skin:0},{name:"Rotor",mesh:2},
-      {name:"Knot",children:[5]},{name:"Tip"}],
+    extensionsUsed:["KHR_mesh_quantization"],extensionsRequired:["KHR_mesh_quantization"],
+    nodes:[{name:"Stand",mesh:0,extras:{edgepress:{explode:[0,-.22,0]}}},
+      {name:"Motor",mesh:1,children:[3,4,6,7],extras:axis(-.8)},
+      {name:"Pennant",mesh:5,skin:0,extras:axis(1.04)},
+      {name:"Rotor",mesh:2,extras:axis(.36)},
+      {name:"Knot",children:[5]},{name:"Tip"},
+      {name:"Rear guard",mesh:3,extras:axis(-.24)},
+      {name:"Front guard",mesh:4,extras:axis(1.04)}],
     meshes:[],materials:[],skins:[{joints:[4,5]}],accessors:[],bufferViews:[],buffers:[]};
   const chunks=[];
   let size=0;
   function accessor(values,type="VEC3",code=5126,range=false) {
-    const ArrayType=code===5126?Float32Array:code===5123?Uint16Array:Uint8Array;
-    const buffer=Buffer.from(new ArrayType(values.flat()).buffer);
+    const ArrayType={5126:Float32Array,5123:Uint16Array,5122:Int16Array,5121:Uint8Array,5120:Int8Array}[code];
+    const quantized=code===5122 || code===5120;
+    if(quantized) values=values.map(v=>v.map(x=>Math.round(Math.max(-1,Math.min(1,x))*(code===5120?127:32767))));
+    const data=quantized?values.map(v=>[...v,0]):values;
+    const buffer=Buffer.from(new ArrayType(data.flat()).buffer);
     const bufferView=doc.bufferViews.push({buffer:0,byteOffset:size,byteLength:buffer.length})-1;
     chunks.push(buffer,Buffer.alloc((-buffer.length)&3));
     size+=(buffer.length+3)&~3;
     const a={bufferView,componentType:code,count:values.length,type};
+    if(quantized) {a.normalized=true; doc.bufferViews[bufferView].byteStride=ArrayType.BYTES_PER_ELEMENT*4;}
     if(range) {
       const columns=type==="SCALAR"?[values]:[0,1,2].map(i=>values.map(v=>v[i]));
       a.min=columns.map(c=>Math.fround(Math.min(...c)));
@@ -48,7 +61,7 @@ export function deskFan() {
     for(let j=0;j<=nv;j++) for(let i=0;i<=nu;i++) {
       const u=i/nu,v=j/nv,k=points.length,e=.0001;
       const du=sub(fn(u+e,v),fn(u-e,v)),dv=sub(fn(u,v+e),fn(u,v-e));
-      points.push(fn(u,v));
+      points.push(fn(u,v).map(x=>x*metres));
       normals.push(unit(cross(du,dv)));
       if(i && j) indices.push(k-nu-2,k-nu-1,k,k-nu-2,k,k-1);
     }
@@ -76,22 +89,23 @@ export function deskFan() {
   ring(1,brass,.32,-.37,.016);
   ring(1,ink,.16,-.632,.018);
   for(const sign of [-1,1]) {
-    ring(1,mint,.995,sign*.115,.034);
-    ring(1,brass,.655,sign*.256,.011);
+    const guard=sign>0 ? 4 : 3;
+    ring(guard,mint,.995,sign*.115,.034);
+    ring(guard,brass,.655,sign*.256,.011);
     for(let i=0;i<28;i++) {
       const angle=tau*i/28;
-      surface(1,brass,8,6,(u,v)=>{
+      surface(guard,brass,8,6,(u,v)=>{
         const r=.13+.867*u+sin(v*tau)*.004;
         const t=angle+u*.12+.009*cos(v*tau)/r;
         return [r*cos(t),r*sin(t),sign*(.115+.173*(1-u**3)+.009*sin(v*tau))];
       });
     }
   }
-  lathe(1,mint,[[.98,-.11],[1,-.11],[1.01,0],[1,.11],[.98,.11]]);
-  ring(1,brass,1.01,0,.014);
-  lathe(1,mint,[[.001,.25],[.153,.25],[.173,.27],[.173,.31],[.15,.33],[.001,.348]]);
-  ring(1,brass,.168,.315,.011);
-  ring(1,brass,.09,.345,.008);
+  lathe(3,mint,[[.98,-.11],[1,-.11],[1.01,0],[1,.11],[.98,.11]]);
+  ring(3,brass,1.01,0,.014);
+  lathe(4,mint,[[.001,.25],[.153,.25],[.173,.27],[.173,.31],[.15,.33],[.001,.348]]);
+  ring(4,brass,.168,.315,.011);
+  ring(4,brass,.09,.345,.008);
   // Swept, pitched blades with rounded edges.
   for(let blade=0;blade<4;blade++) {
     surface(2,ivory,26,16,(u,v)=>{
@@ -103,20 +117,20 @@ export function deskFan() {
   }
   lathe(2,brass,[[.001,-.15],[.12,-.14],[.15,0],[.13,.12],[.001,.15]]);
 
-  for(let id=0;id<3;id++) {
+  for(let id=0;id<5;id++) {
     const primitives=[];
     for(const part of parts.values()) if(part.id===id) {
       primitives.push({material:part.material,indices:accessor(part.indices,"SCALAR",5123),
-        attributes:{POSITION:accessor(part.points,"VEC3",5126,true),NORMAL:accessor(part.normals)}});
+        attributes:{POSITION:accessor(part.points,"VEC3",5122,true),NORMAL:accessor(part.normals,"VEC3",5120)}});
     }
     doc.meshes.push({primitives});
   }
   // Bind the streamer in grille space, with two overlapping joint weights.
-  const knot=[.605,.25,.26];
+  const knot=[.605,.25,.26].map(x=>x*metres);
   doc.nodes[4].translation=knot;
   const points=[],normals=[],delta=[],dn=[],joints=[],weights=[],indices=[];
   function cloth(u,v,w) {
-    return [.37*u+.038*w*u*sin(u*3*PI),.105*v-.19*u*u+.06*w*u*sin(4*PI*u+v),.825*u+.025*v*u];
+    return [.37*u+.038*w*u*sin(u*3*PI),.105*v-.19*u*u+.06*w*u*sin(4*PI*u+v),.825*u+.025*v*u].map(x=>x*metres);
   }
   function normal(u,v,w) {
     return unit(cross(sub(cloth(u+.001,v,w),cloth(u-.001,v,w)),sub(cloth(u,v+.001,w),cloth(u,v-.001,w))));
@@ -134,8 +148,8 @@ export function deskFan() {
   const weightIndex=accessor(weights,"VEC4",5121);
   doc.accessors[weightIndex].normalized=true;
   doc.meshes.push({weights:[0],primitives:[{material:silk,indices:accessor(indices,"SCALAR",5123),
-    attributes:{POSITION:accessor(points,"VEC3",5126,true),NORMAL:accessor(normals),JOINTS_0:accessor(joints,"VEC4",5121),WEIGHTS_0:weightIndex},
-    targets:[{POSITION:accessor(delta,"VEC3",5126,true),NORMAL:accessor(dn)}]}]});
+    attributes:{POSITION:accessor(points,"VEC3",5122,true),NORMAL:accessor(normals,"VEC3",5120),JOINTS_0:accessor(joints,"VEC4",5121),WEIGHTS_0:weightIndex},
+    targets:[{POSITION:accessor(delta,"VEC3",5122,true),NORMAL:accessor(dn)}]}]});
   for(const mesh of doc.meshes) for(const p of mesh.primitives) {
     doc.bufferViews[doc.accessors[p.indices].bufferView].target=34963;
     for(const attrs of [p.attributes,...p.targets||[]]) {

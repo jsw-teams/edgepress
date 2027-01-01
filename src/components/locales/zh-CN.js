@@ -33,9 +33,9 @@ export default {
     "saleShareInfo": "允许可能出售你的个人信息，或把它分享给其他公司的服务。",
     "alwaysOn": "始终启用",
     "gpc": "你的浏览器要求网站不要出售或分享你的信息。本站已关闭相关的广告和信息分享服务。",
-    "acceptAll": "允许全部额外功能",
-    "rejectAll": "关闭全部额外功能",
-    "customize": "选择允许哪些功能",
+    "acceptAll": "全部接受",
+    "rejectAll": "全部拒绝",
+    "customize": "按用途选择",
     "save": "保存选择",
     "close": "关闭",
     "preferenceStorageTitle": "记住你的隐私选择",
@@ -63,6 +63,12 @@ export default {
   },
   "dataSaver": {
     "dataSaverManualLoad": "加载媒体",
+    "loadImage": "加载图片",
+    "loadVideo": "加载视频",
+    "loadAudio": "加载音频",
+    "loadDocument": "加载文档",
+    "loadModel": "加载 3D 模型",
+    "toggleLabel": "省流模式",
     "mediaDeferred": "省流模式暂未加载媒体",
     "mediaFailed": "媒体加载失败",
     "mediaRetry": "重试",
@@ -70,5 +76,37 @@ export default {
     "loadingFallbackTitle": "页面还在加载吗？",
     "loadingFallbackMessage": "页面加载时间超出预期。",
     "tryDataSaver": "打开文字优先版本"
+  },
+  "docViewer": {
+    "title": "文档",
+    "openSource": "打开源文件",
+    "download": "下载",
+    "ready": "文档预览已就绪。",
+    "externalFormat": "请直接打开或下载源文档。"
+  },
+  "imageViewer": {
+    "label": "图片查看器",
+    "open": "查看大图",
+    "close": "关闭",
+    "prev": "上一张",
+    "next": "下一张",
+    "zoomIn": "放大 2×",
+    "zoomOut": "还原比例",
+    "download": "原图"
+  },
+  "sponsor": {
+    "title": "支持与打赏",
+    "description": "如果内容对你有帮助，欢迎自愿支持独立维护。",
+    "trigger": "支持作者"
+  },
+  "accessibility": {
+    "section": "无障碍辅助",
+    "readPage": "朗读正文",
+    "stopReading": "停止朗读",
+    "readingStarted": "开始朗读页面正文。",
+    "readingStopped": "已停止朗读。",
+    "reduceMotion": "减少动态效果",
+    "motionReduced": "已开启减少动态效果。",
+    "motionNormal": "已恢复默认动态效果。"
   }
 };

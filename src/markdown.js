@@ -3,7 +3,10 @@ import { escapeHtml, htmlTag, rawHtml, renderHtmlTree } from "./html.js";
 
 import { localeFamily } from "./components/i18n.js";
 import { CANVAS_LAYOUTS, normalizeMotionExperience } from "./design-system.js";
-import { formatMediaDuration } from "./media-metadata.js";
+import { renderMedia } from "./components/media.js";
+import { renderDocViewer } from "./components/doc-viewer/component.js";
+import { renderImageViewer } from "./components/image-viewer/component.js";
+import { renderSponsor } from "./components/sponsor/component.js";
 
 const copyLabels = {
   en: "Copy code", "zh-CN": "复制代码", "zh-TW": "複製程式碼", ja: "コードをコピー"
@@ -21,8 +24,13 @@ const calloutLabels = {
   ja: { note: "注記", tip: "ヒント", important: "重要", warning: "警告", caution: "注意" }
 };
 
-const blockNames = ["section", "collection", "entry", "tabs", "accordion", "details", "mount", "media", "scene", "layer3d", "object3d", "flipcard", "carousel3d", "cube3d"];
+const blockNames = ["section", "collection", "entry", "tabs", "accordion", "details", "mount", "media", "video", "docviewer", "imageviewer", "sponsor", "scene", "layer3d", "object3d", "flipcard", "carousel3d", "cube3d"];
 const blockTags = new Set(blockNames);
+// Plain Markdown destinations may be relative to the rendered page.
+function markdownUrl(value, image = false) {
+  return isSafeUrl(value, image) || (!/[\\\u0000-\u0020\u007f]/.test(value) && !value.startsWith("/") && !/^[^/?#]*:/.test(value));
+}
+
 const safeUrlPattern = /^(?:https?:\/\/|\/(?!\/)|\.\/|\.\.\/|#|mailto:|tel:)/i;
 const safeIdPattern = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
 const safeClassPattern = /^[A-Za-z_][A-Za-z0-9_ -]{0,120}$/;
@@ -40,7 +48,7 @@ const enumAttributes = {
   depth: ["flat", "subtle", "medium", "deep", "floating"],
   tilt: ["none", "subtle", "medium", "strong"],
   motion: ["none", "fade", "rise", "zoom", "flip", "slide-left", "slide-right", "clip-curtain", "blur-focus", "unfold-3d", "float", "pulse", "orbit"],
-  renderer: ["auto", "canvas", "layers"],
+  renderer: ["auto", "canvas", "layers", "webgl2"],
   animate: ["none", "hover", "sway", "breathe", "bounce"],
   motionTrigger: ["view", "scroll", "hover", "always"],
   parallax: ["none", "slow", "medium", "fast"],
@@ -49,8 +57,8 @@ const enumAttributes = {
   material: ["metallic", "glass", "hologram", "clay", "toon", "neon-wire", "liquid-chrome", "ceramic", "jade-sss", "iridescent", "frosted-glass", "wire-glow"],
   mediaType: ["audio", "video"],
   player: ["custom", "native", "minimal"],
-  skin: ["editorial", "cinema", "studio", "minimal", "tape"],
   preload: ["none", "metadata", "auto"],
+  format: ["pdf", "docx", "xlsx", "pptx", "txt", "md", "json", "html", "file"],
   shape: ["torus-knot", "mobius", "icosahedron", "torus", "cube", "sphere", "crystal", "helix", "grid-wave", "orbit-rings", "extrude", "lathe", "tube", "ribbon", "point-cloud"],
   trigger: ["click", "hover"]
 };
@@ -123,10 +131,10 @@ function typedAttribute(definition, name) {
   return output;
 }
 
-const numberAttributes = new Set(["cols", "limit", "maxFileSize", "maxBatchSize", "maxFiles", "maxUnits", "rows", "motionDelay", "motionDuration", "perspective", "height", "z", "scale", "speed", "radius", "size", "durationSeconds", "x", "y", "span", "col", "row", "metric", "metricMax"]);
+const numberAttributes = new Set(["offset", "fov","zoom","distance","step", "cols", "limit", "maxFileSize", "maxBatchSize", "maxFiles", "maxUnits", "rows", "motionDelay", "motionDuration", "perspective", "height", "z", "scale", "speed", "radius", "size", "durationSeconds", "x", "y", "span", "col", "row", "metric", "metricMax"]);
 const integerRanges = {
   cols: [1, 12],
-  limit: [0, 500],
+  limit: [0, 500], offset: [0, 100000],
   rows: [1, 1000],
   maxFileSize: [1, 1073741824],
   maxBatchSize: [1, 1073741824],
@@ -144,8 +152,8 @@ const integerRanges = {
   radius: [160, 960],
   size: [160, 520]
 };
-const booleanAttributes = new Set(["open", "ordered", "spotlight", "mediaPriority", "interactive", "wireframe", "spin", "autoRotate", "hud", "scroll3d", "loop", "waveform", "explode", "scrollExplode"]);
-const arrayAttributes = new Set(["chapters", "tracks", "views", "hotspots"]);
+const booleanAttributes = new Set(["open", "ordered", "spotlight", "mediaPriority", "interactive", "wireframe", "spin", "autoRotate", "hud", "scroll3d", "loop", "waveform", "explode", "scrollExplode", "download", "defer", "zoom", "collapsed"]);
+const arrayAttributes = new Set(["chapters", "tracks", "sources", "controls", "rates", "peaks", "views", "hotspots", "channels"]);
 const urlAttributes = new Set(["apiBase", "captionSrc", "endpoint", "href", "poster", "foreground", "src", "url"]);
 
 const extensibleEnums = new Set(["shape", "material", "lighting"]);
@@ -171,9 +179,11 @@ function attributesFor(names) {
 
 const spatialCommon = ["depth", "tilt", "motion", "motionTrigger", "motionDelay", "motionDuration", "parallax", "scroll3d", "behavior"];
 const sectionAttributes = attributesFor([
+  "view",
   "id", "class", "title", "label", "description", "eyebrow", "href", "icon", "status", "statusTone", "layout", "variant", "tone", "align", "gap", "surface", "role", "as", "mediaPriority", ...spatialCommon
 ]);
 const collectionAttributes = attributesFor([
+  "view", "groupBy", "track", "offset",
   "id", "class", "title", "label", "description", "layout", "variant", "align", "gap", "surface", "role", "cols", "ordered", "as",
   "from", "order", "tag", "lang", "category", "limit", ...spatialCommon
 ]);
@@ -189,11 +199,20 @@ const layer3dAttributes = attributesFor([
 const object3dAttributes = attributesFor([
   "poster", "foreground", "renderer", "clip", "animate", "habitat", "greeting", "head", "paw", "belly", "ask", "reply", "more", "answer",
   "id", "class", "shape", "src", "material", "lighting", "hud", "label", "caption", "wireframe", "spin", "interactive", "height", "scale", "speed",
-  "explode", "scrollExplode", "views", "hotspots", "link", ...spatialCommon
+  "explode", "scrollExplode", "views", "hotspots", "link", "fov", "zoom", "distance", "hint", ...spatialCommon
 ]);
 const mediaAttributes = attributesFor([
-  "id", "class", "mediaType", "src", "sourceType", "title", "description", "poster", "player", "skin", "preload",
-  "captionSrc", "captionLang", "captionLabel", "durationSeconds", "loop", "waveform", "chapters", "tracks"
+  "id", "class", "link", "mediaType", "src", "sourceType", "title", "description", "poster", "player", "skin", "preload",
+  "captionSrc", "captionLang", "captionLabel", "durationSeconds", "loop", "waveform", "chapters", "tracks", "sources", "controls", "rates", "peaks", "step"
+]);
+const docViewerAttributes = attributesFor([
+  "id", "class", "src", "title", "format", "height", "summary", "download", "interactive", "defer"
+]);
+const imageViewerAttributes = attributesFor([
+  "id", "class", "src", "alt", "caption", "gallery", "interactive", "zoom"
+]);
+const sponsorAttributes = attributesFor([
+  "id", "class", "title", "description", "triggerLabel", "interactive", "collapsed", "channels"
 ]);
 const flipcardAttributes = attributesFor([
   "id", "class", "title", "backTitle", "label", "eyebrow", "icon", "surface", "trigger", ...spatialCommon
@@ -225,6 +244,8 @@ function flattenText(node) {
   if (Array.isArray(node)) return node.map(flattenText).join("");
   if (!node || typeof node !== "object") return "";
   if (typeof node.attributes?.content === "string") return node.attributes.content;
+  if (node.type === "image") return node.attributes.alt;
+  if (node.type === "tag" && node.attributes.label) return node.attributes.label;
   return (node.children || []).map(flattenText).join("");
 }
 
@@ -294,7 +315,7 @@ function attributesHtml(attrs = {}, blockName = "") {
       const amount = Number(value);
       if (amount >= bounds[0] && amount <= bounds[1]) layoutVars.push(`--ep-item-${key}:${amount}${["x", "y", "z"].includes(key) ? "px" : ""}`);
     }
-    if (/^[a-z][a-z0-9_-]{0,47}$/i.test(key) && !/^on/i.test(key)) data.push(`data-ep-${safeCssToken(key)}="${escapeHtml(serialized)}"`);
+    if (/^[a-z][a-z0-9_-]{0,47}$/i.test(key) && !/^on/i.test(key)) data.push(`data-ep-${safeCssToken(key==="scrollExplode"?"scroll-explode":key)}="${escapeHtml(serialized)}"`);
   }
   return `class="${classes.join(" ")}"${data.length ? ` ${data.join(" ")}` : ""}${layoutVars.length ? ` style="${layoutVars.join(";")}"` : ""}`;
 }
@@ -423,7 +444,7 @@ function prioritizeLocalMastheadImage(node) {
 }
 
 function blockContext(node, config, attrs, options, name) {
-  const slots = {};
+  const slots = Object.create(null);
   const panels = [];
   let pendingBody = [];
   let prioritizedMedia = false;
@@ -435,7 +456,8 @@ function blockContext(node, config, attrs, options, name) {
   for (const child of node.children || []) {
     if (child.type === "tag" && child.tag === "slot") {
       flushBody();
-      const slotName = child.attributes.name;
+      const slotName = child.transformAttributes(config).name;
+      if (!/^[a-z][a-z0-9_-]{0,39}$/.test(slotName)) throw new Error("Invalid component slot name: " + slotName);
       const transformed = child.transformChildren(config);
       if (!prioritizedMedia && attrs.layout === "masthead" && attrs.mediaPriority === true && slotName === "media") {
         prioritizedMedia = prioritizeLocalMastheadImage(transformed);
@@ -490,7 +512,7 @@ function renderBuiltinBlock(name, context, options) {
     if (!panels.length) throw new Error('EdgePress "tabs" needs one or more nested {% panel label="..." %} blocks.');
     const key = safeCssToken(attrs.id || `ep-tabs-${++options.componentIndex}`);
     const buttons = panels.map((panel, index) => `<button type="button" role="tab" id="${key}-tab-${index + 1}" aria-controls="${key}-panel-${index + 1}" aria-selected="${index === 0}" tabindex="${index === 0 ? "0" : "-1"}">${escapeHtml(panel.label || panel.title || `Section ${index + 1}`)}</button>`).join("");
-    const bodies = panels.map((panel, index) => `<section role="tabpanel" id="${key}-panel-${index + 1}" aria-labelledby="${key}-tab-${index + 1}"${index ? " hidden" : ""}>${panel.content}</section>`).join("");
+    const bodies = panels.map((panel, index) => `<section role="tabpanel" id="${key}-panel-${index + 1}" aria-labelledby="${key}-tab-${index + 1}">${panel.content}</section>`).join("");
     return `<div ${attributesHtml(attrs, name)} data-ep-tabs="${key}"><div role="tablist" aria-label="${escapeHtml(attrs.label || attrs.title || "Sections")}">${buttons}</div>${bodies}</div>`;
   }
   if (name === "accordion") {
@@ -528,37 +550,45 @@ function renderBuiltinBlock(name, context, options) {
     const zVal = Number.isFinite(Number(attrs.z)) ? Number(attrs.z) : 24;
     return `<div ${attributesHtml(attrs, name)} data-ep-layer3d="true" style="--ep-layer-z:${zVal}px">${Object.values(slots).join("")}</div>`;
   }
-  if (name === "media") {
-    if (typeof attrs.src !== "string" || !attrs.src) throw new Error("The media block requires a src URL.");
-    const type = attrs.mediaType || "video";
-    const player = attrs.player || "custom";
-    const skin = attrs.skin || "editorial";
-    const title = attrs.title || (type === "audio" ? "Audio" : "Video");
-    const description = attrs.description ? `<figcaption>${escapeHtml(attrs.description)}</figcaption>` : "";
-    const sourceType = attrs.sourceType ? ` type="${escapeHtml(attrs.sourceType)}"` : "";
-    const poster = type === "video" && attrs.poster ? ` poster="${escapeHtml(attrs.poster)}"` : "";
-    const playerAttrs = player === "native" ? "" : ` data-ep-player="true" data-ep-player-mode="${player}"`;
-    const skinAttr = player === "native" ? "" : ` data-ep-player-skin="${escapeHtml(skin)}"`;
-    const waveformAttr = attrs.waveform === true ? ' data-ep-waveform="true"' : "";
-    const chaptersAttr = Array.isArray(attrs.chapters) && attrs.chapters.length
-      ? ` data-ep-chapters="${escapeHtml(JSON.stringify(attrs.chapters.slice(0, 40)))}"`
-      : "";
-    const trackList = [];
-    if (Array.isArray(attrs.tracks)) {
-      for (const item of attrs.tracks.slice(0, 12)) {
-        if (!item || typeof item.src !== "string" || !isSafeUrl(item.src)) continue;
-        trackList.push(`<track kind="captions" src="${escapeHtml(item.src)}" srclang="${escapeHtml(String(item.lang || "en"))}" label="${escapeHtml(String(item.label || item.lang || "Captions"))}"${item.default ? " default" : ""}>`);
-      }
-    } else if (type === "video" && attrs.captionSrc) {
-      trackList.push(`<track kind="captions" src="${escapeHtml(attrs.captionSrc)}" srclang="${escapeHtml(attrs.captionLang || "en")}" label="${escapeHtml(attrs.captionLabel || "Captions")}">`);
-    }
-    const loop = attrs.loop === true ? " loop" : "";
-    const remoteDuration = Number(attrs.durationSeconds);
-    if (attrs.durationSeconds !== undefined && (!Number.isFinite(remoteDuration) || remoteDuration <= 0 || remoteDuration > 7 * 24 * 3600)) throw new Error("Media durationSeconds must be from 0 to 604800 seconds.");
-    const durationAttrs = Number.isFinite(remoteDuration) && remoteDuration > 0 ? ` data-ep-duration="${remoteDuration}" data-ep-duration-label="${formatMediaDuration(remoteDuration)}"` : "";
-    const element = `<${type} data-ep-essential${playerAttrs} controls preload="${attrs.preload || "none"}"${skinAttr}${waveformAttr}${chaptersAttr}${durationAttrs}${poster}${loop} aria-label="${escapeHtml(title)}"><source data-ep-essential src="${escapeHtml(attrs.src)}"${sourceType}>${trackList.join("")}</${type}>`;
-    const figureAttrs = { ...attrs, class: [attrs.class, "ep-media-figure", `ep-media-skin--${safeCssToken(skin)}`].filter(Boolean).join(" ") };
-    return `<figure ${attributesHtml(figureAttrs, name)}>${element}${description}</figure>`;
+  if (name === "media" || name === "video") {
+    const mediaAttrs = name === "video" ? { mediaType: "video", ...attrs } : attrs;
+    if (typeof mediaAttrs.src !== "string" || !mediaAttrs.src) throw new Error(`The ${name} block requires a src URL.`);
+    if (options.mediaConfig?.enabled === false) mediaAttrs.player = "native";
+    else if (options.mediaConfig?.interactive === false && !mediaAttrs.player) mediaAttrs.player = "native";
+    const element = renderMedia(mediaAttrs);
+    const description = mediaAttrs.description ? `<figcaption>${escapeHtml(mediaAttrs.description)}</figcaption>` : "";
+    const figureAttrs = { id: mediaAttrs.id, class: [mediaAttrs.class, "ep-media-figure", "ep-media-skin--" + (mediaAttrs.skin || options.mediaConfig?.defaultSkin || "editorial")].filter(Boolean).join(" ") };
+    if (!mediaAttrs.id) delete figureAttrs.id;
+    if (mediaAttrs.link) figureAttrs.link = mediaAttrs.link;
+    return `<figure ${attributesHtml(figureAttrs, "media")}>${element}${description}</figure>`;
+  }
+  if (name === "docviewer") {
+    return renderDocViewer(attrs, {
+      language: options.language,
+      height: options.docViewerConfig?.height,
+      download: options.docViewerConfig?.download,
+      interactive: options.docViewerConfig?.interactive,
+      defer: options.docViewerConfig?.defer,
+      caption: slots.body?.trim() || ""
+    });
+  }
+  if (name === "imageviewer") {
+    return renderImageViewer(attrs, {
+      language: options.language,
+      interactive: options.imageViewerConfig?.interactive,
+      caption: slots.body?.trim() || ""
+    });
+  }
+  if (name === "sponsor") {
+    return renderSponsor(attrs, {
+      language: options.language,
+      channels: options.sponsorConfig?.channels,
+      title: options.sponsorConfig?.title,
+      description: options.sponsorConfig?.description,
+      triggerLabel: options.sponsorConfig?.triggerLabel,
+      interactive: options.sponsorConfig?.interactive,
+      collapsed: options.sponsorConfig?.collapsed
+    });
   }
   if (name === "object3d") {
     const object = { ...attrs };
@@ -567,23 +597,30 @@ function renderBuiltinBlock(name, context, options) {
     const height = Number(object.height) || 300;
     const captionHtml = object.caption ? `<figcaption class="ep-object3d__caption">${escapeHtml(object.caption)}</figcaption>` : "";
     const shapeAttr = object.shape ? "" : ` data-ep-shape="${escapeHtml(shape)}"`;
-    const explodeControl = object.explode === true
-      ? `<div class="ep-spatial-explode" data-ep-3d-explode role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0" aria-label="${escapeHtml(ui.explode)}"><span class="ep-spatial-explode__label">${escapeHtml(ui.explode)}</span><span class="ep-spatial-explode__track"><span class="ep-spatial-explode__fill"></span><span class="ep-spatial-explode__thumb"></span></span></div>`
-      : "";
-    const viewsControl = Array.isArray(object.views) && object.views.length
-      ? `<div class="ep-spatial-views" role="group" aria-label="${escapeHtml(ui.views)}">${object.views.slice(0, 8).map((v, i) => `<button type="button" class="ep-spatial-btn" data-ep-3d-view="${i}" aria-pressed="${i === 0}">${escapeHtml(String(v?.label || `View ${i + 1}`))}</button>`).join("")}</div>`
-      : "";
-    const hudHtml = object.hud === true || object.explode === true || (Array.isArray(object.views) && object.views.length)
-      ? `<div class="ep-object3d__hud" data-ep-3d-hud role="radiogroup" aria-label="${escapeHtml(label)}"></div><div class="ep-object3d__controls">${viewsControl}${explodeControl}${object.hud === true ? `<div class="ep-spatial-actions"><button type="button" class="ep-spatial-btn" data-ep-3d-wire aria-pressed="${object.wireframe === true}">${escapeHtml(ui.wire)}</button><button type="button" class="ep-spatial-btn" data-ep-3d-toggle aria-pressed="false">${escapeHtml(ui.pause)}</button><button type="button" class="ep-spatial-btn" data-ep-3d-reset>${escapeHtml(ui.reset)}</button></div>` : ""}</div>`
-      : "";
-    const hotspotsHtml = Array.isArray(object.hotspots) && object.hotspots.length
-      ? `<div class="ep-object3d__hotspots" data-ep-3d-hotspots-layer aria-label="${escapeHtml(label)}"></div>`
-      : "";
+    for (const [key, min, max] of [["fov",10,140],["distance",1,50],["zoom",.3,6]]) {
+      if (object[key]!=null && (!Number.isFinite(object[key]) || object[key]<min || object[key]>max))
+        throw new Error("Invalid object3d camera "+key);
+    }
+    for(const key of ["views","hotspots"]) {
+      const items=object[key]??[];
+      if(!Array.isArray(items) || items.length>128) throw new Error("Invalid object3d "+key);
+      for(const item of items) {
+        const validPoint=(v,n)=>Array.isArray(v) && v.length===n && v.every(Number.isFinite);
+        if(!item || typeof item!=="object" || Array.isArray(item) ||
+          (key==="hotspots" && !validPoint(item.pos,3) && !item.part) ||
+          (item.pan!=null && !validPoint(item.pan,2)) ||
+          ["label","detail","part"].some(k=>item[k]!=null && typeof item[k]!=="string") ||
+          ["rx","ry","duration","explode","zoom"].some(k=>item[k]!=null && !Number.isFinite(item[k])) ||
+          (item.explode!=null && (item.explode<0 || item.explode>1)) || (item.zoom!=null && item.zoom<=0))
+          throw new Error("Invalid object3d "+key+" entry");
+      }
+    }
+    if(object.src && !/\.(?:glb|obj)(?:[?#]|$)/i.test(object.src)) throw new Error("Expected a GLB or OBJ model");
     const illustration = object.renderer === "layers" && object.poster;
     const surface = illustration
       ? `<div class="ep-planes" aria-hidden="true"><img src="${escapeHtml(object.poster)}" alt="" draggable="false">${object.foreground ? `<img src="${escapeHtml(object.foreground)}" alt="" draggable="false">` : ""}</div>`
-      : `<canvas class="ep-object3d__canvas" aria-hidden="true"></canvas><div class="ep-object3d__fallback"><span>${escapeHtml(label)}</span></div>${hotspotsHtml}`;
-    return `<figure ${attributesHtml(object, name)} data-ep-object3d="true"${shapeAttr}><div class="ep-object3d__viewport" tabindex="0" role="img" aria-label="${escapeHtml(label)}" style="--ep-object3d-height:${height}px">${surface}${illustration ? "" : hudHtml}</div>${captionHtml}</figure>`;
+      : `<canvas class="ep-object3d__canvas" aria-hidden="true"></canvas><div class="ep-object3d__fallback" aria-hidden="true">${object.poster?`<img src="${escapeHtml(object.poster)}" alt="" draggable="false" loading="lazy">`:`<span>${escapeHtml(label)}</span>`}</div>`;
+    return `<figure ${attributesHtml(object, name)} data-ep-object3d="true"${shapeAttr}><div class="ep-object3d__viewport" role="img" aria-label="${escapeHtml(label)}" style="--ep-object3d-height:${height}px">${surface}</div>${captionHtml}</figure>`;
   }
   if (name === "flipcard") {
     const frontHtml = slots.front || slots.body || "";
@@ -591,7 +628,7 @@ function renderBuiltinBlock(name, context, options) {
     const eyebrow = typeof attrs.eyebrow === "string" ? `<p class="ep-block__eyebrow">${escapeHtml(attrs.eyebrow)}</p>` : "";
     const frontTitle = typeof attrs.title === "string" ? `<h3>${escapeHtml(attrs.title)}</h3>` : "";
     const backTitle = typeof attrs.backTitle === "string" ? `<h3>${escapeHtml(attrs.backTitle)}</h3>` : frontTitle;
-    return `<article ${attributesHtml(attrs, name)} data-ep-flipcard="true" data-ep-flipped="false"><div class="ep-flipcard__inner"><div class="ep-flipcard__face ep-flipcard__face--front">${eyebrow}${frontTitle}<div class="ep-flipcard__content">${frontHtml}</div><div class="ep-flipcard__actions"><button type="button" class="ep-spatial-btn" data-ep-flip-toggle aria-pressed="false">${escapeHtml(ui.flip)}</button></div></div><div class="ep-flipcard__face ep-flipcard__face--back">${backTitle}<div class="ep-flipcard__content">${backHtml}</div><div class="ep-flipcard__actions"><button type="button" class="ep-spatial-btn" data-ep-flip-toggle aria-pressed="false">${escapeHtml(ui.flipBack)}</button></div></div></div></article>`;
+    return `<article ${attributesHtml(attrs, name)} data-ep-flipcard="true" data-ep-flipped="false"><div class="ep-flipcard__inner" role="group" aria-label="${escapeHtml(attrs.label || attrs.title || ui.flip)}"><div class="ep-flipcard__face ep-flipcard__face--front">${eyebrow}${frontTitle}<div class="ep-flipcard__content">${frontHtml}</div></div><div class="ep-flipcard__face ep-flipcard__face--back">${backTitle}<div class="ep-flipcard__content">${backHtml}</div></div></div></article>`;
   }
   if (name === "carousel3d") {
     if (!panels.length) throw new Error('EdgePress "carousel3d" needs one or more nested "entry" blocks.');
@@ -603,13 +640,13 @@ function renderBuiltinBlock(name, context, options) {
       const pTitle = panel.title || panel.label ? `<h3>${escapeHtml(panel.title || panel.label)}</h3>` : "";
       return `<article class="ep-carousel3d__slide" data-ep-active="${idx === 0}">${pTitle}${panel.content}</article>`;
     }).join("");
-    const dots = panels.map((panel, idx) => `<button type="button" class="ep-spatial-btn" data-ep-carousel-dot aria-current="${idx === 0}">${escapeHtml(panel.label || panel.title || String(idx + 1))}</button>`).join("");
+
     const label = attrs.label || attrs.title || ui.fallback;
-    return `<section ${attributesHtml(attrs, name)} data-ep-carousel3d="true" aria-roledescription="carousel" aria-label="${escapeHtml(label)}">${header}<div class="ep-carousel3d__viewport" tabindex="0" style="--ep-carousel3d-height:${height}px"><div class="ep-carousel3d__ring">${slides}</div></div><div class="ep-carousel3d__nav"><button type="button" class="ep-spatial-btn" data-ep-carousel-prev aria-label="${escapeHtml(ui.prev)}">${escapeHtml(ui.prev)}</button>${dots}<button type="button" class="ep-spatial-btn" data-ep-carousel-next aria-label="${escapeHtml(ui.next)}">${escapeHtml(ui.next)}</button></div></section>`;
+    return `<section ${attributesHtml(attrs, name)} data-ep-carousel3d="true" aria-roledescription="carousel" aria-label="${escapeHtml(label)}">${header}<div class="ep-carousel3d__viewport" role="group" aria-label="${escapeHtml(label)}" style="--ep-carousel3d-height:${height}px"><div class="ep-carousel3d__ring">${slides}</div></div></section>`;
   }
   if (name === "cube3d") {
     if (!panels.length) throw new Error('EdgePress "cube3d" needs one or more nested "panel" or "entry" blocks.');
-    const limited = panels.slice(0, 6);
+    const limited = panels;
     const size = Number(attrs.size) || 260;
     const eyebrow = typeof attrs.eyebrow === "string" ? `<p class="ep-block__eyebrow">${escapeHtml(attrs.eyebrow)}</p>` : "";
     const titleHtml = typeof attrs.title === "string" ? `<h2>${escapeHtml(attrs.title)}</h2>` : "";
@@ -618,9 +655,9 @@ function renderBuiltinBlock(name, context, options) {
       const pTitle = panel.title || panel.label ? `<h3>${escapeHtml(panel.title || panel.label)}</h3>` : "";
       return `<div class="ep-cube3d__face" data-face="${idx}">${pTitle}${panel.content}</div>`;
     }).join("");
-    const buttons = limited.map((panel, idx) => `<button type="button" class="ep-spatial-btn" data-ep-cube-face="${idx}" aria-current="${idx === 0}">${escapeHtml(panel.label || panel.title || `${ui.face} ${idx + 1}`)}</button>`).join("");
+
     const label = attrs.label || attrs.title || ui.fallback;
-    return `<section ${attributesHtml(attrs, name)} data-ep-cube3d="true" aria-label="${escapeHtml(label)}">${header}<div class="ep-cube3d__stage" tabindex="0" style="--ep-cube-size:${size}px"><div class="ep-cube3d__box">${faces}</div></div><div class="ep-cube3d__controls">${buttons}</div></section>`;
+    return `<section ${attributesHtml(attrs, name)} data-ep-cube3d="true" aria-label="${escapeHtml(label)}">${header}<div class="ep-cube3d__stage" role="group" aria-label="${escapeHtml(label)}" style="--ep-cube-size:${size}px"><div class="ep-cube3d__box">${faces}</div></div></section>`;
   }
 
   return defaultFrame(name, attrs, slots);
@@ -634,6 +671,13 @@ function renderComponent(node, config, options, name, definition = {}) {
   }
   const context = blockContext(node, config, attrs, options, name);
   if (name === "entry") removeDuplicateEntryActions(context, attrs.href);
+  if (attrs.view && (name === "section" || name === "collection")) {
+    if (typeof options.renderView !== "function") throw new Error("Missing component view: " + attrs.view);
+    if (name === "collection" && attrs.from === "posts" && !attrs.lang && !attrs.tag && !attrs.category && !attrs.offset && attrs.limit == null) {
+      options.noteCompletePostIndex?.(node);
+    }
+    return rawHtml(options.renderView(context));
+  }
   if (options.blockRenderers && Object.hasOwn(options.blockRenderers, name)) {
     const registered = options.blockRenderers[name];
     const render = typeof registered === "function" ? registered : registered?.render;
@@ -707,6 +751,41 @@ function assertDistinctTagNames(names) {
   }
 }
 
+function anchor(ids, base) {
+  let count = ids.get(base) || 0;
+  if (!count) { ids.set(base, 1); return base; }
+  let name;
+  do { name = base + "-" + ++count; } while (ids.has(name));
+  ids.set(base, count);
+  ids.set(name, 1);
+  return name;
+}
+
+const readingLabels = {
+  en: ["Completed", "Incomplete", "Footnotes", "Back to reference"],
+  "zh-CN": ["已完成", "待完成", "脚注", "返回引用"],
+  "zh-TW": ["已完成", "待完成", "註腳", "回到引用"],
+  ja: ["完了", "未完了", "脚注", "参照に戻る"]
+};
+
+function collectNotes(ast, ids, language) {
+  const defs = new Map(), refs = new Map(), order = [];
+  function walk(nodes) {
+    for (const node of nodes) {
+      if (node.type === "footnoteDef") {
+        const key = node.attributes.id.toLowerCase();
+        if (defs.has(key)) throw new Error("Duplicate footnote definition: " + key);
+        defs.set(key, { id:anchor(ids, "fn-" + key), body:[] });
+      } else if (node.type === "tag" && node.attributes.id) {
+        ids.set(node.attributes.id, 1);
+      }
+      walk(node.children);
+    }
+  }
+  walk(ast);
+  return {order, defs, refs, labels:readingLabels[localeFamily(language)] || readingLabels.en};
+}
+
 function buildConfig(options, toc, headingIds, footnotes, internalLinks) {
   options.componentIndex ||= 0;
   options.entryTagStack ||= [];
@@ -730,7 +809,7 @@ function buildConfig(options, toc, headingIds, footnotes, internalLinks) {
     },
     list: {
       transform(node, config) {
-        const attrs = node.attributes.ordered && node.attributes.start > 1 ? { start: String(node.attributes.start) } : {};
+        const attrs = node.attributes.ordered && node.attributes.start !== undefined ? { start: String(node.attributes.start) } : {};
         return makeTag(node.attributes.ordered ? "ol" : "ul", attrs, node.transformChildren(config));
       }
     },
@@ -740,7 +819,7 @@ function buildConfig(options, toc, headingIds, footnotes, internalLinks) {
           const box = makeTag("input", {
             type: "checkbox",
             disabled: "",
-            "aria-label": node.attributes.checked ? "Completed" : "Incomplete",
+            "aria-label": footnotes.labels[node.attributes.checked ? 0 : 1],
             ...(node.attributes.checked ? { checked: "" } : {})
           });
           return makeTag("li", { class: "ep-task-item" }, [box, " ", ...node.transformChildren(config)]);
@@ -750,18 +829,24 @@ function buildConfig(options, toc, headingIds, footnotes, internalLinks) {
     },
     footnoteRef: {
       transform(node) {
-        const id = safeCssToken(node.attributes.id) || "1";
-        if (!footnotes.order.includes(id)) footnotes.order.push(id);
-        const index = footnotes.order.indexOf(id) + 1;
-        return makeTag("sup", { class: "ep-footnote-ref", id: `fnref-${id}` }, [
-          makeTag("a", { href: `#fn-${id}`, "aria-describedby": `fn-${id}` }, [`[${index}]`])
+        const key = node.attributes.id.toLowerCase();
+        const note = footnotes.defs.get(key);
+        if (!note) return "[^" + node.attributes.id + "]";
+        if (!footnotes.refs.has(key)) {
+          footnotes.order.push(key);
+          footnotes.refs.set(key, {number:footnotes.order.length, ids:[]});
+        }
+        const ref = footnotes.refs.get(key);
+        const id = anchor(headingIds, "fnref-" + key);
+        ref.ids.push(id);
+        return makeTag("sup", { class:"ep-footnote-ref", id }, [
+          makeTag("a", { href:"#"+note.id, role:"doc-noteref", "aria-describedby":note.id }, ["[" + ref.number + "]"])
         ]);
       }
     },
     footnoteDef: {
       transform(node, config) {
-        const id = safeCssToken(node.attributes.id) || "1";
-        footnotes.defs.set(id, node.transformChildren(config));
+        footnotes.defs.get(node.attributes.id.toLowerCase()).body = node.transformChildren(config);
         return "";
       }
     },
@@ -791,14 +876,11 @@ function buildConfig(options, toc, headingIds, footnotes, internalLinks) {
       transform(node, config) {
         const level = Number(node.attributes.level) || 1;
         const rawTitle = flattenText(node.children).trim();
-        const explicitId = rawTitle.match(/\s+\{#([A-Za-z][A-Za-z0-9_.:-]*)\}$/);
+        const explicitId = node.children.at(-1)?.type === "text" && rawTitle.match(/\s+\{#([A-Za-z][A-Za-z0-9_.:-]*)\}$/);
         const title = explicitId ? rawTitle.slice(0, explicitId.index).trim() : rawTitle;
         if (explicitId) removeTrailingHeadingId(node, explicitId[0]);
-        const base = explicitId?.[1] || slugifyHeading(title);
-        const count = headingIds.get(base) || 0;
-        headingIds.set(base, count + 1);
-        const id = count ? `${base}-${count + 1}` : base;
-        if (level === 2 || level === 3) toc.push({ level, id, text: title });
+        const id = anchor(headingIds, explicitId?.[1] || slugifyHeading(title));
+        if (level >= 2 && level <= 6) toc.push({ level, id, text: title });
         return makeTag(`h${level}`, { id }, node.transformChildren(config));
       }
     },
@@ -818,11 +900,15 @@ function buildConfig(options, toc, headingIds, footnotes, internalLinks) {
           : null;
         if (highlighted && typeof highlighted.then === "function") throw new Error("Markdown highlighters must be synchronous.");
         const code = highlighted == null ? content : rawHtml(highlighted);
+        const codeEnabled = options.codeConfig?.enabled !== false;
+        if (!codeEnabled) {
+          return makeTag("pre", {}, [makeTag("code", { class: `language-${language}`, "data-lang": language }, [code])]);
+        }
         const icon = (name) => makeTag("span", {
           class: `ep-icon ti ti-${name}`, "data-ep-icon": name, "aria-hidden": "true"
         });
         const label = copyLabels[localeFamily(options.language)];
-        const copy = options.copyCode === false ? [] : [
+        const copy = (options.copyCode === false || options.codeConfig?.copy === false) ? [] : [
           makeTag("button", { type: "button", class: "ep-code-copy", "data-copy-code": "", hidden: "" }, [
             icon("copy"), makeTag("span", { class: "ep-code-copy-label" }, [label])
           ])
@@ -839,7 +925,7 @@ function buildConfig(options, toc, headingIds, footnotes, internalLinks) {
       transform(node, config) {
         const attrs = node.transformAttributes(config);
         const candidate = String(attrs.href || "").trim();
-        if (!candidate || candidate === "#" || !isSafeUrl(candidate)) return node.transformChildren(config);
+        if (!candidate || candidate === "#" || !markdownUrl(candidate)) return node.transformChildren(config);
         const href = candidate;
         const external = /^https?:\/\//i.test(href);
         if (!external && href.startsWith("/") && !href.startsWith("//")) internalLinks.add(href.split(/[?#]/, 1)[0]);
@@ -850,7 +936,7 @@ function buildConfig(options, toc, headingIds, footnotes, internalLinks) {
       transform(node, config) {
         const attrs = node.transformAttributes(config);
         const candidate = String(attrs.src || "").trim();
-        if (!candidate || candidate === "#" || !isSafeUrl(candidate, true)) return [attrs.alt || ""];
+        if (!candidate || candidate === "#" || !markdownUrl(candidate, true)) return [attrs.alt || ""];
         const src = candidate;
         return makeTag("img", { ...attrs, src, loading: "lazy", decoding: "async" });
       }
@@ -872,6 +958,10 @@ function buildConfig(options, toc, headingIds, footnotes, internalLinks) {
   tags.accordion = customTagSchema("accordion", { attributes: interactionAttributes }, options);
   tags.details = customTagSchema("details", { attributes: detailsAttributes }, options);
   tags.media = customTagSchema("media", { selfClosing: true, attributes: mediaAttributes }, options);
+  tags.video = customTagSchema("video", { selfClosing: true, attributes: mediaAttributes }, options);
+  tags.docviewer = customTagSchema("docviewer", { attributes: docViewerAttributes }, options);
+  tags.imageviewer = customTagSchema("imageviewer", { attributes: imageViewerAttributes }, options);
+  tags.sponsor = customTagSchema("sponsor", { attributes: sponsorAttributes }, options);
   tags.scene = customTagSchema("scene", { attributes: sceneAttributes }, options);
   tags.layer3d = customTagSchema("layer3d", { attributes: layer3dAttributes }, options);
   tags.object3d = customTagSchema("object3d", { selfClosing: true, attributes: object3dAttributes }, options);
@@ -935,7 +1025,7 @@ export function renderMarkdown(markdown, options = {}) {
   const topLevel = new Set(ast);
   let hasCompletePostIndex = false;
   const headingIds = options.headingIds instanceof Map ? options.headingIds : new Map();
-  const footnotes = { order: [], defs: new Map() };
+  const footnotes = collectNotes(ast, headingIds, options.language);
   const internalLinks = new Set();
   const config = buildConfig({ ...options, noteCompletePostIndex(node) {
     if (topLevel.has(node)) hasCompletePostIndex = true;
@@ -955,15 +1045,17 @@ export function renderMarkdown(markdown, options = {}) {
     }
   }
   if (footnotes.defs.size) {
-    const orderedIds = [...new Set([...footnotes.order, ...footnotes.defs.keys()])].filter((id) => footnotes.defs.has(id));
-    if (orderedIds.length) {
-      const items = orderedIds.map((id) => makeTag("li", { id: `fn-${id}` }, [
-        ...footnotes.defs.get(id),
-        " ",
-        makeTag("a", { class: "ep-footnote-back", href: `#fnref-${id}`, "aria-label": "Back to content" }, ["↩"])
-      ]));
-      body.push(makeTag("section", { class: "ep-footnotes", role: "doc-endnotes" }, [makeTag("ol", {}, items)]));
-    }
+    const ids = new Set([...footnotes.order, ...footnotes.defs.keys()]);
+    const items = Array.from(ids, key => {
+      const {id, body:content} = footnotes.defs.get(key);
+      const refs = footnotes.refs.get(key);
+      const links = refs?.ids.map((name,i) => makeTag("a", {
+        class:"ep-footnote-back", href:"#"+name, role:"doc-backlink",
+        "aria-label":footnotes.labels[3] + " " + refs.number + (refs.ids.length > 1 ? "." + (i+1) : "")
+      }, ["↩"+(refs.ids.length > 1 ? i+1 : "")])) || [];
+      return makeTag("li", {id}, [...content, ...links.flatMap(link => [" ",link])]);
+    });
+    body.push(makeTag("section", {class:"ep-footnotes",role:"doc-endnotes","aria-label":footnotes.labels[2]}, [makeTag("ol",{},items)]));
   }
   return { html: renderHtmlTree(body), toc, slots, hasCompletePostIndex, links: [...internalLinks] };
 }

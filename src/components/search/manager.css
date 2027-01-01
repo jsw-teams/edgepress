@@ -1,7 +1,6 @@
 /* Search uses the theme's semantic colors, not a second palette. */
-html.ep-search-open { overflow: hidden; }
 .ep-search-dialog:not([open]), .ep-search-results[hidden], .ep-search-retry[hidden] { display: none; }
-.ep-search-dialog {
+dialog.ep-dialog.ep-search-dialog {
   --search-text: var(--ep-color-text, CanvasText);
   --search-muted: var(--ep-color-muted, #555);
   --search-surface: var(--ep-color-surface, Canvas);
@@ -11,9 +10,9 @@ html.ep-search-open { overflow: hidden; }
   position: fixed;
   inset: clamp(2rem, 12vh, 8rem) 0 auto;
   box-sizing: border-box;
-  inline-size: min(42rem, calc(100% - 2rem));
+  inline-size: min(var(--ep-search-width, 44rem), calc(100% - 2rem));
   max-inline-size: none;
-  max-block-size: calc(87dvh - 2rem);
+  max-block-size: min(calc(var(--viewport, 100dvh) * .85 - 2rem), var(--ep-search-height, 44rem));
   padding: 0;
   margin: 0 auto;
   display: grid;
@@ -59,7 +58,7 @@ html.ep-search-open { overflow: hidden; }
   border-block-end: 1px solid var(--search-border);
   border-radius: 0;
 }
-.ep-search-form:focus-within { border-block-end-color: var(--search-focus); outline: 0; }
+.ep-search-form:focus-within { border-block-end: 2px solid var(--search-focus); }
 .ep-search-icon { display: inline-grid; place-items: center; flex: none; inline-size: 1.25rem; font-size: 1.15rem; }
 .ep-search-symbol { display: grid; flex: none; place-items: center; color: var(--search-muted); }
 .ep-search-form input { flex: 1; box-sizing: border-box; width: 100%; min-inline-size: 0; min-block-size: 46px; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; font-size: max(1rem, 16px); }
@@ -113,11 +112,12 @@ html.ep-search-open { overflow: hidden; }
   .ep-search-trigger-label, .ep-search-trigger-key { display: none; }
 }
 @media (max-width: 600px) {
-  .ep-search-dialog {
-    inset: 0;
+  dialog.ep-dialog.ep-search-dialog {
+    inset: var(--viewport-top, 0px) 0 auto;
+    block-size: var(--viewport, 100dvh);
     inline-size: 100%;
-    min-block-size: 100%;
-    max-block-size: 100%;
+    min-block-size: 0;
+    max-block-size: var(--viewport, 100dvh);
     grid-template-rows: auto auto auto minmax(0, 1fr);
     border: 0;
     border-radius: 0;
@@ -136,21 +136,8 @@ html.ep-search-open { overflow: hidden; }
   .ep-search-trigger, .ep-search-close { border-color: ButtonText; }
 }
 
-.ep-search-trigger-mobile { display: none; }
-@media (max-width: 900px) {
-  .ep-search-trigger-mobile { display: inline-flex; grid-area: search; }
-  .ep-search-trigger-desktop { display: none; }
-  .ep-header-inner:has(> .ep-search-trigger-mobile) {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas: "brand search toggle" "menu menu menu";
-  }
-  .ep-search-trigger-mobile .ep-search-trigger-label, .ep-search-trigger-mobile .ep-search-trigger-key { display: none; }
-}
-
-.ep-search-dialog[open] { max-height:min(76dvh,44rem); border-radius:0; }
-.ep-search-dialog .ep-search-result { padding-block:.85rem; border-bottom:1px solid var(--search-border); }
-.ep-search-dialog .ep-search-result[aria-selected=true] { box-shadow:inset 4px 0 var(--search-focus); }
-@media(max-width:620px) {
- .ep-search-dialog[open] { width:calc(100% - 1rem); max-width:none; margin:.5rem auto auto; max-height:calc(100dvh - 1rem); }
- .ep-search-dialog .ep-search-results { padding-inline:.65rem; }
+.ep-search-result-section { font-size: .86rem; color: var(--ep-color-brand); }
+@media (max-height: 28rem) {
+  dialog.ep-dialog.ep-search-dialog { inset-block-start: var(--viewport-top, 0px); max-block-size: var(--viewport, 100dvh); overflow: auto; }
+  .ep-search-footer { display: none; }
 }

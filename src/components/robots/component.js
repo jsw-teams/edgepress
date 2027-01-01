@@ -15,7 +15,7 @@ function normalizePaths(value, field, fallback = []) {
 }
 
 export function createRobotsComponent(config = {}) {
-  const source = config.components?.robots || {};
+  const source = config.components?.robots ?? {};
   const userAgent = String(source.userAgent || "*").trim();
   if (!SAFE_AGENT.test(userAgent)) throw new Error("components.robots.userAgent contains invalid characters");
   const allow = normalizePaths(source.allow, "allow", ["/"]);
@@ -23,7 +23,7 @@ export function createRobotsComponent(config = {}) {
 
   return {
     name: "robots",
-    enabled: source.enabled !== false,
+    enabled: source !== false && source.enabled !== false,
     render(siteBaseUrl, sitemapEnabled) {
       const lines = [`User-agent: ${userAgent}`, ...allow.map((path) => `Allow: ${path}`), ...disallow.map((path) => `Disallow: ${path}`)];
       if (sitemapEnabled && siteBaseUrl) lines.push(`Sitemap: ${siteBaseUrl}/sitemap.xml`);

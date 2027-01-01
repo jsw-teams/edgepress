@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { assertSafeUrl } from "../../html.js";
 import { consentMessages, componentMessages, localeFamily } from "../i18n.js";
 
 const OPTIONAL_CATEGORIES = new Set(["preferences", "analytics", "targetedAds", "saleShare"]);
@@ -110,14 +111,42 @@ export function createConsentComponent(config = {}) {
   const version = Number.isSafeInteger(Number(settings.version)) && Number(settings.version) > 0 ? Number(settings.version) : 1;
   const expiryDays = Number.isFinite(Number(settings.expiryDays)) ? Math.max(1, Math.min(730, Number(settings.expiryDays))) : 180;
   const siteId = String(config.site?.url || config.site?.title || "site");
-  const requested = source?.enabled === true;
+  const requested = source === true || source?.enabled === true;
+  for (const key of ["services", "disclosures"]) {
+    if (settings[key] !== undefined && !Array.isArray(settings[key])) throw new Error("consent." + key + " must be an array");
+  }
+  for (const key of ["showBanner", "requiredSettings", "rememberAppearance"]) {
+    if (settings[key] !== undefined && typeof settings[key] !== "boolean") throw new Error("consent." + key + " must be boolean");
+  }
+  if (settings.placement !== undefined && settings.placement !== "overlay") throw new Error("Consent uses an independent overlay. Remove the inline placement.");
+  if (settings.policyUrl !== undefined) {
+    const links = typeof settings.policyUrl === "string" ? [settings.policyUrl] : Object.values(settings.policyUrl || {});
+    if (!links.length) throw new Error("Consent policyUrl needs a link");
+    for (const link of links) {
+      if (typeof link !== "string" || !/^(?:\/(?!\/)|https:\/\/)/.test(link) || /[\s\\]/.test(link)) throw new Error("Invalid consent policyUrl");
+      assertSafeUrl("a", "href", link);
+    }
+  }
   const services = requested ? (Array.isArray(settings.services) ? settings.services : []).map((item, index) => normalizeService(item, index, fallbackLanguage)) : [];
   const disclosures = requested ? (Array.isArray(settings.disclosures) ? settings.disclosures : []).map((item, index) => normalizeDisclosure(item, index, fallbackLanguage)) : [];
+  for (const list of [services, disclosures]) {
+    const unique = new Set();
+    for (const item of list) {
+      if (unique.has(item.id)) throw new Error("Duplicate consent id " + item.id);
+      unique.add(item.id);
+    }
+  }
+  for (const service of services) {
+    const item = disclosures.find(entry => entry.id === service.id);
+    if (item && item.category !== service.category) throw new Error("Inconsistent consent category for " + service.id);
+  }
   const rememberAppearance = requested && settings.rememberAppearance === true;
+  if (rememberAppearance && disclosures.some(item => item.id === "canvas-appearance")) throw new Error("Reserved consent id canvas-appearance");
+  if (rememberAppearance && services.some(item => item.id === "canvas-appearance")) throw new Error("Reserved consent id canvas-appearance");
   if (rememberAppearance) disclosures.push({
     id: "canvas-appearance", category: "preferences", provider: siteId, storage: "localStorage",
-    title: { default: "Appearance", "zh-CN": "外观偏好", "zh-TW": "外觀偏好" },
-    purpose: { default: "Remember light or dark mode on your next visit.", "zh-CN": "下次访问时沿用你选择的亮色或深色外观。", "zh-TW": "下次造訪時沿用你選擇的亮色或深色外觀。" }
+    title: { default: "Theme and text size", "zh-CN": "外观与字号", "zh-TW": "外觀與字級", ja: "テーマと文字サイズ" },
+    purpose: { default: "Restore your theme and text size on your next visit.", "zh-CN": "下次访问时恢复你选择的外观和字号。", "zh-TW": "下次造訪時還原選擇的外觀與字級。", ja: "次回の訪問時にテーマと文字サイズを復元します。" }
   });
   const requiredSettings = requested && settings.requiredSettings === true;
   const purpose = { default: "This browser remembers your language and appearance settings.", "zh-CN": "此浏览器会记住你选择的语言和页面外观。", "zh-TW": "此瀏覽器會記住你選擇的語言和頁面外觀。" };
@@ -125,10 +154,17 @@ export function createConsentComponent(config = {}) {
     id: "site-settings", category: "essential", provider: siteId, storage: "localStorage",
     title: { default: "Site settings", "zh-CN": "网站设置", "zh-TW": "網站設定" }, purpose
   });
+  const prompt = settings.prompt ?? "visit";
+  if (!["visit", "appearance"].includes(prompt)) throw new Error("consent.prompt must be visit or appearance");
+  if (prompt === "appearance" && (!rememberAppearance || services.length ||
+      disclosures.some(item => item.category !== "essential" && item.id !== "canvas-appearance"))) {
+    throw new Error("Consent on appearance change is only available for optional appearance storage alone");
+  }
+  if (requiredSettings && rememberAppearance) throw new Error("Appearance storage cannot be both optional and essential");
   const configuredOptional = [...services, ...disclosures].some((entry) => OPTIONAL_CATEGORIES.has(entry.category));
   const enabled = requested;
   const policyHash = enabled
-    ? createHash("sha256").update(JSON.stringify({ services, disclosures, expiryDays, message: settings.message, banner: settings.banner, settingsNotice: settings.settingsNotice })).digest("hex").slice(0, 16)
+    ? createHash("sha256").update(JSON.stringify({ policyUrl:settings.policyUrl, services, disclosures, expiryDays, message: settings.message, banner: settings.banner, settingsNotice: settings.settingsNotice })).digest("hex").slice(0, 16)
     : "";
 
   return {
@@ -140,26 +176,35 @@ export function createConsentComponent(config = {}) {
       const messages = componentMessages(consentMessages, language);
       return {
         ...messages,
-        siteId, rememberAppearance,
+        siteId, rememberAppearance, requiredSettings, prompt,
+        policyUrl: localized(settings.policyUrl, language, fallbackLanguage),
+        policyLabel: localized({default:"Privacy policy","zh-CN":"隐私政策","zh-TW":"隱私政策",ja:"プライバシーポリシー"},language,fallbackLanguage),
+        gpcLabel: localized({default:"Global Privacy Control (GPC) honored","zh-CN":"已响应全球隐私控制信号（GPC）","zh-TW":"已套用全球隱私控制訊號（GPC）",ja:"Global Privacy Control（GPC）を適用中"},language,fallbackLanguage),
+        closeNotice: localized({default:"Close without allowing extras","zh-CN":"关闭并保持可选功能关闭","zh-TW":"關閉並維持選用功能停用",ja:"許可せずに閉じる"},language,fallbackLanguage),
+        retention: localized({default:"We remember your choice for {days} days. Change it in the footer at any time.","zh-CN":"选择保留 {days} 天。可随时在页脚更改或撤回。","zh-TW":"選擇會保留 {days} 天。隨時可在頁尾變更或撤回。",ja:"選択を {days} 日間保存します。いつでもページ下部から変更できます。"},language,fallbackLanguage).replace("{days}",String(expiryDays)),
+        localTitle: localized({ default: "Privacy and local data", "zh-CN": "隐私与本地数据", "zh-TW": "隱私與本機資料", ja: "プライバシーと端末のデータ" }, language, fallbackLanguage),
+        reset: localized({ default: "Reset site settings", "zh-CN": "重置本站设置", "zh-TW": "重設本站設定", ja: "サイト設定をリセット" }, language, fallbackLanguage),
+        resetConfirm: localized({ default: "Confirm reset", "zh-CN": "确认重置", "zh-TW": "確認重設", ja: "リセットを確認" }, language, fallbackLanguage),
+        resetDone: localized({ default: "Site settings reset.", "zh-CN": "本站设置已重置。", "zh-TW": "已重設本站設定。", ja: "サイト設定をリセットしました。" }, language, fallbackLanguage),
+        appearanceLabel: localized({default: "Remember on this device", "zh-CN": "在此设备记住外观和字号", "zh-TW": "在此裝置記住外觀與字級", ja: "この端末に設定を保存"}, language, fallbackLanguage),
+        expiresLabel: localized({default: "Review by", "zh-CN": "有效期至", "zh-TW": "有效期至", ja: "有効期限"}, language, fallbackLanguage),
         showOptOut: [...services, ...disclosures].some(item => ["saleShare","targetedAds"].includes(item.category)),
         optOutLabel: localized({default:"Do Not Sell or Share My Personal Information", "zh-CN":"退出出售或共享我的个人信息", "zh-TW":"退出出售或分享我的個人資料"}, language, fallbackLanguage),
         optOutSaved: localized({default:"Sale and sharing disabled for this browser", "zh-CN":"已阻止本站的出售与共享服务", "zh-TW":"已為此瀏覽器關閉出售與分享"}, language, fallbackLanguage),
-        noticeOnly: requiredSettings && !configuredOptional,
-        ...(requiredSettings && !configuredOptional ? {
-          title: localized({default:"Cookies & site settings", "zh-CN":"Cookie 与网站设置", "zh-TW":"Cookie 與網站設定"}, language, fallbackLanguage),
-          done: localized({default:"Got it", "zh-CN":"知道了", "zh-TW":"知道了"}, language, fallbackLanguage),
-          details: localized({default:"Details", "zh-CN":"查看详情", "zh-TW":"查看詳情"}, language, fallbackLanguage),
+        noticeOnly: !configuredOptional,
+        ...(!configuredOptional ? {
+          title: localized({default:"Site settings", "zh-CN":"网站设置", "zh-TW":"網站設定", ja:"サイト設定"}, language, fallbackLanguage),
+          done: localized({default:"Got it", "zh-CN":"知道了", "zh-TW":"知道了", ja:"確認"}, language, fallbackLanguage),
+          details: localized({default:"Details", "zh-CN":"查看详情", "zh-TW":"查看詳情", ja:"詳細"}, language, fallbackLanguage),
           essentialInfo: localized({default:"Used to keep your settings across visits.", "zh-CN":"用于在下次访问时恢复网站设置。", "zh-TW":"用於在下次造訪時恢復網站設定。"}, language, fallbackLanguage)
         } : {}),
-        manage: requiredSettings || rememberAppearance ? localized({
-          default: "Cookies & privacy", "zh-CN": "Cookie 与隐私", "zh-TW": "Cookie 與隱私"
-        }, language, fallbackLanguage) : messages.manage,
+        manage: localized({default:"Your Privacy Choices","zh-CN":"隐私选择","zh-TW":"隱私選擇",ja:"プライバシー設定"}, language, fallbackLanguage),
         version,
         policyHash,
         expiryDays,
         showBanner: settings.showBanner !== false && (configuredOptional || requiredSettings),
-        intro: localized(settings.message, language, fallbackLanguage) || messages.intro,
-        banner: localized(settings.banner, language, fallbackLanguage) || (requiredSettings && !configuredOptional ? localized(settings.settingsNotice || purpose, language, fallbackLanguage) : rememberAppearance && !services.length && disclosures.length === 1
+        intro: localized(settings.message, language, fallbackLanguage) || (!configuredOptional ? localized(settings.settingsNotice || purpose, language, fallbackLanguage) : messages.intro),
+        banner: localized(settings.banner, language, fallbackLanguage) || (requiredSettings && !configuredOptional ? localized(settings.settingsNotice || purpose, language, fallbackLanguage) : rememberAppearance && !services.length && !disclosures.some(item => item.category !== "essential" && item.id !== "canvas-appearance")
           ? localized({ default: "Allow this site to remember your appearance preference in this browser?", "zh-CN": "允许本站在这个浏览器中记住你的外观偏好吗？", "zh-TW": "允許本站在這個瀏覽器中記住你的外觀偏好嗎？" }, language, fallbackLanguage)
           : messages.banner),
         services: services.map((item) => localizeEntry(item, language, fallbackLanguage, messages)),
@@ -168,9 +213,6 @@ export function createConsentComponent(config = {}) {
           return { ...entry, purpose: entry.purpose.replaceAll("{days}", String(expiryDays)) };
         })
       };
-    },
-    noScriptMessage(language) {
-      return componentMessages(consentMessages, language).noScript;
     }
   };
 }

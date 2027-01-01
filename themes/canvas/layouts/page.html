@@ -9,6 +9,7 @@
     <div class="ep-container">
       <div class="ep-article-layout{{#if page.hasSidebar}} ep-article-layout--with-sidebar{{/if}}">
         {{#if page.hasSidebar}}<aside class="ep-page-aside" aria-label="{{site.ui.contents}}">{{slot:sidebar}}</aside>{{/if}}
+        {{{page.tocHtml}}}
         <article class="ep-reading-column ep-prose">
           <header class="ep-page-header"><div><h1>{{page.heading}}</h1>{{#if page.authoredDescription}}<p>{{page.authoredDescription}}</p>{{/if}}</div></header>
           {{{page.html}}}{{slot:afterContent}}

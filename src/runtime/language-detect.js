@@ -45,13 +45,13 @@
     if (!link) return;
     const chosen = languageOf(link.hreflang);
     if (!available.has(chosen)) return;
-    try { localStorage.setItem("ep-language-choice", chosen); } catch {}
+    try { sessionStorage.setItem("ep-language-choice", chosen); } catch {}
   });
 
   const current = new URL(window.location.href);
   if (current.pathname !== "/" && current.pathname !== "/index.html") return;
   let manual = "";
-  try { manual = availableLanguage(localStorage.getItem("ep-language-choice")); } catch {}
+  try { manual = availableLanguage(sessionStorage.getItem("ep-language-choice")); } catch {}
   const detected = document.documentElement.dataset.epDetectLanguage !== "false" && [...(navigator.languages || []), navigator.language].map(availableLanguage).find(Boolean);
   const target = available.get(manual || detected);
   if (!target || target.pathname === current.pathname ||

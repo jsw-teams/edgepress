@@ -1,368 +1,11 @@
-/* ==========================================================================
-   EdgePress3D — Canvas 2D and CSS, Code-Extensible 3D Spatial Engine
-   - Pure Canvas 2D software 3D rasterizer (Blinn-Phong, Fresnel, Glass, Clay,
-     Toon, Hologram, Wireframe) + CSS 3D hardware-accelerated DOM motion.
-   - Open programmable API on `window.EdgePress3D`:
-     Scene, PerspectiveCamera, Geometry, Material, Light, Mesh,
-     SoftwareRenderer, OrbitControls, parseOBJ,
-     registerGeometry, registerMaterial, registerLighting, registerBehavior,
-     mount, use.
-   ========================================================================== */
+// Scene graph and the Canvas backend are also usable without a GPU context.
 (() => {
-  if (typeof window === "undefined" || typeof document === "undefined") return;
-
-  // ---- Config & Environment ----
-  function readConfig() {
-    const meta = document.querySelector('meta[name="ep-spatial-config"]');
-    if (!meta || !meta.content) return {};
-    try {
-      const bin = atob(meta.content);
-      const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-      return JSON.parse(new TextDecoder("utf-8").decode(bytes));
-    } catch {
-      return {};
-    }
-  }
-
-  const CONFIG = Object.assign({
-    perspective: 1200,
-    tiltMax: 10,
-    depthScale: 1,
-    ambient: true,
-    nav3d: true,
-    footer3d: true,
-    scroll3d: true,
-    glare: true,
-    particleCount: 32,
-    gridOpacity: 0.14,
-    labels: {}
-  }, readConfig());
-
-  const LABELS = Object.assign({
-    pauseMotion: "Pause",
-    resumeMotion: "Rotate",
-    resetView: "Reset",
-    wireframe: "Wire",
-    flipToBack: "Flip",
-    flipToFront: "Front",
-    materials: { metallic: "Metal", glass: "Glass", hologram: "Holo", clay: "Clay", toon: "Toon", "neon-wire": "Wire" }
-  }, CONFIG.labels || {});
-
-  const REDUCED_MOTION = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const runtime = window.EdgePress;
+  const CONFIG = runtime?.config("spatial") || {};
+  const REDUCED_MOTION = () => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const IS_LOW_MODE = () => document.documentElement.getAttribute("data-ep-data-saver") === "low";
-  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-  let activeDrags = 0;
-  const mountedCleanups = new WeakMap();
-  function registerMountedCleanup(element, cleanup) {
-    disposeMounted(element);
-    element.dataset.epSpatialMounted = "true";
-    mountedCleanups.set(element, cleanup);
-  }
-  function disposeMounted(element) {
-    const cleanup = mountedCleanups.get(element);
-    if (!cleanup) return;
-    mountedCleanups.delete(element);
-    try { cleanup(); } catch (error) { console.warn("EdgePress spatial cleanup failed", error); }
-    delete element.dataset.epSpatialMounted;
-    delete element.dataset.epHydrated;
-  }
-  if (typeof MutationObserver !== "undefined" && document.documentElement) {
-    new MutationObserver((records) => {
-      for (const record of records) for (const removed of record.removedNodes) {
-        if (removed.nodeType !== 1 || removed.isConnected) continue;
-        if (removed.matches?.("[data-ep-spatial-mounted]")) disposeMounted(removed);
-        for (const element of removed.querySelectorAll?.("[data-ep-spatial-mounted]") || []) disposeMounted(element);
-      }
-    }).observe(document.documentElement, { childList: true, subtree: true });
-  }
-  const horizon = document.querySelector(".ep-horizon");
-  if (horizon) {
-    const stage = horizon.parentElement;
-    const clear = () => {
-      horizon.style.removeProperty("--look-x");
-      horizon.style.removeProperty("--look-y");
-    };
-    trackPointer(stage, e=>{
-      const r=stage.getBoundingClientRect();
-      horizon.style.setProperty("--look-x", (e.clientX-r.left)/r.width-.5);
-      horizon.style.setProperty("--look-y", (e.clientY-r.top)/r.height-.5);
-    });
-    stage.addEventListener("pointerleave",clear);
-    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.addEventListener?.("change",clear);
-  }
-  function hydrateSurfaces(root) {
-    if (CONFIG.autoUpgradeTheme !== false) {
-      const surfaces = [".ep-main .ep-block--entry", ".ep-main .ep-post[role=listitem]", ".ep-main .ep-card"];
-      if (CONFIG.nav3d) surfaces.push(".ep-nav a", ".ep-header .ep-brand");
-      if (CONFIG.footer3d) surfaces.push(".ep-footer-inner");
-      root.querySelectorAll(surfaces.join(",")).forEach(el => {
-        if (el.hasAttribute("data-ep-tilt") || el.closest("[data-ep-scene], [data-ep-carousel3d], [data-ep-cube3d]")) return;
-        el.dataset.epTilt = "subtle";
-        el.classList.add("ep-depth-surface");
-      });
-    }
-    root.querySelectorAll("[data-ep-tilt]").forEach(hydrateTilt);
-  }
-
-  // One read/write per animation frame, regardless of device polling rate.
-  function trackPointer(el, paint) {
-    let pending = null, frame = 0;
-    el.addEventListener("pointermove", e => {
-      if (activeDrags || e.pointerType === "touch") return;
-      pending = e;
-      if (!frame) frame = requestAnimationFrame(() => {
-        frame = 0;
-        if (!activeDrags && pending && !REDUCED_MOTION() && !IS_LOW_MODE()) paint(pending);
-        pending = null;
-      });
-    }, { passive: true });
-    el.addEventListener("pointerleave", () => { pending = null; });
-  }
-
-  function hydrateTilt(el) {
-    if (el.dataset.epTiltHydrated) return;
-    el.dataset.epTiltHydrated = "1";
-    const mode = el.getAttribute("data-ep-tilt");
-    if (!mode || mode === "none" || REDUCED_MOTION()) return;
-    const distance = el.matches(".ep-footer-inner") ? 1.3 : mode === "strong" ? CONFIG.tiltMax * 1.35 : mode === "subtle" ? CONFIG.tiltMax * 0.55 : CONFIG.tiltMax;
-
-    trackPointer(el, (e) => {
-      if (e.pointerType === "touch" || REDUCED_MOTION() || IS_LOW_MODE()) return;
-      const r = el.getBoundingClientRect();
-      const px = (e.clientX - r.left) / Math.max(1, r.width);
-      const py = (e.clientY - r.top) / Math.max(1, r.height);
-      const rx = (py - .5) * distance * .6;
-      const ry = (px - 0.5) * distance * .7;
-      el.classList.add("is-tilting");
-      el.style.setProperty("--ep-float-y", `${rx.toFixed(2)}px`);
-      el.style.setProperty("--ep-float-x", `${ry.toFixed(2)}px`);
-      if (CONFIG.glare) {
-        el.style.setProperty("--ep-glare-x", `${(px * 100).toFixed(1)}%`);
-        el.style.setProperty("--ep-glare-y", `${(py * 100).toFixed(1)}%`);
-        el.style.setProperty("--ep-glare-opacity", "1");
-      }
-    });
-
-    el.addEventListener("pointerleave", () => {
-      el.classList.remove("is-tilting");
-      el.style.setProperty("--ep-float-y", "0px");
-      el.style.setProperty("--ep-float-x", "0px");
-      el.style.setProperty("--ep-glare-opacity", "0");
-    });
-  }
-
-  // ---- Scroll progress, navigation and layer displacement ----
-  function initScrollDynamics() {
-    if (REDUCED_MOTION()) return;
-    if (!document.querySelector(".ep-scroll-depth-bar")) {
-      const bar = document.createElement("div");
-      bar.className = "ep-scroll-depth-bar";
-      bar.setAttribute("aria-hidden", "true");
-      document.body.prepend(bar);
-    }
-
-    const scrollEls = Array.from(document.querySelectorAll('[data-ep-scroll3d="true"]'));
-    const headerEl = document.querySelector(".ep-header");
-    let ticking = false;
-    let prevY = window.scrollY;
-
-    // Always reveal nav when user tabs into header or hovers near top edge
-    if (headerEl) {
-      headerEl.addEventListener("focusin", () => document.documentElement.classList.remove("ep-nav-hidden"));
-    }
-    window.addEventListener("pointermove", (e) => {
-      if (e.clientY <= 36 && document.documentElement.classList.contains("ep-nav-hidden")) document.documentElement.classList.remove("ep-nav-hidden");
-    }, { passive: true });
-
-    const update = () => {
-      ticking = false;
-      const y = window.scrollY;
-      const dy = y - prevY;
-      prevY = y;
-      const maxY = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      document.documentElement.style.setProperty("--ep-scroll-progress", clamp(y / maxY, 0, 1).toFixed(4));
-      document.documentElement.classList.toggle("ep-scrolled", y > 24);
-
-      const menuOpen = headerEl && (headerEl.dataset.menuOpen === "true" || headerEl.querySelector("details[open]"));
-      if (y <= 72 || menuOpen || headerEl?.matches(":focus-within") || REDUCED_MOTION() || IS_LOW_MODE()) {
-        document.documentElement.classList.remove("ep-nav-hidden");
-      } else if (dy > 8 && y > 110) {
-        document.documentElement.classList.add("ep-nav-hidden");
-      } else if (dy < -6) {
-        document.documentElement.classList.remove("ep-nav-hidden");
-      }
-
-      if (CONFIG.scroll3d && !IS_LOW_MODE()) {
-        const vh = window.innerHeight || 800;
-        for (const el of scrollEls) {
-          const r = el.getBoundingClientRect();
-          const center = (r.top + r.height * 0.5 - vh * 0.5) / vh;
-          const clamped = clamp(center, -1, 1);
-          const ty = clamped * 10;
-          const sc = 1 - Math.abs(clamped) * 0.02;
-          el.style.setProperty("--ep-scroll-ty", `${ty.toFixed(1)}px`);
-          el.style.setProperty("--ep-scroll-scale", sc.toFixed(4));
-        }
-      }
-    };
-
-    const onScroll = () => {
-      if (!ticking) {
-        ticking = true;
-        requestAnimationFrame(update);
-      }
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll, { passive: true });
-    update();
-  }
-
-  // The build-time spatial profile keeps text-only routes free of the scene engine.
-  if (typeof EP_SURFACES_ONLY !== "undefined" && EP_SURFACES_ONLY) {
-    hydrateSurfaces(document);
-    initScrollDynamics();
-    return;
-  }
-  /* @illustration-start */
-  // Existing cube and carousel markup shares a layered, swipeable reading deck.
-  function hydrateDeck(root) {
-    if(root.dataset.epHydrated) return;
-    const viewport=root.querySelector(".ep-cube3d__stage,.ep-carousel3d__viewport");
-    const items=[...root.querySelectorAll(".ep-cube3d__face,.ep-carousel3d__slide")];
-    const buttons=[...root.querySelectorAll("[data-ep-carousel-dot],[data-ep-cube-face]")];
-    if(!viewport || !items.length) return;
-    root.dataset.epHydrated="1";
-    let active=0, start;
-    function select(index) {
-      active=(index+items.length)%items.length;
-      items.forEach((el,i)=>{
-        let offset=(i-active+items.length)%items.length;
-        if(offset>items.length/2) offset-=items.length;
-        el.dataset.epActive=String(i===active);
-        el.inert=i!==active;
-        el.setAttribute("aria-hidden",String(i!==active));
-        el.style.setProperty("--step",Math.sign(offset));
-        el.style.setProperty("--away",Math.abs(offset));
-        buttons[i]?.setAttribute("aria-current",String(i===active));
-      });
-    }
-    buttons.forEach((btn,i)=>btn.addEventListener("click",()=>select(i)));
-    root.querySelector("[data-ep-carousel-prev]")?.addEventListener("click",()=>select(active-1));
-    root.querySelector("[data-ep-carousel-next]")?.addEventListener("click",()=>select(active+1));
-    viewport.addEventListener("keydown",e=>{
-      if(e.key!=="ArrowLeft" && e.key!=="ArrowRight") return;
-      e.preventDefault();
-      select(active+(e.key==="ArrowRight"?1:-1));
-    });
-    viewport.addEventListener("pointerdown",e=>{
-      if(!e.isPrimary || e.button!==0 || e.target.closest("button,a,input,summary")) return;
-      start=e.clientX;
-      viewport.setPointerCapture(e.pointerId);
-    });
-    viewport.addEventListener("pointerup",e=>{
-      if(start==null) return;
-      const dx=e.clientX-start;
-      start=null;
-      if(Math.abs(dx)>24) select(active-Math.sign(dx));
-      else {
-        const r=viewport.getBoundingClientRect(), x=(e.clientX-r.left)/r.width;
-        if(x<.2 || x>.8) select(active+(x<.2?-1:1));
-      }
-    });
-    viewport.addEventListener("pointercancel",()=>{start=null;});
-    select(0);
-  }
-
-  // ---- Scene depth and pointer parallax ----
-  function hydrateScene(sceneEl) {
-    if (sceneEl.dataset.epHydrated) return;
-    sceneEl.dataset.epHydrated = "1";
-    const stage = sceneEl.querySelector(".ep-scene__stage");
-    const layers = Array.from(sceneEl.querySelectorAll(".ep-layer3d, .ep-block--layer3d"));
-    if (!stage || REDUCED_MOTION() || sceneEl.querySelector(".ep-horizon")) return;
-
-    trackPointer(sceneEl, (e) => {
-      if (IS_LOW_MODE() || e.target.closest("button, a, input")) return;
-      const r = sceneEl.getBoundingClientRect();
-      const nx = ((e.clientX - r.left) / Math.max(1, r.width) - 0.5) * 2;
-      const ny = ((e.clientY - r.top) / Math.max(1, r.height) - 0.5) * 2;
-      stage.classList.add("is-tracking");
-      layers.forEach((layer) => {
-        const z = parseFloat(layer.style.getPropertyValue("--ep-layer-z") || "24px");
-        const factor = clamp(z / 48,-2,2) * 8 * CONFIG.depthScale;
-        layer.style.setProperty("--ep-parallax-x", `${(nx * factor).toFixed(1)}px`);
-        layer.style.setProperty("--ep-parallax-y", `${(ny * factor).toFixed(1)}px`);
-      });
-    });
-
-    sceneEl.addEventListener("pointerleave", () => {
-      stage.classList.remove("is-tracking");
-      layers.forEach((layer) => {
-        layer.style.setProperty("--ep-parallax-x", "0px");
-        layer.style.setProperty("--ep-parallax-y", "0px");
-      });
-    });
-  }
-
-  // ---- Entrance IntersectionObserver ----
-  function initMotionReveal() {
-    const els = Array.from(document.querySelectorAll('[data-ep-motion]:not([data-ep-motion="none"])'));
-    if (!els.length) return;
-    if (REDUCED_MOTION() || typeof IntersectionObserver === "undefined") {
-      els.forEach((el) => el.classList.add("is-inview"));
-      return;
-    }
-    const io = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          const delay = Number(entry.target.getAttribute("data-ep-motion-delay")) || 0;
-          if (delay > 0) entry.target.style.transitionDelay = `${delay}ms`;
-          entry.target.classList.add("is-inview");
-          io.unobserve(entry.target);
-        }
-      }
-    }, { threshold: 0.08, rootMargin: "0px 0px -4% 0px" });
-    els.forEach((el) => io.observe(el));
-  }
-
-  if (typeof EP_PLANES_ONLY !== "undefined" && EP_PLANES_ONLY) {
-    hydrateSurfaces(document);
-    initScrollDynamics();
-    initMotionReveal();
-    document.querySelectorAll("[data-ep-scene]").forEach(hydrateScene);
-    document.querySelectorAll("[data-ep-carousel3d],[data-ep-cube3d]").forEach(hydrateDeck);
-    const illustrations = document.querySelectorAll('[data-ep-renderer="layers"]');
-    if (illustrations.length) import(CONFIG.layers).then(({mount})=>{
-      for (const figure of illustrations) {
-        figure.dataset.epBackend="layers";
-        mount(figure,figure.querySelector(".ep-object3d__viewport"),null,null,REDUCED_MOTION,IS_LOW_MODE);
-      }
-    }).catch(error=>console.warn("EdgePress layer interaction unavailable",error));
-    return;
-  }
-
-  /* @illustration-end */
-  /* @model-start */
-  (() => {
-  function announceSR(message) {
-    if (!message) return;
-    if (typeof window.EdgePressAnnounce === "function") {
-      window.EdgePressAnnounce(message);
-      return;
-    }
-    let live = document.getElementById("ep-sr-announcer");
-    if (!live) {
-      live = document.createElement("div");
-      live.id = "ep-sr-announcer";
-      live.className = "ep-sr-only";
-      live.setAttribute("role", "status");
-      live.setAttribute("aria-live", "polite");
-      live.setAttribute("aria-atomic", "true");
-      document.body.appendChild(live);
-    }
-    live.textContent = "";
-    requestAnimationFrame(() => { live.textContent = String(message); });
-  }
+  const clamp = (value,low,high) => Math.max(low,Math.min(high,value));
+  const announceSR = message => runtime?.announce(message);
 
   // ---- Color Parsing Helpers ----
   function parseCssColor(str, fallback = [79, 91, 213]) {
@@ -385,8 +28,8 @@
       accent: parseCssColor(cs.getPropertyValue("--ep-color-accent"), [14, 165, 233]),
       surface: parseCssColor(cs.getPropertyValue("--ep-color-surface"), [255, 255, 255]),
       text: parseCssColor(cs.getPropertyValue("--ep-color-text"), [24, 28, 42]),
-      isDark: document.documentElement.dataset.theme === "dark" ||
-        (document.documentElement.dataset.theme !== "light" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)
+      isDark: document.documentElement.dataset.themeMode === "dark" ||
+        (document.documentElement.dataset.themeMode !== "light" && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)
     };
   }
 
@@ -528,7 +171,10 @@
     }
     add(...objects) {
       for (const object of objects) {
-        if (object && object !== this && !this.children.includes(object)) this.children.push(object);
+        if (!object || this.children.includes(object)) continue;
+        const contains = item => item===this || (item instanceof Group && item.children.some(contains));
+        if(contains(object)) throw new TypeError("Scene graph cycle");
+        this.children.push(object);
       }
       return this;
     }
@@ -538,15 +184,55 @@
     }
   }
 
-  class PerspectiveCamera {
-    constructor({ fov = 46, distance = 4.2, zoom = 1 } = {}) {
-      this.fov = fov;
-      this.distance = distance;
-      this.zoom = zoom;
-      this.rotation = [0.34, 0.52, 0];
-    }
-  }
 
+  class PerspectiveCamera {
+    constructor({ fov = 61.5, distance = 4.2, zoom = 1, rotation = [.34,.52,0], pan = [0,0], near=.08, far=100 } = {}) {
+      if(![fov, distance, zoom, near, far,...rotation,...pan].every(Number.isFinite) ||
+        fov<=0 || fov>=180 || zoom<=0 || distance<=0 || rotation.length!==3 || pan.length!==2 ||
+        near<=0 || far<=near) throw new TypeError("Invalid camera");
+      Object.assign(this,{fov,distance,zoom,near,far,rotation:[...rotation],pan:[...pan]});
+    }
+    project(point,width,height) {return project(point,this,width,height);}
+  }
+  function focalLength(camera,width,height) {
+    return Math.min(width,height)*.5*(camera.zoom??1)/Math.tan((camera.fov??61.5)*Math.PI/360);
+  }
+  function project(point,camera,width,height) {
+    const [x,y,z]=rotateEuler(point,...camera.rotation);
+    const depth=camera.distance-z;
+    if(depth<(camera.near??.08) || depth>(camera.far??100)) return null;
+    const scale=focalLength(camera,width,height)/depth;
+    return {x:width*(.5+(camera.pan?.[0]||0))+x*scale,y:height*(.5+(camera.pan?.[1]||0))-y*scale,depth};
+  }
+  function matrix(position=[0,0,0],rotation=[0,0,0],scale=[1,1,1],yaw=0) {
+    const m=[];
+    for(let k=0;k<3;k++) {
+      const axis=[0,0,0]; axis[k]=scale[k];
+      const v=rotateEuler(axis,...rotation);
+      m.push(...(yaw?rotateEuler(v,0,yaw,0):v),0);
+    }
+    m.push(...position,1);
+    return m;
+  }
+  function transform(m,v,w=1) {
+    const [x,y,z]=v;
+    return [m[0]*x+m[4]*y+m[8]*z+m[12]*w,
+      m[1]*x+m[5]*y+m[9]*z+m[13]*w,
+      m[2]*x+m[6]*y+m[10]*z+m[14]*w];
+  }
+  function multiply(a,b) {
+    const m=[];
+    for(let i=0;i<16;i+=4) m.push(...transform(a,[b[i],b[i+1],b[i+2]],b[i+3]),b[i+3]);
+    return m;
+  }
+  function normalMatrix(m) {
+    const a=m.slice(0,3),b=m.slice(4,7),c=m.slice(8,11);
+    const det=Vec3.dot(a,Vec3.cross(b,c)), f=det?1/det:1;
+    return [...Vec3.scale(Vec3.cross(b,c),f),0,...Vec3.scale(Vec3.cross(c,a),f),0,...Vec3.scale(Vec3.cross(a,b),f),0,0,0,0,1];
+  }
+  function meshMatrix(mesh) {
+    return mesh.worldMatrix || matrix(mesh.position,mesh.rotation,mesh.scale,mesh.userData?.yaw);
+  }
   class Scene {
     constructor() {
       this.children = [];
@@ -575,59 +261,112 @@
     }
   }
 
+
   function flattenScene(scene) {
     if (!scene.children.some(object => object instanceof Group)) return scene;
-    const children=[];
-    const walk=(object,parentPosition,parentRotation,parentScale,parentVisible,isRoot=false)=>{
+    const children=[], path=new Set();
+    const walk=(object,parent)=>{
+      if(object.visible===false) return;
+      if(path.has(object)) throw new TypeError("Scene graph cycle");
+      if(!(object instanceof Group) && !parent) { children.push(object); return; }
+      const local=meshMatrix(object), world=parent?multiply(parent,local):local;
       if(object instanceof Group) {
-        if(!object.visible) return;
-        const local=object.position.map((value,index)=>value*parentScale[index]);
-        const shifted=rotateEuler(local,...parentRotation);
-        const position=parentPosition.map((value,index)=>value+shifted[index]);
-        const rotation=parentRotation.map((value,index)=>value+(object.rotation[index]||0));
-        const scale=parentScale.map((value,index)=>value*(object.scale[index]??1));
-        for(const child of object.children) walk(child,position,rotation,scale,parentVisible&&object.visible);
-        return;
+        path.add(object);
+        for(const child of object.children) walk(child,world);
+        path.delete(object);
+      } else if(object.geometry) {
+        children.push({...object,source:object,worldMatrix:world,position:world.slice(12,15)});
       }
-      if(!object?.geometry) return;
-      if(isRoot) { children.push(object); return; }
-      const local=(object.position||[0,0,0]).map((value,index)=>value*parentScale[index]);
-      const shifted=rotateEuler(local,...parentRotation);
-      children.push({
-        ...object,
-        position:parentPosition.map((value,index)=>value+shifted[index]),
-        rotation:parentRotation.map((value,index)=>value+(object.rotation?.[index]||0)),
-        scale:parentScale.map((value,index)=>value*(object.scale?.[index]??1)),
-        visible:parentVisible&&object.visible!==false
-      });
     };
-    for(const object of scene.children) walk(object,[0,0,0],[0,0,0],[1,1,1],true,!(object instanceof Group));
+    for(const object of scene.children) walk(object);
     return {...scene,children,movingParts:null,fixedParts:null,liveScreen:null};
   }
 
-  // ---- Wavefront .OBJ Parser ----
+  // Ear clipping on the dominant plane retains concavities and original winding.
+  function triangulate(profile) {
+    const cross=([x,y],[a,b],[c,d])=>(a-x)*(d-y)-(b-y)*(c-x);
+    const n=profile.length;
+    const area=profile.reduce((sum,[x,y],i)=>{
+      const next=profile[(i+1)%n];
+      return sum+x*next[1]-y*next[0];
+    },0);
+    if(!Number.isFinite(area) || Math.abs(area)<1e-14) throw new TypeError("Polygon must enclose an area");
+    const sign=Math.sign(area), epsilon=Math.abs(area)*1e-12;
+    const out=[], ring=Array.from({length:n},(_,i)=>i);
+    const side=(a,b,c)=>cross(profile[a],profile[b],profile[c])*sign;
+    for(let i=0;i<n;i++) for(let j=i+2;j<n;j++) {
+      const a=(i+1)%n,b=(j+1)%n;
+      if(i!==b && side(i,a,j)*side(i,a,b)<0 && side(j,b,i)*side(j,b,a)<0)
+        throw new TypeError("Intersecting polygon edges");
+    }
+    while(ring.length>3) {
+      let ear=false;
+      const m=ring.length;
+      for(let i=0;i<m;i++) {
+        const a=ring[(i+m-1)%m],b=ring[i],c=ring[(i+1)%m];
+        if(side(a,b,c)<=epsilon || ring.some(j=>j!==a && j!==b && j!==c &&
+            side(a,b,j)>=-epsilon && side(b,c,j)>=-epsilon && side(c,a,j)>=-epsilon)) continue;
+        ring.splice(i,1);
+        out.push([a,b,c]);
+        ear=true;
+        break;
+      }
+      if(!ear) throw new TypeError("Degenerate polygon");
+    }
+    out.push(ring);
+    return out;
+  }
   function parseOBJ(text) {
-    const verts = [];
-    const faces = [];
-    for (const raw of String(text).split(/\r?\n/)) {
-      const line = raw.trim();
-      if (!line || line.startsWith("#")) continue;
-      const parts = line.split(/\s+/);
-      if (parts[0] === "v" && parts.length >= 4) {
-        verts.push([parseFloat(parts[1]) || 0, parseFloat(parts[2]) || 0, parseFloat(parts[3]) || 0]);
-      } else if (parts[0] === "f" && parts.length >= 4) {
-        const idx = parts.slice(1).map((tok) => {
-          const i = parseInt(tok.split("/")[0], 10);
-          return i < 0 ? verts.length + i : i - 1;
-        }).filter((i) => i >= 0 && i < verts.length);
-        for (let k = 1; k + 1 < idx.length; k++) {
-          faces.push([idx[0], idx[k], idx[k + 1]]);
+    if(typeof text!=="string" || text.length>16777216) throw new TypeError("OBJ size limit");
+    const records={v:[],vt:[],vn:[]}, keys=new Map(), vertices=[], faces=[], uv=[], normals=[];
+    const invalid=reason=>{throw new TypeError("OBJ: "+reason);};
+    let budget=3000000;
+    function resolve(list,token) {
+      const index=Number(token);
+      const i=index<0 ? list.length+index : index-1;
+      if(!/^-?\d+$/.test(token) || !Number.isSafeInteger(i) || i<0 || i>=list.length) invalid("index");
+      return i;
+    }
+    for(const raw of text.split(/\r?\n/)) {
+      const [op,...values]=raw.split("#",1)[0].trim().split(/\s+/);
+      if(op==="v" || op==="vt" || op==="vn") {
+        const list=records[op], data=values.map(Number);
+        if(data.length<(op==="vt"?2:3) || !data.every(Number.isFinite) || list.length>=240000) invalid("attribute");
+        list.push(op==="vt"?data.slice(0,2):op==="vn"?Vec3.norm(data):data.slice(0,3));
+      } else if(op==="f") {
+        if(values.length<3 || values.length>256 || (budget-=values.length**2)<0) invalid("face budget");
+        const ids=values.map(value=>{
+          const ref=value.split("/");
+          if(ref.length>3) invalid("reference");
+          const v=resolve(records.v,ref[0]);
+          const vt=ref[1]?resolve(records.vt,ref[1]):-1;
+          const vn=ref[2]?resolve(records.vn,ref[2]):-1;
+          const key=[v,vt,vn].join("/");
+          if(!keys.has(key)) {
+            if(vertices.length>=240000) invalid("vertex limit");
+            keys.set(key,vertices.length);
+            vertices.push([...records.v[v]]);
+            uv.push(records.vt[vt]); normals.push(records.vn[vn]);
+          }
+          return keys.get(key);
+        });
+        if(ids.length===3) faces.push(ids);
+        else {
+          let normal=[0,0,0];
+          ids.forEach((id,i)=>{ normal=Vec3.add(normal,Vec3.cross(vertices[id],vertices[ids[(i+1)%ids.length]])); });
+          const axis=normal.map(Math.abs).indexOf(Math.max(...normal.map(Math.abs)));
+          const contour=ids.map(id=>vertices[id].filter((_,i)=>i!==axis));
+          for(const triangle of triangulate(contour)) faces.push(triangle.map(i=>ids[i]));
         }
+        if(faces.length>240000) invalid("triangle limit");
       }
     }
-    return new Geometry(verts, faces);
+    if(!faces.length) invalid("empty mesh");
+    const geo=new Geometry(vertices,faces);
+    if(uv.every(Boolean)) geo.uv=uv;
+    if(normals.every(Boolean)) geo.normals=normals;
+    return geo;
   }
-
   // ---- Extensible Registries (Geometries, Materials, Lightings, Behaviors) ----
   const geometryRegistry = new Map();
   const sceneRegistry = new Map();
@@ -672,17 +411,16 @@
       const ccw = area > 0, half = depth * 0.5, vertices = [], faces = [];
       for (const [x,y] of points) vertices.push([x,y,-half]);
       for (const [x,y] of points) vertices.push([x,y,half]);
-      const bottomCenter=vertices.length; vertices.push([0,0,-half]);
-      const topCenter=vertices.length; vertices.push([0,0,half]);
-      for (let i=0;i<points.length;i++) {
-        const next=(i+1)%points.length;
-        if (ccw) {
-          faces.push([bottomCenter,next,i],[topCenter,points.length+i,points.length+next]);
-          faces.push([i,next,points.length+next],[i,points.length+next,points.length+i]);
-        } else {
-          faces.push([bottomCenter,i,next],[topCenter,points.length+next,points.length+i]);
-          faces.push([i,points.length+next,next],[i,points.length+i,points.length+next]);
-        }
+
+      const n=points.length;
+      for(const face of triangulate(points)) {
+        const top=ccw?face:face.slice().reverse();
+        faces.push(top.slice().reverse(),top.map(i=>n+i));
+      }
+      for(let i=0;i<n;i++) {
+        const j=(i+1)%n;
+        const [a,b]=ccw?[i,j]:[j,i];
+        faces.push([a,b,n+b],[a,n+b,n+a]);
       }
       return new Geometry(vertices, faces, { normalize: false });
     },
@@ -691,23 +429,45 @@
           points.some(point => !Array.isArray(point) || point.length < 3 || !point.slice(0,3).every(Number.isFinite)) ||
           !Number.isFinite(radius) || radius <= 0 || radius > 2 || !Number.isInteger(segments) || segments < 3 || segments > 48)
         throw new TypeError("Invalid tube path");
-      const vertices=[], faces=[], centers=points.map(point=>point.slice(0,3));
-      for (let i=0;i<centers.length;i++) {
-        const before=centers[Math.max(0,i-1)], after=centers[Math.min(centers.length-1,i+1)];
+
+      const vertices=[],faces=[],normals=[],centers=points.map(point=>point.slice(0,3));
+      if(closed && Vec3.len(Vec3.sub(centers[0],centers.at(-1)))<1e-9) centers.pop();
+      const count=centers.length;
+      if(count<(closed?3:2)) throw new TypeError("Short tube path");
+      const tangents=centers.map((p,i)=>{
+        const before=centers[i-1] || (closed?centers.at(-1):p);
+        const after=centers[i+1] || (closed?centers[0]:p);
         const tangent=Vec3.norm(Vec3.sub(after,before));
-        const up=Math.abs(tangent[1])>0.9?[1,0,0]:[0,1,0];
-        const normal=Vec3.norm(Vec3.cross(tangent,up)), binormal=Vec3.norm(Vec3.cross(tangent,normal));
-        for (let j=0;j<segments;j++) {
-          const angle=j*Math.PI*2/segments, ca=Math.cos(angle)*radius, sa=Math.sin(angle)*radius;
-          vertices.push([centers[i][0]+normal[0]*ca+binormal[0]*sa,centers[i][1]+normal[1]*ca+binormal[1]*sa,centers[i][2]+normal[2]*ca+binormal[2]*sa]);
+        if(!Vec3.len(tangent) || (i && !Vec3.len(Vec3.sub(p,before)))) throw new TypeError("Degenerate tube");
+        return tangent;
+      });
+      const first=tangents[0];
+      const start=Vec3.norm(Vec3.cross(first,Math.abs(first[1])>.9?[1,0,0]:[0,1,0]));
+      const frames=[start];
+      // Rotation-minimizing frames, with residual twist distributed around a loop.
+      for(let i=1;i<count+(closed?1:0);i++) {
+        const before=tangents[i-1],after=tangents[i%count];
+        const axis=Vec3.cross(before,after),dot=Vec3.dot(before,after);
+        const last=frames.at(-1);
+        const turn=Vec3.cross(axis,last);
+        frames.push(Vec3.norm(Vec3.add(Vec3.add(last,turn),Vec3.scale(Vec3.cross(axis,turn),1/Math.max(1e-9,1+dot)))));
+      }
+      const end=frames.at(-1);
+      const twist=closed ? Math.atan2(Vec3.dot(first,Vec3.cross(end,start)),Vec3.dot(end,start)) : 0;
+      for(let i=0;i<count;i++) {
+        const binormal=Vec3.norm(Vec3.cross(tangents[i],frames[i]));
+        for(let j=0;j<segments;j++) {
+          const angle=j*Math.PI*2/segments+twist*i/count;
+          const normal=Vec3.add(Vec3.scale(frames[i],Math.cos(angle)),Vec3.scale(binormal,Math.sin(angle)));
+          normals.push(normal);
+          vertices.push(Vec3.add(centers[i],Vec3.scale(normal,radius)));
         }
       }
-      const rings=closed?centers.length:centers.length-1;
-      for (let i=0;i<rings;i++) for(let j=0;j<segments;j++) {
-        const ni=(i+1)%centers.length, nj=(j+1)%segments, a=i*segments+j, b=ni*segments+j, c=ni*segments+nj, d=i*segments+nj;
-        faces.push([a,b,c],[a,c,d]);
+      for(let i=0;i<(closed?count:count-1);i++) for(let j=0;j<segments;j++) {
+        const ni=(i+1)%count,nj=(j+1)%segments,a=i*segments+j,b=ni*segments+j,c=ni*segments+nj,d=i*segments+nj;
+        faces.push([a,c,b],[a,d,c]);
       }
-      return new Geometry(vertices, faces, { normalize: false });
+      return Object.assign(new Geometry(vertices,faces,{normalize:false}),{normals});
     },
     ribbon(points = [[-0.8,0,0],[0,0.24,0.05],[0.8,0,0]], width = 0.16) {
       if (!Array.isArray(points) || points.length < 2 || points.length > 512 ||
@@ -998,7 +758,7 @@
     return pixels;
   }
   function sampleMatCap(name, normal, base, accent) {
-    const pixels=matcapTextures.get(name);
+    const pixels=matcap(name);
     const n=normal||[0,0,1];
     const u=Math.round(clamp(n[0]*.5+.5,0,1)*127), v=Math.round(clamp(.5-n[1]*.5,0,1)*127);
     const i=(v*128+u)*4, edge=Math.pow(1-Math.max(0,n[2]),2);
@@ -1007,8 +767,12 @@
     return {rgb,alpha:pixels?pixels[i+3]/255:1};
   }
   const MATCAP_NAMES=["liquid-chrome","ceramic","jade-sss","iridescent","frosted-glass","toon","wire-glow"];
+  function matcap(name) {
+    if(!MATCAP_NAMES.includes(name)) return;
+    if(!matcapTextures.has(name)) matcapTextures.set(name,createMatCap(name));
+    return matcapTextures.get(name);
+  }
   for(const name of MATCAP_NAMES) {
-    matcapTextures.set(name,createMatCap(name));
     registerMaterial(name,({normal,baseCol,accentCol,fresnel=0,spec=0})=>{
       const sampled=sampleMatCap(name,normal,baseCol,accentCol);
       const [r,g,b]=sampled.rgb;
@@ -1023,22 +787,15 @@
     if (k) lightingRegistry.set(k, lightsOrFn);
   }
 
-  let EdgePress3D;
-  function registerBehavior(name, attachFn) {
-    const k = normalizeKey(name);
-    if (k && typeof attachFn === "function") {
-      behaviorRegistry.set(k, attachFn);
-      // Immediately hydrate any matching elements already in DOM
-      document.querySelectorAll(`[data-ep-behavior="${k}"]`).forEach((el) => {
-        if (!el.dataset.epBehaviorBound) {
-          el.dataset.epBehaviorBound = "1";
-          try { attachFn(el, EdgePress3D); } catch {}
-        }
-      });
-    }
-  }
 
-  if ((typeof EP_MASCOT_ONLY === "undefined" || !EP_MASCOT_ONLY) && (typeof EP_SOLID_ONLY === "undefined" || !EP_SOLID_ONLY)) {
+  function registerBehavior(name, attach) {
+    const key = normalizeKey(name);
+    if (!/^[a-z][\w-]*$/.test(key) || typeof attach !== "function") throw new TypeError("Invalid spatial behavior");
+    behaviorRegistry.get(key)?.();
+    const unregister=runtime?.register("spatial-"+key,'[data-ep-behavior="'+key+'"]',(el,scope)=>attach(el,EdgePress3D,scope));
+    if(unregister) behaviorRegistry.set(key,unregister);
+    return unregister;
+  }
   // ---- 10 Built-in Procedural Geometries ----
   registerGeometry("icosahedron", () => {
     const t = (1 + Math.sqrt(5)) / 2;
@@ -1165,26 +922,33 @@
     return new Geometry(v, f);
   });
 
-  registerGeometry("mobius", () => {
-    const segU = 44, segV = 6;
-    const v = [], f = [];
-    for (let i = 0; i <= segU; i++) {
-      const u = (i / segU) * Math.PI * 2;
-      for (let j = 0; j <= segV; j++) {
-        const w = ((j / segV) - 0.5) * 0.72;
-        const r = 1.0 + w * Math.cos(u * 0.5);
-        v.push([r * Math.cos(u), w * Math.sin(u * 0.5), r * Math.sin(u)]);
-      }
+  registerGeometry("mobius",({segments=120,sides=20,width=.36,thickness=.066}={})=>{
+    // A half-turn takes the section to its antipode. Closing with a half-ring
+    // offset joins both the position and the surface normal across the seam.
+    if(!Number.isInteger(segments)||segments<12||segments>512||!Number.isInteger(sides)||
+      sides<8||sides>96||sides%2||!(width>0 && width<.9 && thickness>0 && thickness<width))
+      throw new TypeError("Invalid twisted band");
+    const vertices=[],faces=[],normals=[],uv=[];
+    const edge=n=>Math.sign(n)*Math.abs(n)**.41;
+    function sample(u,v) {
+      const twist=u*.5+.15;
+      const a=width*edge(Math.cos(v)),b=thickness*edge(Math.sin(v));
+      const r=1+a*Math.cos(twist)-b*Math.sin(twist);
+      const p=[r*Math.cos(u),a*Math.sin(twist)+b*Math.cos(twist),r*Math.sin(u)];
+      return rotateEuler(p,.83,.42,-.28);
     }
-    const stride = segV + 1;
-    for (let i = 0; i < segU; i++) {
-      for (let j = 0; j < segV; j++) {
-        const a = i * stride + j, b = (i + 1) * stride + j;
-        const c = (i + 1) * stride + j + 1, d = i * stride + j + 1;
-        f.push([a, b, c], [a, c, d], [a, c, b], [a, d, c]);
-      }
+    for(let i=0;i<segments;i++) for(let j=0;j<sides;j++) {
+      const u=i/segments*Math.PI*2,v=(j+.5)*Math.PI*2/sides;
+      vertices.push(sample(u,v));
+      const du=Vec3.sub(sample(u+.001,v),sample(u-.001,v));
+      const dv=Vec3.sub(sample(u,v+.001),sample(u,v-.001));
+      normals.push(Vec3.norm(Vec3.cross(du,dv)));
+      uv.push([i/segments,j/sides]);
+      const here=k=>i*sides+k%sides;
+      const next=k=>i+1===segments?(k+sides/2)%sides:(i+1)*sides+k%sides;
+      faces.push([here(j),next(j),next(j+1)],[here(j),next(j+1),here(j+1)]);
     }
-    return new Geometry(v, f);
+    return Object.assign(new Geometry(vertices,faces),{normals,uv});
   });
 
   registerGeometry("helix", () => {
@@ -1287,9 +1051,15 @@
     [[0,.8,0],[.4,.35,.2],[.8,0,0],[.4,-.35,-.2],[0,-.8,0]]
   ));
 
-  }
-
   // ---- Built-in Light Rigs ----
+  registerLighting("rim",()=>[
+    new Light({type:"rim",direction:[-.65,.6,-.5],color:[216,249,250],intensity:1.15}),
+    new Light({direction:[.65,.32,.5],color:[255,222,172],intensity:.67})
+  ]);
+  registerLighting("ambient",()=>[
+    new Light({direction:[0,1,.2],intensity:.44}),
+    new Light({direction:[0,-1,.2],color:[245,226,208],intensity:.32})
+  ]);
   registerLighting("studio", () => [
     new Light({ type: "directional", direction: [0.65, 0.78, 0.85], color: [255, 252, 248], intensity: 1.05 }),
     new Light({ type: "directional", direction: [-0.8, 0.25, 0.4], color: [168, 198, 255], intensity: 0.48 }),
@@ -1346,7 +1116,7 @@
       if (depth <= ez || Math.min(...size) <= 0) return;
       const rx = (extent(0) + Math.abs(x)*ez/depth)*focal/(depth-ez);
       const ry = (extent(1) + Math.abs(y)*ez/depth)*focal/(depth-ez);
-      const ox = width*.5, oy = height*.49;
+      const ox = width*(.5+(camera.pan?.[0]||0)), oy = height*(.5+(camera.pan?.[1]||0));
       const px = ox + focal*x/depth, py = oy - focal*y/depth;
       const left = Math.max(0,Math.floor(px-rx)), right = Math.min(width-1,Math.ceil(px+rx));
       const top = Math.max(0,Math.floor(py-ry)), bottom = Math.min(height-1,Math.ceil(py+ry));
@@ -1388,6 +1158,29 @@
       }
     }
 
+    // A sample may span the wrap boundary. Wrap each neighbour independently.
+    sample(texture,u,v) {
+      const {width,height,data}=texture;
+      const sampler=this.pbr?.maps.base?.sampler||{};
+      const pos=(p,n,mode)=>{
+        if(mode===33071) return clamp(p,0,n-1);
+        const t=((p%n)+n)%n;
+        return mode===33648 && (Math.floor(p/n)&1)?n-1-t:t;
+      };
+      const x=u*width-.5,y=v*height-.5;
+      const x0=Math.floor(x),y0=Math.floor(y);
+      const at=(a,b)=>4*(pos(b,height,sampler.wrapT)*width+pos(a,width,sampler.wrapS));
+      const out=this.texel??=new Float64Array(4);
+      if(sampler.magFilter===9728) {
+        const i=at(Math.round(x),Math.round(y));
+        for(let c=0;c<4;c++) out[c]=data[i+c];
+      } else {
+        const a=at(x0,y0),b=at(x0+1,y0),c=at(x0,y0+1),d=at(x0+1,y0+1);
+        const s=x-x0,t=y-y0;
+        for(let k=0;k<4;k++) out[k]=(data[a+k]*(1-s)+data[b+k]*s)*(1-t)+(data[c+k]*(1-s)+data[d+k]*s)*t;
+      }
+      return out;
+    }
     triangle(a, b, c, flat, texture) {
       const width = this.image.width;
       const left = Math.max(0, Math.ceil(Math.min(a.x, b.x, c.x)));
@@ -1409,38 +1202,46 @@
           if (u < -1e-6 || v < -1e-6 || w < -1e-6) continue;
           const q = w * a.q + u * b.q + v * c.q;
           if (q <= this.z[i]) continue;
-          this.z[i] = q;
-          if (this.hits) this.hits[i] = this.region;
-          const k = i * 4;
-          if (texture) {
-            // Perspective-correct UVs share the mesh depth and picking tests.
-            const s = w*a.q/q, t = u*b.q/q, r = 1-s-t;
-            const U = s*a.u + t*b.u + r*c.u, V = s*a.v + t*b.v + r*c.v;
-            const tx = clamp(Math.floor((this.diffuse ? U-Math.floor(U) : U)*texture.width), 0, texture.width-1);
-            const ty = clamp(Math.floor((this.diffuse ? V-Math.floor(V) : V)*texture.height), 0, texture.height-1);
-            const offset = (ty*texture.width+tx)*4;
-            if (this.screenMap) {
-              const map = this.screenMap;
-              map.target[map.count] = i;
-              map.source[map.count++] = offset >>> 2;
+          const k=i*4,s=w*a.q/q,t=u*b.q/q,r=1-s-t;
+          const mode=this.pbr?.alphaMode;
+          const color=this.colors;
+          const tex=texture && this.diffuse ? this.sample(texture,s*a.u+t*b.u+r*c.u,s*a.v+t*b.v+r*c.v) : null;
+          const vertex=ch=>s*color[a.index][ch]+t*color[b.index][ch]+r*color[c.index][ch];
+          let alpha=this.alpha/255;
+          if(mode==="MASK" || mode==="BLEND") {
+            const coverage=this.pbr.base[3]*(tex?tex[3]/255:1)*(color && color[0].length===4?vertex(3):1);
+            if(mode==="MASK" && coverage<this.pbr.cutoff) continue;
+            if(mode==="BLEND") alpha=coverage;
+          }
+          if(alpha<=0) continue;
+          if(mode!=="BLEND") this.z[i]=q;
+          if(this.hits) this.hits[i]=this.region;
+          const behind=(1-alpha)*pixels[k+3]/255, opacity=alpha+behind;
+          if(texture && !this.diffuse) {
+            const tx=clamp(Math.floor((s*a.u+t*b.u+r*c.u)*texture.width),0,texture.width-1);
+            const ty=clamp(Math.floor((s*a.v+t*b.v+r*c.v)*texture.height),0,texture.height-1);
+            const offset=(ty*texture.width+tx)*4;
+            if(this.screenMap) {
+              const map=this.screenMap;
+              map.target[map.count]=i;
+              map.source[map.count++]=offset>>>2;
             }
-            pixels[k] = texture.data[offset];
-            pixels[k+1] = texture.data[offset+1];
-            pixels[k+2] = texture.data[offset+2];
-            if (this.diffuse && flat) {
-              for (let j=0;j<3;j++) pixels[k+j] *= flat[j]/255;
-            }
-          } else if (flat) {
-            pixels[k] = flat[0]; pixels[k + 1] = flat[1]; pixels[k + 2] = flat[2];
+            for(let j=0;j<3;j++) pixels[k+j]=texture.data[offset+j];
           } else {
-            const s = w * a.q / q, t = u * b.q / q, r = 1 - s - t;
-            for (let j = 0; j < 3; j++) pixels[k + j] = s * a.rgb[j] + t * b.rgb[j] + r * c.rgb[j];
+            const field=this.reverse?"back":"rgb";
+            for(let j=0;j<3;j++) {
+              let value=flat?flat[j]:s*a[field][j]+t*b[field][j]+r*c[field][j];
+              if(color) value*=Math.max(0,vertex(j))**(1/2.2);
+              if(tex) value*=tex[j]/255;
+              if(this.emission) value+=this.emission[j];
+              pixels[k+j]=behind?(value*alpha+pixels[k+j]*behind)/opacity:value;
+            }
           }
           if(this.fog&&this.fog.opacity>0) {
             const amount=clamp((1/q-this.fog.near)/Math.max(.001,this.fog.far-this.fog.near),0,1)*this.fog.opacity;
             if(amount>0) for(let channel=0;channel<3;channel++) pixels[k+channel]=pixels[k+channel]*(1-amount)+this.fogColor[channel]*amount;
           }
-          pixels[k + 3] = this.alpha;
+          pixels[k + 3] = 255*opacity;
         }
       }
     }
@@ -1517,11 +1318,12 @@
       }
 
       if (scene.pickRegions) {
-        this.hits ??= new Uint8Array(width * height);
+        this.hits ??= new Uint16Array(width * height);
       } else this.hits = null;
       this.fog=scene.fog;
       this.fogColor=scene.fog?.color||theme.surface;
-      const focal = Math.min(width, height) * .84 * camera.zoom;
+      const focal = focalLength(camera,width,height);
+      const centerX=width*(.5+(camera.pan?.[0]||0)), centerY=height*(.5+(camera.pan?.[1]||0));
       const lights = scene.lights.length ? scene.lights : lightingRegistry.get("studio")();
       const halves = lights.map(light => Vec3.norm(Vec3.add(light.direction, [0, 0, 1])));
       const sparks = [];
@@ -1530,8 +1332,8 @@
       const cache = scene.movingParts && !this.interacting;
       if (!cache) this.backplate = null;
       const screen = scene.liveScreen?.userData.frontTexture;
-      const view = cache && [camera.distance, camera.zoom, ...camera.rotation, screen?.width, screen?.height].join(",");
-      const reuse = cache && this.backplate?.view === view && this.backplate.scene === scene && Boolean(this.hits) === Boolean(this.backplate.hits);
+      const viewKey = cache && [camera.distance,camera.fov,camera.zoom,...camera.rotation,...(camera.pan||[]),...theme.brand,...theme.surface,screen?.width, screen?.height].join(",");
+      const reuse = cache && this.backplate?.view === viewKey && this.backplate.scene === scene && Boolean(this.hits) === Boolean(this.backplate.hits);
       let parts = scene.children;
       this.tracking = reuse;
       this.minX = width; this.minY = height;
@@ -1563,16 +1365,21 @@
         this.hits?.fill(0);
         if (cache) parts = [...scene.fixedParts, ...scene.movingParts];
       }
+      if(!cache && parts.some(m=>m.material?.pbr?.alphaMode==="BLEND")) {
+        const depth=m=>m.material?.pbr?.alphaMode==="BLEND" ?
+          rotateEuler(m.geometry.vertices[0],...camera.rotation)[2] : -Infinity;
+        parts=[...parts].sort((a,b)=>depth(a)-depth(b));
+      }
       for (const mesh of parts) {
         if (cache && !reuse && mesh === scene.movingParts[0]) {
           this.backplate ??= { color: new Uint8ClampedArray(this.image.data.length), depth: new Float32Array(this.z.length) };
           this.backplate.color.set(this.image.data);
           this.backplate.depth.set(this.z);
           if (this.hits) {
-            this.backplate.hits ??= new Uint8Array(this.hits.length);
+            this.backplate.hits ??= new Uint16Array(this.hits.length);
             this.backplate.hits.set(this.hits);
           } else this.backplate.hits = null;
-          this.backplate.view = view;
+          this.backplate.view = viewKey;
           this.backplate.scene = scene;
           this.backplate.screen = this.screenMap;
           this.screenMap = null;
@@ -1585,18 +1392,24 @@
         const sphere = geometry.kind === "sphere";
         const geo = sphere ? (geometry.radius < .13 || this.interacting ? this.smallBall : this.ball) : geometry;
         const size = sphere ? scale.map(n => n * geometry.radius) : scale;
-        const base = material.color || theme.brand;
+        const pbr=this.pbr=mesh.userData.overridePBR ? null : material.pbr;
+        const selected=scene.highlight!=null && scene.highlight===mesh.userData.partId;
+        const baseColor=material.color || theme.brand;
+        const base = selected ? Vec3.lerp(baseColor,theme.accent,.25) : baseColor;
         this.alpha = Math.round(255 * clamp(material.opacity, 0, 1));
         const rotate = v => rotateEuler(rotateEuler(rotateEuler(v, ...rotation), 0, mesh.userData.yaw || 0, 0), ...camera.rotation);
         const center = rotateEuler(position, ...camera.rotation);
-        if (sphere && scene.analyticCurves && material.type !== "emissive") {
+        const view=multiply(matrix(undefined,camera.rotation),meshMatrix(mesh));
+        const normalTransform=normalMatrix(view);
+        const reflect=Vec3.dot(view.slice(0,3),Vec3.cross(view.slice(4,7),view.slice(8,11)))<0 || geometry.reflected;
+        if (sphere && !mesh.worldMatrix && scene.analyticCurves && material.type !== "emissive") {
           this.ellipsoid(center, size, rotate, camera, focal, base, material.roughness < .35);
           continue;
         }
         const shade = n => {
-          if (material.type === "emissive") return base;
+          if (material.type === "emissive" || pbr?.unlit) return base;
           const matType=normalizeKey(material.type);
-          if (matcapTextures.has(matType)) return sampleMatCap(matType,n,base,material.accent||theme.accent).rgb;
+          if (MATCAP_NAMES.includes(matType)) return sampleMatCap(matType,n,base,material.accent||theme.accent).rgb;
           const rgb = base.map(v => .42 * v);
           for (let l = 0; l < lights.length; l++) {
             const light = lights[l];
@@ -1612,16 +1425,26 @@
         };
         if (geo.dynamic) geo.updateVertices?.(geo.vertices, geo.baseVertices, time);
         const points = geo.vertices.map((v,index) => {
-          const pos = Vec3.add(center, rotate([v[0] * size[0], v[1] * size[1], v[2] * size[2]]));
+          const pos = transform(view,sphere?Vec3.scale(v,geometry.radius):v);
           const q = 1 / (camera.distance - pos[2]);
           const normal = sphere ? v : geo.normals?.[index];
-          const rgb = normal ? shade(Vec3.norm(rotate(normal.map((n,i)=>n/Math.max(.0001,size[i]))))) : null;
-          return { x: width * .5 + pos[0] * focal * q, y: height * .49 - pos[1] * focal * q, pos, q, rgb };
+          const dir=normal?Vec3.norm(transform(normalTransform,normal,0)):null;
+          const rgb=dir ? shade(dir) : null;
+          return {x:centerX+pos[0]*focal*q,y:centerY-pos[1]*focal*q,pos,q,rgb,
+            back:pbr?.doubleSided && dir ? shade(Vec3.scale(dir,-1)) : null, index};
         });
-        const texture = mesh.userData.frontTexture;
-        this.diffuse = mesh.userData.diffuseMap;
-        if (this.diffuse) {
-          for (let i=0;i<points.length;i++) [points[i].u,points[i].v] = geo.uv[i];
+        const texture=mesh.userData.frontTexture;
+        this.diffuse = pbr ? pbr.maps.base?.pixels : !mesh.userData.overridePBR && mesh.userData.diffuseMap;
+        this.colors=pbr && geo.colors;
+        this.emission=pbr && !pbr.unlit && pbr.emissive.some(v=>v>0) ? pbr.emissive.map(v=>255*(v*pbr.strength)**(1/2.2)):null;
+        if(this.diffuse) {
+          const {matrix:m,uv}=pbr?.maps.base || {};
+          const coords=uv?geo.uv1:geo.uv;
+          for(let i=0;i<points.length;i++) {
+            const [s,t]=coords[i];
+            points[i].u=m?s*m[0]+t*m[3]+m[6]:s;
+            points[i].v=m?s*m[1]+t*m[4]+m[7]:t;
+          }
         }
         const topMap = mesh.userData.topTexture;
         if (topMap) {
@@ -1653,7 +1476,10 @@
         }
         for (const [i, j, k] of geo.faces) {
           const a = points[i], b = points[j], c = points[k];
-          if (!a || !b || !c || Math.min(a.q, b.q, c.q) <= 0 || Math.max(a.q, b.q, c.q) > 10) continue;
+          if (!a || !b || !c || Math.min(a.q,b.q,c.q) < 1/(camera.far??100) || Math.max(a.q,b.q,c.q) > 1/(camera.near??.08)) continue;
+          const back=((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)>0)!==!!reflect;
+          if(pbr && !pbr.doubleSided && back) continue;
+          this.reverse=back && a.back!=null;
           let flat = null;
           if (!a.rgb || !b.rgb || !c.rgb) {
             const n = Vec3.norm(Vec3.cross(Vec3.sub(b.pos, a.pos), Vec3.sub(c.pos, a.pos)));
@@ -1732,7 +1558,7 @@
       const w = Math.max(120, Math.round(rect.width));
       const h = Math.max(120, Math.round(rect.height));
       const quality=this.interacting?1.25:this.qualityTier==="Ultra"?2:this.qualityTier==="Eco"?1:2;
-      const ratio=this.depthPass?Math.min(quality,this.dprCap,Math.sqrt((this.interacting?420000:920000)/(w*h))):Math.min(window.devicePixelRatio||1,quality,this.dprCap);
+      const ratio=Math.min(window.devicePixelRatio||1,quality,this.dprCap,Math.sqrt((this.interacting?420000:920000)/(w*h)));
       if (w !== this.width || h !== this.height || this.dpr !== ratio) {
         this.dpr = ratio;
         this.width = w;
@@ -1744,21 +1570,20 @@
 
     measureFrame(duration) {
       this.lastFrameMs=duration;
-      if(this.frameSamples.length<3) {
-        this.frameSamples.push(duration);
-        if(this.frameSamples.length===3) {
-          const average=this.frameSamples.reduce((sum,value)=>sum+value,0)/3;
-          this.qualityTier=average<9?"Ultra":average<24?"High":"Eco";
-          this.dprCap=this.qualityTier==="Ultra"?2:this.qualityTier==="High"?2:1;
-        }
-        return;
-      }
-      if(duration>24) {
-        this.dprCap=Math.max(.65,this.dprCap*.86);
-        if(duration>45||this.dprCap<=.9) this.qualityTier="Eco";
-      }
+      this.frameSamples.push(duration);
+      if(this.frameSamples.length<8) return;
+      const sorted=this.frameSamples.sort((a,b)=>a-b);
+      const cost=(sorted[3]+sorted[4])/2;
+      this.frameSamples.length=0;
+      if(cost>25) this.dprCap=Math.max(.7,this.dprCap*.82);
+      else if(cost<14) this.dprCap=Math.min(2,this.dprCap*1.15);
+      this.qualityTier=IS_LOW_MODE() || this.dprCap<1 ? "Eco" : cost<9?"Ultra":"High";
     }
-
+    dispose() {
+      if(!this.ctx) return;
+      this.depthPass=this.ctx=null;
+      this.canvas.width=this.canvas.height=0;
+    }
     render(scene, camera, time = 0) {
       scene = flattenScene(scene);
       const ctx = this.ctx;
@@ -1768,7 +1593,7 @@
         if (m.geometry?.kind === "point-cloud") return false;
         if (m.geometry?.kind === "spark") return true;
         const type=normalizeKey(m.material?.type);
-        const matcapSolid=matcapTextures.has(type) && !["frosted-glass","wire-glow"].includes(type) && (m.material?.opacity??1)>=1;
+        const matcapSolid=MATCAP_NAMES.includes(type) && !["frosted-glass","wire-glow"].includes(type) && (m.material?.opacity??1)>=1;
         return Boolean(m.material && !m.material.wireframe && !m.material.shade &&
           (["clay", "metallic", "emissive"].includes(type) || matcapSolid));
       });
@@ -1779,8 +1604,8 @@
       if (!solid) ctx.clearRect(0, 0, W, H);
 
       const tc = themeColors();
-      const cx = W * 0.5, cy = H * 0.49;
-      const focal = Math.min(W, H) * 0.84 * (camera.zoom || 1);
+      const cx = W*(.5+(camera.pan?.[0]||0)), cy = H*(.5+(camera.pan?.[1]||0));
+      const focal = focalLength(camera,W,H);
       const camDist = camera.distance || 4.2;
 
       if (solid) {
@@ -1811,10 +1636,6 @@
         this.measureFrame((typeof performance !== "undefined" ? performance.now() : Date.now()) - renderStart);
         return;
       }
-      if ((typeof EP_MASCOT_ONLY !== "undefined" && EP_MASCOT_ONLY) || (typeof EP_SOLID_ONLY !== "undefined" && EP_SOLID_ONLY)) {
-        this.measureFrame((typeof performance !== "undefined" ? performance.now() : Date.now()) - renderStart);
-        return;
-      }
       const lights = scene.lights && scene.lights.length ? scene.lights : lightingRegistry.get("studio")();
       const triangles = [];
 
@@ -1830,13 +1651,13 @@
         const baseCol = mat.color || tc.brand;
         const accentCol = mat.accent || tc.accent;
         const crx = camera.rotation[0] || 0, cry = camera.rotation[1] || 0, crz = camera.rotation[2] || 0;
+        const localMatrix=meshMatrix(mesh);
         const sx = mesh.scale[0] ?? 1, sy = mesh.scale[1] ?? 1, sz = mesh.scale[2] ?? 1;
         const px = mesh.position[0] || 0, py = mesh.position[1] || 0, pz = mesh.position[2] || 0;
 
         if (geo.kind === "point-cloud") {
           for (const point of geo.vertices) {
-            const local=rotateEuler([point[0]*sx,point[1]*sy,point[2]*sz],mesh.rotation[0]||0,mesh.rotation[1]||0,mesh.rotation[2]||0);
-            const world=rotateEuler([local[0]+px,local[1]+py,local[2]+pz],crx,cry,crz);
+            const world=rotateEuler(transform(localMatrix,point),crx,cry,crz);
             const zCam=camDist-world[2];
             if(zCam<=.35) continue;
             const persp=focal/zCam;
@@ -1883,8 +1704,7 @@
 
         for (let i = 0; i < geo.vertices.length; i++) {
           const v = geo.vertices[i];
-          const local = rotateEuler(rotateEuler([v[0] * sx, v[1] * sy, v[2] * sz], mrx, mry, mrz), 0, mesh.userData.yaw || 0, 0);
-          const world = [local[0] + px, local[1] + py, local[2] + pz];
+          const world=transform(localMatrix,v);
           const cam = rotateEuler(world, crx, cry, crz);
           const wx = cam[0], wy = cam[1], wz = cam[2];
           transformed[i] = [wx, wy, wz];
@@ -2091,224 +1911,6 @@
     }
   }
 
-  if (typeof EP_MASCOT_ONLY !== "undefined" && EP_MASCOT_ONLY) {
-    // Only used on opted-in pages with a single type of interactive scene.
-    const api = { registerScene, Primitives, Mesh, Group, Material };
-    for (const plugin of window.EdgePress3DQueue || []) plugin(api);
-    window.EdgePress3DQueue = [];
-    hydrateSurfaces(document);
-    initScrollDynamics();
-    document.querySelectorAll("[data-ep-object3d]").forEach(figure => {
-      const model = sceneRegistry.get(normalizeKey(figure.dataset.epShape))?.(api);
-      if (!model) return;
-      const scene = new Scene();
-      scene.add(...model.meshes);
-      const viewport = figure.querySelector(".ep-object3d__viewport");
-      const renderer = new SoftwareRenderer(viewport.querySelector("canvas"));
-      model.interact({ viewport, scene, renderer, camera: new PerspectiveCamera(),
-        reduced: () => REDUCED_MOTION() || IS_LOW_MODE() });
-      figure.classList.add("is-ready");
-    });
-  } else {
-  /* @orbit-start */
-  // ---- Interactive OrbitControls (Pointer Capture + Inertia + Keyboard) ----
-  class OrbitControls {
-    constructor(element, camera, opts = {}) {
-      this.el = element;
-      this.camera = camera;
-      this.autoRotate = opts.autoRotate !== false;
-      this.autoSpeed = opts.autoSpeed ?? 0.55;
-      this.dragging = false;
-      this.vx = 0;
-      this.vy = 0;
-      this.lastX = 0;
-      this.lastY = 0;
-      this.onChange = opts.onChange || null;
-      this.defaultRot = camera.rotation.slice();
-      this.defaultZoom = camera.zoom;
-      this._flight = null;
-      this._stopDrag = null;
-      this._bind();
-    }
-
-    _bind() {
-      // Consume only the newest sample at frame time. Release flushes the last
-      // delta even when a whole drag happened between two animation frames.
-      let pointerId, sample, stamp, startX, startY;
-      const fingers = new Map();
-      let pinch;
-      const distance = () => {
-        const [a,b] = fingers.values();
-        return Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY));
-      };
-      this.flushDrag = () => {
-        if (!sample) return;
-        if (Math.hypot(sample.clientX-startX,sample.clientY-startY) > 5) this.moved = true;
-        const dx = (sample.clientX - this.lastX) * .009;
-        const dy = (sample.clientY - this.lastY) * .009;
-        const seconds = Math.max(.008, (sample.timeStamp - stamp) / 1000);
-        this.lastX = sample.clientX;
-        this.lastY = sample.clientY;
-        stamp = sample.timeStamp;
-        sample = null;
-        this.vy = clamp(dx / seconds, -4, 4);
-        this.vx = clamp(dy / seconds, -3, 3);
-        this.camera.rotation[1] += dx;
-        this.camera.rotation[0] = clamp(this.camera.rotation[0] + dy, -1.45, 1.45);
-        this.onChange?.();
-      };
-      const onMove = e => {
-        if (this.dragging && e.pointerId === pointerId) {
-          if (Math.hypot(e.clientX-startX,e.clientY-startY) > 5) this.moved = true;
-          sample = e;
-        }
-      };
-      const stop = e => {
-        if (!this.dragging || (e.pointerId != null && e.pointerId !== pointerId)) return;
-        if (e.type === "pointerup") {
-          if (sample || e.clientX !== this.lastX || e.clientY !== this.lastY) sample = e;
-          this.flushDrag();
-        }
-        if (e.type !== "pointerup" || e.timeStamp - stamp > 70 || REDUCED_MOTION()) this.vx = this.vy = 0;
-        sample = null;
-        this.dragging = false;
-        activeDrags = Math.max(0, activeDrags - 1);
-        if (!activeDrags) document.documentElement.classList.remove("ep-orbiting");
-        this.el.classList.remove("is-dragging");
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", stop);
-        window.removeEventListener("pointercancel", stop);
-        window.removeEventListener("blur", stop);
-      };
-      this._stopDrag = () => stop({ type: "dispose" });
-      this.el.addEventListener("lostpointercapture", stop);
-      this.el.addEventListener("pointermove", e => {
-        if (!fingers.has(e.pointerId)) return;
-        fingers.set(e.pointerId,e);
-        if (pinch && fingers.size === 2) {
-          this.camera.zoom = clamp(pinch.zoom * distance()/pinch.distance, .55, 3.6);
-          this.onChange?.();
-        }
-      });
-      const releaseFinger = e => {
-        fingers.delete(e.pointerId);
-        if (fingers.size < 2) pinch = null;
-      };
-      for (const event of ["pointerup","pointercancel","lostpointercapture"]) this.el.addEventListener(event, releaseFinger);
-      this.el.addEventListener("pointerdown", e => {
-        if (e.button !== 0 || e.target.closest("button, a, input, [role='slider'], [role='radio'], [data-ep-3d-hud], .ep-object3d__controls")) return;
-        if (e.pointerType === "touch") {
-          if (fingers.size >= 2) return;
-          fingers.set(e.pointerId,e);
-          if (fingers.size === 2) {
-            stop({ type: "pinch" });
-            this.moved = true;
-            pinch = { distance: distance(), zoom: this.camera.zoom };
-            if (e.isTrusted) this.el.setPointerCapture?.(e.pointerId);
-            return;
-          }
-        }
-        if (this.dragging) return;
-        this._flight = null;
-        e.stopPropagation();
-        this.dragging = true;
-        activeDrags++;
-        document.documentElement.classList.add("ep-orbiting");
-        pointerId = e.pointerId;
-        stamp = e.timeStamp;
-        this.moved = false;
-        this.lastX = startX = e.clientX;
-        this.lastY = startY = e.clientY;
-        this.vx = this.vy = 0;
-        this.el.classList.add("is-dragging");
-        if (e.isTrusted) this.el.setPointerCapture?.(pointerId);
-        window.addEventListener("pointermove", onMove);
-        window.addEventListener("pointerup", stop);
-        window.addEventListener("pointercancel", stop);
-        window.addEventListener("blur", stop);
-      });
-
-      this.el.addEventListener("dblclick", (e) => {
-        if (e.target.closest("button, a")) return;
-        this.reset();
-      });
-
-      this.el.addEventListener("keydown", (e) => {
-        if (e.key === "ArrowLeft") { e.preventDefault(); this.camera.rotation[1] -= 0.16; }
-        else if (e.key === "ArrowRight") { e.preventDefault(); this.camera.rotation[1] += 0.16; }
-        else if (e.key === "ArrowUp") { e.preventDefault(); this.camera.rotation[0] = clamp(this.camera.rotation[0] - 0.14, -1.45, 1.45); }
-        else if (e.key === "ArrowDown") { e.preventDefault(); this.camera.rotation[0] = clamp(this.camera.rotation[0] + 0.14, -1.45, 1.45); }
-        else if (e.key === "+" || e.key === "=") { e.preventDefault(); this.camera.zoom = clamp(this.camera.zoom + 0.12, 0.55, 3.6); }
-        else if (e.key === "-") { e.preventDefault(); this.camera.zoom = clamp(this.camera.zoom - 0.12, 0.55, 3.6); }
-        else return;
-        if (this.onChange) this.onChange();
-      });
-    }
-
-    flyTo(target = {}) {
-      const rx = Number.isFinite(target.rx) ? clamp(target.rx, -1.45, 1.45) : this.camera.rotation[0];
-      const ry = Number.isFinite(target.ry) ? target.ry : this.camera.rotation[1];
-      const zoom = Number.isFinite(target.zoom) ? clamp(target.zoom, 0.55, 3.6) : this.camera.zoom;
-      if (REDUCED_MOTION() || IS_LOW_MODE()) {
-        this.camera.rotation[0] = rx;
-        this.camera.rotation[1] = ry;
-        this.camera.zoom = zoom;
-        this._flight = null;
-        this.onChange?.();
-        return;
-      }
-      this.vx = this.vy = 0;
-      this._flight = {
-        fromRx: this.camera.rotation[0], fromRy: this.camera.rotation[1], fromZoom: this.camera.zoom,
-        toRx: rx, toRy: ry, toZoom: zoom,
-        elapsed: 0, duration: clamp(Number(target.duration) || 0.65, 0.15, 2.5)
-      };
-      this.onChange?.();
-    }
-
-    update(dt) {
-      if (this.dragging) this.flushDrag();
-      else if (this._flight) {
-        const f = this._flight;
-        f.elapsed = Math.min(f.duration, f.elapsed + dt);
-        const t = f.elapsed / f.duration;
-        const ease = 1 - Math.pow(1 - t, 3);
-        this.camera.rotation[0] = f.fromRx + (f.toRx - f.fromRx) * ease;
-        this.camera.rotation[1] = f.fromRy + (f.toRy - f.fromRy) * ease;
-        this.camera.zoom = f.fromZoom + (f.toZoom - f.fromZoom) * ease;
-        if (t >= 1) this._flight = null;
-        this.onChange?.();
-      } else {
-        if (Math.abs(this.vx) > 0.0004 || Math.abs(this.vy) > 0.0004) {
-          const damping = Math.exp(-9 * dt);
-          const step = (1 - damping) / 9;
-          this.camera.rotation[1] += this.vy * step;
-          this.camera.rotation[0] = clamp(this.camera.rotation[0] + this.vx * step, -1.45, 1.45);
-          this.vx *= damping;
-          this.vy *= damping;
-        } else if (this.autoRotate && !REDUCED_MOTION() && !IS_LOW_MODE()) {
-          this.camera.rotation[1] += this.autoSpeed * dt;
-        }
-      }
-    }
-
-    dispose() {
-      this._flight = null;
-      this._stopDrag?.();
-    }
-
-    reset() {
-      this._flight = null;
-      this.camera.rotation = this.defaultRot.slice();
-      this.camera.zoom = this.defaultZoom;
-      this.vx = 0;
-      this.vy = 0;
-      if (this.onChange) this.onChange();
-    }
-  }
-  /* @orbit-end */
-
-  /* @full-start */
   // Reusable scalar/vector animation sampler, independent of frame cadence.
   class KeyframeTrack {
     constructor(times, values, { easing = "smooth", repeat = true } = {}) {
@@ -2340,8 +1942,6 @@
     }
   }
 
-  // ---- Programmable Mount API (Three.js-like developer experience) ----
-  const activeLoops = new Set();
 
   // Read the public BufferGeometry protocol without importing a renderer.
   function fromBufferGeometry(source) {
@@ -2367,1009 +1967,39 @@
     return new Geometry(vertices, faces, { normalize: false });
   }
 
-  function mount(target, setupFn) {
-    const el = typeof target === "string" ? document.querySelector(target) : target;
-    if (!el || typeof setupFn !== "function") return null;
-    let canvas = el.querySelector("canvas");
-    if (!canvas) {
-      canvas = document.createElement("canvas");
-      canvas.className = "ep-object3d__canvas";
-      el.appendChild(canvas);
-    }
-    const scene = new Scene();
-    const camera = new PerspectiveCamera();
-    const renderer = new SoftwareRenderer(canvas);
-    const controls = new OrbitControls(el, camera);
-    const frameHooks = [];
-    const api = {
-      scene, camera, renderer, controls, canvas, element: el,
-      EP3D: EdgePress3D,
-      onFrame(fn) { if (typeof fn === "function") frameHooks.push(fn); }
-    };
-    const cleanup = setupFn(api);
-
-    let rafId = 0, resumeTimer = 0;
-    let last = performance.now();
-    let visible = typeof IntersectionObserver === "undefined";
-    const schedule = () => {
-      if (!rafId && visible && !document.hidden) rafId = requestAnimationFrame(tick);
-    };
-    controls.onChange = () => {
-      renderer.interacting = true;
-      schedule();
-    };
-    const io = typeof IntersectionObserver !== "undefined"
-      ? new IntersectionObserver((entries) => {
-        visible = entries[0]?.isIntersecting ?? false;
-        if (visible) schedule();
-        else if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
-      }, { threshold: 0.01 })
-      : null;
-    if (io) io.observe(el);
-
-    const tick = (now) => {
-      rafId = 0;
-      if (!visible || document.hidden) { last = now; return; }
-      if (renderer.qualityTier === "Eco" && !controls.dragging && Math.abs(controls.vx) < 0.03 && Math.abs(controls.vy) < 0.03) {
-        controls.autoRotate = false;
-        controls.vx = controls.vy = 0;
-        return;
-      }
-      if (activeDrags && !controls.dragging) {
-        last = now;
-        resumeTimer = setTimeout(() => { resumeTimer = 0; schedule(); }, 150);
-        return;
-      }
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-      const t = now / 1000;
-      controls.update(dt);
-      for (const fn of frameHooks) fn(t, dt);
-      renderer.render(scene, camera, t);
-      if (renderer.qualityTier !== "Eco" || controls.dragging || Math.abs(controls.vx) >= 0.03 || Math.abs(controls.vy) >= 0.03) schedule();
-    };
-    const onVisibility = () => { if (!document.hidden) schedule(); };
-    document.addEventListener("visibilitychange", onVisibility);
-    schedule();
-    const handle = {
-      ...api,
-      dispose() {
-        if (!activeLoops.has(handle)) return;
-        cancelAnimationFrame(rafId);
-        if (resumeTimer) clearTimeout(resumeTimer);
-        resumeTimer = 0;
-        if (io) io.disconnect();
-        document.removeEventListener("visibilitychange", onVisibility);
-        activeLoops.delete(handle);
-        renderer.dispose?.();
-        if (typeof cleanup === "function") cleanup();
-      }
-    };
-    activeLoops.add(handle);
-    registerMountedCleanup(el, () => handle.dispose());
-    return handle;
-  }
-
-  /* @full-end */
-  // ---- Hydrate Declarative Markdown `{% object3d %}` Elements ----
-  function hydrateObject3D(figure, imported = null) {
-    if (figure.dataset.epHydrated) return;
-    const viewport = figure.querySelector(".ep-object3d__viewport");
-    const canvas = figure.querySelector(".ep-object3d__canvas");
-    if (!viewport || (!canvas && figure.dataset.epRenderer!=="layers")) return;
-
-    let disposed = false;
-    const cleanupTasks = new Set();
-    const addCleanup = (cleanup) => {
-      if (typeof cleanup !== "function") return;
-      if (disposed) { cleanup(); return; }
-      cleanupTasks.add(cleanup);
-    };
-    registerMountedCleanup(figure, () => {
-      disposed = true;
-      for (const cleanup of cleanupTasks) {
-        try { cleanup(); } catch {}
-      }
-      cleanupTasks.clear();
-    });
-    figure.dataset.epHydrated = "1";
-
-    const shapeName = normalizeKey(figure.getAttribute("data-ep-shape") || "torus-knot");
-    const matName = normalizeKey(figure.getAttribute("data-ep-material") || "metallic");
-    const lightName = normalizeKey(figure.getAttribute("data-ep-lighting") || "studio");
-    const objSrc = figure.getAttribute("data-ep-src") || "";
-    const wireInit = figure.getAttribute("data-ep-wireframe") === "true";
-    const spinInit = figure.getAttribute("data-ep-spin") !== "false";
-    const scaleAttr = Number(figure.getAttribute("data-ep-scale")) || 100;
-    const speedAttr = Number(figure.getAttribute("data-ep-speed") ?? 100);
-
-    const useLayers = figure.dataset.epRenderer === "layers";
-    function mountLayers(meshes, camera) {
-      figure.dataset.epBackend = "layers";
-      if (!CONFIG.layers) return;
-      import(CONFIG.layers).then(({mount}) => {
-        if (figure.isConnected && !disposed) mount(figure,viewport,meshes,camera,REDUCED_MOTION,IS_LOW_MODE);
-      }).catch(error=>figure.dispatchEvent(new CustomEvent("edgepress:model-error",{bubbles:true,detail:error})));
-    }
-    if (useLayers && figure.dataset.epPoster) { mountLayers(); return; }
-
-    /* @full-start */
-    if (objSrc && !imported && /\.glb(?:[?#]|$)/i.test(objSrc)) {
-      figure.setAttribute("aria-busy", "true");
-      const controller = new AbortController();
-      addCleanup(() => { controller.abort(); figure.removeAttribute("aria-busy"); });
-      // Render an immediate crisp architectural wireframe silhouette while the GLB streams
-      try {
-        const previewScene = new Scene();
-        const previewMesh = new Mesh(geometryRegistry.get("icosahedron")(), new Material({ type: "neon-wire", wireframe: true }));
-        previewScene.add(previewMesh);
-        const previewRenderer = new SoftwareRenderer(canvas, { groundShadow: false });
-        previewRenderer.render(previewScene, new PerspectiveCamera({ distance: 3.4, zoom: 0.9, rotation: [-0.22, 0.45, 0] }), 0);
-      } catch {}
-      const load = async () => {
-        try {
-          const response = await fetch(objSrc, { signal: controller.signal });
-          if (!response.ok || Number(response.headers.get("content-length")) > 16777216) throw new Error("GLB response");
-          const buffer = await response.arrayBuffer();
-          if (buffer.byteLength > 16777216) throw new Error("GLB size limit");
-          if (!figure.isConnected || disposed) return;
-          const model = EdgePress3D.parseGLB(buffer, { clip: figure.dataset.epClip, scale: clamp(scaleAttr / 100, .45, 2) });
-          await model.loadTextures();
-          if (!figure.isConnected || disposed) return;
-          disposeMounted(figure);
-          hydrateObject3D(figure, { ...model, onFrame: model.onFrame, onDemand: true, idleFps: model.onFrame ? 24 : 0 });
-        } catch (error) {
-          if (controller.signal.aborted) return;
-          if (figure.dataset.epPoster) mountLayers();
-          figure.dataset.epModelError = "true";
-          figure.dispatchEvent(new CustomEvent("edgepress:model-error", { bubbles: true, detail: error }));
-          console.warn("EdgePress model unavailable", error);
-        } finally { figure.removeAttribute("aria-busy"); }
-      };
-      void load();
-      return;
-    }
-    /* @full-end */
-    const scene = new Scene();
-    const lightFactory = lightingRegistry.get(lightName) || lightingRegistry.get("studio");
-    scene.setLights(typeof lightFactory === "function" ? lightFactory() : lightFactory);
-
-    const baseScale = clamp(scaleAttr / 100, 0.45, 2.0);
-    let customOnFrame = null, interact = null, onDemand = false, idleFps = 0;
-    let sceneMeshes = [], onActivate, onReset;
-    const sceneBuilder = imported ? () => imported : sceneRegistry.get(shapeName);
-    if (sceneBuilder) {
-      const built = sceneBuilder(EdgePress3D, { material: matName, wireframe: wireInit, scale: baseScale });
-      if (built && Array.isArray(built.meshes)) {
-        scene.depthTest = built.depthTest !== false;
-        onDemand = built.onDemand === true && (!spinInit || !!imported);
-        scene.analyticCurves = onDemand;
-        if (onDemand && Number.isFinite(built.idleFps)) idleFps = clamp(built.idleFps, 0, 24);
-        interact = built.interact;
-        sceneMeshes = built.meshes;
-        if (Array.isArray(built.targets)) {
-          scene.pickRegions = true;
-          for (const mesh of built.targets) mesh.userData.region = 1;
-        }
-        onActivate = built.onActivate;
-        onReset = built.onReset;
-        if (idleFps && Array.isArray(built.movingParts) && built.movingParts.length) {
-          scene.movingParts = built.movingParts;
-          scene.fixedParts = sceneMeshes.filter(mesh => !scene.movingParts.includes(mesh));
-          if (built.liveScreen && scene.fixedParts.includes(built.liveScreen)) {
-            scene.liveScreen = built.liveScreen;
-            scene.fixedParts = scene.fixedParts.filter(mesh=>mesh!==scene.liveScreen);
-            scene.fixedParts.push(scene.liveScreen);
-          }
-        }
-        for (const m of sceneMeshes) {
-          if (wireInit) m.material.wireframe = true;
-          scene.add(m);
-        }
-        if (built.lights) scene.setLights(built.lights);
-        if (typeof built.onFrame === "function") customOnFrame = built.onFrame;
-        if (built.description) {
-          const srDesc = document.createElement("span");
-          srDesc.className = "ep-sr-only";
-          srDesc.id = `ep-3d-desc-${Math.random().toString(36).slice(2, 8)}`;
-          srDesc.textContent = built.description;
-          viewport.appendChild(srDesc);
-          viewport.setAttribute("aria-describedby", srDesc.id);
-        }
-      }
-    }
-    if (!sceneMeshes.length) {
-      const geoBuilder = geometryRegistry.get(shapeName) || geometryRegistry.get("torus-knot");
-      const material = new Material({ type: matName, wireframe: wireInit });
-      const mesh = new Mesh(geoBuilder(), material);
-      mesh.scale = [baseScale, baseScale, baseScale];
-      scene.add(mesh);
-      sceneMeshes = [mesh];
-    }
-    /* @full-start */
-    const preset = figure.dataset.epAnimate;
-    if (preset && preset !== "none") {
-      const track = preset === "bounce"
-        ? new KeyframeTrack([0,.25,.5,.64,.78,1.6],[0,.31,0,.085,0,0])
-        : new KeyframeTrack([0,1,2,3,4],[0,1,0,-1,0]);
-      const frame = customOnFrame;
-      const rest = sceneMeshes.map(mesh=>[mesh.position.slice(),mesh.rotation.slice(),mesh.scale.slice()]);
-      scene.movingParts = null;
-      customOnFrame = (t,...args) => {
-        const v = track.sample(t);
-        sceneMeshes.forEach((mesh,i) => {
-          const [p,r,s] = rest[i];
-          mesh.position = p.slice(); mesh.rotation = r.slice(); mesh.scale = s.slice();
-        });
-        frame?.(t,...args);
-        for (const mesh of sceneMeshes) {
-          if (preset === "sway") {
-            mesh.position = rotateEuler(mesh.position,0,0,.18*v);
-            mesh.rotation[2] += .18*v;
-          }
-          else if (preset === "breathe") {
-            mesh.scale = mesh.scale.map(n=>n*(1+.055*v));
-            mesh.position = mesh.position.map(n=>n*(1+.055*v));
-          } else mesh.position[1] += (preset === "bounce" ? v : .115*v);
-        }
-      };
-      onDemand = !spinInit || !!imported;
-      idleFps = onDemand ? 24 : 0;
-    }
-    /* @full-end */
-    const mesh = sceneMeshes[0];
-    const material = mesh.material;
-
-    // Optional external Wavefront .obj loading
-    if ((typeof EP_SOLID_ONLY === "undefined" || !EP_SOLID_ONLY) && objSrc && !imported) {
-      const controller = new AbortController();
-      addCleanup(() => controller.abort());
-      fetch(objSrc, { signal: controller.signal }).then((r) => (r.ok ? r.text() : "")).then((txt) => {
-        if (txt && !disposed && figure.isConnected) {
-          const parsed = parseOBJ(txt);
-          if (parsed.vertices.length && parsed.faces.length) mesh.geometry = parsed;
-        }
-      }).catch(() => {});
-    }
-
-    const camera = new PerspectiveCamera({
-      distance: imported ? 3.25 : 3.55,
-      zoom: imported ? 1.18 : 1.08,
-      rotation: imported ? [-0.22, 0.45, 0] : [-0.2, 0.35, 0]
-    });
-    if (useLayers) { mountLayers(sceneMeshes,camera); return; }
-    // GLB parsing already produces the Mesh/Geometry protocol consumed by the
-    // lightweight software renderer. Keep the renderer contract explicit here.
-    const renderer = new SoftwareRenderer(canvas);
-    if (renderer.ctx===null || renderer.unavailable) { mountLayers(sceneMeshes,camera); return; }
-
-    if (typeof interact === "function") {
-      const interactionCleanup = interact({ viewport, scene, camera, renderer, reduced: () => REDUCED_MOTION() || IS_LOW_MODE() });
-      addCleanup(interactionCleanup);
-      addCleanup(() => renderer.dispose?.());
-      figure.classList.add("is-ready");
-      return;
-    }
-
-    // Track natural pointer hover & click/tap interactions without parameter readout clutter
-    const pointerState = { x: 0, y: 0, hovering: false, pulse: 0 };
-    let hover = null;
-    viewport.addEventListener("pointermove", e => { hover = e; if (!onDemand) invalidate(); }, { passive: true });
-    viewport.addEventListener("pointerleave", () => { hover = null; if (!onDemand) invalidate(); });
-    viewport.addEventListener("pointercancel", () => { hover = null; if (!onDemand) invalidate(); });
-    function hitTarget(e) {
-      if (!scene.pickRegions) return true;
-      const rect = canvas.getBoundingClientRect();
-      const x = Math.floor((e.clientX-rect.left)*canvas.width/rect.width);
-      const y = Math.floor((e.clientY-rect.top)*canvas.height/rect.height);
-      return x>=0 && x<canvas.width && y>=0 && y<canvas.height &&
-        renderer.depthPass?.hits?.[y*canvas.width+x] === 1;
-    }
-    function activate() {
-      pointerState.pulse = 1;
-      onActivate?.(controls, REDUCED_MOTION() || IS_LOW_MODE());
-    }
-    let pressedTarget = false;
-    viewport.addEventListener("pointerdown", e => { pressedTarget = hitTarget(e); });
-    viewport.addEventListener("pointercancel", () => { pressedTarget = false; });
-    viewport.addEventListener("click", e => {
-      if (e.target.closest("button, a") || controls.moved || e.detail > 1) return;
-      if (scene.pickRegions && (!pressedTarget || !hitTarget(e))) return;
-      pressedTarget = false;
-      activate();
-    });
-    viewport.addEventListener("wheel", (e) => {
-      if (!e.shiftKey && !e.ctrlKey && !(onDemand && document.activeElement === viewport)) return;
-      e.preventDefault();
-      camera.zoom = clamp(camera.zoom - Math.sign(e.deltaY) * 0.08, 0.6, onActivate ? 3.6 : onDemand ? 2.5 : 1.85);
-    }, { passive: false });
-    const updateReadout = () => {};
-
-    const controls = new OrbitControls(viewport, camera, {
-      autoRotate: spinInit,
-      autoSpeed: 0.48 * (speedAttr / 100),
-      onChange: () => { updateReadout(); invalidate(); }
-    });
-    addCleanup(() => controls.dispose());
-    let applyExplode = () => {};
-    let projectHotspots = () => {};
-
-  /* @full-start */
-    // Exploded-view Disassembly (GLB node explode OR multi-mesh radial offset)
-    const meshRestPositions = sceneMeshes.map((m) => m.position.slice());
-    let currentExplode = 0;
-    const explodeEl = figure.querySelector("[data-ep-3d-explode]");
-    const syncExplodeUI = (val) => {
-      if (!explodeEl) return;
-      const pct = `${(val * 100).toFixed(1)}%`;
-      explodeEl.style.setProperty("--ep-explode-progress", pct);
-      explodeEl.setAttribute("aria-valuenow", val.toFixed(2));
-      explodeEl.setAttribute("aria-valuetext", `${Math.round(val * 100)}%`);
-      const fill = explodeEl.querySelector(".ep-spatial-explode__fill");
-      const thumb = explodeEl.querySelector(".ep-spatial-explode__thumb");
-      if (fill) fill.style.inlineSize = pct;
-      if (thumb) thumb.style.insetInlineStart = pct;
-      if (explodeEl.tagName === "INPUT" && Math.abs(Number(explodeEl.value) - val) > 0.005) {
-        explodeEl.value = String(val);
-      }
-    };
-    applyExplode = (amount, broadcast = true) => {
-      const clamped = clamp(Number(amount) || 0, 0, 1);
-      currentExplode = clamped;
-      if (typeof imported?.setExplode === "function") {
-        imported.setExplode(clamped);
-      } else if (sceneMeshes.length > 1) {
-        sceneMeshes.forEach((m, idx) => {
-          const rest = meshRestPositions[idx];
-          const len = Math.hypot(rest[0], rest[1], rest[2]);
-          const angle = (idx / sceneMeshes.length) * Math.PI * 2;
-          const dx = len > 0.04 ? (rest[0] / len) * 0.75 : Math.cos(angle) * 0.55;
-          const dy = len > 0.04 ? (rest[1] / len) * 0.75 : ((idx % 3) - 1) * 0.35;
-          const dz = len > 0.04 ? (rest[2] / len) * 0.75 : Math.sin(angle) * 0.55;
-          m.position = [rest[0] + dx * clamped, rest[1] + dy * clamped, rest[2] + dz * clamped];
-        });
-      }
-      syncExplodeUI(clamped);
-      if (broadcast && linkChannel) {
-        window.EdgePress?.emit?.("spatial:explode", { channel: linkChannel, source: figure, value: clamped });
-      }
-      invalidate();
-      renderer.render(scene, camera, elapsed);
-    };
-    const linkChannel = figure.dataset.epLink || "";
-    if (explodeEl) {
-      if (explodeEl.tagName === "INPUT") {
-        explodeEl.addEventListener("input", (e) => {
-          e.stopPropagation();
-          applyExplode(explodeEl.value, true);
-        });
-      } else {
-        Object.defineProperty(explodeEl, "value", {
-          configurable: true,
-          get: () => String(currentExplode),
-          set: (v) => applyExplode(v, true)
-        });
-        const trackEl = explodeEl.querySelector(".ep-spatial-explode__track") || explodeEl;
-        const updateFromX = (clientX) => {
-          const rect = trackEl.getBoundingClientRect();
-          if (!rect.width) return;
-          applyExplode((clientX - rect.left) / rect.width, true);
-        };
-        let draggingExplode = false;
-        explodeEl.addEventListener("pointerdown", (e) => {
-          if (e.button !== 0) return;
-          e.preventDefault();
-          e.stopPropagation();
-          draggingExplode = true;
-          explodeEl.classList.add("is-dragging");
-          explodeEl.setPointerCapture?.(e.pointerId);
-          updateFromX(e.clientX);
-        });
-        explodeEl.addEventListener("pointermove", (e) => {
-          if (!draggingExplode) return;
-          e.stopPropagation();
-          updateFromX(e.clientX);
-        });
-        const endExplode = () => {
-          draggingExplode = false;
-          explodeEl.classList.remove("is-dragging");
-        };
-        explodeEl.addEventListener("pointerup", endExplode);
-        explodeEl.addEventListener("pointercancel", endExplode);
-        explodeEl.addEventListener("keydown", (e) => {
-          let next = null;
-          if (e.key === "ArrowRight" || e.key === "ArrowUp") next = currentExplode + 0.08;
-          else if (e.key === "ArrowLeft" || e.key === "ArrowDown") next = currentExplode - 0.08;
-          else if (e.key === "Home") next = 0;
-          else if (e.key === "End") next = 1;
-          if (next === null) return;
-          e.preventDefault();
-          e.stopPropagation();
-          applyExplode(next, true);
-        });
-        explodeEl.addEventListener("input", (e) => {
-          e.stopPropagation();
-          applyExplode(currentExplode, true);
-        });
-        syncExplodeUI(0);
-      }
-    }
-    if (linkChannel && window.EdgePress?.on) {
-      addCleanup(window.EdgePress.on("spatial:explode", (msg) => {
-        if (msg && msg.channel === linkChannel && msg.source !== figure) applyExplode(msg.value, false);
-      }));
-      addCleanup(window.EdgePress.on("spatial:view", (msg) => {
-        if (msg && msg.channel === linkChannel && msg.source !== figure) controls.flyTo(msg.view);
-      }));
-    }
-
-    // Camera Viewpoint Presets
-    let viewPresets = [];
-    if (figure.dataset.epViews) {
-      try { const parsed = JSON.parse(figure.dataset.epViews); if (Array.isArray(parsed)) viewPresets = parsed; } catch {}
-    }
-    const viewButtons = [...figure.querySelectorAll("[data-ep-3d-view]")];
-    viewButtons.forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const idx = Number(btn.getAttribute("data-ep-3d-view"));
-        const view = viewPresets[idx];
-        if (!view) return;
-        controls.autoRotate = false;
-        controls.flyTo(view);
-        if (Number.isFinite(view.explode)) applyExplode(view.explode, true);
-        viewButtons.forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
-        if (linkChannel) window.EdgePress?.emit?.("spatial:view", { channel: linkChannel, source: figure, view });
-        announceSR(btn.textContent || "");
-        invalidate();
-      });
-    });
-
-    // 3D-Projected Interactive Hotspots
-    const hotspotLayer = figure.querySelector("[data-ep-3d-hotspots-layer]");
-    let hotspots = [];
-    if (hotspotLayer && figure.dataset.epHotspots) {
-      try {
-        const raw = JSON.parse(figure.dataset.epHotspots);
-        if (Array.isArray(raw)) {
-          hotspotLayer.innerHTML = "";
-          const card = document.createElement("div");
-          card.className = "ep-spatial-pin-card";
-          card.hidden = true;
-          card.setAttribute("role", "status");
-          hotspotLayer.appendChild(card);
-          hotspots = raw.filter((h) => h && Array.isArray(h.pos) && h.pos.length === 3).map((h, i) => {
-            const pin = document.createElement("button");
-            pin.type = "button";
-            pin.className = "ep-spatial-pin";
-            pin.textContent = String(i + 1);
-            pin.setAttribute("aria-label", h.label || `Point ${i + 1}`);
-            pin.title = h.label || "";
-            pin.addEventListener("click", (e) => {
-              e.stopPropagation();
-              const wasActive = pin.getAttribute("aria-expanded") === "true";
-              hotspotLayer.querySelectorAll(".ep-spatial-pin").forEach((p) => p.setAttribute("aria-expanded", "false"));
-              if (wasActive) {
-                card.hidden = true;
-                return;
-              }
-              pin.setAttribute("aria-expanded", "true");
-              card.innerHTML = "";
-              const strong = document.createElement("strong");
-              strong.textContent = h.label || "";
-              const detail = document.createElement("span");
-              detail.textContent = h.detail || "";
-              card.append(strong, detail);
-              card.hidden = false;
-              if (Number.isFinite(h.rx) || Number.isFinite(h.ry) || Number.isFinite(h.zoom)) {
-                controls.autoRotate = false;
-                controls.flyTo(h);
-              }
-              window.EdgePress?.emit?.("spatial:hotspot", { source: figure, index: i, hotspot: h });
-              announceSR(`${h.label || ""} ${h.detail || ""}`);
-              invalidate();
-            });
-            hotspotLayer.appendChild(pin);
-            return { data: h, pin };
-          });
-        }
-      } catch {}
-    }
-
-    projectHotspots = (cam) => {
-      if (!hotspots.length || !hotspotLayer) return;
-      const w = viewport.clientWidth || 300;
-      const h = viewport.clientHeight || 300;
-      const focal = Math.min(w, h) * 0.92 * (cam.zoom || 1);
-      const dist = cam.distance || 4.15;
-      const [rx, ry, rz] = cam.rotation || [0, 0, 0];
-      for (const item of hotspots) {
-        const [px, py, pz] = item.data.pos;
-        const exScale = 1 + currentExplode * 0.65;
-        const rotated = rotateEuler([px * exScale, py * exScale, pz * exScale], rx, ry, rz);
-        const depth = dist - rotated[2];
-        if (depth <= 0.35) { item.pin.hidden = true; continue; }
-        item.pin.hidden = false;
-        const sx = w * 0.5 + (rotated[0] * focal) / depth;
-        const sy = h * 0.5 - (rotated[1] * focal) / depth;
-        item.pin.style.left = `${clamp(sx, 16, w - 16).toFixed(1)}px`;
-        item.pin.style.top = `${clamp(sy, 16, h - 16).toFixed(1)}px`;
-        item.pin.style.opacity = rotated[2] < -0.55 ? "0.45" : "1";
-      }
-    };
-
-    // Material Switcher HUD — flush bare hairline radiogroup (ZERO native <select>)
-    const hud = figure.querySelector("[data-ep-3d-hud]");
-    if ((typeof EP_SOLID_ONLY === "undefined" || !EP_SOLID_ONLY) && hud) {
-      const curated = imported
-        ? ["PBR", "metallic", "glass", "jade-sss", "clay", "neon-wire"]
-        : ["metallic", "glass", "jade-sss", "ceramic", "clay", "neon-wire"];
-      const initialMat = imported ? "PBR" : material.type;
-      const matKeys = curated.includes(initialMat) ? curated : [initialMat, ...curated.slice(0, 5)];
-      const originalTypes = sceneMeshes.map(m => m.material.type);
-      hud.innerHTML = "";
-      hud.setAttribute("role", "radiogroup");
-      hud.setAttribute("aria-label", LABELS.material || "Material");
-      const matButtons = [];
-      const selectMaterial = (mk) => {
-        for (const [i, m] of sceneMeshes.entries()) {
-          m.material.type = mk === "PBR" ? originalTypes[i] : mk;
-          m.userData.overridePBR = mk !== "PBR";
-          m.material.wireframe = mk === "neon-wire";
-        }
-        matButtons.forEach(({ btn, key }) => {
-          const active = key === mk;
-          btn.setAttribute("aria-checked", String(active));
-          btn.tabIndex = active ? 0 : -1;
-        });
-        if (wireBtn) wireBtn.setAttribute("aria-pressed", String(material.wireframe));
-        announceSR((LABELS.materials && LABELS.materials[mk]) || mk);
-        renderer.render(scene, camera, performance.now() / 1000);
-        invalidate();
-      };
-      for (const mk of matKeys) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "ep-spatial-mat";
-        btn.setAttribute("role", "radio");
-        const active = mk === initialMat;
-        btn.setAttribute("aria-checked", String(active));
-        btn.tabIndex = active ? 0 : -1;
-        btn.textContent = (LABELS.materials && LABELS.materials[mk]) || (mk === "jade-sss" ? "Jade" : mk === "ceramic" ? "Ceramic" : mk);
-        btn.addEventListener("pointerdown", (e) => e.stopPropagation());
-        btn.addEventListener("click", (e) => { e.stopPropagation(); selectMaterial(mk); });
-        hud.appendChild(btn);
-        matButtons.push({ btn, key: mk });
-      }
-      hud.addEventListener("keydown", (e) => {
-        if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
-        const idx = matButtons.findIndex((item) => item.btn === document.activeElement);
-        if (idx < 0) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const next = matButtons[(idx + (e.key === "ArrowRight" ? 1 : -1) + matButtons.length) % matButtons.length];
-        selectMaterial(next.key);
-        next.btn.focus();
-      });
-    }
-
-    // Wireframe, Pause/Rotate, Reset controls — readable typographic hairline triggers
-    const wireBtn = figure.querySelector("[data-ep-3d-wire]");
-    const toggleBtn = figure.querySelector("[data-ep-3d-toggle]");
-    const resetBtn = figure.querySelector("[data-ep-3d-reset]");
-
-    if (wireBtn) {
-      wireBtn.textContent = LABELS.wireframe;
-      wireBtn.setAttribute("aria-label", LABELS.wireframe);
-      wireBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const nextWire = !material.wireframe;
-        for (const m of sceneMeshes) m.material.wireframe = nextWire;
-        wireBtn.setAttribute("aria-pressed", String(nextWire));
-        announceSR(`${LABELS.wireframe}: ${nextWire ? "ON" : "OFF"}`);
-        renderer.render(scene, camera, performance.now() / 1000);
-      });
-    }
-
-    if (toggleBtn) {
-      const syncToggle = () => {
-        const label = controls.autoRotate ? LABELS.pauseMotion : LABELS.resumeMotion;
-        toggleBtn.textContent = label;
-        toggleBtn.setAttribute("aria-label", label);
-        toggleBtn.setAttribute("aria-pressed", String(!controls.autoRotate));
-      };
-      syncToggle();
-      toggleBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        controls.autoRotate = !controls.autoRotate;
-        if (onDemand) invalidate();
-        syncToggle();
-      });
-    }
-
-    if (resetBtn) {
-      resetBtn.textContent = LABELS.resetView || LABELS.reset || "Reset";
-      resetBtn.setAttribute("aria-label", resetBtn.textContent);
-      resetBtn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        controls.reset();
-        if (currentExplode > 0) applyExplode(0, true);
-        viewButtons.forEach((b, i) => b.setAttribute("aria-pressed", String(i === 0)));
-        renderer.render(scene, camera, performance.now() / 1000);
-        projectHotspots(camera);
-      });
-    }
-
-  /* @full-end */
-    // Position and paint the initial frame synchronously so the stage is NEVER blank before scroll.
-    let elapsed = 0;
-    let scrollProgress = 0.5;
-    customOnFrame?.(0, 0, controls, pointerState);
-    renderer.render(scene, camera, 0);
-    projectHotspots(camera);
-    figure.classList.add("is-ready");
-    updateReadout();
-
-    const initialRect = viewport.getBoundingClientRect?.();
-    let visible = typeof IntersectionObserver === "undefined" || Boolean(initialRect && initialRect.bottom >= 0 && initialRect.top <= (window.innerHeight || 900));
-    let rafId = 0, frameTimer = 0, idleTimer = 0, cursorFrame = 0;
-    let intersectionObserver = null, resizeObserver = null;
-    const cancelScheduledFrame = () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      rafId = 0;
-      if (frameTimer) clearTimeout(frameTimer);
-      frameTimer = 0;
-    };
-    const schedule = (delay = 0) => {
-      if (disposed || rafId || frameTimer || !visible || document.hidden || !figure.isConnected) return;
-      if (delay > 0) {
-        frameTimer = setTimeout(() => { frameTimer = 0; schedule(); }, delay);
-      } else rafId = requestAnimationFrame(tick);
-    };
-    function invalidate() {
-      if (disposed || !visible || !figure.isConnected) return;
-      if (idleTimer) clearTimeout(idleTimer);
-      idleTimer = 0;
-      cancelScheduledFrame();
-      schedule();
-    }
-    const syncScrollCamera = () => {
-      const wantsScroll3d = figure.dataset.epScroll3d === "true";
-      const wantsScrollExplode = figure.dataset.epScrollExplode === "true";
-      if (!wantsScroll3d && !wantsScrollExplode) return;
-      const viewportHeight = Math.max(1, window.innerHeight || 1);
-      const rect = figure.getBoundingClientRect();
-      scrollProgress = clamp((viewportHeight - rect.top) / (viewportHeight + Math.max(1, rect.height)), 0, 1);
-      figure.style.setProperty("--ep-scroll-p", scrollProgress.toFixed(4));
-      if (wantsScrollExplode && !REDUCED_MOTION() && !IS_LOW_MODE()) {
-        const bell = Math.sin(Math.PI * clamp((scrollProgress - 0.15) / 0.7, 0, 1));
-        applyExplode(bell * 0.85, false);
-      }
-      invalidate();
-    };
-    intersectionObserver = typeof IntersectionObserver !== "undefined"
-      ? new IntersectionObserver((entries) => {
-        visible = entries[0]?.isIntersecting ?? false;
-        if (!visible) {
-          cancelScheduledFrame();
-          if (idleTimer) clearTimeout(idleTimer);
-          idleTimer = 0;
-        } else invalidate();
-      }, { threshold: 0.01 })
-      : null;
-    if (intersectionObserver) intersectionObserver.observe(viewport);
-
-    let last = performance.now();
-    const tick = (now) => {
-      rafId = 0;
-      if (disposed) return;
-      if (!figure.isConnected) { disposeMounted(figure); return; }
-      if (!visible || document.hidden) { last = now; return; }
-      if (activeDrags && !controls.dragging) {
-        last = now;
-        schedule(150);
-        return;
-      }
-      const minimumFrameMs = onDemand ? 24 : 30;
-      if (!controls.dragging && now - last < minimumFrameMs) {
-        schedule(minimumFrameMs - (now - last));
-        return;
-      }
-      const elapsedSeconds = Math.min(.2, (now-last)/1000);
-      const dt = Math.min(.05, elapsedSeconds);
-      last = now;
-      controls.update(dt);
-      pointerState.hovering = Boolean(!onDemand && hover && !controls.dragging);
-      let x = 0, y = 0;
-      if (pointerState.hovering) {
-        const r = viewport.getBoundingClientRect();
-        x = clamp((hover.clientX - r.left) * 2 / Math.max(1, r.width) - 1, -1, 1);
-        y = clamp((hover.clientY - r.top) * 2 / Math.max(1, r.height) - 1, -1, 1);
-      }
-      const follow = 1 - Math.exp(-18 * dt);
-      pointerState.x += (x - pointerState.x) * follow;
-      pointerState.y += (y - pointerState.y) * follow;
-      pointerState.pulse = Math.max(0, pointerState.pulse - dt * 1.4);
-      if (onDemand && (REDUCED_MOTION() || IS_LOW_MODE())) {
-        pointerState.x = pointerState.y = pointerState.pulse = 0;
-        customOnFrame?.(elapsed, 0, controls, pointerState);
-      } else if (onDemand || (controls.autoRotate && !REDUCED_MOTION() && !IS_LOW_MODE())) {
-        const step = controls.dragging ? 0 : (onDemand ? elapsedSeconds : dt) * speedAttr / 100;
-        elapsed += step;
-        customOnFrame?.(elapsed, step, controls, pointerState);
-      }
-      renderer.interacting = controls.dragging || (onDemand && Math.max(Math.abs(controls.vx), Math.abs(controls.vy)) > .05);
-      const useScrollCamera = figure.dataset.epScroll3d === "true" && !REDUCED_MOTION() && !IS_LOW_MODE();
-      const scrollPhase = useScrollCamera ? scrollProgress - 0.5 : 0;
-      const renderCamera = useScrollCamera ? {
-        ...camera,
-        rotation: [clamp(camera.rotation[0] + scrollPhase * 0.48, -1.45, 1.45), camera.rotation[1] + scrollPhase * Math.PI * 1.35, camera.rotation[2]],
-        zoom: camera.zoom * (1 + Math.sin(Math.PI * scrollProgress) * 0.12)
-      } : camera;
-      renderer.render(scene, renderCamera, elapsed);
-      projectHotspots(renderCamera);
-      if (controls.dragging || controls.autoRotate) updateReadout();
-      const spinning = controls.autoRotate && speedAttr>0 && !REDUCED_MOTION() && !IS_LOW_MODE();
-      const flying = Boolean(controls._flight);
-      const inertia = Math.abs(controls.vx) > .0004 || Math.abs(controls.vy) > .0004;
-      if (onDemand) {
-        if (controls.dragging || spinning || inertia || flying || pointerState.pulse) schedule(24);
-        else if (idleFps && speedAttr > 0 && !REDUCED_MOTION() && !IS_LOW_MODE()) schedule(1000 / idleFps);
-      } else {
-        const pointerSettling = Math.abs(pointerState.x - x) > .004 || Math.abs(pointerState.y - y) > .004;
-        if (controls.dragging || spinning || flying || pointerSettling || pointerState.pulse) schedule(30);
-      }
-    };
-    if (onDemand) {
-      viewport.style.touchAction = "none";
-      function resetScene() { pointerState.pulse = 0; onReset?.(); }
-      viewport.addEventListener("dblclick", resetScene);
-      viewport.addEventListener("pointermove", event => {
-        if (controls.dragging) { invalidate(); return; }
-        if (!scene.pickRegions || event.pointerType === "touch" || cursorFrame) return;
-        cursorFrame = requestAnimationFrame(() => {
-          cursorFrame = 0;
-          viewport.style.cursor = hover && hitTarget(hover) ? "pointer" : "";
-        });
-      }, { passive: true });
-      for (const event of ["pointerdown","pointerup","pointercancel","wheel","click","keydown","dblclick","lostpointercapture"])
-        viewport.addEventListener(event, invalidate, { passive: true });
-      viewport.setAttribute("role", "button");
-      viewport.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight ArrowUp ArrowDown Enter Space Home");
-      viewport.addEventListener("keydown", e => {
-        if (e.key === "Home") { e.preventDefault(); controls.reset(); resetScene(); }
-        if ((e.key === "Enter" || e.key === " ") && !e.repeat) {
-          e.preventDefault();
-          activate();
-        }
-      });
-    }
-    const onVisibilityChange = () => {
-      if (document.hidden) {
-        cancelScheduledFrame();
-        if (idleTimer) clearTimeout(idleTimer);
-        idleTimer = 0;
-      } else invalidate();
-    };
-    const motionQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    const onMotionChange = () => invalidate();
-    const onLoadingMode = () => invalidate();
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    window.addEventListener("scroll", syncScrollCamera, { passive: true });
-    if (figure.dataset.epScroll3d === "true" || figure.dataset.epScrollExplode === "true") syncScrollCamera();
-    motionQuery?.addEventListener?.("change", onMotionChange);
-    window.addEventListener("ep:loading-mode", onLoadingMode);
-    if (typeof ResizeObserver !== "undefined") {
-      resizeObserver = new ResizeObserver(invalidate);
-      resizeObserver.observe(viewport);
-    }
-    addCleanup(() => {
-      cancelScheduledFrame();
-      if (idleTimer) clearTimeout(idleTimer);
-      if (cursorFrame) cancelAnimationFrame(cursorFrame);
-      intersectionObserver?.disconnect();
-      resizeObserver?.disconnect();
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      window.removeEventListener("scroll", syncScrollCamera);
-      motionQuery?.removeEventListener?.("change", onMotionChange);
-      window.removeEventListener("ep:loading-mode", onLoadingMode);
-      renderer.dispose?.();
-    });
-    invalidate();
-  }
-
-  /* @full-start */
-  // ---- Hydrate Interactive FlipCards ----
-  function hydrateFlipCard(card) {
-    if (card.dataset.epHydrated) return;
-    card.dataset.epHydrated = "1";
-    const triggerMode = card.getAttribute("data-ep-trigger") || "click";
-
-    const setFlipped = (next) => {
-      card.classList.toggle("is-flipped", next);
-      card.setAttribute("data-ep-flipped", String(next));
-      announceSR(next ? LABELS.flipToBack : LABELS.flipToFront);
-      card.querySelectorAll("[data-ep-flip-trigger], [data-ep-flip-toggle]").forEach((btn) => {
-        btn.setAttribute("aria-pressed", String(next));
-      });
-    };
-
-    const toggle = () => setFlipped(!card.classList.contains("is-flipped"));
-
-    card.addEventListener("click", (e) => {
-      if (e.target.closest("a[href]")) return;
-      toggle();
-    });
-
-    card.addEventListener("keydown", (e) => {
-      if ((e.key === "Enter" || e.key === " ") && !e.target.closest("a[href],button")) {
-        e.preventDefault();
-        toggle();
-      }
-    });
-
-    if (triggerMode === "hover") {
-      card.addEventListener("pointerenter", () => setFlipped(true));
-      card.addEventListener("pointerleave", () => setFlipped(false));
-    }
-  }
-
-  /* @full-end */
-  // ---- Hydrate Everything in DOM ----
-  function hydrateAll(root = document) {
-    root.querySelectorAll("[data-ep-object3d]").forEach(figure => hydrateObject3D(figure));
-    if (typeof EP_SOLID_ONLY === "undefined" || !EP_SOLID_ONLY) {
-      root.querySelectorAll("[data-ep-flipcard]").forEach(hydrateFlipCard);
-      root.querySelectorAll("[data-ep-carousel3d],[data-ep-cube3d]").forEach(hydrateDeck);
-    }
-    root.querySelectorAll("[data-ep-scene]").forEach(hydrateScene);
-    hydrateSurfaces(root);
-    root.querySelectorAll("[data-ep-behavior]").forEach((el) => {
-      const name = normalizeKey(el.getAttribute("data-ep-behavior"));
-      const fn = behaviorRegistry.get(name);
-      if (fn && !el.dataset.epBehaviorBound) {
-        el.dataset.epBehaviorBound = "1";
-        try { fn(el, EdgePress3D); } catch {}
-      }
-    });
-  }
-
-  // ---- Public Three.js-Style Programmable API ----
-  EdgePress3D = typeof EP_SOLID_ONLY !== "undefined" && EP_SOLID_ONLY ? {
-    Primitives, Mesh, Group, Geometry, Scene, Material, Light, Vec3, VerletRibbon, curlNoise3, registerScene, registerLighting,
-    hydrate: hydrateAll, use(plugin) { plugin(EdgePress3D); return EdgePress3D; }
-  } : {
-    version: "2026.12.60",
-    rendererType: "software-2d-css3d",
-    config: CONFIG,
-    Vec3,
-    Primitives,
-    Geometry,
-    Material,
-    Light,
-    Mesh,
-    PerspectiveCamera,
-    Scene,
-    Group,
-    VerletRibbon,
-    curlNoise3,
-    SoftwareRenderer,
-    /* @orbit-start */ OrbitControls, /* @orbit-end */
-    parseOBJ,
-    KeyframeTrack,
-    registerGeometry,
-    registerScene,
-    registerMaterial,
-    announce: announceSR,
-    registerLighting,
-    registerBehavior,
-    mount,
-    fromBufferGeometry,
-    hydrate: hydrateAll,
+  const EdgePress3D = {
+    version: CONFIG.version, rendererType: "canvas", config: CONFIG,
+    Vec3, Primitives, Geometry, Material, Light, Mesh, PerspectiveCamera, Scene, Group, VerletRibbon, curlNoise3,
+    SoftwareRenderer, parseOBJ, KeyframeTrack, registerGeometry, registerScene, registerMaterial, registerLighting,
+    registerBehavior, announce: announceSR, fromBufferGeometry,
+    reduced: () => REDUCED_MOTION() || IS_LOW_MODE(),
+    themeColors, flattenScene, normalizeKey, matrix, multiply, transform, normalMatrix, meshMatrix, project, focalLength,
+    geometry: key => geometryRegistry.get(normalizeKey(key)),
+    scene: key => sceneRegistry.get(normalizeKey(key)),
+    lighting(key="studio") {
+      const def = lightingRegistry.get(normalizeKey(key)) || lightingRegistry.get("studio");
+      return typeof def==="function" ? def() : def;
+    },
+    hydrate: root => runtime?.scan(root),
     use(plugin) {
-      if (typeof plugin === "function") plugin(EdgePress3D);
+      if(typeof plugin!=="function") throw new TypeError("Invalid spatial extension");
+      plugin(EdgePress3D);
       return EdgePress3D;
     },
-    listGeometries() { return Array.from(geometryRegistry.keys()); },
-    listMaterials() { return ["metallic", "glass", "hologram", "clay", "toon", "neon-wire", ...Array.from(materialRegistry.keys())]; },
-    listMatCaps() { return MATCAP_NAMES.slice(); },
+    listGeometries: () => [...geometryRegistry.keys()],
+    listMaterials: () => [...new Set(["metallic","glass","hologram","clay","toon","neon-wire",...materialRegistry.keys()])],
+    listMatCaps: () => MATCAP_NAMES.slice(),
     getMatCap(name) {
-      const pixels=matcapTextures.get(normalizeKey(name));
+      const pixels=matcap(normalizeKey(name));
       return pixels?{width:128,height:128,data:new Uint8ClampedArray(pixels)}:null;
     }
   };
-
-  /* @full-start */
-  function installFoley(engine) {
-    if (engine.foley || !window.AudioContext) return;
-    let context;
-    engine.foley = true;
-    engine.registerBehavior("foley", (figure) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "ep-spatial-btn ep-foley";
-      const lang = document.documentElement.lang.toLowerCase();
-      button.textContent = lang.startsWith("zh") ? "音效" : lang.startsWith("ja") ? "効果音" : "Sound";
-      button.setAttribute("aria-pressed", "false");
-      figure.append(button);
-      let enabled = false;
-      let last = -Infinity;
-      function tap(base) {
-        if (!enabled || context.state !== "running" || context.currentTime - last < 0.08) return;
-        last = context.currentTime;
-        // A soft impact with a short, inharmonic ceramic overtone.
-        for (const [ratio, level, decay] of [[1, .052, .14], [2.73, .014, .063]]) {
-          const osc = context.createOscillator();
-          const gain = context.createGain();
-          osc.frequency.setValueAtTime(base * ratio, last);
-          osc.frequency.exponentialRampToValueAtTime(base * ratio * .88, last + .035);
-          gain.gain.setValueAtTime(0, last);
-          gain.gain.linearRampToValueAtTime(level, last + .004);
-          gain.gain.exponentialRampToValueAtTime(.00001, last + decay);
-          osc.connect(gain).connect(context.destination);
-          osc.start(last);
-          osc.stop(last + decay);
-        }
-      }
-      button.addEventListener("click", async () => {
-        enabled = !enabled;
-        button.setAttribute("aria-pressed", String(enabled));
-        if (!enabled) return;
-        try {
-          context ??= new AudioContext();
-          await context.resume();
-          tap(620);
-        } catch {
-          enabled = false;
-          button.setAttribute("aria-pressed", "false");
-          button.disabled = true;
-        }
-      });
-      figure.addEventListener("pointerdown", e => {
-        if (e.isPrimary && !e.target.closest("button")) tap(235);
-      });
-      figure.addEventListener("click", e => {
-        if (e.target !== button && e.target.closest("button")) tap(480);
-      }, true);
-      figure.addEventListener("keydown", e => {
-        if (!e.repeat && e.key.startsWith("Arrow")) tap(310);
-      });
-    });
-  }
-  /* @full-end */
-  if (typeof EP_SOLID_ONLY === "undefined" || !EP_SOLID_ONLY) installFoley(EdgePress3D);
   window.EdgePress3D = EdgePress3D;
   window.EdgePressSpatial = EdgePress3D;
-
-  // Drain any user plugins queued before manager.js executed
-  if (Array.isArray(window.EdgePress3DQueue)) {
-    for (const fn of window.EdgePress3DQueue) {
-      if (typeof fn === "function") {
-        try { fn(EdgePress3D); } catch {}
-      }
-    }
-    window.EdgePress3DQueue.length = 0;
+  const queue = window.EdgePress3DQueue || [];
+  window.EdgePress3DQueue = {push: EdgePress3D.use};
+  for(const plugin of queue) {
+    try { EdgePress3D.use(plugin); }
+    catch(error) { console.error("EdgePress 3D extension",error); }
   }
-
-  window.EdgePress3DQueue = { push: (plugin) => EdgePress3D.use(plugin) };
-
-  const boot = () => {
-    const idle = (fn, timeout) => (window.requestIdleCallback ? window.requestIdleCallback(fn, { timeout }) : setTimeout(fn, Math.min(timeout, 200)));
-    // Defer heavy work until after first paint to keep Total Blocking Time low.
-    requestAnimationFrame(() => setTimeout(() => {
-      hydrateAll(document);
-      idle(() => { initScrollDynamics(); initMotionReveal(); }, 800);
-
-      window.dispatchEvent(new CustomEvent("edgepress:3d-ready", { detail: EdgePress3D }));
-    }, 0));
-  };
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", boot, { once: true });
-  } else {
-    boot();
-  }
-  }
-  })();
-/* @model-end */
 })();

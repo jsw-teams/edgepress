@@ -121,10 +121,12 @@ test("GLB disassembly setExplode shifts multi-part models radially and restores 
   restored.forEach((v, i) => assert.ok(Math.abs(v - rest[i]) < 1e-5));
 });
 
-test("Spatial view buttons use getAttribute('data-ep-3d-view') and data-saver keeps managed players deferred on normal load", async () => {
-  const spatialSrc = await readFile(new URL("../src/components/spatial/manager.js", import.meta.url), "utf8");
-  assert.doesNotMatch(spatialSrc, /dataset\.ep3dView/);
-  assert.match(spatialSrc, /getAttribute\("data-ep-3d-view"\)/);
+test("Spatial views are scene data on a single surface and the saver defers managed players", async () => {
+  const {renderMarkdown}=await import("../src/content.js");
+  const {html}=renderMarkdown('{% object3d shape="mobius" hud=true views=[{"label":"Top","rx":1.2}] /%}');
+  assert.match(html,/data-ep-views=".*Top.*1\.2/);
+  assert.doesNotMatch(html,/<button|data-ep-3d-view|role="(?:radio|button|slider)"/);
+  assert.throws(()=>renderMarkdown('{% object3d hotspots=[{"pos":[0,1]}] /%}'),/hotspots/);
 
   const saverSrc = await readFile(new URL("../src/components/data-saver/manager.js", import.meta.url), "utf8");
   const attrs = new Map();

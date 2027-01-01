@@ -4,6 +4,11 @@
   "version": "2026.12.54",
   "description": "A clean, general-purpose theme with single-seed WCAG accessible colors and layered 2.5D scenes and interactive 3D model viewers.",
   "defaults": { "design": { "preset": "modern-product" } },
+  "sceneModules": {
+    "office-bear": "office-bear-3d.js",
+    "kinetic-portal": "office-bear-3d.js",
+    "section-model": "section-model.js"
+  },
   "slots": [
     "beforeHeader",
     "afterHeader",
@@ -20,8 +25,8 @@
     "tiltMax": 10,
     "depthScale": 1,
     "ambient": true,
-    "nav3d": true,
-    "footer3d": true,
+    "nav3d": false,
+    "footer3d": false,
     "scroll3d": true
   }
 }

@@ -3,6 +3,7 @@ import { resolve, join, basename, extname } from "node:path";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
+import { loadViews } from "./views.js";
 import { createProjectFilmBlocks } from "./project-film.js";
 
 const validName = /^[a-z][A-Za-z0-9-]{0,47}$/;
@@ -52,6 +53,7 @@ export async function loadSiteComponents(config, cwd, theme) {
     }
   });
 
+  state.renderView = await loadViews(cwd, state);
   await theme.registerComponents?.(api);
 
   const configured = config.components.load ?? [];

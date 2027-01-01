@@ -1,3 +1,5 @@
+import { renderMedia } from "./media.js";
+
 const captionLocales = Object.freeze({
   en: { language: "en", label: "English" },
   "zh-cn": { language: "zh-CN", label: "简体中文" },
@@ -10,21 +12,31 @@ export function createProjectFilmBlocks() {
     "project-showcase": {
       attributes: {
         title: { type: "string", required: true },
-        layout: { type: "enum", values: ["grid", "reel", "feature", "stack"], default: "grid" }
+        layout: { type: "enum", values: ["grid", "reel", "feature", "stack"], default: "feature" }
       },
       render({ attrs, body, escapeHtml }) {
         const layoutClass = attrs.layout && attrs.layout !== "grid" ? ` project-film-grid--${attrs.layout}` : "";
-        return `<section class="project-showcase"><h2>${escapeHtml(attrs.title)}</h2><div class="project-film-grid${layoutClass}">${body}</div></section>`;
+        return `<section class="project-showcase" data-ep-playlist><h2>${escapeHtml(attrs.title)}</h2><div class="project-film-grid${layoutClass}">${body}</div></section>`;
       }
     },
     "project-film": {
       selfClosing: true,
       attributes: {
         id: { type: "string", required: true, matches: /^[a-z0-9]+(?:-[a-z0-9]+)*$/ },
+        link: { type: "string" },
         caption: { type: "enum", values: Object.keys(captionLocales), default: "en" },
         captions: { type: "array" },
         player: { type: "enum", values: ["custom", "native", "minimal"], default: "custom" },
-        skin: { type: "enum", values: ["editorial", "cinema", "studio", "minimal", "tape"], default: "cinema" },
+        skin: { type: "string", default: "cinema" },
+        src: { type: "url" },
+        sourceType: { type: "string" },
+        poster: { type: "url" },
+        sources: { type: "array" },
+        tracks: { type: "array" },
+        controls: { type: "array" },
+        rates: { type: "array" },
+        step: { type: "number" },
+        durationSeconds: { type: "number" },
         chapters: { type: "array" },
         title: { type: "string", required: true },
         description: { type: "string", required: true }
@@ -37,14 +49,18 @@ export function createProjectFilmBlocks() {
         const title = escapeHtml(attrs.title);
         const id = attrs.id;
         const skin = attrs.skin || "cinema";
-        const chaptersAttr = Array.isArray(attrs.chapters) && attrs.chapters.length
-          ? ` data-ep-chapters="${escapeHtml(JSON.stringify(attrs.chapters.slice(0, 40)))}"`
-          : "";
-        const tracks = trackKeys.map((key) => {
-          const locale = captionLocales[key];
-          return `<track kind="captions" src="/videos/${id}.${key}.vtt" srclang="${locale.language}" label="${escapeHtml(locale.label)}"${key === primaryKey ? " default" : ""}>`;
-        }).join("");
-        return `<figure class="project-film ep-media-figure ep-media-skin--${escapeHtml(skin)}"><h3>${title}</h3><video data-ep-essential data-ep-player="true" data-ep-player-mode="${escapeHtml(attrs.player || "custom")}" data-ep-player-skin="${escapeHtml(skin)}"${chaptersAttr} controls preload="none" poster="/videos/${id}-poster.jpg" aria-label="${title}"><source src="/videos/${id}.mp4" type="video/mp4">${tracks}</video><figcaption>${escapeHtml(attrs.description)}</figcaption></figure>`;
+        const tracks = attrs.tracks || trackKeys.map(key => {
+          const { language: lang, label } = captionLocales[key];
+          return { src: "/videos/" + id + "." + key + ".vtt", lang, label, default: key === primaryKey };
+        });
+        const video = renderMedia({
+          ...attrs, skin, tracks,
+          src: attrs.src || "/videos/" + id + ".mp4",
+          sourceType: attrs.sourceType || (attrs.src ? undefined : "video/mp4"),
+          poster: attrs.poster ?? "/videos/" + id + "-poster.jpg"
+        });
+        const channel = attrs.link ? ' data-ep-link="' + escapeHtml(attrs.link) + '"' : "";
+        return `<figure id="${escapeHtml(id)}"${channel} class="project-film ep-media-figure ep-media-skin--${skin}"><h3>${title}</h3>${video}<figcaption>${escapeHtml(attrs.description)}</figcaption></figure>`;
       }
     }
   };
