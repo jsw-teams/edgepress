@@ -173,6 +173,13 @@ test("unified components render tags on demand, support theme.dataSaver, and emi
     const consentJs = await readFile(join(root, "dist/assets", consentJsFile), "utf8");
     assert.doesNotMatch(consentJs, /type="checkbox"|type='checkbox'|type\s*=\s*"checkbox"/);
     assert.match(consentJs, /ep-consent-icon/, "consent trigger renders as an icon button");
+    assert.match(consentJs, /ep-consent-overview/, "consent dialog renders EU/US structured compliance overview");
+    assert.match(consentJs, /ep-consent-layer/, "consent dialog renders hierarchical disclosure layers");
+    const codeJsFile = assets.find((f) => f.startsWith("ep-code.") && f.endsWith(".js"));
+    assert.ok(codeJsFile);
+    const codeJs = await readFile(join(root, "dist/assets", codeJsFile), "utf8");
+    assert.doesNotMatch(codeJs, /ep-code-wrap/, "code block defaults to wrapping without a wrap toggle button");
+    assert.match(showcase, /data-toc-top/, "TOC integrates back-to-top control");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

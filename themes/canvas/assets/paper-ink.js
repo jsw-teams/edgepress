@@ -22,25 +22,39 @@
       if (title) title.style.viewTransitionName = "";
       if (activeLink) activeLink.style.viewTransitionName = "";
     });
+    const hasToc = Boolean(main.querySelector(".ep-toc"));
     let progress;
-    if (article && !main.querySelector(".ep-toc")) {
+    if (article && !hasToc) {
       progress = scope.element("progress", "paper-reading-progress");
       progress.max = 100;
       progress.value = 0;
       progress.setAttribute("aria-label", progressLabel);
       main.prepend(progress);
     }
-    const top = scope.element("button", "paper-action paper-top", "↑");
-    top.setAttribute("aria-label", topLabel);
-    top.hidden = true;
-    scope.listen(top, "click", () => {
-      if (!main.hasAttribute("tabindex")) main.tabIndex = -1;
-      main.focus({ preventScroll: true });
-      window.scrollTo({ top: 0, behavior: scope.reducedMotion() ? "instant" : "smooth" });
-    });
-    main.append(top);
+    let top;
+    if (!hasToc) {
+      top = scope.element("button", "paper-action paper-top");
+      top.type = "button";
+      top.setAttribute("aria-label", topLabel);
+      top.title = topLabel;
+      const glyph = scope.element("span", "paper-top-glyph", "↑");
+      glyph.setAttribute("aria-hidden", "true");
+      top.append(glyph);
+      top.hidden = true;
+      scope.listen(top, "click", () => {
+        if (!main.hasAttribute("tabindex")) main.tabIndex = -1;
+        main.focus({ preventScroll: true });
+        window.scrollTo({ top: 0, behavior: scope.reducedMotion() ? "instant" : "smooth" });
+      });
+      main.append(top);
+    }
     const sync = () => {
-      top.hidden = scrollY < innerHeight;
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - innerHeight);
+      const pct = Math.max(0, Math.min(100, Math.round((scrollY / maxScroll) * 100)));
+      if (top) {
+        top.hidden = scrollY < 320;
+        top.style.setProperty("--ep-scroll-pct", pct + "%");
+      }
       if (!progress) return;
       const box = article.getBoundingClientRect();
       const start = scope.getState("headerHeight", 0);
@@ -53,7 +67,7 @@
     if (progress) scope.resize(article, request);
     sync();
     return () => {
-      top.remove();
+      top?.remove();
       progress?.remove();
       if (activeLink) activeLink.style.viewTransitionName = "";
     };

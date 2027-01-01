@@ -1,13 +1,13 @@
 (()=>{
   const engine = window.EdgePress;
   const t = engine.messages({
-    en: { copied: "Copied", failed: "Select and copy the code", wrap: "Wrap lines", lines: n => n + (n === 1 ? " line" : " lines"), expand: "Show full code", collapse: "Collapse code" },
-    "zh-CN": { copied: "已复制", failed: "请选中并复制代码", wrap: "自动换行", lines: n => n + " 行", expand: "展开全部代码", collapse: "收起代码" },
-    "zh-TW": { copied: "已複製", failed: "請選取並複製程式碼", wrap: "自動換行", lines: n => n + " 行", expand: "展開全部程式碼", collapse: "收起程式碼" },
-    ja: { copied: "コピーしました", failed: "選択してコピーしてください", wrap: "折り返し", lines: n => n + " 行", expand: "すべて表示", collapse: "折りたたむ" }
+    en: { copied: "Copied", failed: "Select and copy the code", lines: n => n + (n === 1 ? " line" : " lines"), expand: "Show full code", collapse: "Collapse code" },
+    "zh-CN": { copied: "已复制", failed: "请选中并复制代码", lines: n => n + " 行", expand: "展开全部代码", collapse: "收起代码" },
+    "zh-TW": { copied: "已複製", failed: "請選取並複製程式碼", lines: n => n + " 行", expand: "展開全部程式碼", collapse: "收起程式碼" },
+    ja: { copied: "コピーしました", failed: "選択してコピーしてください", lines: n => n + " 行", expand: "すべて表示", collapse: "折りたたむ" }
   });
   engine.register("code", ".ep-code-block", (block, scope) => {
-    const cfg = { wrap: true, collapse: true, lineCount: true, ...(scope.config("code") || {}) };
+    const cfg = { collapse: true, lineCount: true, ...(scope.config("code") || {}) };
     const { element, identify, listen, announce } = scope;
     const pre = block.querySelector("pre");
     const code = pre?.querySelector("code");
@@ -18,18 +18,16 @@
     const lines = t.lines((code.textContent.replace(/\n$/, "").match(/\n/g)?.length || 0) + 1);
     const count = element("span", "ep-code-lines", lines);
     const actions = element("div", "ep-code-actions");
-    const wrap = element("button", "ep-code-action ep-code-wrap", t.wrap);
     const toggle = element("button", "ep-code-action ep-code-toggle");
     const full = element("button", "ep-code-expand");
     const id = identify(pre, "ep-source");
     const tail = element("span", "ep-code-remainder");
     if (cfg.lineCount !== false) language?.append(count);
-    actions.append(wrap);
     if (cfg.collapse !== false) actions.append(toggle);
     bar.append(actions);
     if (cfg.collapse !== false) block.append(full);
-    for (const item of [toggle, full, wrap]) item.setAttribute("aria-controls", id);
-    let expanded = false, lastWidth, lastLineHeight, lastHeight, lastWrap;
+    for (const item of [toggle, full]) item.setAttribute("aria-controls", id);
+    let expanded = false, lastWidth, lastLineHeight, lastHeight;
     function show(open) {
       expanded = open;
       if (open) tail.removeAttribute("hidden");
@@ -59,9 +57,8 @@
       if (!width) return;
       const style = getComputedStyle(pre);
       const lineHeight = parseFloat(style.lineHeight);
-      const wrapping = block.dataset.codeWrap;
-      if (lastWidth === width && lastLineHeight === lineHeight && lastHeight === height && lastWrap === wrapping) return;
-      lastWidth = width; lastHeight = height; lastLineHeight = lineHeight; lastWrap = wrapping;
+      if (lastWidth === width && lastLineHeight === lineHeight && lastHeight === height) return;
+      lastWidth = width; lastHeight = height; lastLineHeight = lineHeight;
       join();
       const rows = cfg.collapse === false
         ? 0
@@ -93,11 +90,6 @@
       }
       show(expanded);
     }
-    function setWrap(next) {
-      block.dataset.codeWrap = String(next);
-      wrap.setAttribute("aria-pressed", String(next));
-      measure();
-    }
     function change() {
       const above = bar.getBoundingClientRect().top;
       show(!expanded);
@@ -106,13 +98,13 @@
         if (above < 0 || bar.getBoundingClientRect().top < above - 1 || !expanded) block.scrollIntoView({ block: "start" });
       }
     }
-    listen(wrap, "click", () => setWrap(block.dataset.codeWrap !== "true"));
     listen(toggle, "click", change);
     listen(full, "click", change);
     listen(tail, "beforematch", () => show(true));
     scope.resize(pre, () => scope.frame(measure));
     listen(window, "resize", () => scope.frame(measure));
-    setWrap(cfg.wrap !== false && getComputedStyle(block).getPropertyValue("--ep-code-wrap").trim() !== "off");
+    block.dataset.codeWrap = "true";
+    measure();
     if (button) {
       actions.append(button);
       button.hidden = false;

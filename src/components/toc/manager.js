@@ -4,9 +4,11 @@
     const article = area?.querySelector("article") || area;
     const title = toc.querySelector("summary");
     const nav = toc.querySelector("nav");
+    const topBtn = toc.querySelector("[data-toc-top]");
     if (!article || !title || !nav) return;
-    const entries = [...nav.querySelectorAll("a")].map(link => {
-      const heading = document.getElementById(decodeURIComponent(link.hash.slice(1)));
+    const entries = [...nav.querySelectorAll("[data-toc-target], a[href^='#']")].map(link => {
+      const targetId = link.dataset.tocTarget || (link.hash ? decodeURIComponent(link.hash.slice(1)) : "");
+      const heading = targetId ? document.getElementById(targetId) : null;
       if (heading && article.contains(heading)) return { link, heading };
     }).filter(Boolean);
     if (!entries.length) return;
@@ -44,6 +46,11 @@
         previous = pct;
         progress.textContent = pct + "%";
         toc.style.setProperty("--toc-progress", pct + "%");
+      }
+      if (topBtn) {
+        const showTop = scrollY > 180;
+        topBtn.dataset.ready = String(showTop);
+        topBtn.disabled = !showTop;
       }
       const line = inset + parseFloat(getComputedStyle(article).fontSize) * 1.5;
       let i = 0, end = visible.length;
@@ -98,8 +105,10 @@
     });
     scope.listen(nav, "click", e => {
       if (e.defaultPrevented || e.button || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      const entry = entries.find(item => item.link === e.target.closest("a"));
+      const trigger = e.target.closest("[data-toc-target], a");
+      const entry = entries.find(item => item.link === trigger);
       if (!entry) return;
+      e.preventDefault();
       if (!rail) toc.open = false;
       const { heading } = entry;
       scope.emit("reveal", heading);
@@ -107,9 +116,22 @@
         if (node.localName === "details") node.open = true;
       }
       select(entry);
+      const targetTop = Math.max(0, heading.getBoundingClientRect().top + scrollY - inset - 12);
+      window.scrollTo({ top: targetTop, behavior: scope.reducedMotion() ? "instant" : "smooth" });
       if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
       heading.focus({ preventScroll: true });
     });
+    if (topBtn) {
+      scope.listen(topBtn, "click", () => {
+        if (!rail) toc.open = false;
+        const main = toc.closest("main");
+        if (main) {
+          if (!main.hasAttribute("tabindex")) main.tabIndex = -1;
+          main.focus({ preventScroll: true });
+        }
+        window.scrollTo({ top: 0, behavior: scope.reducedMotion() ? "instant" : "smooth" });
+      });
+    }
     scope.listen(window, "scroll", schedule, { passive: true });
     scope.listen(window, "resize", layout);
     scope.listen(window, "hashchange", schedule);

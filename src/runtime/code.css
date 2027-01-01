@@ -19,6 +19,7 @@
   font: var(--ep-code-size, .9rem)/var(--ep-code-leading, 1.64) var(--ep-font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  word-break: break-word;
   tab-size: var(--ep-tab-size, 4);
   text-align: start;
   direction: ltr;

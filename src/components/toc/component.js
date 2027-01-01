@@ -20,7 +20,9 @@ export function createTocComponent(config = {}) {
       return this.enabled && page.tocEnabled === true && Array.isArray(page.toc) && page.toc.length > 0;
     },
     render(entries, language, articleHtml) {
-      const title = escapeHtml(componentMessages(tocMessages, language).title);
+      const messages = componentMessages(tocMessages, language);
+      const title = escapeHtml(messages.title);
+      const topLabel = escapeHtml(messages.top || "Back to top");
       const byId = new Map(entries.map(item => [escapeHtml(item.id), item]));
       const root = { level: 0, children: [] };
       const parents = [root];
@@ -39,14 +41,15 @@ export function createTocComponent(config = {}) {
       function outline(items) {
         if (!items.length) return "";
         return "<ul>" + items.map(({ level, id, text, children }) =>
-          '<li class="level-' + level + '"><a href="#' + escapeHtml(encodeURIComponent(id)) + '">' +
-          escapeHtml(text) + '</a>' + outline(children) + '</li>').join("") + "</ul>";
+          '<li class="level-' + level + '"><button type="button" class="ep-toc-link" data-toc-target="' + escapeHtml(id) + '">' +
+          escapeHtml(text) + '</button>' + outline(children) + '</li>').join("") + "</ul>";
       }
       const attrs = interactive
         ? (collapsible ? ' data-ep-toc' : ' data-ep-toc data-ep-toc-collapsible="false"')
         : ' data-ep-toc-static="true" open';
+      const footer = '<div class="ep-toc-footer"><button type="button" class="ep-toc-top" data-toc-top aria-label="' + topLabel + '"><span class="ep-toc-top-arrow" aria-hidden="true">↑</span><span class="ep-toc-top-label">' + topLabel + '</span></button></div>';
       return '<details class="ep-toc"' + attrs + '><summary class="ep-toc-title">' + title + '</summary>'
-        + '<nav aria-label="' + title + '">' + outline(root.children) + '</nav></details>';
+        + '<nav aria-label="' + title + '">' + outline(root.children) + '</nav>' + footer + '</details>';
     }
   };
 }

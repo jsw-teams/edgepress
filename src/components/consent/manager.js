@@ -180,13 +180,14 @@
       banner.setAttribute("role","dialog");
       banner.setAttribute("aria-modal","false");
       const title = element("strong", "", config.title);
+      const badge = element("span", "ep-consent-standard-tag", config.standardsValue || "EU GDPR · US CCPA/CPRA");
       const heading = element("div","ep-consent-heading");
       const close = action("dismiss", "");
       const mark = element("span", "", "×");
       mark.setAttribute("aria-hidden","true");
       close.append(mark);
       close.setAttribute("aria-label", config.closeNotice);
-      heading.append(title, close);
+      heading.append(title, badge, close);
       const message = element("p", "", config.banner);
       banner.setAttribute("aria-labelledby", identify(title));
       banner.setAttribute("aria-describedby", identify(message));
@@ -332,47 +333,102 @@
       notice(false);
       const panel = element("dialog", "ep-dialog ep-consent-dialog");
       const header = element("header", "ep-consent-heading");
+      const titleGroup = element("div", "ep-consent-title-group");
       const title = element("h2", "", config.localTitle);
       title.tabIndex = -1;
+      const standardTag = element("span", "ep-consent-standard-tag", config.standardsValue || "EU GDPR · ePrivacy · US CCPA/CPRA");
+      titleGroup.append(title, standardTag);
       const close = action("close", config.close);
-      header.append(title, close);
+      header.append(titleGroup, close);
       panel.setAttribute("aria-labelledby", identify(title));
       const content = element("div", "ep-consent-content");
       content.tabIndex = 0;
       content.setAttribute("role", "region");
       content.setAttribute("aria-label", config.title);
+
+      // Level 1: Structured Compliance Overview (EU GDPR/ePrivacy + US CCPA/CPRA + GPC)
+      const overview = element("section", "ep-consent-overview");
       const summary = element("p", "ep-consent-intro", config.intro);
-      const expires = element("p", "ep-consent-expiry");
-      const signal = element("p", "ep-consent-gpc", config.gpcLabel);
-      content.append(summary, expires, signal);
-      if (config.policyUrl) content.append(policyLink());
+      const meta = element("dl", "ep-consent-meta");
+      const addMeta = (term, valueNode) => {
+        const pair = element("div", "ep-consent-meta-item");
+        pair.append(element("dt", "", term));
+        const dd = element("dd");
+        if (typeof valueNode === "string") dd.textContent = valueNode;
+        else dd.append(valueNode);
+        pair.append(dd);
+        meta.append(pair);
+        return dd;
+      };
+      addMeta(config.standardsLabel || "Standards", config.standardsValue || "EU GDPR · ePrivacy · US CCPA/CPRA");
+      const signalValue = element("span", "ep-consent-gpc-value");
+      addMeta(config.signalLabel || "Privacy signal", signalValue);
+      const expiresValue = element("span", "ep-consent-expiry");
+      addMeta(config.retentionLabel || "Retention", expiresValue);
+      if (config.policyUrl) addMeta(config.policyHeading || "Policy", policyLink());
+      overview.append(summary, meta);
+      content.append(overview);
+
+      // Level 2: Hierarchical Purpose Categories (Essential baseline first, then optional groups)
+      const groupsWrap = element("div", "ep-consent-groups");
       const toggles = new Map();
-      for (const category of [...categories, "essential"]) {
+      const orderedCategories = ["essential", ...categories];
+      for (const category of orderedCategories) {
         const entries = groups.get(category);
         if (!entries) continue;
         const section = element("section", "ep-consent-category");
+        section.dataset.consentCategory = category;
         const simple = category === "preferences" && entries.every(item => item.id === "canvas-appearance");
+        const head = element("div", "ep-consent-cat-head");
         const heading = element("h3");
         if (category !== "essential") {
           const { line, control } = toggle(category, simple ? config.appearanceLabel : config[category]);
           toggles.set(category, control);
           heading.append(line);
-        } else heading.textContent = config.essential;
-        section.append(heading);
-        for (const entry of entries) {
-          const row = element("div", "ep-consent-disclosure");
-          if (!simple) row.append(element("strong", "", entry.title));
-          if (entry.purpose) row.append(element("p", "", entry.purpose));
-          const provider = entry.provider === config.siteId || entry.provider === location.hostname ? config.firstParty : entry.provider;
-          if (provider || entry.storage) {
-            const details = element("details", "ep-consent-origin");
-            details.append(element("summary", "", config.storageLabel), element("p", "", [provider, entry.storage].filter(Boolean).join(" · ")));
-            row.append(details);
-          }
-          section.append(row);
+        } else {
+          const line = element("div", "ep-consent-choice");
+          line.append(
+            element("span", "ep-consent-choice-label", config.essential),
+            element("span", "ep-consent-always-on", config.alwaysOn || "Always on")
+          );
+          heading.append(line);
         }
-        content.append(section);
+        head.append(heading);
+        const catInfo = config[category + "Info"];
+        if (catInfo) head.append(element("p", "ep-consent-cat-desc", catInfo));
+        const basisText = config.basisByCategory?.[category];
+        if (basisText) head.append(element("p", "ep-consent-basis", basisText));
+        section.append(head);
+
+        // Level 3: Collapsible structured disclosure of storage, provider & purpose
+        const layer = element("details", "ep-consent-layer");
+        const layerSummary = element("summary", "ep-consent-layer-summary", `${config.detailsToggle || config.storageLabel} (${entries.length})`);
+        layer.append(layerSummary);
+        const itemsList = element("div", "ep-consent-items");
+        for (const entry of entries) {
+          const item = element("div", "ep-consent-disclosure");
+          if (!simple && entry.title) item.append(element("strong", "ep-consent-item-title", entry.title));
+          const dl = element("dl", "ep-consent-item-dl");
+          const addRow = (k, v) => {
+            if (!v) return;
+            const row = element("div", "ep-consent-item-row");
+            row.append(element("dt", "", k), element("dd", "", v));
+            dl.append(row);
+          };
+          const provider = entry.provider === config.siteId || entry.provider === location.hostname ? config.firstParty : entry.provider;
+          addRow(config.purposeLabel || "Purpose", entry.purpose);
+          addRow(config.providerLabel || "Provider", provider);
+          addRow(config.storageLabel || "Storage", entry.storage);
+          if (basisText) addRow(config.basisLabel || "Legal basis", basisText);
+          item.append(dl);
+          itemsList.append(item);
+        }
+        layer.append(itemsList);
+        section.append(layer);
+        groupsWrap.append(section);
       }
+      content.append(groupsWrap);
+
       const status = element("p", "ep-consent-status");
       status.setAttribute("role", "status");
       status.hidden = true;
@@ -381,8 +437,13 @@
       buttons.append(clear);
       if (config.noticeOnly) buttons.append(action("accept", config.done));
       else {
-        buttons.append(action("reject", config.rejectAll));
-        buttons.append(action("save", config.save));
+        const primaryGroup = element("div", "ep-consent-primary-actions");
+        primaryGroup.append(
+          action("reject", config.rejectAll),
+          action("accept", config.acceptAll),
+          action("save", config.save)
+        );
+        buttons.append(primaryGroup);
       }
       panel.append(header, content, status, buttons);
       refreshPanel = () => {
@@ -391,8 +452,9 @@
           control.disabled = blocked && restricted.has(name);
           control.setAttribute("aria-checked", String(Boolean(values[name])));
         }
-        signal.hidden = !gpc;
-        expires.textContent = record ? config.expiresLabel + " " + new Date(record.expiresAt).toLocaleDateString(document.documentElement.lang || undefined) : config.retention;
+        signalValue.textContent = gpc ? config.gpcLabel : (config.gpcInactive || "Not signaled");
+        signalValue.dataset.gpcActive = String(Boolean(gpc));
+        expiresValue.textContent = record ? config.expiresLabel + " " + new Date(record.expiresAt).toLocaleDateString(document.documentElement.lang || undefined) : config.retention;
       };
       refreshPanel();
       active = scope.dialog(panel, { opener, focus: title, close: () => {

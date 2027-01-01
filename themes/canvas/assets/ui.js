@@ -100,7 +100,8 @@
       } catch {}
     }
     const query = matchMedia("(prefers-color-scheme: dark)");
-    function mode(value, persist = true) {
+    let fallbackTimer;
+    function applyMode(value, persist = true) {
       if (value === "light" || value === "dark") root.dataset.themeMode = value;
       else delete root.dataset.themeMode;
       const current = root.dataset.themeMode || "system";
@@ -112,6 +113,36 @@
       }
       if (persist) remember("ep-theme-mode", root.dataset.themeMode);
       scope.setState("theme", root.dataset.themeMode || (query.matches ? "dark" : "light"));
+    }
+    function mode(value, persist = true, animate = false, origin = null) {
+      const nextMode = value === "light" || value === "dark" ? value : "";
+      const prevMode = root.dataset.themeMode || "";
+      if (!animate || nextMode === prevMode || scope.reducedMotion() || document.visibilityState !== "visible") {
+        applyMode(value, persist);
+        return;
+      }
+      const rect = (origin || trigger)?.getBoundingClientRect?.();
+      const x = rect ? Math.round(rect.left + rect.width / 2) : Math.round(innerWidth * 0.85);
+      const y = rect ? Math.round(rect.top + rect.height / 2) : 32;
+      const radius = Math.ceil(Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)));
+      root.style.setProperty("--ep-vt-x", x + "px");
+      root.style.setProperty("--ep-vt-y", y + "px");
+      root.style.setProperty("--ep-vt-r", radius + "px");
+      if (typeof document.startViewTransition === "function") {
+        root.dataset.themeTransition = "true";
+        try {
+          const vt = document.startViewTransition(() => applyMode(value, persist));
+          vt.finished.catch(() => {}).finally(() => { delete root.dataset.themeTransition; });
+          vt.ready.catch(() => {});
+          return;
+        } catch {
+          delete root.dataset.themeTransition;
+        }
+      }
+      clearTimeout(fallbackTimer);
+      root.classList.add("ep-theme-transitioning");
+      applyMode(value, persist);
+      fallbackTimer = setTimeout(() => root.classList.remove("ep-theme-transitioning"), 360);
     }
     function scale(input, persist = true) {
       const value = Math.max(85, Math.min(150, Math.round(Number(input) || 100)));
@@ -137,7 +168,7 @@
     scope.listen(inc, "click", () => scale(Number(root.dataset.fontScale) + 10));
     scope.listen(picker, "click", e => {
       const option = e.target.closest("[data-ep-appearance]");
-      if (option) mode(option.dataset.epAppearance);
+      if (option) mode(option.dataset.epAppearance, true, true, option);
     });
     scope.listen(picker, "keydown", e => {
       const index = choices.indexOf(e.target);
@@ -148,7 +179,7 @@
       if (!Object.hasOwn(delta, e.key)) return;
       e.preventDefault();
       const next = choices[(index + delta[e.key] + end) % end];
-      mode(next.dataset.epAppearance);
+      mode(next.dataset.epAppearance, true, true, next);
       next.focus();
     });
     scope.listen(query, "change", () => mode(root.dataset.themeMode, false));
