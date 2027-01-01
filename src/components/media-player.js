@@ -353,19 +353,13 @@
       return node;
     });
 
-    // Cinema stage overlay & floating play halo for video
+    // Native-style video stage: clickable video surface + compact bottom gradient bar (no center overlay blocker)
     let stageWrap = null;
-    let centerCue = null;
     let cancelIdle = null;
     if (video && media.parentElement === wrapper && typeof media.before === "function") {
       stageWrap = el("div", "ep-video-stage");
-      centerCue = el("button", "ep-video-cue");
-      centerCue.setAttribute("aria-hidden", "true");
-      centerCue.tabIndex = -1;
-      centerCue.append(makeIcon("play"));
       media.before(stageWrap);
-      stageWrap.append(media, centerCue, panel);
-      listen(centerCue, "click", () => toggle());
+      stageWrap.append(media, panel);
     }
 
     const rates = options.rates || [.5, .75, 1, 1.25, 1.5, 1.75, 2];
@@ -600,6 +594,13 @@
     });
     if (video) {
       listen(media, "click", toggle);
+      listen(media, "dblclick", async () => {
+        try {
+          if (document.fullscreenElement) await document.exitFullscreen();
+          else if (wrapper.requestFullscreen) await wrapper.requestFullscreen();
+          else media.webkitEnterFullscreen?.();
+        } catch {}
+      });
       for (const ev of ["pointermove", "pointerdown", "focusin"]) listen(stageWrap, ev, wakeChrome);
       listen(stageWrap, "pointerleave", () => {
         if (active() && !media.paused && !panel.matches(":focus-within")) stageWrap.dataset.epIdle = "true";
@@ -655,11 +656,21 @@
     listen(media, "volumechange", tools);
     listen(media, "ratechange", tools);
 
-    const rows = options.controls || (mode === "minimal"
-      ? ["previous play next seek clock mute captions fullscreen", "chapters"]
-      : ["seek", "previous play next clock mute volume speed loop captions pip download fullscreen", "chapters"]);
-    arrange(panel, rows, items);
+    const rows = options.controls || (video
+      ? (mode === "minimal"
+        ? ["previous play next clock mute captions fullscreen", "seek"]
+        : ["previous play next clock mute volume speed loop captions pip download fullscreen", "seek"])
+      : (mode === "minimal"
+        ? ["previous play next seek clock mute captions fullscreen", "chapters"]
+        : ["seek", "previous play next clock mute volume speed loop captions pip download fullscreen", "chapters"]));
+    const panelRows = video && stageWrap
+      ? rows.map(row => row.trim().split(/\s+/).filter(key => key !== "chapters").join(" ")).filter(Boolean)
+      : rows;
+    arrange(panel, panelRows, items);
     panel.append(state);
+    if (video && stageWrap && sections.length) {
+      stageWrap.after(chapterList);
+    }
     const controller = { panel, items, start, stop, select, seekTo, active };
     players.set(media, controller);
     scope.cleanup(() => {
@@ -682,6 +693,7 @@
       wrapper.removeAttribute("data-ep-loading");
       delete media.dataset.epMediaPlayerReady;
       if (stageWrap) {
+        if (chapterList.parentElement === wrapper) chapterList.remove();
         stageWrap.before(media);
         stageWrap.remove();
       } else {

@@ -209,7 +209,7 @@ test("unified components render tags on demand, support theme.dataSaver, and emi
     assert.match(showcase, /<track\b[^>]*src="\/media\/clip\.zh\.vtt"/, "video accepts simplified subtitle path");
     assert.match(showcase, /<track\b[^>]*src="\/media\/clip\.en\.vtt"/, "video accepts simplified vtt path");
     const mediaPlayerSrc = await readFile(new URL("../src/components/media-player.js", import.meta.url), "utf8");
-    assert.match(mediaPlayerSrc, /ep-video-cue/, "cinema video player renders center icon cue instead of text buttons");
+    assert.doesNotMatch(mediaPlayerSrc, /ep-video-cue/, "video player follows native browser UX without an obstructing center overlay button");
     assert.match(mediaPlayerSrc, /http:\/\/www\.w3\.org\/2000\/svg/, "media player renders crisp vector SVG icons at runtime");
     // Simplified object3d syntax emits auto-rotate / auto-play / rotate-speed attributes
     assert.match(showcase, /data-ep-auto-rotate="true"/, "object3d supports autoRotate option");
