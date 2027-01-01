@@ -24,7 +24,7 @@
       }
       if(flip) root.dataset.epFlipped=String(!!index);
       const position=flip ? (index?labels.back:labels.front) : (index+1)+" / "+items.length;
-      note.textContent=position+" · "+labels.deck;
+      note.textContent=position+" — "+labels.deck;
       if(announce) scope.announce(position+" "+(items[index].querySelector("h2,h3,h4")?.textContent||""));
     }
     scope.listen(viewport,"keydown",e=>{

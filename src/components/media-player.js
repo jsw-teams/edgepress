@@ -331,7 +331,7 @@
     function captionDisplay(activate) {
       const selected = captionsList[captionIndex];
       const activeLabel = selected?.label || selected?.srclang || off;
-      name(cc, captions + " · " + activeLabel);
+      name(cc, captions + " (" + activeLabel + ")");
       text(cc, cc.title);
       if (activate) for (const track of captionsList) {
         if (track.track) track.track.mode = track === selected ? "showing" : "disabled";

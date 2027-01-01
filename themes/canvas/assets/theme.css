@@ -730,3 +730,74 @@ html.ep-theme-transitioning code {
   html.ep-theme-transitioning,
   html.ep-theme-transitioning * { transition: none !important; }
 }
+
+/* Elevated Kinetic Craft: Soft-Nav Entrance, Dropdown Choreography, Scroll Reveal & Tab Precision */
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-ep-reduced-motion="true"]) .ep-soft-enter {
+    animation: ep-soft-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  @keyframes ep-soft-enter {
+    from { opacity: 0.01; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  html:not([data-ep-reduced-motion="true"]) :is(.ep-appearance[open] .ep-appearance-panel, .ep-languages[open] .ep-language-list, dialog.ep-dialog[open]) {
+    animation: ep-panel-reveal 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  @keyframes ep-panel-reveal {
+    from { opacity: 0; transform: translateY(-6px) scale(0.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  html:not([data-ep-reduced-motion="true"]) .ep-listen:not([hidden]) {
+    animation: ep-dock-rise 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  @keyframes ep-dock-rise {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    html:not([data-ep-reduced-motion="true"]) .ep-main :is(.ep-exhibit, .ep-code-block, .ep-post-navigation, .ep-block--tabs) {
+      animation: ep-view-unveil linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 18%;
+    }
+    @keyframes ep-view-unveil {
+      from { opacity: 0.25; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  }
+}
+
+/* Refined interactive tabs bar */
+[data-ep-tabs] [role="tablist"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.45rem;
+  border-block-end: 1px solid var(--ep-color-border-strong);
+  margin-block-end: 1.1rem;
+}
+[data-ep-tabs] [role="tab"] {
+  appearance: none;
+  position: relative;
+  border: 0;
+  border-block-end: 2px solid transparent;
+  margin-block-end: -1px;
+  padding: .65rem .15rem;
+  background: transparent;
+  color: var(--ep-color-muted);
+  font: 600 .88rem/1.35 var(--ep-font-body);
+  cursor: pointer;
+  transition: color 180ms ease, border-color 180ms ease;
+}
+[data-ep-tabs] [role="tab"]:hover {
+  color: var(--ep-color-text);
+}
+[data-ep-tabs] [role="tab"][aria-selected="true"] {
+  color: var(--ep-color-brand);
+  border-block-end-color: var(--ep-color-brand);
+}
+[data-ep-tabs] [role="tabpanel"]:not([hidden]) {
+  animation: ep-soft-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}

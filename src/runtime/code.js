@@ -35,7 +35,7 @@
       const hasFold = Boolean(tail.parentNode);
       for (const item of [toggle, full]) {
         item.hidden = !hasFold;
-        item.textContent = (open ? t.collapse : t.expand) + (item === full ? " · " + lines : "");
+        item.textContent = (open ? t.collapse : t.expand) + (item === full ? " (" + lines + ")" : "");
         item.setAttribute("aria-expanded", String(open));
       }
       block.dataset.codeFoldable = String(hasFold);

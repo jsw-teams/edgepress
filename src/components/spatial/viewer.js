@@ -323,7 +323,7 @@
     }
 
     const hint=d.epHint || [canSeparate?labels.part:views.length?labels.tapView:hasTime?labels.tap:labels.dragToOrbit,
-      canSeparate?labels.sweep:inspection?labels.looks:labels.zoom].join(" · ");
+      canSeparate?labels.sweep:inspection?labels.looks:labels.zoom].join(" / ");
     const scrollMode=d.epScroll3d==="true" || d.epScrollExplode==="true";
     function draw(now,dt) {
       if(renderer.lost) return;

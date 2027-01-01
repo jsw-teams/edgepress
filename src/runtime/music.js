@@ -88,7 +88,7 @@ window.EdgePress.register("music", "body", (root, scope) => {
     ended:() => { if (entries.length > 1) choose(selected + 1, true); }
   });
   function labelLauncher() {
-    restore.title = song.title + " " + duration.textContent + " · " + (bar.hidden || !toolsSlot ? show : hide);
+    restore.title = song.title + " (" + duration.textContent + ") " + (bar.hidden || !toolsSlot ? show : hide);
     restore.setAttribute("aria-label", restore.title);
   }
   function choose(index, resume) {
@@ -183,6 +183,172 @@ window.EdgePress.register("music", "body", (root, scope) => {
   });
   listen(audio, "playing", () => restore.toggleAttribute("data-playing",true));
   for (const name of ["pause","ended","error","emptied"]) listen(audio, name, () => restore.removeAttribute("data-playing"));
+
+  // Layer 2: Persist playback position in sessionStorage for seamless fallback resume
+  const stateKey = "ep-music-playback-v1";
+  let lastSavedAt = 0;
+  function savePlayback(force = false) {
+    const now = Date.now();
+    if (!force && now - lastSavedAt < 900) return;
+    lastSavedAt = now;
+    try {
+      const track = entries[selected]?.[1];
+      if (!track) return;
+      sessionStorage.setItem(stateKey, JSON.stringify({
+        src: track.src,
+        time: Number.isFinite(audio.currentTime) ? audio.currentTime : 0,
+        playing: !audio.paused && !audio.ended,
+        volume: audio.volume,
+        muted: audio.muted,
+        rate: audio.playbackRate || 1,
+        at: now
+      }));
+    } catch {}
+  }
+  listen(audio, "timeupdate", () => savePlayback(false));
+  for (const ev of ["play", "pause", "volumechange", "ratechange", "seeked"]) listen(audio, ev, () => savePlayback(true));
+  listen(window, "pagehide", () => savePlayback(true));
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(stateKey) || "null");
+    if (saved && Date.now() - Number(saved.at || 0) < 30 * 60 * 1000) {
+      const idx = entries.findIndex(([, t]) => t.src === saved.src);
+      if (idx >= 0) {
+        if (idx !== selected) choose(idx, false);
+        if (Number.isFinite(saved.volume)) audio.volume = Math.max(0, Math.min(1, saved.volume));
+        if (typeof saved.muted === "boolean") audio.muted = saved.muted;
+        if (Number.isFinite(saved.rate)) audio.playbackRate = saved.rate;
+        if (saved.playing && Number.isFinite(saved.time) && saved.time > 0) {
+          const seekOnReady = () => {
+            try { if (saved.time < (audio.duration || Infinity)) audio.currentTime = saved.time; } catch {}
+          };
+          audio.addEventListener("loadedmetadata", seekOnReady, { once: true });
+          player.start();
+          if (audio.readyState >= 1) seekOnReady();
+        }
+      }
+    }
+  } catch {}
+
+  // Layer 1: Seamless PJAX soft navigation so live <audio> never stops across pages
+  const NON_HTML_EXT = /\.(?:pdf|m4a|mp3|mp4|webm|ogg|wav|flac|zip|tar|gz|png|jpe?g|webp|avif|gif|svg|ico|xml|json|txt|glb|gltf|obj|woff2?)$/i;
+  let navigating = null;
+  function loadedStyles() {
+    return new Set([...document.head.querySelectorAll('link[rel="stylesheet"]')].map(l => new URL(l.href, location.href).href));
+  }
+  function loadedScripts() {
+    return new Set([...document.querySelectorAll("script[src]")].map(s => new URL(s.src, location.href).href));
+  }
+  async function syncAssets(nextDoc) {
+    const existingStyles = loadedStyles();
+    const waits = [];
+    for (const link of nextDoc.head.querySelectorAll('link[rel="stylesheet"]')) {
+      const href = new URL(link.getAttribute("href") || "", location.href).href;
+      if (!href || existingStyles.has(href)) continue;
+      const clone = document.createElement("link");
+      clone.rel = "stylesheet";
+      clone.href = href;
+      waits.push(new Promise(resolve => {
+        clone.addEventListener("load", resolve, { once: true });
+        clone.addEventListener("error", resolve, { once: true });
+      }));
+      document.head.append(clone);
+      existingStyles.add(href);
+    }
+    if (waits.length) await Promise.race([Promise.all(waits), new Promise(r => setTimeout(r, 1800))]);
+    for (const meta of [...document.head.querySelectorAll('meta[name^="ep-"]')]) {
+      if (meta.name === "ep-music-config" || meta.name === "ep-consent-config") continue;
+      meta.remove();
+    }
+    for (const meta of nextDoc.head.querySelectorAll('meta[name^="ep-"]')) {
+      if (meta.name === "ep-music-config" || meta.name === "ep-consent-config") continue;
+      document.head.append(document.importNode(meta, true));
+    }
+  }
+  function loadMissingScripts(nextDoc) {
+    const existing = loadedScripts();
+    for (const s of nextDoc.querySelectorAll("script[src]")) {
+      const src = new URL(s.getAttribute("src") || "", location.href).href;
+      if (!src || existing.has(src) || /\/(?:ep-music|ep-consent|theme-init)\./i.test(src)) continue;
+      const script = document.createElement("script");
+      script.src = src;
+      script.defer = true;
+      document.body.append(script);
+      existing.add(src);
+    }
+  }
+  async function softNavigate(url, push = true) {
+    if (navigating) navigating.abort();
+    const ctrl = new AbortController();
+    navigating = ctrl;
+    try {
+      const res = await fetch(url.href, { credentials: "same-origin", headers: { Accept: "text/html" }, signal: ctrl.signal });
+      if (!res.ok || !(res.headers.get("content-type") || "").includes("text/html")) {
+        location.href = url.href;
+        return;
+      }
+      const html = await res.text();
+      if (ctrl.signal.aborted) return;
+      const nextDoc = new DOMParser().parseFromString(html, "text/html");
+      const nextMain = nextDoc.querySelector("main.ep-main");
+      const curMain = document.querySelector("main.ep-main");
+      if (!nextMain || !curMain) {
+        location.href = url.href;
+        return;
+      }
+      await syncAssets(nextDoc);
+      if (ctrl.signal.aborted) return;
+      document.title = nextDoc.title || document.title;
+      const nextHtml = nextDoc.documentElement;
+      if (nextHtml.lang) document.documentElement.lang = nextHtml.lang;
+      if (nextHtml.dataset.epContext) document.documentElement.dataset.epContext = nextHtml.dataset.epContext;
+      else delete document.documentElement.dataset.epContext;
+      if (nextHtml.dataset.epDesign) document.documentElement.dataset.epDesign = nextHtml.dataset.epDesign;
+      const curNav = document.querySelector(".ep-header .ep-nav");
+      const nextNav = nextDoc.querySelector(".ep-header .ep-nav");
+      if (curNav && nextNav) curNav.replaceChildren(...[...nextNav.childNodes].map(n => document.importNode(n, true)));
+      const curLang = document.querySelector("[data-ep-language-picker]");
+      const nextLang = nextDoc.querySelector("[data-ep-language-picker]");
+      if (curLang && nextLang) curLang.replaceWith(document.importNode(nextLang, true));
+      const curFooterNav = document.querySelector(".ep-footer nav");
+      const nextFooterNav = nextDoc.querySelector(".ep-footer nav");
+      if (curFooterNav && nextFooterNav) {
+        const consentTrigger = curFooterNav.querySelector("[data-consent-open], .ep-consent-manage");
+        curFooterNav.replaceChildren(...[...nextFooterNav.childNodes].map(n => document.importNode(n, true)));
+        if (consentTrigger) curFooterNav.append(consentTrigger);
+      }
+      const importedMain = document.importNode(nextMain, true);
+      importedMain.classList.add("ep-soft-enter");
+      curMain.replaceWith(importedMain);
+      setTimeout(() => importedMain.classList.remove("ep-soft-enter"), 380);
+      loadMissingScripts(nextDoc);
+      if (push) history.pushState({ epSoftNav: true }, "", url.pathname + url.search);
+      window.scrollTo({ top: 0, behavior: "instant" });
+      scope.emit("page:navigate", { url: url.href });
+    } catch (err) {
+      if (err?.name !== "AbortError") location.href = url.href;
+    } finally {
+      if (navigating === ctrl) navigating = null;
+    }
+  }
+  listen(document, "click", event => {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (audio.paused && !audio.currentTime) return;
+    const link = event.target.closest?.("a[href]");
+    if (!link || link.target || link.hasAttribute("download")) return;
+    const raw = link.getAttribute("href") || "";
+    if (!raw || raw.startsWith("#") || /^(?:mailto:|tel:|javascript:)/i.test(raw)) return;
+    let url;
+    try { url = new URL(link.href, location.href); } catch { return; }
+    if (url.origin !== location.origin) return;
+    if (NON_HTML_EXT.test(url.pathname)) return;
+    if (url.pathname === location.pathname && url.search === location.search) return;
+    event.preventDefault();
+    softNavigate(url, true);
+  });
+  listen(window, "popstate", () => {
+    if (!audio.paused || audio.currentTime > 0) softNavigate(new URL(location.href), false);
+  });
+
   minimize(settings.collapsed === true, false);
   measure();
 });

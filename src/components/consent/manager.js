@@ -20,9 +20,87 @@
     }
     const key = "edgepress-consent:" + config.siteId;
     const optKey = key + ":sale-share-opt-out";
+    const dismissKey = key + ":dismissed";
+    const geoCacheKey = "ep-consent-geo-country";
     const appearanceKeys = ["ep-font-scale", "ep-theme-mode"];
     const saverKey = "edgepress-data-saver:" + config.siteId;
     const scripts = new Map();
+    const EU_COUNTRIES = new Set("AT,BE,BG,HR,CY,CZ,DK,EE,FI,FR,DE,GR,HU,IE,IT,LV,LT,LU,MT,NL,PL,PT,RO,SK,SI,ES,SE,IS,LI,NO".split(","));
+    const ASEAN_COUNTRIES = new Set(["SG", "MY", "TH", "ID", "PH", "VN", "BN", "KH", "LA", "MM"]);
+    const LATAM_COUNTRIES = new Set(["BR", "AR", "CO", "CL", "MX", "PE", "UY", "EC"]);
+    function mapCountryToJurisdiction(code) {
+      const cc = String(code || "").trim().toUpperCase();
+      if (!cc) return null;
+      if (EU_COUNTRIES.has(cc)) return "EU";
+      if (cc === "GB" || cc === "UK") return "UK";
+      if (cc === "CH") return "CH";
+      if (cc === "US") return "US";
+      if (cc === "CN") return "CN";
+      if (cc === "HK" || cc === "TW" || cc === "MO") return "HKTW";
+      if (cc === "JP") return "JP";
+      if (cc === "KR") return "KR";
+      if (ASEAN_COUNTRIES.has(cc)) return "SG";
+      if (LATAM_COUNTRIES.has(cc)) return "BR";
+      if (cc === "CA") return "CA";
+      if (cc === "AU" || cc === "NZ") return "AU";
+      if (cc === "IN") return "IN";
+      return "GLOBAL";
+    }
+    function inferCountryFromClient() {
+      const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch { return ""; } })();
+      if (/^Asia\/(Shanghai|Chongqing|Harbin|Urumqi|Beijing)/i.test(tz)) return "CN";
+      if (/^Asia\/(Hong_Kong|Taipei|Macau)/i.test(tz)) return "TW";
+      if (/^Asia\/Tokyo/i.test(tz)) return "JP";
+      if (/^Asia\/Seoul/i.test(tz)) return "KR";
+      if (/^Asia\/(Singapore|Kuala_Lumpur|Bangkok|Jakarta|Manila|Ho_Chi_Minh)/i.test(tz)) return "SG";
+      if (/^Asia\/(Kolkata|Calcutta)/i.test(tz)) return "IN";
+      if (/^Europe\/London/i.test(tz)) return "GB";
+      if (/^Europe\/Zurich/i.test(tz)) return "CH";
+      if (/^Europe\//i.test(tz)) return "DE";
+      if (/^America\/(Sao_Paulo|Buenos_Aires|Bogota|Santiago|Mexico_City|Lima)/i.test(tz)) return "BR";
+      if (/^America\/(Toronto|Vancouver|Montreal|Halifax|Edmonton|Winnipeg)/i.test(tz)) return "CA";
+      if (/^America\//i.test(tz) || /^Pacific\/Honolulu/i.test(tz)) return "US";
+      if (/^(Australia|Pacific\/Auckland)/i.test(tz)) return "AU";
+      const navLang = String(navigator.language || document.documentElement.lang || "").toUpperCase();
+      const regionMatch = navLang.match(/[-_]([A-Z]{2})\b/);
+      if (regionMatch) return regionMatch[1];
+      return "";
+    }
+    const jurisdictions = config.jurisdictions || {};
+    let detectedCountry = document.documentElement.dataset.epCountry ||
+      document.querySelector('meta[name="ep-geo-country"]')?.content || "";
+    try { detectedCountry = detectedCountry || sessionStorage.getItem(geoCacheKey) || ""; } catch {}
+    let manualJurisdiction = "";
+    function currentJurisdiction() {
+      if (manualJurisdiction && jurisdictions[manualJurisdiction]) return jurisdictions[manualJurisdiction];
+      const byCountry = mapCountryToJurisdiction(detectedCountry);
+      if (byCountry && jurisdictions[byCountry]) return jurisdictions[byCountry];
+      const byClient = mapCountryToJurisdiction(inferCountryFromClient());
+      if (byClient && jurisdictions[byClient]) return jurisdictions[byClient];
+      if (config.defaultJurisdiction && jurisdictions[config.defaultJurisdiction]) return jurisdictions[config.defaultJurisdiction];
+      return jurisdictions.GLOBAL || Object.values(jurisdictions)[0] || { code: "GLOBAL", name: "International", law: "Global Privacy", note: "", basis: {} };
+    }
+    async function detectGeoFromEdge() {
+      if (detectedCountry || !config.geoEndpoint) return;
+      if (/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname)) return;
+      try {
+        const res = await fetch(config.geoEndpoint, { credentials: "same-origin", cache: "no-store" });
+        if (!res.ok) return;
+        const text = await res.text();
+        let cc = "";
+        if (text.trim().startsWith("{")) {
+          const parsed = JSON.parse(text);
+          cc = String(parsed.country || parsed.countryCode || parsed.loc || "").trim().toUpperCase();
+        } else {
+          cc = (text.match(/^loc=([A-Z]{2})\b/m)?.[1] || "").toUpperCase();
+        }
+        if (/^[A-Z]{2}$/.test(cc)) {
+          detectedCountry = cc;
+          try { sessionStorage.setItem(geoCacheKey, cc); } catch {}
+          refreshPanel?.();
+        }
+      } catch {}
+    }
     let gpc = navigator.globalPrivacyControl === true;
     let record, blocked, deadline, active, refreshPanel;
     const read = name => {
@@ -153,6 +231,7 @@
     }
 
     let banner, dismissed = false, requested = config.prompt !== 'appearance';
+    try { if (sessionStorage.getItem(dismissKey) === "1") dismissed = true; } catch {}
     function policyLink() {
       const anchor = element("a", "ep-consent-policy", config.policyLabel);
       anchor.href = config.policyUrl;
@@ -170,17 +249,18 @@
     }
     function dismiss() {
       dismissed = true;
+      try { sessionStorage.setItem(dismissKey, "1"); } catch {}
       notice(false);
     }
     const policyPage = config.policyUrl && new URL(config.policyUrl, location.href).href.split(/[?#]/)[0] === location.origin + location.pathname;
-    if (config.showBanner && !policyPage) {
+    if (config.showBanner && !policyPage && config.prompt !== "appearance") {
       banner = element("section", "ep-consent-banner");
       banner.hidden = true;
       if (banner.showPopover) banner.popover = "manual";
       banner.setAttribute("role","dialog");
       banner.setAttribute("aria-modal","false");
       const title = element("strong", "", config.title);
-      const badge = element("span", "ep-consent-standard-tag", config.standardsValue || "EU GDPR · US CCPA/CPRA");
+      const badge = element("span", "ep-consent-standard-tag", currentJurisdiction().law);
       const heading = element("div","ep-consent-heading");
       const close = action("dismiss", "");
       const mark = element("span", "", "×");
@@ -198,7 +278,7 @@
         if (category === "preferences" && groups.get(category).every(item => item.id === "canvas-appearance")) continue;
         purposes.push(config[category]);
       }
-      if (purposes.length) banner.append(element("p", "ep-consent-purposes", purposes.join(" · ")));
+      if (purposes.length) banner.append(element("p", "ep-consent-purposes", purposes.join(" / ")));
       if (gpc && config.showOptOut) banner.append(element("p", "ep-consent-gpc", config.gpcLabel));
       const note = element("p", "ep-consent-term", config.retention);
       if (config.policyUrl) note.append(" ",policyLink());
@@ -225,13 +305,6 @@
         if (rect.right > mask.left && rect.left < mask.right && rect.bottom > mask.top && rect.top < mask.bottom) dismiss();
       });
       scope.cleanup(() => banner.remove());
-    }
-    if (config.prompt === "appearance") {
-      scope.on("settings:request", () => {
-        if (record || dismissed || !banner) return;
-        requested = true;
-        notice(true);
-      });
     }
     const all = value => Object.fromEntries(categories.map(name => [name, value]));
     const feedback = element("p", "ep-consent-feedback");
@@ -331,12 +404,13 @@
     function open(opener = privacy) {
       if (active) return;
       notice(false);
+      detectGeoFromEdge();
       const panel = element("dialog", "ep-dialog ep-consent-dialog");
       const header = element("header", "ep-consent-heading");
       const titleGroup = element("div", "ep-consent-title-group");
       const title = element("h2", "", config.localTitle);
       title.tabIndex = -1;
-      const standardTag = element("span", "ep-consent-standard-tag", config.standardsValue || "EU GDPR · ePrivacy · US CCPA/CPRA");
+      const standardTag = element("span", "ep-consent-standard-tag");
       titleGroup.append(title, standardTag);
       const close = action("close", config.close);
       header.append(titleGroup, close);
@@ -346,9 +420,10 @@
       content.setAttribute("role", "region");
       content.setAttribute("aria-label", config.title);
 
-      // Level 1: Structured Compliance Overview (EU GDPR/ePrivacy + US CCPA/CPRA + GPC)
+      // Level 1: IP/Geo-Aware Global Compliance Overview
       const overview = element("section", "ep-consent-overview");
       const summary = element("p", "ep-consent-intro", config.intro);
+      const regionNote = element("p", "ep-consent-region-note");
       const meta = element("dl", "ep-consent-meta");
       const addMeta = (term, valueNode) => {
         const pair = element("div", "ep-consent-meta-item");
@@ -360,18 +435,35 @@
         meta.append(pair);
         return dd;
       };
-      addMeta(config.standardsLabel || "Standards", config.standardsValue || "EU GDPR · ePrivacy · US CCPA/CPRA");
+      const regionValue = element("span", "ep-consent-region-value");
+      addMeta(config.regionLabel || "Detected region", regionValue);
+      const lawValue = element("span", "ep-consent-law-value");
+      addMeta(config.standardsLabel || "Applicable law", lawValue);
       const signalValue = element("span", "ep-consent-gpc-value");
       addMeta(config.signalLabel || "Privacy signal", signalValue);
       const expiresValue = element("span", "ep-consent-expiry");
       addMeta(config.retentionLabel || "Retention", expiresValue);
       if (config.policyUrl) addMeta(config.policyHeading || "Policy", policyLink());
-      overview.append(summary, meta);
+
+      // Global Jurisdiction Switcher (all global enforcement regimes, zero native <select>)
+      const regionPicker = element("details", "ep-consent-region-picker");
+      regionPicker.append(element("summary", "ep-consent-layer-summary", config.regionSwitchLabel || "Switch jurisdiction"));
+      const regionButtonsWrap = element("div", "ep-consent-region-list");
+      const regionButtons = new Map();
+      for (const [code, info] of Object.entries(jurisdictions)) {
+        const btn = element("button", "ep-consent-region-btn", info.name);
+        btn.dataset.regionCode = code;
+        regionButtonsWrap.append(btn);
+        regionButtons.set(code, btn);
+      }
+      regionPicker.append(regionButtonsWrap);
+      overview.append(summary, regionNote, meta, regionPicker);
       content.append(overview);
 
       // Level 2: Hierarchical Purpose Categories (Essential baseline first, then optional groups)
       const groupsWrap = element("div", "ep-consent-groups");
       const toggles = new Map();
+      const basisNodes = [];
       const orderedCategories = ["essential", ...categories];
       for (const category of orderedCategories) {
         const entries = groups.get(category);
@@ -396,8 +488,9 @@
         head.append(heading);
         const catInfo = config[category + "Info"];
         if (catInfo) head.append(element("p", "ep-consent-cat-desc", catInfo));
-        const basisText = config.basisByCategory?.[category];
-        if (basisText) head.append(element("p", "ep-consent-basis", basisText));
+        const basisEl = element("p", "ep-consent-basis");
+        basisNodes.push({ el: basisEl, kind: category === "essential" ? "essential" : "optional" });
+        head.append(basisEl);
         section.append(head);
 
         // Level 3: Collapsible structured disclosure of storage, provider & purpose
@@ -410,16 +503,19 @@
           if (!simple && entry.title) item.append(element("strong", "ep-consent-item-title", entry.title));
           const dl = element("dl", "ep-consent-item-dl");
           const addRow = (k, v) => {
-            if (!v) return;
+            if (!v) return null;
             const row = element("div", "ep-consent-item-row");
-            row.append(element("dt", "", k), element("dd", "", v));
+            const dd = element("dd", "", v);
+            row.append(element("dt", "", k), dd);
             dl.append(row);
+            return dd;
           };
           const provider = entry.provider === config.siteId || entry.provider === location.hostname ? config.firstParty : entry.provider;
           addRow(config.purposeLabel || "Purpose", entry.purpose);
           addRow(config.providerLabel || "Provider", provider);
           addRow(config.storageLabel || "Storage", entry.storage);
-          if (basisText) addRow(config.basisLabel || "Legal basis", basisText);
+          const itemBasisDd = addRow(config.basisLabel || "Legal basis", " ");
+          if (itemBasisDd) basisNodes.push({ el: itemBasisDd, kind: category === "essential" ? "essential" : "optional" });
           item.append(dl);
           itemsList.append(item);
         }
@@ -448,6 +544,18 @@
       panel.append(header, content, status, buttons);
       refreshPanel = () => {
         const values = effective();
+        const region = currentJurisdiction();
+        standardTag.textContent = region.law;
+        regionValue.textContent = detectedCountry && !manualJurisdiction ? `${region.name} (${detectedCountry})` : region.name;
+        lawValue.textContent = region.law;
+        regionNote.textContent = region.note || "";
+        regionNote.hidden = !region.note;
+        for (const [code, btn] of regionButtons) {
+          btn.setAttribute("aria-pressed", String(code === region.code));
+        }
+        for (const entry of basisNodes) {
+          entry.el.textContent = region.basis?.[entry.kind] || "";
+        }
         for (const [name, control] of toggles) {
           control.disabled = blocked && restricted.has(name);
           control.setAttribute("aria-checked", String(Boolean(values[name])));
@@ -464,6 +572,12 @@
           opener.focus({ preventScroll:true });
         }
       } });
+      active.listen(regionButtonsWrap, "click", event => {
+        const btn = event.target.closest("[data-region-code]");
+        if (!btn) return;
+        manualJurisdiction = btn.dataset.regionCode;
+        refreshPanel();
+      });
       active.listen(close, "click", active.dispose);
       active.listen(buttons, "click", event => {
         const button = event.target.closest("button");
@@ -496,7 +610,8 @@
     listen(document, "visibilitychange", () => {
       if (!document.hidden && ((navigator.globalPrivacyControl === true) !== gpc || record?.expiresAt <= Date.now())) restore();
     });
-    window.EdgePressConsent = Object.freeze({ open: () => open(), close: () => active?.dispose(), getState: state, canRememberAppearance });
+    window.EdgePressConsent = Object.freeze({ open: () => open(), close: () => active?.dispose(), getState: state, getJurisdiction: currentJurisdiction, canRememberAppearance });
+    detectGeoFromEdge();
     restore();
     return () => {
       delete window.EdgePressConsent;

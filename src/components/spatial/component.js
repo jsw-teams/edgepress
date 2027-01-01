@@ -3,8 +3,8 @@ import { resolveSpatialConfig } from "./config.js";
 
 const SPATIAL_MESSAGES = {
   en: {
-    tap: "Drag to rotate · tap to pause or resume",
-    part: "Drag to rotate · tap a part to take it apart · double-tap to reset",
+    tap: "Drag to rotate, tap to pause or resume",
+    part: "Drag to rotate, tap a part to take it apart, double-tap to reset",
     looks: "Hold to change material",
     sweep: "Hold and slide to separate the parts",
     zoom: "Pinch to zoom",
@@ -40,8 +40,8 @@ const SPATIAL_MESSAGES = {
     materials: { metallic: "Metal", glass: "Glass", "jade-sss": "Jade", ceramic: "Ceramic", hologram: "Holo", clay: "Clay", toon: "Toon", "neon-wire": "Wire" }
   },
   "zh-CN": {
-    tap: "拖动旋转 · 轻触暂停或继续",
-    part: "拖动旋转 · 轻触零件拆装 · 双击复位",
+    tap: "拖动旋转，轻触暂停或继续",
+    part: "拖动旋转，轻触零件拆装，双击复位",
     looks: "长按切换材质",
     sweep: "长按滑动调节拆解距离",
     zoom: "双指缩放",
@@ -77,8 +77,8 @@ const SPATIAL_MESSAGES = {
     materials: { metallic: "金属", glass: "玻璃", "jade-sss": "玉石", ceramic: "白瓷", hologram: "全息", clay: "黏土", toon: "卡通", "neon-wire": "线框" }
   },
   "zh-TW": {
-    tap: "拖曳旋轉 · 輕觸暫停或繼續",
-    part: "拖曳旋轉 · 輕觸零件拆裝 · 點兩下重設",
+    tap: "拖曳旋轉，輕觸暫停或繼續",
+    part: "拖曳旋轉，輕觸零件拆裝，點兩下重設",
     looks: "長按切換材質",
     sweep: "長按滑動調整拆解距離",
     zoom: "雙指縮放",

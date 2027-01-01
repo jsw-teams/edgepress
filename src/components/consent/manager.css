@@ -259,6 +259,41 @@ dialog.ep-consent-dialog {
   padding-block-end: .95rem;
 }
 .ep-consent-intro { line-height: 1.58; margin: 0; }
+.ep-consent-region-note {
+  margin: 0;
+  padding: .55rem .8rem;
+  border-inline-start: 2px solid var(--ep-color-brand);
+  background: color-mix(in srgb, var(--ep-color-brand) 6%, transparent);
+  font-size: .85rem;
+  line-height: 1.54;
+  color: var(--ep-color-text);
+}
+.ep-consent-region-picker {
+  margin-block-start: .25rem;
+}
+.ep-consent-region-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem .5rem;
+  padding-block: .5rem .2rem;
+}
+.ep-consent-region-btn {
+  appearance: none;
+  border: 1px solid var(--ep-color-border-strong);
+  background: transparent;
+  color: var(--ep-color-muted);
+  font: 560 .76rem/1.3 var(--ep-font-body, system-ui, sans-serif);
+  padding: .3rem .62rem;
+  cursor: pointer;
+  min-block-size: 32px;
+  transition: color var(--ep-duration-fast, 140ms) ease, border-color var(--ep-duration-fast, 140ms) ease, background-color var(--ep-duration-fast, 140ms) ease;
+}
+.ep-consent-region-btn:hover { color: var(--ep-color-text); border-color: var(--ep-color-text); }
+.ep-consent-region-btn[aria-pressed="true"] {
+  background: var(--ep-color-brand);
+  border-color: var(--ep-color-brand);
+  color: var(--ep-color-on-brand);
+}
 .ep-consent-meta {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));

@@ -104,7 +104,7 @@
     load.type = "button";
     load.className = "ep-media-load";
     const metaParts = [actionText, description, duration].filter(Boolean);
-    const loadLabel = metaParts.join(" · ");
+    const loadLabel = metaParts.join(" — ");
     load.textContent = duration ? `${actionText} (${duration})` : actionText;
     load.setAttribute("aria-label", loadLabel);
     load.title = loadLabel;
@@ -144,7 +144,7 @@
     load.type = "button";
     load.className = "ep-media-load";
     load.textContent = duration ? `${actionText} (${duration})` : actionText;
-    load.setAttribute("aria-label", [actionText, title, duration].filter(Boolean).join(" · "));
+    load.setAttribute("aria-label", [actionText, title, duration].filter(Boolean).join(" — "));
     load.addEventListener("click", () => restoreFigure(entry));
     placeholder.append(load);
     if (title) {

@@ -90,13 +90,14 @@
     const policy = engine.config("consent");
     const allowed = () => !policy || window.EdgePressConsent?.canRememberAppearance();
     function remember(key, value) {
-      if (!allowed()) {
-        if (value != null) scope.emit("settings:request");
-        return;
-      }
       try {
-        if (value == null) localStorage.removeItem(key);
-        else localStorage.setItem(key, String(value));
+        const store = allowed() ? localStorage : sessionStorage;
+        if (value == null) {
+          localStorage.removeItem(key);
+          sessionStorage.removeItem(key);
+        } else {
+          store.setItem(key, String(value));
+        }
       } catch {}
     }
     const query = matchMedia("(prefers-color-scheme: dark)");
@@ -109,7 +110,7 @@
         const active = option.dataset.epAppearance === current;
         option.setAttribute("aria-checked", String(active));
         option.tabIndex = active ? 0 : -1;
-        if (active) trigger.setAttribute("aria-label", [trigger.dataset.label, option.textContent].join(" · "));
+        if (active) trigger.setAttribute("aria-label", [trigger.dataset.label, option.textContent].join(" "));
       }
       if (persist) remember("ep-theme-mode", root.dataset.themeMode);
       scope.setState("theme", root.dataset.themeMode || (query.matches ? "dark" : "light"));
@@ -150,7 +151,7 @@
       root.dataset.fontScale = String(value);
       if (reset) {
         reset.textContent = value + "%";
-        reset.setAttribute("aria-label", value + "% · " + labels[2]);
+        reset.setAttribute("aria-label", value + "% " + labels[2]);
       }
       if (dec) dec.disabled = value <= 85;
       if (inc) inc.disabled = value >= 150;
@@ -161,8 +162,8 @@
       scope.setState("fontScale", value);
     }
     group?.setAttribute("aria-label", labels[0]);
-    dec?.setAttribute("aria-label", "A- · " + labels[1]);
-    inc?.setAttribute("aria-label", "A+ · " + labels[3]);
+    dec?.setAttribute("aria-label", "A- " + labels[1]);
+    inc?.setAttribute("aria-label", "A+ " + labels[3]);
     scope.listen(dec, "click", () => scale(Number(root.dataset.fontScale) - 10));
     scope.listen(reset, "click", () => scale(100));
     scope.listen(inc, "click", () => scale(Number(root.dataset.fontScale) + 10));
