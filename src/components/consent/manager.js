@@ -70,15 +70,13 @@
     let detectedCountry = document.documentElement.dataset.epCountry ||
       document.querySelector('meta[name="ep-geo-country"]')?.content || "";
     try { detectedCountry = detectedCountry || sessionStorage.getItem(geoCacheKey) || ""; } catch {}
-    let manualJurisdiction = "";
     function currentJurisdiction() {
-      if (manualJurisdiction && jurisdictions[manualJurisdiction]) return jurisdictions[manualJurisdiction];
       const byCountry = mapCountryToJurisdiction(detectedCountry);
       if (byCountry && jurisdictions[byCountry]) return jurisdictions[byCountry];
       const byClient = mapCountryToJurisdiction(inferCountryFromClient());
       if (byClient && jurisdictions[byClient]) return jurisdictions[byClient];
       if (config.defaultJurisdiction && jurisdictions[config.defaultJurisdiction]) return jurisdictions[config.defaultJurisdiction];
-      return jurisdictions.GLOBAL || Object.values(jurisdictions)[0] || { code: "GLOBAL", name: "International", law: "Global Privacy", note: "", basis: {} };
+      return jurisdictions.GLOBAL || Object.values(jurisdictions)[0] || { code: "GLOBAL", name: "International", law: "Global Privacy", note: "" };
     }
     async function detectGeoFromEdge() {
       if (detectedCountry || !config.geoEndpoint) return;
@@ -420,10 +418,12 @@
       content.setAttribute("role", "region");
       content.setAttribute("aria-label", config.title);
 
-      // Level 1: IP/Geo-Aware Global Compliance Overview
+      // Level 1: Auto-detected Visitor-First Compliance Overview (zero debug fields, zero manual jurisdiction switcher)
       const overview = element("section", "ep-consent-overview");
       const summary = element("p", "ep-consent-intro", config.intro);
       const regionNote = element("p", "ep-consent-region-note");
+      const gpcNotice = element("p", "ep-consent-gpc-note", config.gpcLabel);
+      gpcNotice.hidden = true;
       const meta = element("dl", "ep-consent-meta");
       const addMeta = (term, valueNode) => {
         const pair = element("div", "ep-consent-meta-item");
@@ -435,35 +435,15 @@
         meta.append(pair);
         return dd;
       };
-      const regionValue = element("span", "ep-consent-region-value");
-      addMeta(config.regionLabel || "Detected region", regionValue);
-      const lawValue = element("span", "ep-consent-law-value");
-      addMeta(config.standardsLabel || "Applicable law", lawValue);
-      const signalValue = element("span", "ep-consent-gpc-value");
-      addMeta(config.signalLabel || "Privacy signal", signalValue);
       const expiresValue = element("span", "ep-consent-expiry");
       addMeta(config.retentionLabel || "Retention", expiresValue);
       if (config.policyUrl) addMeta(config.policyHeading || "Policy", policyLink());
-
-      // Global Jurisdiction Switcher (all global enforcement regimes, zero native <select>)
-      const regionPicker = element("details", "ep-consent-region-picker");
-      regionPicker.append(element("summary", "ep-consent-layer-summary", config.regionSwitchLabel || "Switch jurisdiction"));
-      const regionButtonsWrap = element("div", "ep-consent-region-list");
-      const regionButtons = new Map();
-      for (const [code, info] of Object.entries(jurisdictions)) {
-        const btn = element("button", "ep-consent-region-btn", info.name);
-        btn.dataset.regionCode = code;
-        regionButtonsWrap.append(btn);
-        regionButtons.set(code, btn);
-      }
-      regionPicker.append(regionButtonsWrap);
-      overview.append(summary, regionNote, meta, regionPicker);
+      overview.append(summary, regionNote, gpcNotice, meta);
       content.append(overview);
 
       // Level 2: Hierarchical Purpose Categories (Essential baseline first, then optional groups)
       const groupsWrap = element("div", "ep-consent-groups");
       const toggles = new Map();
-      const basisNodes = [];
       const orderedCategories = ["essential", ...categories];
       for (const category of orderedCategories) {
         const entries = groups.get(category);
@@ -488,12 +468,9 @@
         head.append(heading);
         const catInfo = config[category + "Info"];
         if (catInfo) head.append(element("p", "ep-consent-cat-desc", catInfo));
-        const basisEl = element("p", "ep-consent-basis");
-        basisNodes.push({ el: basisEl, kind: category === "essential" ? "essential" : "optional" });
-        head.append(basisEl);
         section.append(head);
 
-        // Level 3: Collapsible structured disclosure of storage, provider & purpose
+        // Level 3: Collapsible visitor-friendly disclosure of storage, provider & purpose
         const layer = element("details", "ep-consent-layer");
         const layerSummary = element("summary", "ep-consent-layer-summary", `${config.detailsToggle || config.storageLabel} (${entries.length})`);
         layer.append(layerSummary);
@@ -514,8 +491,6 @@
           addRow(config.purposeLabel || "Purpose", entry.purpose);
           addRow(config.providerLabel || "Provider", provider);
           addRow(config.storageLabel || "Storage", entry.storage);
-          const itemBasisDd = addRow(config.basisLabel || "Legal basis", " ");
-          if (itemBasisDd) basisNodes.push({ el: itemBasisDd, kind: category === "essential" ? "essential" : "optional" });
           item.append(dl);
           itemsList.append(item);
         }
@@ -546,22 +521,13 @@
         const values = effective();
         const region = currentJurisdiction();
         standardTag.textContent = region.law;
-        regionValue.textContent = detectedCountry && !manualJurisdiction ? `${region.name} (${detectedCountry})` : region.name;
-        lawValue.textContent = region.law;
         regionNote.textContent = region.note || "";
         regionNote.hidden = !region.note;
-        for (const [code, btn] of regionButtons) {
-          btn.setAttribute("aria-pressed", String(code === region.code));
-        }
-        for (const entry of basisNodes) {
-          entry.el.textContent = region.basis?.[entry.kind] || "";
-        }
+        gpcNotice.hidden = !gpc;
         for (const [name, control] of toggles) {
           control.disabled = blocked && restricted.has(name);
           control.setAttribute("aria-checked", String(Boolean(values[name])));
         }
-        signalValue.textContent = gpc ? config.gpcLabel : (config.gpcInactive || "Not signaled");
-        signalValue.dataset.gpcActive = String(Boolean(gpc));
         expiresValue.textContent = record ? config.expiresLabel + " " + new Date(record.expiresAt).toLocaleDateString(document.documentElement.lang || undefined) : config.retention;
       };
       refreshPanel();
@@ -572,12 +538,6 @@
           opener.focus({ preventScroll:true });
         }
       } });
-      active.listen(regionButtonsWrap, "click", event => {
-        const btn = event.target.closest("[data-region-code]");
-        if (!btn) return;
-        manualJurisdiction = btn.dataset.regionCode;
-        refreshPanel();
-      });
       active.listen(close, "click", active.dispose);
       active.listen(buttons, "click", event => {
         const button = event.target.closest("button");

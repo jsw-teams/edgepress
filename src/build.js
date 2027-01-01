@@ -873,10 +873,15 @@ async function compileSite(config, cwd, options, paths) {
 
   let musicRuntime;
   const musicOptions = musicPlugin.resolveOptions(mediaMetadata, mediaInfo);
-  for (const [name, options] of [["external", merged.externalLinks], ["music", musicOptions]]) {
+  const externalLinksPlugin = builtIns.externalLinks;
+  const externalOptions = externalLinksPlugin?.resolveOptions?.();
+  for (const [name, options, scriptUrl, cssUrl] of [
+    ["external", externalOptions, externalLinksPlugin?.runtimeScript, externalLinksPlugin?.runtimeStylesheet],
+    ["music", musicOptions, musicPlugin.runtimeScript, musicPlugin.runtimeStylesheet]
+  ]) {
     if (!options?.enabled) continue;
-    for (const ext of ["css", "js"]) {
-      let source = await readFile(new URL("./runtime/" + name + "." + ext, import.meta.url), "utf8");
+    for (const [ext, url] of [["css", cssUrl], ["js", scriptUrl]]) {
+      let source = await readFile(url, "utf8");
       if (ext === "js") source = "(() => { const settings = " + JSON.stringify(options) + ";\n" + source + "\n})();";
       if (ext === "js") source = compactScript(source, config);
       else if (config.build?.minifyCss !== false) source = minifyCss(source);

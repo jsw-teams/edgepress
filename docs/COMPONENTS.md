@@ -4,7 +4,7 @@ EdgePress unifies site capabilities into **first-class components**. Built-in co
 
 ---
 
-## 1. Fourteen Unified Built-in Components
+## 1. Fifteen Unified Built-in Components
 
 Every built-in capability is configured under `components.<name>` in `site.config.js` (or overridden in `components.json`). Set any component to `false` or `{ enabled: false }` to disable it cleanly.
 
@@ -24,6 +24,7 @@ Every built-in capability is configured under `components.<name>` in `site.confi
 | **Code Block** | `components.code` | Fenced Markdown code blocks | Sticky language/line-count bar, Range-based `hidden="until-found"` fold/expand (preserves `Ctrl+F` & full copy), wrap toggle, subtle edge fade, clipboard fallback. |
 | **Language Selector** | `components.languageSelector` | Header language picker + `hreflang` | Localized locale switcher, optional first-visit `autoDetect` redirect, session override persistence, backwards compatible with `i18n.languageSelector`. |
 | **Post Navigation** | `components.postNavigation` | Post footer (`prev` / `next` / `archive`) | Theme-coordinated architectural previous/next article bar and archive return control emitted strictly on post pages. |
+| **External Links** | `components.externalLinks` | External `<a>` click confirmation `<dialog>` | Displays the exact full destination URL before leaving the site, supports wildcard `trustedDomains`, and automatically trusts the current site host. |
 
 > **Note:** Data-Saver (`省流模式`) is developed as a **Theme Development** capability (`theme.dataSaver`) that orchestrates manual multimedia loading across these components. See [Theme Development](THEME_DEV.md) and [Data Saver](DATA-SAVER.md).
 

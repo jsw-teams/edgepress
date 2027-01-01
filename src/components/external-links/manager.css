@@ -1,0 +1,83 @@
+.external-confirm-panel {
+  width: min(calc(100vw - 2rem), 34rem);
+  padding: 1.5rem 1.75rem;
+  border: 1px solid var(--ep-color-border-strong);
+  border-block-start: 2px solid var(--ep-color-brand);
+  border-radius: var(--ep-design-radius, 0);
+  background: var(--ep-color-surface);
+  color: var(--ep-color-text);
+  box-shadow: none;
+}
+.external-confirm-title {
+  margin: 0;
+  color: var(--ep-color-text);
+  font-size: clamp(1.18rem, 2.6vw, 1.42rem);
+  line-height: 1.28;
+}
+.external-confirm-description {
+  margin: 0.55rem 0 1rem;
+  color: var(--ep-color-muted);
+  font-size: 0.92rem;
+  line-height: 1.58;
+}
+.external-confirm-url-box {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.78rem 0.95rem;
+  border: 1px solid var(--ep-color-border-strong);
+  border-inline-start: 2px solid var(--ep-color-brand);
+  background: var(--ep-color-canvas);
+}
+.external-confirm-url-label {
+  font: 620 0.72rem/1.2 var(--ep-font-mono, monospace);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ep-color-muted);
+}
+.external-confirm-destination {
+  display: block;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  color: var(--ep-color-text);
+  font: 500 0.85rem/1.55 var(--ep-font-mono, monospace);
+}
+.external-confirm-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.65rem 1.25rem;
+  margin-block-start: 1.35rem;
+  padding-block-start: 0.9rem;
+  border-block-start: 1px solid var(--ep-color-border);
+}
+.external-confirm-button {
+  appearance: none;
+  display: inline-flex;
+  min-height: max(42px, 2.5rem);
+  align-items: center;
+  justify-content: center;
+  padding: 0.3rem 0.9rem;
+  border: 1px solid var(--ep-color-border-strong);
+  border-radius: var(--ep-design-radius, 0);
+  background: transparent;
+  color: var(--ep-color-text);
+  font: 600 0.86rem/1.2 var(--ep-font-body, system-ui, sans-serif);
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 160ms ease, border-color 160ms ease, background-color 160ms ease;
+}
+.external-confirm-button:hover {
+  border-color: var(--ep-color-text);
+}
+.external-confirm-button--open {
+  background: var(--ep-color-brand);
+  border-color: var(--ep-color-brand);
+  color: var(--ep-color-on-brand);
+}
+.external-confirm-button--open:hover {
+  opacity: 0.9;
+}
+.external-confirm-button:focus-visible {
+  outline: 2px solid var(--ep-color-focus);
+  outline-offset: 3px;
+}

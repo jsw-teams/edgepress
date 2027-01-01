@@ -807,3 +807,25 @@ html.ep-theme-transitioning code {
 [data-ep-tabs] [role="tabpanel"]:not([hidden]) {
   animation: ep-soft-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+/* Tactile Sliding Hairlines & Translucent Dialog Backdrop */
+dialog.ep-dialog::backdrop {
+  background: color-mix(in srgb, #080d14 48%, transparent);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+.ep-header .ep-nav-link,
+.ep-footer nav a {
+  position: relative;
+  text-decoration: none;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  background-size: 0% 1.5px;
+  transition: color 180ms ease, background-size 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ep-header .ep-nav-link:is(:hover, :focus-visible, [aria-current]),
+.ep-footer nav a:is(:hover, :focus-visible) {
+  text-decoration: none !important;
+  background-size: 100% 1.5px;
+}

@@ -27,18 +27,22 @@ test("createBuiltInComponents unifies all 13 core capabilities as first-class co
       accessibility: { enabled: true },
       code: { enabled: true, previewLines: 12 },
       languageSelector: { enabled: true, autoDetect: true },
-      postNavigation: { enabled: true }
+      postNavigation: { enabled: true },
+      externalLinks: { enabled: true, trustedDomains: ["*.unified.example", ".partner.net"] }
     }
   });
 
   for (const name of [
     "music", "media", "docViewer", "imageViewer", "search",
     "sitemap", "robots", "consent", "toc", "sponsor",
-    "accessibility", "code", "languageSelector", "postNavigation", "dataSaver"
+    "accessibility", "code", "languageSelector", "postNavigation", "externalLinks", "dataSaver"
   ]) {
     assert.ok(builtIns[name], `built-in component "${name}" must be registered`);
     assert.equal(builtIns[name].enabled, true, `built-in component "${name}" should be enabled`);
   }
+  assert.ok(builtIns.externalLinks.siteHosts.includes("unified.example"));
+  assert.ok(builtIns.externalLinks.siteHosts.includes("www.unified.example"));
+  assert.deepEqual(builtIns.externalLinks.trustedDomains, ["*.unified.example", "*.partner.net"]);
   assert.equal(builtIns.languageSelector.autoDetect, true);
   assert.equal(builtIns.dataSaver.scope, "theme");
   assert.equal(builtIns.dataSaver.mode, "manual");
@@ -175,8 +179,12 @@ test("unified components render tags on demand, support theme.dataSaver, and emi
     assert.match(consentJs, /ep-consent-icon/, "consent trigger renders as an icon button");
     assert.match(consentJs, /ep-consent-overview/, "consent dialog renders structured compliance overview");
     assert.match(consentJs, /ep-consent-layer/, "consent dialog renders hierarchical disclosure layers");
-    assert.match(consentJs, /ep-consent-region-picker/, "consent dialog supports global IP-aware jurisdiction switching");
+    assert.doesNotMatch(consentJs, /ep-consent-region-picker/, "consent jurisdiction is auto-detected without manual switching");
+    assert.doesNotMatch(consentJs, /ep-consent-gpc-value/, "consent hides internal GPC debug indicators from visitors");
     assert.doesNotMatch(consentJs, /settings:request/, "changing appearance never re-pops consent banner");
+    const extSrc = await readFile(new URL("../src/components/external-links/manager.js", import.meta.url), "utf8");
+    assert.match(extSrc, /url\.href/, "externalLinks dialog displays full destination URL");
+    assert.match(extSrc, /selfHosts/, "externalLinks auto-trusts current site host");
     const codeJsFile = assets.find((f) => f.startsWith("ep-code.") && f.endsWith(".js"));
     assert.ok(codeJsFile);
     const codeJs = await readFile(join(root, "dist/assets", codeJsFile), "utf8");
