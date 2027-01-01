@@ -426,9 +426,16 @@ test("categories, tags, archives, and {% taxonomy %} are generated automatically
     assert.match(catIndex, /href="\/categories\/aliyun\/"/);
     assert.match(catAliyun, /阿里云 ESA 实践/);
     assert.doesNotMatch(catAliyun, /自动续签 SSL 证书/);
+    assert.match(catAliyun, /class="ep-taxonomy-crumb"/, "child category renders parent breadcrumb above heading");
+    assert.match(catAliyun, /data-ep-ancestor="true"/, "top-level categories link stays active as parent without mixing child links");
+    assert.match(catAliyun, /class="ep-taxonomy-subbar"/, "child categories render in a subordinate secondary bar");
+    const catPrimaryBar = catAliyun.match(/<nav class="ep-taxonomy-bar"[^>]*>([\s\S]*?)<\/nav>/)?.[1] || "";
+    assert.equal([...catPrimaryBar.matchAll(/<a\b/g)].length, 3, "primary taxonomy bar keeps strictly 3 top-level scopes (All/Categories/Tags)");
     assert.match(tagIndex, /href="\/tags\/esa\/"/);
     assert.match(tagEsa, /阿里云 ESA 实践/);
     assert.match(tagEsa, /自动续签 SSL 证书/);
+    assert.match(tagEsa, /class="ep-taxonomy-crumb"/, "child tag renders parent breadcrumb above heading");
+    assert.match(tagEsa, /class="ep-taxonomy-subbar"/, "child tags render in a subordinate secondary bar");
     assert.match(postHtml, /<a class="ep-tag-link" href="\/tags\/esa\/">/);
     assert.match(sitemap, /https:\/\/tax\.example\/categories\/aliyun\//);
     assert.match(sitemap, /https:\/\/tax\.example\/tags\/esa\//);

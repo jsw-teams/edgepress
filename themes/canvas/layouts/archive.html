@@ -14,7 +14,7 @@
       {{else}}
       {{#if posts}}
       {{#if archiveGalleryMode}}
-      <header class="ep-page-header ep-page-header--minimal"><div><h1>{{page.heading}}</h1>{{#if page.description}}<p>{{page.description}}</p>{{/if}}</div></header>
+      <header class="ep-page-header ep-page-header--minimal"><div>{{{page.taxonomyParentHtml}}}<h1>{{page.heading}}</h1>{{#if page.description}}<p>{{page.description}}</p>{{/if}}</div></header>
       {{{page.taxonomyNavHtml}}}
       {{#if page.html}}<article class="ep-prose ep-archive-intro">{{{page.html}}}</article>{{/if}}
       <section class="ep-exhibition ep-exhibition--{{archivePresentation}}" aria-label="{{page.heading}}">
@@ -30,7 +30,7 @@
         {{/each}}
       </section>
       {{else}}
-      <header class="ep-page-header"><div>{{#if archiveShowKicker}}<p class="ep-page-kicker">{{site.ui.archive}}</p>{{/if}}<h1>{{page.heading}}</h1><p>{{site.ui.archiveCountPrefix}} {{site.postCount}} {{site.ui.archiveCountSuffix}}</p>{{#if page.description}}<p>{{page.description}}</p>{{/if}}</div></header>
+      <header class="ep-page-header"><div>{{{page.taxonomyParentHtml}}}{{#if archiveShowKicker}}<p class="ep-page-kicker">{{site.ui.archive}}</p>{{/if}}<h1>{{page.heading}}</h1><p>{{site.ui.archiveCountPrefix}} {{site.postCount}} {{site.ui.archiveCountSuffix}}</p>{{#if page.description}}<p>{{page.description}}</p>{{/if}}</div></header>
       {{{page.taxonomyNavHtml}}}
       {{#if page.html}}<article class="ep-prose ep-archive-intro">{{{page.html}}}</article>{{/if}}
       <section class="ep-post-list" aria-label="{{page.heading}}">

@@ -1842,22 +1842,59 @@ async function compileSite(config, cwd, options, paths) {
       const hasCats = categoriesConfig.enabled && langTaxBucket.categories.length > 0;
       const hasTags = tagsConfig.enabled && langTaxBucket.tags.length > 0;
       if (!hasCats && !hasTags) return "";
-      const navItems = [
-        `<a href="${escapeHtml(archiveUrlForLang)}"${pageData.isArchive ? ' aria-current="page"' : ""}>${escapeHtml(uiFor(language).allPosts)}</a>`
+      const ui = uiFor(language);
+      // Tier 1: Fixed top-level scope bar (All posts / Categories / Tags) — never stretched by child terms
+      const primaryItems = [
+        `<a href="${escapeHtml(archiveUrlForLang)}"${pageData.isArchive ? ' aria-current="page"' : ""}>${escapeHtml(ui.allPosts)}</a>`
       ];
       if (hasCats) {
-        navItems.push(`<a href="${escapeHtml(langTaxBucket.categoriesIndexUrl)}"${pageData.taxonomyKind === "categories-index" ? ' aria-current="page"' : ""}>${escapeHtml(uiFor(language).categories)}<span class="ep-taxonomy-count">${langTaxBucket.categories.length}</span></a>`);
+        const catState = pageData.taxonomyKind === "categories-index"
+          ? ' aria-current="page"'
+          : pageData.taxonomyKind === "category" ? ' data-ep-ancestor="true"' : "";
+        primaryItems.push(`<a href="${escapeHtml(langTaxBucket.categoriesIndexUrl)}"${catState}>${escapeHtml(ui.categories)}<span class="ep-taxonomy-count">${langTaxBucket.categories.length}</span></a>`);
       }
       if (hasTags) {
-        navItems.push(`<a href="${escapeHtml(langTaxBucket.tagsIndexUrl)}"${pageData.taxonomyKind === "tags-index" ? ' aria-current="page"' : ""}>${escapeHtml(uiFor(language).tags)}<span class="ep-taxonomy-count">${langTaxBucket.tags.length}</span></a>`);
+        const tagState = pageData.taxonomyKind === "tags-index"
+          ? ' aria-current="page"'
+          : pageData.taxonomyKind === "tag" ? ' data-ep-ancestor="true"' : "";
+        primaryItems.push(`<a href="${escapeHtml(langTaxBucket.tagsIndexUrl)}"${tagState}>${escapeHtml(ui.tags)}<span class="ep-taxonomy-count">${langTaxBucket.tags.length}</span></a>`);
       }
+      let out = `<div class="ep-taxonomy-nav"><nav class="ep-taxonomy-bar" aria-label="${escapeHtml(ui.archive)}">${primaryItems.join("")}</nav>`;
+      // Tier 2: Subordinate indented sibling strip shown strictly on child category / child tag pages
       if (pageData.taxonomyKind === "category" && hasCats) {
-        for (const cat of langTaxBucket.categories) {
-          navItems.push(`<a href="${escapeHtml(cat.url)}"${cat.slug === pageData.taxonomySlug ? ' aria-current="page"' : ""}>${escapeHtml(cat.label)}<span class="ep-taxonomy-count">${cat.posts.length}</span></a>`);
+        const siblings = langTaxBucket.categories.map((cat) =>
+          `<a href="${escapeHtml(cat.url)}"${cat.slug === pageData.taxonomySlug ? ' aria-current="page"' : ""}>${escapeHtml(cat.label)}<span class="ep-taxonomy-count">${cat.posts.length}</span></a>`
+        ).join("");
+        out += `<nav class="ep-taxonomy-subbar" aria-label="${escapeHtml(ui.categories)}">${siblings}</nav>`;
+      } else if (pageData.taxonomyKind === "tag" && hasTags) {
+        const maxSiblings = 12;
+        const selected = langTaxBucket.tags.slice(0, maxSiblings);
+        const current = langTaxBucket.tags.find((t) => t.slug === pageData.taxonomySlug);
+        if (current && !selected.some((t) => t.slug === current.slug)) {
+          selected.pop();
+          selected.unshift(current);
         }
+        const siblings = selected.map((tag) =>
+          `<a href="${escapeHtml(tag.url)}"${tag.slug === pageData.taxonomySlug ? ' aria-current="page"' : ""}>${escapeHtml(tag.label)}<span class="ep-taxonomy-count">${tag.posts.length}</span></a>`
+        ).join("");
+        const more = langTaxBucket.tags.length > selected.length
+          ? `<a class="ep-taxonomy-more" href="${escapeHtml(langTaxBucket.tagsIndexUrl)}">+${langTaxBucket.tags.length - selected.length}</a>`
+          : "";
+        out += `<nav class="ep-taxonomy-subbar" aria-label="${escapeHtml(ui.tags)}">${siblings}${more}</nav>`;
       }
-      return `<nav class="ep-taxonomy-bar" aria-label="${escapeHtml(uiFor(language).categories)}">${navItems.join("")}</nav>`;
+      return out + "</div>";
     };
+    const taxonomyParentHtml = (() => {
+      if (!langTaxBucket) return "";
+      const ui = uiFor(language);
+      if (pageData.taxonomyKind === "category") {
+        return `<nav class="ep-taxonomy-crumb" aria-label="${escapeHtml(ui.categories)}"><a href="${escapeHtml(langTaxBucket.categoriesIndexUrl)}">${escapeHtml(ui.categories)}</a></nav>`;
+      }
+      if (pageData.taxonomyKind === "tag") {
+        return `<nav class="ep-taxonomy-crumb" aria-label="${escapeHtml(ui.tags)}"><a href="${escapeHtml(langTaxBucket.tagsIndexUrl)}">${escapeHtml(ui.tags)}</a></nav>`;
+      }
+      return "";
+    })();
     const buildTaxonomyIndexHtml = () => {
       if (!Array.isArray(pageData.taxonomyItems) || !pageData.taxonomyItems.length) return "";
       const entries = pageData.taxonomyItems.map((item) => {
@@ -1952,6 +1989,7 @@ async function compileSite(config, cwd, options, paths) {
         html: pageHtml,
         tocHtml,
         taxonomyNavHtml,
+        taxonomyParentHtml,
         taxonomyIndexHtml,
         ...seo,
         canonical,
