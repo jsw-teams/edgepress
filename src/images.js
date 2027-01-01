@@ -325,7 +325,7 @@ export function createImagePipeline(outputDir, sizes = {}, options = {}) {
     return found.sort((a, b) => a - b);
   });
 
-  async function ensureVariant(sharp, file, src, original, spec) {
+  async function ensureVariant(sharp, file, pathname, src, original, spec) {
     const dims = targetDimensions(original, spec.width, spec.aspect);
     const ext = formatExtension(spec.format);
     const aspectTag = spec.aspect ? `-c${spec.aspect.tag}` : "";
@@ -337,7 +337,7 @@ export function createImagePipeline(outputDir, sizes = {}, options = {}) {
       const info = await fileStat(file);
       const cacheKey = info
         ? createHash("sha256")
-          .update(`${file}\0${info.size}\0${Math.floor(info.mtimeMs)}\0${dims.width}x${dims.height}\0${spec.fit}\0${spec.position}\0${spec.format}\0${spec.quality}`)
+          .update(`${pathname}\0${info.size}\0${Math.floor(info.mtimeMs)}\0${dims.width}x${dims.height}\0${spec.fit}\0${spec.position}\0${spec.format}\0${spec.quality}`)
           .digest("hex")
           .slice(0, 24)
         : null;
@@ -348,7 +348,9 @@ export function createImagePipeline(outputDir, sizes = {}, options = {}) {
           return;
         } catch {}
       }
-      let pipeline = sharp(file).rotate().resize(dims.width, dims.height, {
+      // Read into a Buffer so libvips never holds open OS file handles inside temporary staging directories on Windows.
+      const sourceBytes = await once("bytes:" + file, () => readFile(file));
+      let pipeline = sharp(sourceBytes).rotate().resize(dims.width, dims.height, {
         fit: spec.fit,
         position: spec.position,
         withoutEnlargement: true
@@ -388,7 +390,7 @@ export function createImagePipeline(outputDir, sizes = {}, options = {}) {
       const variants = [];
       const seenWidths = new Set();
       for (const requestedWidth of cropRule.widths) {
-        const variant = await ensureVariant(sharp, file, src, original, {
+        const variant = await ensureVariant(sharp, file, pathname, src, original, {
           width: requestedWidth,
           aspect: cropRule.aspect,
           position: cropRule.position,
@@ -443,7 +445,7 @@ export function createImagePipeline(outputDir, sizes = {}, options = {}) {
         if (autoWidths.length) {
           const generated = [];
           for (const w of autoWidths) {
-            generated.push(await ensureVariant(sharp, file, src, original, {
+            generated.push(await ensureVariant(sharp, file, pathname, src, original, {
               width: w, aspect: null, position: "attention", quality: 80, format: "webp", fit: "inside"
             }));
           }
