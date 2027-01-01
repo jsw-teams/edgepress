@@ -198,6 +198,18 @@
   border-radius: var(--ep-play-radius, 999px);
   color: var(--player-bg);
   background: var(--player-accent);
+  transition: transform 160ms cubic-bezier(.22, 1, .36, 1), filter 150ms ease, opacity 140ms ease;
+}
+.ep-media-controls:not(.ep-media-controls--cinema) .ep-media-play:hover,
+.ep-listen .ep-media-play:hover {
+  color: var(--player-bg);
+  background: var(--player-accent);
+  filter: brightness(1.07);
+  transform: scale(1.045);
+}
+.ep-media-controls:not(.ep-media-controls--cinema) .ep-media-play:active,
+.ep-listen .ep-media-play:active {
+  transform: scale(0.96);
 }
 :is(.ep-media-controls, .ep-listen) .ep-media-control:disabled { opacity: .42; cursor: default; }
 :is(.ep-media-controls, .ep-listen) :is(button, a, [role="slider"]):focus-visible {
@@ -349,27 +361,31 @@
   margin-inline: .2rem;
   color: var(--player-accent);
   cursor: pointer;
-  touch-action: pan-y;
+  touch-action: none;
   user-select: none;
+  -webkit-user-select: none;
 }
-.ep-media-seek { flex: 1 1 var(--ep-seek-min, 7rem); block-size: 1.35rem; margin-inline: .2rem; }
+.ep-media-seek { flex: 1 1 var(--ep-seek-min, 7rem); block-size: 1.75rem; margin-inline: .2rem; }
+.ep-video-stage .ep-media-seek { block-size: 1.35rem; }
 .ep-media-volume { flex: 0 1 var(--ep-volume-width, 4.4rem); min-inline-size: 2.6rem; }
 .ep-media-slider[aria-disabled=true] { opacity: .48; cursor: default; }
 
 .ep-media-seek-tip {
   position: absolute;
-  inset-block-end: calc(100% + .35rem);
+  inset-block-end: calc(100% + .42rem);
   inset-inline-start: var(--ep-tip-pos, 50%);
   transform: translateX(-50%);
-  padding: .18rem .48rem;
-  border-radius: 4px;
-  background: rgb(16 18 22 / 90%);
+  padding: .22rem .52rem;
+  border-radius: 5px;
+  border: 1px solid rgb(255 255 255 / 16%);
+  background: rgb(14 17 22 / 94%);
   color: #fff;
-  font: 550 .72rem/1.3 var(--ep-font-mono, ui-monospace, monospace);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 32%);
+  font: 560 .72rem/1.3 var(--ep-font-mono, ui-monospace, monospace);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: none;
-  z-index: 5;
+  z-index: 8;
 }
 
 .ep-media-rail {

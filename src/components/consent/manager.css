@@ -189,6 +189,7 @@
 :dir(rtl) .ep-consent-switch[aria-checked="true"]::after {
   transform: translateX(-1.18rem);
 }
+.ep-consent-switch:hover:not(:disabled) { border-color: var(--ep-color-brand); }
 .ep-consent-switch:disabled { opacity: .52; cursor: default; }
 
 dialog.ep-consent-dialog {
@@ -200,7 +201,7 @@ dialog.ep-consent-dialog {
   border-radius: var(--ep-design-radius, 0);
   background: var(--ep-color-surface);
   color: var(--ep-color-text);
-  box-shadow: none;
+  box-shadow: 0 24px 64px -16px rgb(4 10 20 / 42%), 0 2px 10px rgb(4 10 20 / 16%);
   font-size: var(--ep-text-sm, .94rem);
   line-height: 1.5;
   overflow: auto;

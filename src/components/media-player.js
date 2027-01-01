@@ -91,6 +91,19 @@
       { tag: "path", d: "m8.2 11 3.8 3.8 3.8-3.8" },
       { tag: "path", d: "M5 18.5h14" }
     ],
+    queue: [
+      { tag: "path", d: "M4 7h11" },
+      { tag: "path", d: "M4 12h11" },
+      { tag: "path", d: "M4 17h7" },
+      { tag: "path", d: "M15 16l4 2.5-4 2.5Z", fill: "currentColor", stroke: "none" }
+    ],
+    collapse: [
+      { tag: "path", d: "m6 9 6 6 6-6" }
+    ],
+    close: [
+      { tag: "path", d: "m6 6 12 12" },
+      { tag: "path", d: "m18 6-12 12" }
+    ],
     check: [
       { tag: "path", d: "m5.5 12.5 4.2 4.2 8.8-9.2" }
     ]
@@ -138,8 +151,8 @@
     return name(node, label);
   }
 
-  // Preview while dragging. Commit one seek on release, or cancel it entirely
-  // when scrolling, losing capture, or switching recordings.
+  // Preview while dragging across window bounds so losing element pointer capture
+  // never cancels scrubbing; commit one seek on release or cancel cleanly on Escape.
   function slider(scope, part, label, step, commit, preview, hoverTip) {
     const node = el("div", "ep-media-slider ep-media-" + part);
     node.dataset.epPart = part;
@@ -156,7 +169,7 @@
       tip.hidden = true;
       node.append(tip);
     }
-    let pointer = null, rtl = false, value = 0, max = 0, previousValue;
+    let pointer = null, rtl = false, value = 0, max = 0, previousValue, detachDrag = null;
     function show(n, limit, title) {
       value = bounded(n, limit);
       if (max !== limit || !node.hasAttribute("aria-valuemax")) {
@@ -187,43 +200,59 @@
       tip.style.setProperty("--ep-tip-pos", (Math.min(96, Math.max(4, (rtl ? 1 - f : f) * 100))) + "%");
     }
     function hideTip() { if (tip) tip.hidden = true; }
-    function abort() {
-      if (pointer === null) return;
-      const id = pointer;
+    function stopDrag(releaseId) {
+      if (detachDrag) { detachDrag(); detachDrag = null; }
       pointer = null;
       node.classList.remove("is-dragging");
-      if (node.hasPointerCapture(id)) node.releasePointerCapture(id);
+      if (releaseId != null) {
+        try { if (node.hasPointerCapture?.(releaseId)) node.releasePointerCapture(releaseId); } catch {}
+      }
+    }
+    function abort() {
+      if (pointer === null) return;
+      stopDrag(pointer);
       if (preview) preview(null);
       else commit(previousValue);
       hideTip();
     }
+    scope.cleanup(() => { if (pointer !== null) stopDrag(pointer); });
     scope.listen(node, "pointerdown", e => {
-      if (!max || e.button !== 0 || pointer !== null) return;
+      if (!max || (e.button != null && e.button !== 0) || pointer !== null) return;
       e.preventDefault();
-      node.focus({ preventScroll:true });
-      node.setPointerCapture(e.pointerId);
+      node.focus?.({ preventScroll:true });
+      try { node.setPointerCapture?.(e.pointerId); } catch {}
       node.classList.add("is-dragging");
-      pointer = e.pointerId;
+      pointer = e.pointerId ?? 0;
       previousValue = value;
       rtl = getComputedStyle(node).direction === "rtl";
+      const dragTarget = typeof window !== "undefined" && typeof window.addEventListener === "function" ? window : node;
+      const onMove = ev => {
+        if (pointer !== (ev.pointerId ?? 0)) return;
+        if (ev.cancelable) ev.preventDefault();
+        (preview || commit)(position(ev));
+        updateTip(ev);
+      };
+      const onUp = ev => {
+        if (pointer !== (ev.pointerId ?? 0)) return;
+        const finalPos = position(ev);
+        stopDrag(pointer);
+        commit(finalPos);
+        hideTip();
+      };
+      const onCancel = ev => {
+        if (pointer === (ev.pointerId ?? 0)) abort();
+      };
+      const offMove = scope.listen(dragTarget, "pointermove", onMove);
+      const offUp = scope.listen(dragTarget, "pointerup", onUp);
+      const offCancel = scope.listen(dragTarget, "pointercancel", onCancel);
+      detachDrag = () => { offMove(); offUp(); offCancel(); };
       (preview || commit)(position(e));
       updateTip(e);
     });
     scope.listen(node, "pointermove", e => {
-      if (pointer === e.pointerId) (preview || commit)(position(e));
-      if (e.pointerType !== "touch" || pointer === e.pointerId) updateTip(e);
+      if (pointer === null && e.pointerType !== "touch") updateTip(e);
     });
     scope.listen(node, "pointerleave", () => { if (pointer === null) hideTip(); });
-    for (const event of ["lostpointercapture", "pointercancel"]) {
-      scope.listen(node, event, e => { if (pointer === e.pointerId) abort(); });
-    }
-    scope.listen(node, "pointerup", e => {
-      if (pointer !== e.pointerId) return;
-      pointer = null;
-      node.classList.remove("is-dragging");
-      commit(position(e));
-      hideTip();
-    });
     scope.listen(node, "keydown", e => {
       if (!max || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === "Escape") return abort();
@@ -527,7 +556,7 @@
       const sec = sections.findLast(s => t >= s.time);
       return sec ? `${stamp} ${sec.title}` : stamp;
     };
-    const position = slider(scope, "seek", seek, step, seekTo, n => { preview = n; progress(); }, video ? hoverSeekLabel : null);
+    const position = slider(scope, "seek", seek, step, seekTo, n => { preview = n; progress(); }, hoverSeekLabel);
     const level = slider(scope, "volume", volume, 5, changeVolume);
     const wave = options.waveform || options.peaks ? waveform(scope, position.node, media, options.waveform && !options.peaks) : null;
     wave?.update(options.peaks);
@@ -613,11 +642,16 @@
     }
     function seekTo(target) {
       preview = null;
-      pending = duration() ? bounded(target, duration()) : target;
+      const limit = duration();
+      const clamped = limit ? bounded(target, limit) : Math.max(0, Number(target) || 0);
+      pending = clamped;
       if (Number.isFinite(media.duration) && media.duration > 0) {
+        const nativeTarget = bounded(clamped, media.duration);
         try {
-          media.currentTime = bounded(target, media.duration);
-          pending = null;
+          media.currentTime = nativeTarget;
+          if (Math.abs((media.currentTime || 0) - nativeTarget) <= 2 || !media.seekable?.length) {
+            pending = null;
+          }
         } catch {}
       }
       progress();
@@ -908,8 +942,18 @@
       buffer();
     });
     listen(media, "timeupdate", progress);
-    listen(media, "progress", buffer);
-    listen(media, "seeked", buffer);
+    listen(media, "progress", () => {
+      if (pending != null && Number.isFinite(media.duration) && media.duration > 0 && media.seekable?.length) {
+        const seekEnd = media.seekable.end(media.seekable.length - 1);
+        if (seekEnd >= Math.min(pending, media.duration) - 0.5) seekTo(pending);
+      }
+      buffer();
+    });
+    listen(media, "seeked", () => {
+      if (pending != null && Math.abs((media.currentTime || 0) - pending) <= 2) pending = null;
+      progress();
+      buffer();
+    });
     listen(media, "play", playback);
     listen(media, "playing", () => { requested = error = false; report(""); playback(); });
     listen(media, "waiting", () => { if (active()) report(loading); });

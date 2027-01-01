@@ -144,3 +144,77 @@ test("deferred media shows duration, queues keyboard seeking before playback and
   assert.equal(media.paused, true);
   assert.equal(controls.removed, true);
 });
+
+test("audio seek slider drags smoothly across window even when pointer capture is lost", () => {
+  const media = new Element("audio");
+  media.dataset.epPlayerMode = "custom";
+  media.dataset.epDuration = "200";
+  media.dataset.epDurationLabel = "03:20";
+  media.paused = true;
+  media.ended = false;
+  media.duration = 200;
+  media.currentTime = 0;
+  media.volume = 0.5;
+  media.playbackRate = 1;
+  media.muted = false;
+  media.loop = false;
+  media.load = () => {};
+  media.play = () => { media.paused = false; media.emit("play"); return Promise.resolve(); };
+  media.pause = () => { media.paused = true; media.emit("pause"); };
+  media.getAttribute = (name) => name === "aria-label" ? "Ambient Session" : null;
+  media.closest = (selector) => selector === "figure" ? wrapper : null;
+  const wrapper = new Element("figure");
+  wrapper.append(media);
+  const winListeners = new Map();
+  const windowObj = {
+    matchMedia: () => ({ matches: false }),
+    addEventListener(name, fn) {
+      const list = winListeners.get(name) || [];
+      list.push(fn);
+      winListeners.set(name, list);
+    },
+    removeEventListener(name, fn) {
+      winListeners.set(name, (winListeners.get(name) || []).filter((item) => item !== fn));
+    },
+    emit(name, data = {}) {
+      for (const fn of winListeners.get(name) || []) fn({ preventDefault(){}, stopPropagation(){}, ...data });
+    }
+  };
+  const document = {
+    readyState: "complete",
+    documentElement: { lang: "en", dataset: {} },
+    addEventListener: () => {},
+    createElement: (tagName) => new Element(tagName),
+    createElementNS: (_ns, tagName) => new Element(tagName),
+    querySelectorAll: (selector) => selector === '[data-ep-player-mode="custom"],[data-ep-player-mode="minimal"]' ? [media] : []
+  };
+  document.documentElement.matches = () => false;
+  const context = { document, window: windowObj, HTMLVideoElement: class {}, getComputedStyle: () => ({ direction: "ltr" }), AbortController, console };
+  runInNewContext(core + "\n" + source, context);
+  const controls = wrapper.children.find((child) => child.className.startsWith("ep-media-controls"));
+  const nodes = walk(controls);
+  const seek = nodes.find((child) => child.className.includes("ep-media-seek"));
+  const tip = nodes.find((child) => child.className.includes("ep-media-seek-tip"));
+  seek.getBoundingClientRect = () => ({ left: 100, width: 400, top: 0, height: 30 });
+  seek.setPointerCapture = () => {};
+  seek.hasPointerCapture = () => false;
+
+  // Start drag at 25% (x=200 -> 50s)
+  seek.emit("pointerdown", { button: 0, pointerId: 1, clientX: 200 });
+  assert.equal(seek.getAttribute("aria-valuenow"), "50");
+  assert.equal(tip.hidden, false);
+  assert.equal(tip.textContent, "00:50");
+
+  // Simulate lostpointercapture (the previous bug that aborted drags!)
+  seek.emit("lostpointercapture", { pointerId: 1 });
+  // Drag across window to 75% (x=400 -> 150s) and release
+  windowObj.emit("pointermove", { pointerId: 1, clientX: 400 });
+  assert.equal(seek.getAttribute("aria-valuenow"), "150");
+  assert.equal(tip.textContent, "02:30");
+
+  windowObj.emit("pointerup", { pointerId: 1, clientX: 400 });
+  assert.equal(media.currentTime, 150);
+  assert.equal(seek.getAttribute("aria-valuenow"), "150");
+  assert.equal(tip.hidden, true);
+  windowObj.EdgePress.dispose(media);
+});

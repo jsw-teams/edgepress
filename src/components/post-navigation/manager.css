@@ -58,11 +58,21 @@
 .ep-post-navigation__link--prev .ep-post-navigation__direction::before {
   content: "←";
   color: var(--ep-color-brand);
+  transition: transform 180ms cubic-bezier(.22, 1, .36, 1);
 }
 
 .ep-post-navigation__link--next .ep-post-navigation__direction::after {
   content: "→";
   color: var(--ep-color-brand);
+  transition: transform 180ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.ep-post-navigation__link--prev:hover .ep-post-navigation__direction::before {
+  transform: translateX(-3px);
+}
+
+.ep-post-navigation__link--next:hover .ep-post-navigation__direction::after {
+  transform: translateX(3px);
 }
 
 .ep-post-navigation__title {

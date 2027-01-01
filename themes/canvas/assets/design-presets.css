@@ -469,7 +469,7 @@ html[data-ep-design-navigation="minimal-rail"] .ep-brand-name {
 }
 html[data-ep-design-navigation="minimal-rail"] .ep-nav-link {
   border-radius: 0;
-  color: var(--ep-color-muted);
+  color: color-mix(in srgb, var(--ep-color-text) 82%, transparent);
 }
 html[data-ep-design-navigation="minimal-rail"] .ep-nav-link:hover,
 html[data-ep-design-navigation="minimal-rail"] .ep-nav-link[aria-current="page"] {

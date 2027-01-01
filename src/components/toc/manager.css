@@ -78,13 +78,14 @@
   color: var(--ep-color-muted);
   text-decoration: none;
   overflow-wrap: anywhere;
-  transition: color var(--ep-duration-fast, 140ms) ease, border-color var(--ep-duration-fast, 140ms) ease, background-color var(--ep-duration-fast, 140ms) ease;
+  transition: color var(--ep-duration-fast, 140ms) ease, border-color var(--ep-duration-fast, 140ms) ease, background-color var(--ep-duration-fast, 140ms) ease, padding-inline-start 180ms cubic-bezier(.22, 1, .36, 1);
 }
-.ep-toc nav :is(a, .ep-toc-link):hover { color: var(--ep-color-text); text-decoration: underline; }
+.ep-toc nav :is(a, .ep-toc-link):hover { color: var(--ep-color-text); padding-inline-start: 1.12em; }
 .ep-toc nav :is(a, .ep-toc-link)[aria-current] {
   color: var(--ep-color-brand);
   border-inline-start-color: currentColor;
-  background: linear-gradient(90deg, color-mix(in srgb, currentColor 8%, transparent), transparent);
+  font-weight: 640;
+  background: linear-gradient(90deg, color-mix(in srgb, currentColor 9%, transparent), transparent);
 }
 .ep-toc-footer {
   display: flex;

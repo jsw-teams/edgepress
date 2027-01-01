@@ -35,12 +35,12 @@ window.EdgePress.register("music", "body", (root, scope) => {
   info.append(cover, line);
   const drawer = el("div","ep-listen-drawer");
   drawer.hidden = true;
-  const queue = transport.button("queue", more, true);
+  const queue = transport.button("queue", more, "queue");
   queue.setAttribute("aria-controls", scope.identify(drawer,"ep-queue"));
   queue.setAttribute("aria-expanded", "false");
   const heading = el("div","ep-listen-heading");
   const label = el("strong","",settings.name || station);
-  const close = transport.button("close",dismiss);
+  const close = transport.button("close", dismiss, "close");
   heading.append(label,close);
   const rail = el("div","ep-listen-tracks");
   rail.setAttribute("role","group");
@@ -56,7 +56,7 @@ window.EdgePress.register("music", "body", (root, scope) => {
     rail.append(btn);
     return btn;
   });
-  const collapse = settings.collapsible === false ? null : transport.button("collapse", hide, true);
+  const collapse = settings.collapsible === false ? null : transport.button("collapse", hide, "collapse");
   const toolsSlot = !slot && settings.launcher === "header" && root.querySelector("[data-ep-header-tools]");
   const existingLauncher = toolsSlot ? toolsSlot.querySelector("[data-ep-music-launcher]") : null;
   let restore, preview, duration, meter;
