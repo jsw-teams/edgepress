@@ -68,6 +68,7 @@ test("theme helper, highlight, and lifecycle hooks run during a static build", a
     const theme = css.indexOf(".ep-page-header");
     const accessibility = css.search(/outline-offset:\s*3px\s*!important/);
     assert.ok(tokens >= 0 && tokens < theme && theme < accessibility, "bundled CSS preserves source ordering");
+    assert.match(css, /:where\(:root\)/, "default tokens use zero-specificity :where(:root) so theme tokens always take precedence");
     const accessibilityFile = (await readdir(join(outputDir, "assets"))).find((name) => name.startsWith("ep-accessibility.") && name.endsWith(".css"));
     const accessibilityCss = await readFile(join(outputDir, "assets", accessibilityFile), "utf8");
     assert.match(html, /<a class="ep-skip-link" href="#main-content">Skip to content<\/a>/);
