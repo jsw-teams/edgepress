@@ -340,3 +340,102 @@ test("createImagePipeline supports adaptive page-tailored imageCrops and hoists 
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("categories, tags, archives, and {% taxonomy %} are generated automatically from posts without manual Markdown pages", async () => {
+  const root = await mkdtemp(join(tmpdir(), "ep-auto-taxonomies-"));
+  try {
+    await mkdir(join(root, "content/posts"), { recursive: true });
+    await mkdir(join(root, "content/pages/home"), { recursive: true });
+    await writeFile(join(root, "content/pages/home/zh-cn.md"), [
+      "---",
+      "title: 自动分类站点",
+      "lang: zh-CN",
+      "homepage: true",
+      "---",
+      "",
+      "# 自动分类站点",
+      "",
+      '{% taxonomy kind="categories" class="home-cats" /%}'
+    ].join("\n"), "utf8");
+    await writeFile(join(root, "content/posts/esa.md"), [
+      "---",
+      "title: 阿里云 ESA 实践",
+      "date: 2026-12-20",
+      "lang: zh-CN",
+      "category: 阿里云",
+      "tags:",
+      "  - ESA",
+      "  - 边缘计算",
+      "---",
+      "",
+      "正文内容。"
+    ].join("\n"), "utf8");
+    await writeFile(join(root, "content/posts/ssl.md"), [
+      "---",
+      "title: 自动续签 SSL 证书",
+      "date: 2026-12-22",
+      "lang: zh-CN",
+      "category: SSL 证书",
+      "tags:",
+      "  - HTTPS",
+      "  - ESA",
+      "---",
+      "",
+      "证书正文。"
+    ].join("\n"), "utf8");
+
+    await buildSite({
+      site: { title: "自动分类", url: "https://tax.example", language: "zh-CN" },
+      theme: { name: "canvas" },
+      archive: { presentation: "typographic-atlas", kicker: false },
+      taxonomies: {
+        categories: {
+          slugs: { "阿里云": "aliyun", "SSL 证书": "ssl-certificates" },
+          labels: { "阿里云": "云服务", "SSL 证书": "证书" }
+        }
+      },
+      components: { sitemap: { enabled: true }, search: false, consent: false },
+      build: {
+        contentDir: "content",
+        pagesDir: "content/pages",
+        outputDir: "dist",
+        staticDir: null,
+        assetsDir: null,
+        cacheDir: ".edgepress",
+        incremental: false
+      }
+    }, root);
+
+    const [home, archives, catIndex, catAliyun, tagIndex, tagEsa, postHtml, sitemap] = await Promise.all([
+      readFile(join(root, "dist/index.html"), "utf8"),
+      readFile(join(root, "dist/archives/index.html"), "utf8"),
+      readFile(join(root, "dist/categories/index.html"), "utf8"),
+      readFile(join(root, "dist/categories/aliyun/index.html"), "utf8"),
+      readFile(join(root, "dist/tags/index.html"), "utf8"),
+      readFile(join(root, "dist/tags/esa/index.html"), "utf8"),
+      readFile(join(root, "dist/posts/esa/index.html"), "utf8"),
+      readFile(join(root, "dist/sitemap.xml"), "utf8")
+    ]);
+
+    assert.match(home, /class="ep-taxonomy-links home-cats"/);
+    assert.match(home, /href="\/categories\/aliyun\/">云服务<\/a>/);
+    assert.match(home, /href="\/categories\/ssl-certificates\/">证书<\/a>/);
+    assert.match(archives, /class="ep-taxonomy-bar"/);
+    assert.match(archives, /href="\/categories\/"/);
+    assert.match(archives, /href="\/tags\/"/);
+    assert.match(catIndex, /href="\/categories\/aliyun\/"/);
+    assert.match(catAliyun, /阿里云 ESA 实践/);
+    assert.doesNotMatch(catAliyun, /自动续签 SSL 证书/);
+    assert.match(tagIndex, /href="\/tags\/esa\/"/);
+    assert.match(tagEsa, /阿里云 ESA 实践/);
+    assert.match(tagEsa, /自动续签 SSL 证书/);
+    assert.match(postHtml, /<a class="ep-tag-link" href="\/tags\/esa\/">/);
+    assert.match(sitemap, /https:\/\/tax\.example\/categories\/aliyun\//);
+    assert.match(sitemap, /https:\/\/tax\.example\/tags\/esa\//);
+    for (const html of [archives, catIndex, catAliyun, tagIndex, tagEsa]) {
+      assert.doesNotMatch(html, /<ul\b|<ol\b|<table\b|role="list"|ep-card|ep-badge/i);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

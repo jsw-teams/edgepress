@@ -24,7 +24,7 @@ const calloutLabels = {
   ja: { note: "注記", tip: "ヒント", important: "重要", warning: "警告", caution: "注意" }
 };
 
-const blockNames = ["section", "collection", "entry", "tabs", "accordion", "details", "mount", "media", "video", "docviewer", "imageviewer", "sponsor", "scene", "layer3d", "object3d", "flipcard", "carousel3d", "cube3d"];
+const blockNames = ["section", "collection", "entry", "tabs", "accordion", "details", "mount", "media", "video", "docviewer", "imageviewer", "sponsor", "taxonomy", "scene", "layer3d", "object3d", "flipcard", "carousel3d", "cube3d"];
 const blockTags = new Set(blockNames);
 // Plain Markdown destinations may be relative to the rendered page.
 function markdownUrl(value, image = false) {
@@ -42,6 +42,7 @@ const enumAttributes = {
   role: ["article", "group", "note", "region"],
   surface: ["plain", "soft", "muted", "raised"],
   statusTone: ["brand", "neutral", "success", "warning", "danger"],
+  kind: ["categories", "tags"],
   tone: ["brand", "neutral", "success", "note", "tip", "important", "warning", "caution", "danger"],
   order: ["asc", "desc"],
   variant: ["featured", "line", "spotlight"],
@@ -220,6 +221,9 @@ const imageViewerAttributes = attributesFor([
 ]);
 const sponsorAttributes = attributesFor([
   "id", "class", "title", "description", "triggerLabel", "interactive", "collapsed", "channels"
+]);
+const taxonomyAttributes = attributesFor([
+  "id", "class", "kind", "label", "limit"
 ]);
 const flipcardAttributes = attributesFor([
   "id", "class", "title", "backTitle", "label", "eyebrow", "icon", "surface", "trigger", ...spatialCommon
@@ -603,6 +607,19 @@ function renderBuiltinBlock(name, context, options) {
       collapsed: options.sponsorConfig?.collapsed
     });
   }
+  if (name === "taxonomy") {
+    const kind = attrs.kind === "tags" ? "tags" : "categories";
+    const resolved = typeof options.resolveTaxonomy === "function"
+      ? options.resolveTaxonomy(kind, options.language)
+      : [];
+    const items = attrs.limit ? resolved.slice(0, attrs.limit) : resolved;
+    if (!items.length) return "";
+    const aria = attrs.label || (kind === "tags" ? "Tags" : "Categories");
+    const cls = ["ep-taxonomy-links", attrs.class].filter(Boolean).join(" ");
+    const idAttr = attrs.id ? ` id="${escapeHtml(attrs.id)}"` : "";
+    const links = items.map((item) => `<a class="ep-taxonomy-link" href="${escapeHtml(item.url)}">${escapeHtml(item.label)}</a>`).join("");
+    return `<nav${idAttr} class="${escapeHtml(cls)}" aria-label="${escapeHtml(aria)}">${links}</nav>`;
+  }
   if (name === "object3d") {
     const object = { ...attrs };
     const shape = object.shape || "icosahedron";
@@ -975,6 +992,7 @@ function buildConfig(options, toc, headingIds, footnotes, internalLinks) {
   tags.docviewer = customTagSchema("docviewer", { attributes: docViewerAttributes }, options);
   tags.imageviewer = customTagSchema("imageviewer", { attributes: imageViewerAttributes }, options);
   tags.sponsor = customTagSchema("sponsor", { attributes: sponsorAttributes }, options);
+  tags.taxonomy = customTagSchema("taxonomy", { selfClosing: true, attributes: taxonomyAttributes }, options);
   tags.scene = customTagSchema("scene", { attributes: sceneAttributes }, options);
   tags.layer3d = customTagSchema("layer3d", { attributes: layer3dAttributes }, options);
   tags.object3d = customTagSchema("object3d", { selfClosing: true, attributes: object3dAttributes }, options);

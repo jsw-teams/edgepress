@@ -898,3 +898,80 @@ dialog.ep-dialog::backdrop {
 .ep-radio-duration { font: 500 .76rem/1 var(--ep-font-mono); color: var(--ep-color-muted); }
 @media (max-width: 72rem) { [data-header] .ep-radio-track { display: none; } }
 @media (max-width: 48rem) { [data-header] .ep-radio-duration { display: none; } }
+
+/* Automatic Taxonomy Navigation & Index (frameless hairline architecture, zero cards/lists/badges) */
+.ep-tag-link { text-decoration: none; color: inherit; }
+.ep-tag-link:hover .ep-badge { color: var(--ep-color-brand); }
+.ep-taxonomy-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .4rem 1.35rem;
+  margin-block: 0 clamp(1.25rem, 2.6vw, 2rem);
+  padding-block: .65rem;
+  border-block-start: 1px solid var(--ep-color-border);
+  border-block-end: 1px solid var(--ep-color-border);
+  font: 580 .86rem/1.4 var(--ep-font-body);
+}
+.ep-taxonomy-bar a {
+  color: var(--ep-color-muted);
+  text-decoration: none;
+  padding-block: .18rem;
+  border-block-end: 2px solid transparent;
+  transition: color 160ms ease, border-color 160ms ease;
+}
+.ep-taxonomy-bar a:hover,
+.ep-taxonomy-bar a[aria-current="page"] {
+  color: var(--ep-color-brand);
+  border-block-end-color: currentColor;
+}
+.ep-taxonomy-bar .ep-taxonomy-count {
+  margin-inline-start: .28em;
+  font: 500 .76rem/1 var(--ep-font-mono);
+  opacity: .7;
+}
+.ep-taxonomy-index {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 0 clamp(1.5rem, 3vw, 2.5rem);
+  border-block-start: 2px solid var(--ep-color-text);
+}
+.ep-taxonomy-entry {
+  display: flex;
+  flex-direction: column;
+  gap: .35rem;
+  padding-block: clamp(1rem, 2.2vw, 1.45rem);
+  border-block-end: 1px solid var(--ep-color-border);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 180ms ease;
+}
+.ep-taxonomy-entry:hover { border-block-end-color: var(--ep-color-brand); }
+.ep-taxonomy-entry-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.ep-taxonomy-entry-title {
+  font-family: var(--ep-font-heading);
+  font-size: clamp(1.2rem, 2vw, 1.55rem);
+  font-weight: 600;
+  color: var(--ep-color-text);
+  transition: color 160ms ease;
+}
+.ep-taxonomy-entry:hover .ep-taxonomy-entry-title { color: var(--ep-color-brand); }
+.ep-taxonomy-entry-count {
+  font: 600 .8rem/1 var(--ep-font-mono);
+  color: var(--ep-color-muted);
+}
+.ep-taxonomy-entry-sample {
+  font-size: .88rem;
+  color: var(--ep-color-muted);
+  line-height: 1.5;
+}
+.ep-taxonomy-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1.2rem;
+}

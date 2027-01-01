@@ -7,11 +7,17 @@
   {{> header}}
   <main class="ep-main" id="main-content">
     <div class="ep-container">
+      {{#if page.taxonomyIndexHtml}}
+      <header class="ep-page-header ep-page-header--minimal"><div><h1>{{page.heading}}</h1>{{#if page.description}}<p>{{page.description}}</p>{{/if}}</div></header>
+      {{{page.taxonomyNavHtml}}}
+      {{{page.taxonomyIndexHtml}}}
+      {{else}}
       {{#if posts}}
       {{#if archiveGalleryMode}}
-      <header class="ep-page-header ep-page-header--minimal"><div><h1>{{page.heading}}</h1></div></header>
+      <header class="ep-page-header ep-page-header--minimal"><div><h1>{{page.heading}}</h1>{{#if page.description}}<p>{{page.description}}</p>{{/if}}</div></header>
+      {{{page.taxonomyNavHtml}}}
       {{#if page.html}}<article class="ep-prose ep-archive-intro">{{{page.html}}}</article>{{/if}}
-      <section class="ep-exhibition ep-exhibition--{{archivePresentation}}" aria-label="{{site.ui.archive}}">
+      <section class="ep-exhibition ep-exhibition--{{archivePresentation}}" aria-label="{{page.heading}}">
         {{#each posts}}
         <article class="ep-exhibit{{#if @first}} ep-exhibit--lead{{/if}}">
           <a class="ep-exhibit-link" href="{{url}}">
@@ -25,8 +31,9 @@
       </section>
       {{else}}
       <header class="ep-page-header"><div>{{#if archiveShowKicker}}<p class="ep-page-kicker">{{site.ui.archive}}</p>{{/if}}<h1>{{page.heading}}</h1><p>{{site.ui.archiveCountPrefix}} {{site.postCount}} {{site.ui.archiveCountSuffix}}</p>{{#if page.description}}<p>{{page.description}}</p>{{/if}}</div></header>
+      {{{page.taxonomyNavHtml}}}
       {{#if page.html}}<article class="ep-prose ep-archive-intro">{{{page.html}}}</article>{{/if}}
-      <section class="ep-post-list" aria-label="{{site.ui.archive}}">
+      <section class="ep-post-list" aria-label="{{page.heading}}">
         {{#each posts}}
         <article class="ep-post">
           <div class="ep-post-head"><h2 class="ep-post-title"><a href="{{url}}">{{title}}</a></h2><div class="ep-post-meta"><time datetime="{{date}}">{{dateLabel}}</time><span>{{readMinutes}} {{site.ui.readMinutes}}</span>{{#if categoryLabel}}<span class="ep-badge ep-badge--info">{{categoryLabel}}</span>{{/if}}</div></div>
@@ -38,8 +45,10 @@
       {{else}}
       <article class="ep-reading-column ep-prose">
         <header class="ep-page-header"><div><h1>{{page.heading}}</h1></div></header>
+        {{{page.taxonomyNavHtml}}}
         {{{page.html}}}
       </article>
+      {{/if}}
       {{/if}}
     </div>
   </main>

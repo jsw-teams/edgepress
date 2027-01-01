@@ -321,7 +321,7 @@ const STATIC_PRUNE_PREFIXES = [
   "ep-callout", "ep-footnotes", "ep-footnote-", "ep-task-item", "ep-post-list",
   "ep-home-feed-group", "ep-surface--", "ep-canvas-control", "ep-network-", "ep-plane", "ep-error-",
   "ep-exhibit", "ep-exhibition", "ep-languages", "ep-language-", "ep-section-heading",
-  "ep-section-kicker", "ep-page-kicker", "ep-scene", "ep-badge"
+  "ep-section-kicker", "ep-page-kicker", "ep-scene", "ep-badge", "ep-taxonomy-"
 ];
 
 function extractPageCssContext(html) {
@@ -653,10 +653,10 @@ function buildFooterLinkItems(links) {
 }
 
 const UI_STRINGS = {
-  en: { latest:"Latest updates", readMinutes:"min read", contents:"On this page", archive:"Archive", archiveCountPrefix:"Browse", archiveCountSuffix:"published posts", search:"Search", openSearch:"Open site search", searchLabel:"Search this site", searchPlaceholder:"Title, tag, or keyword", close:"Close", navigation:"Primary navigation", skipToContent:"Skip to content", menu:"Menu", menuOpen:"Open navigation", menuClose:"Close navigation", resources:"Site resources", rss:"RSS feed", sitemap:"Sitemap", privacy:"Privacy settings", themeLabel:"Appearance", themeLight:"Switch to light theme", themeDark:"Switch to dark theme", error404Title:"Page not found", error404Message:"This address does not point to a published page.", error403Title:"Access denied", error403Message:"You do not have permission to view this page.", error5xxTitle:"Service unavailable", error5xxMessage:"The site could not complete this request. Please try again later.", errorHome:"Return home" },
-  "zh-CN": { latest:"近期动态", readMinutes:"分钟阅读", contents:"本页目录", archive:"文章归档", archiveCountPrefix:"共收录", archiveCountSuffix:"篇文章", search:"搜索", openSearch:"打开站内搜索", searchLabel:"搜索关键词", searchPlaceholder:"输入标题、标签或关键词", close:"关闭", navigation:"主导航", skipToContent:"跳转到正文", menu:"菜单", menuOpen:"展开导航", menuClose:"收起导航", resources:"站点资源", rss:"RSS 订阅", sitemap:"站点地图", privacy:"隐私设置", themeLabel:"外观", themeLight:"切换为浅色主题", themeDark:"切换为深色主题", error404Title:"页面不存在", error404Message:"这个地址没有对应的已发布页面。", error403Title:"无权访问", error403Message:"你没有权限查看此页面。", error5xxTitle:"服务暂不可用", error5xxMessage:"网站暂时无法完成此请求，请稍后重试。", errorHome:"返回首页" },
-  "zh-TW": { latest:"近期動態", readMinutes:"分鐘閱讀", contents:"本頁目錄", archive:"文章歸檔", archiveCountPrefix:"共收錄", archiveCountSuffix:"篇文章", search:"搜尋", openSearch:"開啟站內搜尋", searchLabel:"搜尋關鍵字", searchPlaceholder:"輸入標題、標籤或關鍵字", close:"關閉", navigation:"主導覽", skipToContent:"跳至正文", menu:"選單", menuOpen:"展開導覽", menuClose:"收合導覽", resources:"網站資源", rss:"RSS 訂閱", sitemap:"網站地圖", privacy:"隱私設定", themeLabel:"外觀", themeLight:"切換為淺色主題", themeDark:"切換為深色主題", error404Title:"找不到頁面", error404Message:"這個網址沒有對應的已發布頁面。", error403Title:"無權存取", error403Message:"你沒有權限查看此頁面。", error5xxTitle:"服務暫時無法使用", error5xxMessage:"網站暫時無法完成此請求，請稍後再試。", errorHome:"返回首頁" },
-  ja: { latest:"最近の更新", readMinutes:"分で読めます", contents:"目次", archive:"記事一覧", archiveCountPrefix:"公開記事", archiveCountSuffix:"件", search:"検索", openSearch:"サイト内検索を開く", searchLabel:"サイト内を検索", searchPlaceholder:"タイトル、タグ、キーワード", close:"閉じる", navigation:"メインナビゲーション", skipToContent:"本文へ移動", menu:"メニュー", menuOpen:"ナビゲーションを開く", menuClose:"ナビゲーションを閉じる", resources:"サイト情報", rss:"RSS", sitemap:"サイトマップ", privacy:"プライバシー設定", themeLabel:"外観", themeLight:"ライトテーマに切り替え", themeDark:"ダークテーマに切り替え", error404Title:"ページが見つかりません", error404Message:"このアドレスに公開済みのページはありません。", error403Title:"アクセスできません", error403Message:"このページを表示する権限がありません。", error5xxTitle:"サービスを利用できません", error5xxMessage:"リクエストを完了できませんでした。しばらくしてからもう一度お試しください。", errorHome:"ホームに戻る" }
+  en: { latest:"Latest updates", readMinutes:"min read", contents:"On this page", archive:"Archive", categories:"Categories", tags:"Tags", allPosts:"All posts", archiveCountPrefix:"Browse", archiveCountSuffix:"published posts", search:"Search", openSearch:"Open site search", searchLabel:"Search this site", searchPlaceholder:"Title, tag, or keyword", close:"Close", navigation:"Primary navigation", skipToContent:"Skip to content", menu:"Menu", menuOpen:"Open navigation", menuClose:"Close navigation", resources:"Site resources", rss:"RSS feed", sitemap:"Sitemap", privacy:"Privacy settings", themeLabel:"Appearance", themeLight:"Switch to light theme", themeDark:"Switch to dark theme", error404Title:"Page not found", error404Message:"This address does not point to a published page.", error403Title:"Access denied", error403Message:"You do not have permission to view this page.", error5xxTitle:"Service unavailable", error5xxMessage:"The site could not complete this request. Please try again later.", errorHome:"Return home" },
+  "zh-CN": { latest:"近期动态", readMinutes:"分钟阅读", contents:"本页目录", archive:"文章归档", categories:"文章分类", tags:"文章标签", allPosts:"全部文章", archiveCountPrefix:"共收录", archiveCountSuffix:"篇文章", search:"搜索", openSearch:"打开站内搜索", searchLabel:"搜索关键词", searchPlaceholder:"输入标题、标签或关键词", close:"关闭", navigation:"主导航", skipToContent:"跳转到正文", menu:"菜单", menuOpen:"展开导航", menuClose:"收起导航", resources:"站点资源", rss:"RSS 订阅", sitemap:"站点地图", privacy:"隐私设置", themeLabel:"外观", themeLight:"切换为浅色主题", themeDark:"切换为深色主题", error404Title:"页面不存在", error404Message:"这个地址没有对应的已发布页面。", error403Title:"无权访问", error403Message:"你没有权限查看此页面。", error5xxTitle:"服务暂不可用", error5xxMessage:"网站暂时无法完成此请求，请稍后重试。", errorHome:"返回首页" },
+  "zh-TW": { latest:"近期動態", readMinutes:"分鐘閱讀", contents:"本頁目錄", archive:"文章歸檔", categories:"文章分類", tags:"文章標籤", allPosts:"全部文章", archiveCountPrefix:"共收錄", archiveCountSuffix:"篇文章", search:"搜尋", openSearch:"開啟站內搜尋", searchLabel:"搜尋關鍵字", searchPlaceholder:"輸入標題、標籤或關鍵字", close:"關閉", navigation:"主導覽", skipToContent:"跳至正文", menu:"選單", menuOpen:"展開導覽", menuClose:"收合導覽", resources:"網站資源", rss:"RSS 訂閱", sitemap:"網站地圖", privacy:"隱私設定", themeLabel:"外觀", themeLight:"切換為淺色主題", themeDark:"切換為深色主題", error404Title:"找不到頁面", error404Message:"這個網址沒有對應的已發布頁面。", error403Title:"無權存取", error403Message:"你沒有權限查看此頁面。", error5xxTitle:"服務暫時無法使用", error5xxMessage:"網站暫時無法完成此請求，請稍後再試。", errorHome:"返回首頁" },
+  ja: { latest:"最近の更新", readMinutes:"分で読めます", contents:"目次", archive:"記事一覧", categories:"カテゴリー", tags:"タグ", allPosts:"すべての記事", archiveCountPrefix:"公開記事", archiveCountSuffix:"件", search:"検索", openSearch:"サイト内検索を開く", searchLabel:"サイト内を検索", searchPlaceholder:"タイトル、タグ、キーワード", close:"閉じる", navigation:"メインナビゲーション", skipToContent:"本文へ移動", menu:"メニュー", menuOpen:"ナビゲーションを開く", menuClose:"ナビゲーションを閉じる", resources:"サイト情報", rss:"RSS", sitemap:"サイトマップ", privacy:"プライバシー設定", themeLabel:"外観", themeLight:"ライトテーマに切り替え", themeDark:"ダークテーマに切り替え", error404Title:"ページが見つかりません", error404Message:"このアドレスに公開済みのページはありません。", error403Title:"アクセスできません", error403Message:"このページを表示する権限がありません。", error5xxTitle:"サービスを利用できません", error5xxMessage:"リクエストを完了できませんでした。しばらくしてからもう一度お試しください。", errorHome:"ホームに戻る" }
 };
 
 function selectLocaleValue(value, locale, fallback = []) {
@@ -1223,11 +1223,116 @@ async function compileSite(config, cwd, options, paths) {
     navigation: config.navigation,
     homeFeed: config.homeFeed,
     archive: config.archive,
+    taxonomies: config.taxonomies,
     components: config.components,
     permalinks: config.permalinks,
     categoryPages: config.build?.categoryPages,
     blogExports: config.build?.blogExports,
   }));
+
+  // Automatic taxonomy resolution (categories & tags) derived directly from post frontmatter
+  const taxonomySetting = (key, defaultBase) => {
+    const raw = config.taxonomies?.[key];
+    if (raw === false) return { enabled: false, basePath: defaultBase, slugs: {}, labels: {}, descriptions: {} };
+    const obj = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    const basePath = String(obj.basePath || defaultBase).replace(/^\/+|\/+$/g, "") || defaultBase;
+    return {
+      enabled: obj.enabled !== false,
+      basePath,
+      slugs: obj.slugs && typeof obj.slugs === "object" ? obj.slugs : {},
+      labels: obj.labels && typeof obj.labels === "object" ? obj.labels : {},
+      descriptions: obj.descriptions && typeof obj.descriptions === "object" ? obj.descriptions : {}
+    };
+  };
+  const categoriesConfig = taxonomySetting("categories", "categories");
+  const tagsConfig = taxonomySetting("tags", "tags");
+  const taxonomyDefaultLang = config.i18n?.defaultLanguage || config.site.defaultLanguage || config.site.language || "en";
+  const indexHomeByLang = new Map(docIndex.filter((d) => d.kind === "pages" && d.homepage && !d.draft).map((d) => [d.lang.toLowerCase(), d]));
+  const langPrefixFor = (language) => {
+    if (String(language).toLowerCase() === String(taxonomyDefaultLang).toLowerCase()) return "";
+    const home = indexHomeByLang.get(String(language).toLowerCase());
+    return home?.url && home.url !== "/" ? home.url.replace(/\/+$/, "") : `/${String(language).toLowerCase()}`;
+  };
+  const slugifyTaxonomy = (raw, slugMap) => {
+    const value = String(raw || "").trim();
+    const mapped = slugMap[value] || slugMap[value.toLowerCase()];
+    if (typeof mapped === "string" && mapped.trim()) return mapped.trim().replace(/^\/+|\/+$/g, "");
+    const clean = value.toLowerCase().replace(/[\s_]+/g, "-").replace(/[^\p{L}\p{N}-]+/gu, "").replace(/-+/g, "-").replace(/^-|-$/g, "");
+    return clean || sha256(value).slice(0, 8);
+  };
+  const encodeRouteSlug = (slug) => slug.split("/").map((part) => encodeURIComponent(part)).join("/");
+  const taxonomyByLang = new Map();
+  const buildTaxonomySkeleton = () => {
+    const activePosts = docIndex.filter((d) => d.kind === "posts" && !d.draft);
+    const langs = [...new Set(activePosts.map((d) => d.lang))];
+    for (const language of langs) {
+      const langPosts = activePosts.filter((d) => d.lang === language);
+      const prefix = langPrefixFor(language);
+      const localizedData = { ...siteDataFiles.default, ...(siteDataFiles.languages[language.toLowerCase()] || {}) };
+      const pTitles = projectTitleMap(localizedData.projects);
+      const catMap = new Map();
+      const tagMap = new Map();
+      if (categoriesConfig.enabled) {
+        for (const post of langPosts) {
+          const rawCat = String(post.category || "").trim();
+          if (!rawCat) continue;
+          const visibleLabel = categoryLabelFor(rawCat, pTitles, { ...config.homeFeed?.labels, ...categoriesConfig.labels }, language, config.homeFeed?.hiddenCategories);
+          if (!visibleLabel) continue;
+          const slug = slugifyTaxonomy(rawCat, categoriesConfig.slugs);
+          const key = slug.toLowerCase();
+          if (!catMap.has(key)) {
+            const desc = selectLocaleValue(categoriesConfig.descriptions[rawCat] ?? categoriesConfig.descriptions[slug], language, "");
+            catMap.set(key, {
+              raw: rawCat,
+              slug,
+              label: String(visibleLabel),
+              description: typeof desc === "string" ? desc : "",
+              url: `${prefix}/${categoriesConfig.basePath}/${encodeRouteSlug(slug)}/`,
+              count: 0,
+              posts: []
+            });
+          }
+          catMap.get(key).count += 1;
+        }
+      }
+      if (tagsConfig.enabled) {
+        for (const post of langPosts) {
+          for (const rawTag of Array.isArray(post.tags) ? post.tags : []) {
+            const cleanTag = String(rawTag || "").trim();
+            if (!cleanTag) continue;
+            const slug = slugifyTaxonomy(cleanTag, tagsConfig.slugs);
+            const key = slug.toLowerCase();
+            if (!tagMap.has(key)) {
+              const label = selectLocaleValue(tagsConfig.labels[cleanTag] ?? tagsConfig.labels[slug], language, cleanTag);
+              const desc = selectLocaleValue(tagsConfig.descriptions[cleanTag] ?? tagsConfig.descriptions[slug], language, "");
+              tagMap.set(key, {
+                raw: cleanTag,
+                slug,
+                label: String(label || cleanTag),
+                description: typeof desc === "string" ? desc : "",
+                url: `${prefix}/${tagsConfig.basePath}/${encodeRouteSlug(slug)}/`,
+                count: 0,
+                posts: []
+              });
+            }
+            tagMap.get(key).count += 1;
+          }
+        }
+      }
+      const sortTax = (list) => [...list].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, language));
+      taxonomyByLang.set(language.toLowerCase(), {
+        language,
+        prefix,
+        categoriesIndexUrl: `${prefix}/${categoriesConfig.basePath}/`,
+        tagsIndexUrl: `${prefix}/${tagsConfig.basePath}/`,
+        categories: sortTax(catMap.values()),
+        tags: sortTax(tagMap.values()),
+        categoryByRaw: new Map([...catMap.values()].map((c) => [c.raw.toLowerCase(), c])),
+        tagByRaw: new Map([...tagMap.values()].map((t) => [t.raw.toLowerCase(), t]))
+      });
+    }
+  };
+  buildTaxonomySkeleton();
   const resolveBlockItems = (name, attrs, source, language) => {
     const from = String(attrs.from || "");
     let items = [];
@@ -1344,6 +1449,12 @@ async function compileSite(config, cwd, options, paths) {
           if (/^(?:all$|(?:pages|posts)(?::|$))/.test(String(attrs.from || ""))) usesDocumentIndex = true;
           return resolveBlockItems(name, attrs, source, data.lang || config.site.language);
         },
+        resolveTaxonomy: (taxKind, lang) => {
+          usesDocumentIndex = true;
+          const bucket = taxonomyByLang.get(String(lang || config.site.language || "en").toLowerCase());
+          if (!bucket) return [];
+          return taxKind === "tags" ? bucket.tags : bucket.categories;
+        },
         source,
         file,
         language: data.lang || config.site.language || "en",
@@ -1400,6 +1511,12 @@ async function compileSite(config, cwd, options, paths) {
       }, language
     });
     const canonical = canonicalUrl(url, siteBaseUrl, parsed.data.canonical);
+    const langTax = taxonomyByLang.get(language.toLowerCase());
+    const tagsHtml = displayTags.map((t) => {
+      const badge = `<span class="ep-badge ep-badge--neutral">${escapeHtml(t)}</span>`;
+      const tagEntry = tagsConfig.enabled ? langTax?.tagByRaw.get(String(t).trim().toLowerCase()) : null;
+      return tagEntry ? `<a class="ep-tag-link" href="${escapeHtml(tagEntry.url)}">${badge}</a>` : badge;
+    }).join("");
     return {
       kind,
       slug,
@@ -1408,9 +1525,10 @@ async function compileSite(config, cwd, options, paths) {
       date,
       dateLabel: formatDate(date, language),
       category: parsed.data.category || "General",
+      rawCategory: parsed.data.category || "",
       status: parsed.data.status || "Published",
       tags,
-      tagsHtml: displayTags.map((t) => `<span class="ep-badge ep-badge--neutral">${escapeHtml(t)}</span>`).join(""),
+      tagsHtml,
       summary: parsed.excerpt,
       ogImage: parsed.data.ogImage,
       ogImageAlt: parsed.data.ogImageAlt,
@@ -1533,6 +1651,105 @@ async function compileSite(config, cwd, options, paths) {
     return docs.map((doc) => ({ ...doc, canonical: doc.canonical || canonicalUrl(doc.url, siteBaseUrl) }));
   }
 
+  // Populate parsed posts into automatic taxonomy buckets & build automatic taxonomy pages
+  for (const bucket of taxonomyByLang.values()) {
+    const langPosts = uniquePostsByRoute(posts.filter((p) => p.lang.toLowerCase() === bucket.language.toLowerCase()));
+    const localizedData = { ...siteDataFiles.default, ...(siteDataFiles.languages[bucket.language.toLowerCase()] || {}) };
+    const pTitles = projectTitleMap(localizedData.projects);
+    const enrichedPosts = langPosts.map((p) => ({
+      ...p,
+      categoryLabel: categoryLabelFor(p.category, pTitles, { ...config.homeFeed?.labels, ...categoriesConfig.labels }, bucket.language, config.homeFeed?.hiddenCategories)
+    }));
+    for (const cat of bucket.categories) {
+      cat.posts = enrichedPosts.filter((p) => String(p.rawCategory || "").trim().toLowerCase() === cat.raw.toLowerCase()
+        || slugifyTaxonomy(p.rawCategory || "", categoriesConfig.slugs).toLowerCase() === cat.slug.toLowerCase());
+    }
+    for (const tag of bucket.tags) {
+      tag.posts = enrichedPosts.filter((p) => (p.tags || []).some((t) => slugifyTaxonomy(t, tagsConfig.slugs).toLowerCase() === tag.slug.toLowerCase()));
+    }
+  }
+  const routeKeyOf = (route) => decodeURIComponent(normalizeRoute(route)).normalize("NFC").toLowerCase().replace(/\/+$/, "") || "/";
+  const manualRouteKeys = new Set([
+    "/",
+    ...pages.map((p) => routeKeyOf(p.url)),
+    ...posts.map((p) => routeKeyOf(p.url)),
+    ...archivePages.map((p) => routeKeyOf(p.url))
+  ]);
+  const taxonomyPages = [];
+  const categoryIndexDocs = [];
+  const tagIndexDocs = [];
+  for (const bucket of taxonomyByLang.values()) {
+    const ui = uiFor(bucket.language);
+    if (categoriesConfig.enabled && bucket.categories.length) {
+      if (!manualRouteKeys.has(routeKeyOf(bucket.categoriesIndexUrl))) {
+        const doc = {
+          kind: "page",
+          lang: bucket.language,
+          url: bucket.categoriesIndexUrl,
+          title: ui.categories,
+          heading: ui.categories,
+          description: "",
+          translationKey: "__edgepress_categories__",
+          canonical: canonicalUrl(bucket.categoriesIndexUrl, siteBaseUrl),
+          taxonomyKind: "categories-index",
+          taxonomyItems: bucket.categories
+        };
+        taxonomyPages.push(doc);
+        categoryIndexDocs.push(doc);
+      }
+      for (const cat of bucket.categories) {
+        if (manualRouteKeys.has(routeKeyOf(cat.url))) continue;
+        taxonomyPages.push({
+          kind: "page",
+          lang: bucket.language,
+          url: cat.url,
+          title: cat.label,
+          heading: cat.label,
+          description: cat.description,
+          canonical: canonicalUrl(cat.url, siteBaseUrl),
+          taxonomyKind: "category",
+          taxonomySlug: cat.slug,
+          taxonomyPosts: cat.posts
+        });
+      }
+    }
+    if (tagsConfig.enabled && bucket.tags.length) {
+      if (!manualRouteKeys.has(routeKeyOf(bucket.tagsIndexUrl))) {
+        const doc = {
+          kind: "page",
+          lang: bucket.language,
+          url: bucket.tagsIndexUrl,
+          title: ui.tags,
+          heading: ui.tags,
+          description: "",
+          translationKey: "__edgepress_tags__",
+          canonical: canonicalUrl(bucket.tagsIndexUrl, siteBaseUrl),
+          taxonomyKind: "tags-index",
+          taxonomyItems: bucket.tags
+        };
+        taxonomyPages.push(doc);
+        tagIndexDocs.push(doc);
+      }
+      for (const tag of bucket.tags) {
+        if (manualRouteKeys.has(routeKeyOf(tag.url))) continue;
+        taxonomyPages.push({
+          kind: "page",
+          lang: bucket.language,
+          url: tag.url,
+          title: tag.label,
+          heading: tag.label,
+          description: tag.description,
+          canonical: canonicalUrl(tag.url, siteBaseUrl),
+          taxonomyKind: "tag",
+          taxonomySlug: tag.slug,
+          taxonomyPosts: tag.posts
+        });
+      }
+    }
+  }
+  if (categoryIndexDocs.length > 1) translationGroups.set("__edgepress_categories__", categoryIndexDocs);
+  if (tagIndexDocs.length > 1) translationGroups.set("__edgepress_tags__", tagIndexDocs);
+
   function localizedHomeUrl(language) {
     if (language === defaultLanguage) return "/";
     const home = homePages.find((page) => page.lang === language);
@@ -1616,8 +1833,41 @@ async function compileSite(config, cwd, options, paths) {
       ...post,
       displayCover: post.cover || post.image || (pool.length ? pool[idx % pool.length] : "")
     }));
-    const localPostsWithCovers = withCovers(localPosts, archiveCoverPool);
+    const localPostsWithCovers = withCovers(Array.isArray(pageData.taxonomyPosts) ? pageData.taxonomyPosts : localPosts, archiveCoverPool);
     const recentPosts = !homeFeedEnabled ? [] : withCovers(localPosts.slice(0, feedLimit), feedCoverPool);
+    const langTaxBucket = taxonomyByLang.get(language.toLowerCase());
+    const archiveUrlForLang = archivePages.find((a) => a.lang.toLowerCase() === language.toLowerCase())?.url || `${langPrefixFor(language)}/archives/`;
+    const buildTaxonomyNavHtml = () => {
+      if (!langTaxBucket || (!pageData.isArchive && !pageData.taxonomyKind)) return "";
+      const hasCats = categoriesConfig.enabled && langTaxBucket.categories.length > 0;
+      const hasTags = tagsConfig.enabled && langTaxBucket.tags.length > 0;
+      if (!hasCats && !hasTags) return "";
+      const navItems = [
+        `<a href="${escapeHtml(archiveUrlForLang)}"${pageData.isArchive ? ' aria-current="page"' : ""}>${escapeHtml(uiFor(language).allPosts)}</a>`
+      ];
+      if (hasCats) {
+        navItems.push(`<a href="${escapeHtml(langTaxBucket.categoriesIndexUrl)}"${pageData.taxonomyKind === "categories-index" ? ' aria-current="page"' : ""}>${escapeHtml(uiFor(language).categories)}<span class="ep-taxonomy-count">${langTaxBucket.categories.length}</span></a>`);
+      }
+      if (hasTags) {
+        navItems.push(`<a href="${escapeHtml(langTaxBucket.tagsIndexUrl)}"${pageData.taxonomyKind === "tags-index" ? ' aria-current="page"' : ""}>${escapeHtml(uiFor(language).tags)}<span class="ep-taxonomy-count">${langTaxBucket.tags.length}</span></a>`);
+      }
+      if (pageData.taxonomyKind === "category" && hasCats) {
+        for (const cat of langTaxBucket.categories) {
+          navItems.push(`<a href="${escapeHtml(cat.url)}"${cat.slug === pageData.taxonomySlug ? ' aria-current="page"' : ""}>${escapeHtml(cat.label)}<span class="ep-taxonomy-count">${cat.posts.length}</span></a>`);
+        }
+      }
+      return `<nav class="ep-taxonomy-bar" aria-label="${escapeHtml(uiFor(language).categories)}">${navItems.join("")}</nav>`;
+    };
+    const buildTaxonomyIndexHtml = () => {
+      if (!Array.isArray(pageData.taxonomyItems) || !pageData.taxonomyItems.length) return "";
+      const entries = pageData.taxonomyItems.map((item) => {
+        const latest = item.posts?.[0]?.title ? `<span class="ep-taxonomy-entry-sample">${escapeHtml(item.posts[0].title)}</span>` : "";
+        return `<a class="ep-taxonomy-entry" href="${escapeHtml(item.url)}"><span class="ep-taxonomy-entry-head"><span class="ep-taxonomy-entry-title">${escapeHtml(item.label)}</span><span class="ep-taxonomy-entry-count">${item.posts.length}</span></span>${latest}</a>`;
+      }).join("");
+      return `<section class="ep-taxonomy-index" aria-label="${escapeHtml(pageData.heading || "")}">${entries}</section>`;
+    };
+    const taxonomyNavHtml = buildTaxonomyNavHtml();
+    const taxonomyIndexHtml = buildTaxonomyIndexHtml();
     const recentPostGroups = pageData.homepage && homeFeedEnabled && !feedGalleryMode
       ? buildRecentPostGroups(localPosts, config.homeFeed, language, localizedSiteData.projects)
       : [];
@@ -1649,7 +1899,7 @@ async function compileSite(config, cwd, options, paths) {
       ? sourcePageHtml
       : sourcePageHtml.replace(/<\/?h1\b/gi, (tag) => tag.replace(/h1/i, "h2"));
     const tocHtml = tocPlugin.isEnabledForPage(pageData) ? tocPlugin.render(pageData.toc, language, pageHtml) : "";
-    const context = pageData.homepage || layoutName === "home" ? "home" : pageData.isArchive ? "archive" : pageData.isPost ? "post" : "page";
+    const context = pageData.homepage || layoutName === "home" ? "home" : (pageData.isArchive || pageData.taxonomyKind) ? "archive" : pageData.isPost ? "post" : "page";
     const designOverride = config.theme?.contexts?.[context];
     const customDesign = designOverride || pageData.design;
     const documentLayout = context === "post" || context === "page";
@@ -1698,9 +1948,11 @@ async function compileSite(config, cwd, options, paths) {
       },
       page: {
         ...pageData,
-        categoryLabel: categoryLabelFor(pageData.category, projectTitles, config.homeFeed?.labels, language),
+        categoryLabel: categoryLabelFor(pageData.category, projectTitles, { ...config.homeFeed?.labels, ...categoriesConfig.labels }, language),
         html: pageHtml,
         tocHtml,
+        taxonomyNavHtml,
+        taxonomyIndexHtml,
         ...seo,
         canonical,
         hreflangHtml
@@ -1910,6 +2162,12 @@ async function compileSite(config, cwd, options, paths) {
         hasToc: Boolean(archive.toc?.length),
       });
     }),
+    ...taxonomyPages.map((taxPage) => () => emitPage(taxPage.url, "archive", {
+      ...taxPage,
+      html: "",
+      toc: [],
+      hasToc: false
+    })),
     ...posts.map((post) => () =>
       emitPage(post.url, post.layout, {
         ...post,
@@ -2110,6 +2368,7 @@ async function compileSite(config, cwd, options, paths) {
     const sitemapDocuments = [
       ...(homePages.length ? homePages.map((doc) => doc === homePage ? { ...doc, url: "/", canonical: canonicalUrl("/", siteBaseUrl, doc.explicitCanonical) } : doc) : [{ url: "/", canonical: canonicalUrl("/", siteBaseUrl) }]),
       ...archivePages,
+      ...taxonomyPages,
       ...posts,
       ...pages.filter((page) => !page.archive && !page.homepage),
       ...generatedPages
