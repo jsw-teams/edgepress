@@ -41,6 +41,28 @@ function url(value, tag) {
   return escapeHtml(value);
 }
 
+const SUBTITLE_LANGUAGE_NAMES = {
+  "zh-cn": "简体中文",
+  "zh-sg": "简体中文",
+  "zh-hans": "简体中文",
+  "zh-tw": "繁體中文",
+  "zh-hk": "繁體中文（香港）",
+  "zh-mo": "繁體中文（澳門）",
+  "zh-hant": "繁體中文",
+  zh: "中文",
+  en: "English",
+  ja: "日本語",
+  ko: "한국어",
+  fr: "Français",
+  de: "Deutsch",
+  es: "Español"
+};
+
+function subtitleLabelFor(lang) {
+  const key = String(lang || "").toLowerCase();
+  return SUBTITLE_LANGUAGE_NAMES[key] || SUBTITLE_LANGUAGE_NAMES[key.split("-")[0]] || lang;
+}
+
 function normalizeSubtitleTracks(attrs) {
   const defaultLang = typeof attrs.captionLang === "string" && /^[a-z]{2,8}(?:-[a-z\d]{1,8})*$/i.test(attrs.captionLang)
     ? attrs.captionLang
@@ -63,8 +85,8 @@ function normalizeSubtitleTracks(attrs) {
   for (const field of ["subtitle", "subtitles", "vtt"]) {
     if (typeof attrs[field] === "string" && attrs[field].trim()) {
       const src = attrs[field].trim();
-      const inferredLang = src.match(/[._-](zh-tw|zh-cn|zh-hk|zh|en|ja|ko)(?:\.[a-z0-9]+)?$/i)?.[1] || defaultLang;
-      const label = field === "vtt" && list.length ? "WebVTT" : (attrs.captionLabel || inferredLang);
+      const inferredLang = src.match(/[._-](zh-tw|zh-cn|zh-sg|zh-hk|zh-mo|zh-hans|zh-hant|zh|en|ja|ko|fr|de|es)(?:\.[a-z0-9]+)?$/i)?.[1] || defaultLang;
+      const label = (list.length === 0 && attrs.captionLabel) ? attrs.captionLabel : subtitleLabelFor(inferredLang);
       pushTrack({ src, lang: inferredLang, label, kind: "subtitles", default: !list.some(t => t.default) });
     }
   }

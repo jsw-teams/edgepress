@@ -1,12 +1,13 @@
 (() => {
   const engine = window.EdgePress;
   const { element: el } = engine;
-  const [controls, play, pause, mute, unmute, volume, seek, speed, loop, captions, off, fullscreen, pip, download,
-    previous, next, chapters, loading, failed, retry, blocked, unavailable, cancel, missingCaptions] = engine.messages({
-      en: ["Media controls","Play","Pause","Mute","Unmute","Volume","Playback position","Speed","Loop","Captions","Off","Fullscreen","Picture in picture","Download","Previous","Next","Chapters","Loading…","Cannot load media","Retry","Press play to resume","Unavailable","Cancel","Captions unavailable"],
-      "zh-CN": ["媒体控制","播放","暂停","静音","取消静音","音量","播放进度","速度","循环","字幕","关闭","全屏","画中画","下载","上一段","下一段","章节","加载中…","媒体加载失败","重试","请按播放继续","暂不可用","取消","字幕加载失败"],
-      "zh-TW": ["媒體控制","播放","暫停","靜音","取消靜音","音量","播放進度","速度","循環","字幕","關閉","全螢幕","子母畫面","下載","上一段","下一段","章節","載入中…","媒體載入失敗","重試","請按播放繼續","暫時無法使用","取消","字幕載入失敗"],
-      ja: ["メディア操作","再生","一時停止","消音","消音を解除","音量","再生位置","再生速度","リピート","字幕","オフ","全画面","ピクチャーインピクチャー","ダウンロード","前へ","次へ","チャプター","読込中…","読込に失敗しました","再試行","再生してください","使用できません","キャンセル","字幕を取得できません"]
+  const [controls, play, pause, mute, unmute, volume, seek, speed, normalSpeed, loop, captions, off,
+    fullscreen, exitFullscreen, pip, exitPip, download, previous, next, chapters, loading, failed, retry,
+    blocked, unavailable, cancel, missingCaptions] = engine.messages({
+      en: ["Media controls","Play","Pause","Mute","Unmute","Volume","Playback position","Playback speed","Normal","Loop","Captions","Off","Fullscreen","Exit fullscreen","Picture in picture","Exit picture in picture","Download","Previous","Next","Chapters","Loading…","Cannot load media","Retry","Press play to resume","Unavailable","Cancel","Captions unavailable"],
+      "zh-CN": ["媒体控制","播放","暂停","静音","取消静音","音量","播放进度","播放倍速","正常","循环","字幕","关闭","全屏","退出全屏","画中画","退出画中画","下载","上一段","下一段","章节","加载中…","媒体加载失败","重试","请按播放继续","暂不可用","取消","字幕加载失败"],
+      "zh-TW": ["媒體控制","播放","暫停","靜音","取消靜音","音量","播放進度","播放倍速","正常","循環","字幕","關閉","全螢幕","退出全螢幕","子母畫面","退出子母畫面","下載","上一段","下一段","章節","載入中…","媒體載入失敗","重試","請按播放繼續","暫時無法使用","取消","字幕載入失敗"],
+      ja: ["メディア操作","再生","一時停止","消音","消音を解除","音量","再生位置","再生速度","標準","リピート","字幕","オフ","全画面","全画面を終了","ピクチャーインピクチャー","ピクチャーインピクチャーを終了","ダウンロード","前へ","次へ","チャプター","読込中…","読込に失敗しました","再試行","再生してください","使用できません","キャンセル","字幕を取得できません"]
     });
   const bounded = (value, max) => Math.min(max, Math.max(0, Number(value) || 0));
   const percent = (value, max) => (max ? bounded(value, max) / max * 100 : 0) + "%";
@@ -50,6 +51,10 @@
       { tag: "path", d: "M15.8 9.2a4 4 0 0 1 0 5.6" },
       { tag: "path", d: "M18.4 6.8a7.4 7.4 0 0 1 0 10.4" }
     ],
+    volumeLow: [
+      { tag: "path", d: "M4.5 9.5h3.5l4.5-3.8v12.6L8 14.5H4.5Z" },
+      { tag: "path", d: "M15.8 9.2a4 4 0 0 1 0 5.6" }
+    ],
     muted: [
       { tag: "path", d: "M4.5 9.5h3.5l4.5-3.8v12.6L8 14.5H4.5Z" },
       { tag: "path", d: "m15.5 9.5 5 5" },
@@ -85,15 +90,18 @@
       { tag: "path", d: "M12 4.5v10" },
       { tag: "path", d: "m8.2 11 3.8 3.8 3.8-3.8" },
       { tag: "path", d: "M5 18.5h14" }
+    ],
+    check: [
+      { tag: "path", d: "m5.5 12.5 4.2 4.2 8.8-9.2" }
     ]
   };
 
-  function makeIcon(kind) {
+  function makeIcon(kind, size = 18) {
     const svg = document.createElementNS(SVG_NS, "svg");
     svg.setAttribute("class", "ep-media-svg");
     svg.setAttribute("viewBox", "0 0 24 24");
-    svg.setAttribute("width", "18");
-    svg.setAttribute("height", "18");
+    svg.setAttribute("width", String(size));
+    svg.setAttribute("height", String(size));
     svg.setAttribute("fill", "none");
     svg.setAttribute("stroke", "currentColor");
     svg.setAttribute("stroke-width", "1.85");
@@ -132,7 +140,7 @@
 
   // Preview while dragging. Commit one seek on release, or cancel it entirely
   // when scrolling, losing capture, or switching recordings.
-  function slider(scope, part, label, step, commit, preview) {
+  function slider(scope, part, label, step, commit, preview, hoverTip) {
     const node = el("div", "ep-media-slider ep-media-" + part);
     node.dataset.epPart = part;
     name(node, label);
@@ -141,6 +149,13 @@
     const rail = el("span", "ep-media-rail");
     rail.append(el("span","ep-media-buffer"), el("span","ep-media-fill"), el("span","ep-media-thumb"));
     node.append(rail);
+    let tip = null;
+    if (hoverTip) {
+      tip = el("span", "ep-media-seek-tip");
+      tip.setAttribute("aria-hidden", "true");
+      tip.hidden = true;
+      node.append(tip);
+    }
     let pointer = null, rtl = false, value = 0, max = 0, previousValue;
     function show(n, limit, title) {
       value = bounded(n, limit);
@@ -154,11 +169,24 @@
       node.setAttribute("aria-valuetext", title);
       node.style.setProperty("--ep-media-progress", percent(value, limit));
     }
-    function position(e) {
+    function fractionOf(e) {
       const box = node.getBoundingClientRect();
-      const fraction = box.width ? bounded((e.clientX - box.left) / box.width, 1) : 0;
-      return max * (rtl ? 1 - fraction : fraction);
+      const raw = box.width ? bounded((e.clientX - box.left) / box.width, 1) : 0;
+      return rtl ? 1 - raw : raw;
     }
+    function position(e) { return max * fractionOf(e); }
+    function updateTip(e) {
+      if (!tip || !max) return;
+      rtl = getComputedStyle(node).direction === "rtl";
+      const f = fractionOf(e);
+      const t = max * f;
+      const tipText = hoverTip(t);
+      if (!tipText) { tip.hidden = true; return; }
+      text(tip, tipText);
+      tip.hidden = false;
+      tip.style.setProperty("--ep-tip-pos", (Math.min(96, Math.max(4, (rtl ? 1 - f : f) * 100))) + "%");
+    }
+    function hideTip() { if (tip) tip.hidden = true; }
     function abort() {
       if (pointer === null) return;
       const id = pointer;
@@ -167,6 +195,7 @@
       if (node.hasPointerCapture(id)) node.releasePointerCapture(id);
       if (preview) preview(null);
       else commit(previousValue);
+      hideTip();
     }
     scope.listen(node, "pointerdown", e => {
       if (!max || e.button !== 0 || pointer !== null) return;
@@ -178,10 +207,13 @@
       previousValue = value;
       rtl = getComputedStyle(node).direction === "rtl";
       (preview || commit)(position(e));
+      updateTip(e);
     });
     scope.listen(node, "pointermove", e => {
       if (pointer === e.pointerId) (preview || commit)(position(e));
+      if (e.pointerType !== "touch" || pointer === e.pointerId) updateTip(e);
     });
+    scope.listen(node, "pointerleave", () => { if (pointer === null) hideTip(); });
     for (const event of ["lostpointercapture", "pointercancel"]) {
       scope.listen(node, event, e => { if (pointer === e.pointerId) abort(); });
     }
@@ -190,6 +222,7 @@
       pointer = null;
       node.classList.remove("is-dragging");
       commit(position(e));
+      hideTip();
     });
     scope.listen(node, "keydown", e => {
       if (!max || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -308,7 +341,7 @@
     const state = el("span", "ep-media-status");
     state.setAttribute("role", "status");
 
-    // Vector icon controls — zero plain-text button clutter
+    // Vector icon controls — zero plain-text icon buttons, zero native selects/inputs
     const action = button("play", play, "play");
     const clock = el("span", "ep-media-clock");
     const current = el("span", "ep-media-time", "00:00");
@@ -317,6 +350,8 @@
     clock.append(current, el("span", "ep-media-sep", "/"), total);
     const sound = button("mute", mute, "volume");
     const tempo = button("speed", speed);
+    tempo.setAttribute("aria-haspopup", "menu");
+    tempo.setAttribute("aria-expanded", "false");
     const repeat = button("loop", loop, "loop");
     const back = button("previous", previous, "previous");
     const skip = button("next", next, "next");
@@ -332,6 +367,10 @@
     const cc = button("captions", captions, "captions");
     const captionsList = [...media.querySelectorAll("track")].filter(t => t.kind === "captions" || t.kind === "subtitles");
     let captionIndex = captionsList.findIndex(t => t.default || t.hasAttribute("data-ep-default"));
+    if (captionsList.length) {
+      cc.setAttribute("aria-haspopup", "menu");
+      cc.setAttribute("aria-expanded", "false");
+    }
     const pop = button("pip", pip, "pip");
     const full = button("fullscreen", fullscreen, "fullscreen");
     const chapterList = el("div", "ep-media-chapters");
@@ -353,18 +392,142 @@
       return node;
     });
 
-    // Native-style video stage: clickable video surface + compact bottom gradient bar (no center overlay blocker)
+    // Native-style video stage: focusable, clickable video surface + compact bottom bar + floating menus
     let stageWrap = null;
     let cancelIdle = null;
     if (video && media.parentElement === wrapper && typeof media.before === "function") {
       stageWrap = el("div", "ep-video-stage");
+      stageWrap.tabIndex = 0;
+      stageWrap.setAttribute("aria-label", title || controls);
       media.before(stageWrap);
       stageWrap.append(media, panel);
     }
 
+    // Popover menus for multi-subtitle selection & multi-speed selection (zero native <select>)
     const rates = options.rates || [.5, .75, 1, 1.25, 1.5, 1.75, 2];
+    let openMenu = null;
+    let openTrigger = null;
+    const menuHost = stageWrap || panel;
+
+    function closeMenu(restoreFocus = false) {
+      if (!openMenu) return;
+      const trigger = openTrigger;
+      openMenu.hidden = true;
+      trigger?.setAttribute("aria-expanded", "false");
+      openMenu = null;
+      openTrigger = null;
+      if (restoreFocus) trigger?.focus({ preventScroll: true });
+      wakeChrome();
+    }
+
+    function createPopover(kind, heading) {
+      const menu = el("div", "ep-media-menu ep-media-menu--" + kind);
+      menu.setAttribute("role", "menu");
+      menu.setAttribute("aria-label", heading);
+      menu.hidden = true;
+      const head = el("div", "ep-media-menu-title", heading);
+      const listNode = el("div", "ep-media-menu-list");
+      menu.append(head, listNode);
+      listen(menu, "keydown", e => {
+        const opts = [...listNode.querySelectorAll('[role="menuitemradio"]')];
+        const i = opts.indexOf(document.activeElement);
+        if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
+        else if (e.key === "ArrowDown" && opts.length) { e.preventDefault(); opts[(i + 1 + opts.length) % opts.length].focus(); }
+        else if (e.key === "ArrowUp" && opts.length) { e.preventDefault(); opts[(i - 1 + opts.length) % opts.length].focus(); }
+        else if (e.key === "Home" && opts.length) { e.preventDefault(); opts[0].focus(); }
+        else if (e.key === "End" && opts.length) { e.preventDefault(); opts[opts.length - 1].focus(); }
+      });
+      menuHost.append(menu);
+      return { menu, listNode };
+    }
+
+    const captionsPopover = captionsList.length ? createPopover("captions", captions) : null;
+    const speedPopover = createPopover("speed", speed);
+
+    function menuOption(label, selected, onSelect) {
+      const item = el("button", "ep-media-menu-item");
+      item.setAttribute("role", "menuitemradio");
+      item.setAttribute("aria-checked", String(Boolean(selected)));
+      const tick = el("span", "ep-media-menu-check");
+      tick.setAttribute("aria-hidden", "true");
+      if (selected) tick.append(makeIcon("check", 14));
+      const textSpan = el("span", "ep-media-menu-label", label);
+      item.append(tick, textSpan);
+      listen(item, "click", e => {
+        e.stopPropagation();
+        onSelect();
+        closeMenu(true);
+      });
+      return item;
+    }
+
+    function syncCaptionsMenu() {
+      if (!captionsPopover) return;
+      const itemsList = [
+        menuOption(off, captionIndex === -1, () => {
+          captionIndex = -1;
+          captionDisplay(true);
+          scope.announce(cc.title);
+        }),
+        ...captionsList.map((track, idx) =>
+          menuOption(track.label || track.srclang || ("Track " + (idx + 1)), captionIndex === idx, () => {
+            captionIndex = idx;
+            captionDisplay(true);
+            scope.announce(cc.title);
+          })
+        )
+      ];
+      captionsPopover.listNode.replaceChildren(...itemsList);
+    }
+
+    function syncSpeedMenu() {
+      const currentRate = media.playbackRate || 1;
+      const itemsList = rates.map(rate => {
+        const label = rate === 1 ? `${rate}× ${normalSpeed}` : `${rate}×`;
+        return menuOption(label, Math.abs(currentRate - rate) < 0.01, () => {
+          media.defaultPlaybackRate = rate;
+          media.playbackRate = rate;
+          tools();
+          scope.announce(speed + " " + rate + "×");
+        });
+      });
+      speedPopover.listNode.replaceChildren(...itemsList);
+    }
+
+    function toggleMenu(popover, trigger, sync) {
+      if (!popover) return;
+      if (openMenu === popover.menu) {
+        closeMenu(false);
+        return;
+      }
+      closeMenu(false);
+      sync();
+      popover.menu.hidden = false;
+      trigger.setAttribute("aria-expanded", "true");
+      openMenu = popover.menu;
+      openTrigger = trigger;
+      // Align menu horizontally to trigger within host bounds
+      if (menuHost.getBoundingClientRect && trigger.getBoundingClientRect) {
+        const hostBox = menuHost.getBoundingClientRect();
+        const btnBox = trigger.getBoundingClientRect();
+        if (hostBox.width > 0) {
+          const rightOffset = Math.max(8, Math.round(hostBox.right - btnBox.right));
+          popover.menu.style.insetInlineEnd = rightOffset + "px";
+        }
+      }
+      wakeChrome();
+      const checked = popover.listNode.querySelector('[aria-checked="true"]') || popover.listNode.firstElementChild;
+      checked?.focus({ preventScroll: true });
+    }
+
     const step = options.step || 5;
-    const position = slider(scope, "seek", seek, step, seekTo, n => { preview = n; progress(); });
+    const hoverSeekLabel = (t) => {
+      const stamp = format(t);
+      if (!sections.length) return stamp;
+      const sec = sections.findLast(s => t >= s.time);
+      return sec ? `${stamp} ${sec.title}` : stamp;
+    };
+    const position = slider(scope, "seek", seek, step, seekTo, n => { preview = n; progress(); }, video ? hoverSeekLabel : null);
     const level = slider(scope, "volume", volume, 5, changeVolume);
     const wave = options.waveform || options.peaks ? waveform(scope, position.node, media, options.waveform && !options.peaks) : null;
     wave?.update(options.peaks);
@@ -374,24 +537,50 @@
     const duration = () => seconds(media.duration) || seconds(Number(recording ? recording.durationSeconds : media.dataset.epDuration));
     const active = () => requested || !media.paused && !media.ended;
     const report = message => text(state, message);
+
+    const pipSupported = Boolean(
+      video && !media.disablePictureInPicture && (
+        (document.pictureInPictureEnabled && typeof media.requestPictureInPicture === "function") ||
+        (typeof media.webkitSupportsPresentationMode === "function" && media.webkitSupportsPresentationMode("picture-in-picture"))
+      )
+    );
+    const fullscreenTarget = () => stageWrap || wrapper;
+    const fullscreenSupported = Boolean(
+      video && (
+        typeof fullscreenTarget().requestFullscreen === "function" ||
+        typeof fullscreenTarget().webkitRequestFullscreen === "function" ||
+        typeof media.webkitEnterFullscreen === "function"
+      )
+    );
+
     const items = {
       play:action, seek:position.node, clock, volume:level.node, mute:sound, speed:tempo, loop:repeat,
       previous: group || options.previous ? back : null, next: group || options.next ? skip : null,
       download:save.href ? save : null, chapters:sections.length ? chapterList : null, captions:captionsList.length ? cc : null,
-      pip:video && document.pictureInPictureEnabled && media.requestPictureInPicture && !media.disablePictureInPicture ? pop : null,
-      fullscreen:video && (wrapper.requestFullscreen || media.webkitEnterFullscreen) ? full : null, ...options.parts
+      pip: pipSupported ? pop : null,
+      fullscreen: fullscreenSupported ? full : null, ...options.parts
     };
+
+    function shouldStayVisible() {
+      return Boolean(
+        openMenu ||
+        panel.matches?.(":hover") ||
+        panel.matches?.(":focus-within") ||
+        position.node.classList.contains("is-dragging") ||
+        level.node.classList.contains("is-dragging")
+      );
+    }
 
     function wakeChrome() {
       if (!stageWrap) return;
       stageWrap.removeAttribute("data-ep-idle");
       cancelIdle?.();
       cancelIdle = null;
-      if (active() && !media.paused) {
+      if (active() && !media.paused && !shouldStayVisible()) {
         cancelIdle = scope.timeout(() => {
           cancelIdle = null;
-          if (active() && !media.paused && !panel.matches(":focus-within")) stageWrap.dataset.epIdle = "true";
-        }, 2400);
+          if (active() && !media.paused && !shouldStayVisible()) stageWrap.dataset.epIdle = "true";
+        }, 2600);
       }
     }
 
@@ -438,22 +627,32 @@
       media.muted = !media.volume;
       tools();
     }
+    function currentFullscreenEl() {
+      return document.fullscreenElement || document.webkitFullscreenElement || null;
+    }
+    function isInPip() {
+      return document.pictureInPictureElement === media || media.webkitPresentationMode === "picture-in-picture";
+    }
     function tools() {
       if (media.volume) lastVolume = media.volume;
       const muted = media.muted || !media.volume;
       const value = muted ? 0 : Math.round(media.volume * 100);
       name(sound, muted ? unmute : mute);
-      setIcon(sound, muted ? "muted" : "volume");
+      setIcon(sound, muted ? "muted" : value < 50 ? "volumeLow" : "volume");
       sound.setAttribute("aria-pressed", String(muted));
       level.show(value, 100, value + "%");
       text(tempo, media.playbackRate + "×");
       name(tempo, speed + " " + tempo.textContent);
       repeat.setAttribute("aria-pressed", String(media.loop));
-      const isFull = document.fullscreenElement === wrapper || document.fullscreenElement === stageWrap;
+      const fsEl = currentFullscreenEl();
+      const isFull = fsEl === stageWrap || fsEl === wrapper || fsEl === media;
+      name(full, isFull ? exitFullscreen : fullscreen);
       full.setAttribute("aria-pressed", String(isFull));
       setIcon(full, isFull ? "exitFullscreen" : "fullscreen");
-      pop.setAttribute("aria-pressed", String(document.pictureInPictureElement === media));
-      pop.disabled = !(media.readyState > 0);
+      const inPip = isInPip();
+      name(pop, inPip ? exitPip : pip);
+      pop.setAttribute("aria-pressed", String(inPip));
+      pop.disabled = false;
       if (group) back.hidden = skip.hidden = list().length < 2;
     }
     function captionDisplay(activate) {
@@ -502,6 +701,19 @@
       }
       captionDisplay(true);
     }
+    function ensureLoadedMetadata() {
+      if (media.readyState > 0) return Promise.resolve();
+      activate();
+      return new Promise((resolve, reject) => {
+        const done = () => { cleanup(); resolve(); };
+        const err = () => { cleanup(); reject(new Error("load")); };
+        const cancelTimer = scope.timeout(() => { cleanup(); reject(new Error("timeout")); }, 8000);
+        const off1 = listen(media, "loadedmetadata", done, { once: true });
+        const off2 = listen(media, "canplay", done, { once: true });
+        const off3 = listen(media, "error", err, { once: true });
+        function cleanup() { cancelTimer?.(); off1?.(); off2?.(); off3?.(); }
+      });
+    }
     function fail(reason) {
       requested = false;
       error = reason?.name !== "NotAllowedError";
@@ -512,6 +724,9 @@
       const task = ++generation;
       try {
         activate();
+        if (media.ended) {
+          try { media.currentTime = 0; } catch {}
+        }
         requested = true;
         error = false;
         report(loading);
@@ -539,7 +754,41 @@
       playback();
     }
     const toggle = () => active() && !error ? stop() : start();
+
+    async function toggleFullscreen() {
+      try {
+        if (currentFullscreenEl()) {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) await document.webkitExitFullscreen();
+        } else {
+          const target = fullscreenTarget();
+          if (target.requestFullscreen) await target.requestFullscreen();
+          else if (target.webkitRequestFullscreen) await target.webkitRequestFullscreen();
+          else if (media.webkitEnterFullscreen) media.webkitEnterFullscreen();
+          else report(unavailable);
+        }
+      } catch { report(unavailable); }
+      tools();
+    }
+
+    async function togglePip() {
+      try {
+        if (document.pictureInPictureElement === media) {
+          await document.exitPictureInPicture();
+        } else if (media.webkitPresentationMode === "picture-in-picture") {
+          media.webkitSetPresentationMode("inline");
+        } else {
+          await ensureLoadedMetadata();
+          if (typeof media.requestPictureInPicture === "function") await media.requestPictureInPicture();
+          else if (typeof media.webkitSetPresentationMode === "function") media.webkitSetPresentationMode("picture-in-picture");
+          else report(unavailable);
+        }
+      } catch { report(unavailable); }
+      tools();
+    }
+
     function select(track, resume = active()) {
+      closeMenu(false);
       position.abort();
       stop();
       pending = preview = null;
@@ -566,6 +815,7 @@
       target.items.play.focus();
       target.start();
     }
+
     listen(action, "click", toggle);
     listen(back, "click", () => move(-1));
     listen(skip, "click", () => move(1));
@@ -574,16 +824,18 @@
       if (!media.volume) changeVolume(lastVolume * 100);
       else { media.muted = !media.muted; tools(); }
     });
-    listen(tempo, "click", () => {
-      const rate = rates[(rates.indexOf(media.playbackRate) + 1) % rates.length];
-      media.defaultPlaybackRate = rate;
-      media.playbackRate = rate;
-      tools();
+    listen(tempo, "click", e => {
+      e.stopPropagation();
+      toggleMenu(speedPopover, tempo, syncSpeedMenu);
     });
-    listen(cc, "click", () => {
-      captionIndex = captionIndex + 1 < captionsList.length ? captionIndex + 1 : -1;
-      captionDisplay(!!media.readyState || active());
-      scope.announce(cc.title);
+    listen(cc, "click", e => {
+      e.stopPropagation();
+      if (captionsList.length) toggleMenu(captionsPopover, cc, syncCaptionsMenu);
+    });
+    listen(document, "click", e => {
+      if (openMenu && !openMenu.contains(e.target) && e.target !== openTrigger && !openTrigger?.contains?.(e.target)) {
+        closeMenu(false);
+      }
     });
     for (const track of captionsList) listen(track, "error", () => {
       if (track === captionsList[captionIndex]) {
@@ -593,45 +845,61 @@
       }
     });
     if (video) {
-      listen(media, "click", toggle);
-      listen(media, "dblclick", async () => {
-        try {
-          if (document.fullscreenElement) await document.exitFullscreen();
-          else if (wrapper.requestFullscreen) await wrapper.requestFullscreen();
-          else media.webkitEnterFullscreen?.();
-        } catch {}
+      let lastPointerType = "mouse";
+      listen(media, "pointerdown", e => { lastPointerType = e.pointerType || "mouse"; });
+      listen(media, "click", () => {
+        if (openMenu) { closeMenu(false); return; }
+        if (lastPointerType === "touch" && stageWrap?.dataset.epIdle === "true") { wakeChrome(); return; }
+        toggle();
+      });
+      listen(media, "dblclick", () => {
+        if (openMenu) closeMenu(false);
+        toggleFullscreen();
       });
       for (const ev of ["pointermove", "pointerdown", "focusin"]) listen(stageWrap, ev, wakeChrome);
       listen(stageWrap, "pointerleave", () => {
-        if (active() && !media.paused && !panel.matches(":focus-within")) stageWrap.dataset.epIdle = "true";
+        if (active() && !media.paused && !shouldStayVisible()) stageWrap.dataset.epIdle = "true";
       });
-      listen(full, "click", async () => {
-        try {
-          if (document.fullscreenElement) await document.exitFullscreen();
-          else if (wrapper.requestFullscreen) await wrapper.requestFullscreen();
-          else media.webkitEnterFullscreen();
-        } catch { report(unavailable); }
-      });
-      listen(pop, "click", async () => {
-        try {
-          if (document.pictureInPictureElement === media) await document.exitPictureInPicture();
-          else await media.requestPictureInPicture();
-        } catch { report(unavailable); }
-      });
+      listen(full, "click", toggleFullscreen);
+      listen(pop, "click", togglePip);
       listen(document, "fullscreenchange", tools);
+      listen(document, "webkitfullscreenchange", tools);
       listen(media, "enterpictureinpicture", tools);
       listen(media, "leavepictureinpicture", tools);
+      listen(media, "webkitpresentationmodechanged", tools);
     }
-    listen(panel, "keydown", e => {
-      if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest('[role="slider"]')) return;
-      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-        if (duration()) seekTo(bounded((pending ?? media.currentTime) + (e.key === "ArrowRight" ? step : -step), duration()));
-      } else if (e.key.toLowerCase() === "m") sound.click();
-      else if (e.key.toLowerCase() === "k") toggle();
-      else if (e.key.toLowerCase() === "f" && video) full.click();
-      else if (e.key.toLowerCase() === "c" && captionsList.length) cc.click();
-      else return;
+    const keyTarget = stageWrap || panel;
+    listen(keyTarget, "keydown", e => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('[role="slider"], [role="menu"]')) return;
+      const key = e.key;
+      const lower = key.toLowerCase();
+      if (key === "Escape" && openMenu) {
+        closeMenu(true);
+      } else if (key === " " && !e.target.closest?.("button, a")) {
+        toggle();
+      } else if (key === "ArrowRight" || key === "ArrowLeft") {
+        if (duration()) seekTo(bounded((pending ?? media.currentTime) + (key === "ArrowRight" ? step : -step), duration()));
+      } else if (lower === "j" || lower === "l") {
+        if (duration()) seekTo(bounded((pending ?? media.currentTime) + (lower === "l" ? 10 : -10), duration()));
+      } else if (key === "ArrowUp" || key === "ArrowDown") {
+        changeVolume(Math.round((media.muted ? 0 : media.volume * 100) + (key === "ArrowUp" ? 10 : -10)));
+      } else if (/^[0-9]$/.test(key) && duration()) {
+        seekTo(duration() * Number(key) / 10);
+      } else if (lower === "m") {
+        sound.click();
+      } else if (lower === "k") {
+        toggle();
+      } else if (lower === "f" && video) {
+        toggleFullscreen();
+      } else if (lower === "p" && pipSupported) {
+        togglePip();
+      } else if (lower === "c" && captionsList.length) {
+        captionIndex = captionIndex === -1 ? 0 : -1;
+        captionDisplay(!!media.readyState || active());
+        scope.announce(cc.title);
+      } else return;
       e.preventDefault();
+      wakeChrome();
     });
     for (const event of ["loadedmetadata","durationchange","canplay"]) listen(media, event, () => {
       if (pending != null) seekTo(pending);
@@ -651,15 +919,19 @@
       if (!error) report("");
       playback();
     });
-    listen(media, "ended", () => { if (media.ended && !media.loop) options.ended?.(); });
+    listen(media, "ended", () => {
+      requested = false;
+      playback();
+      if (media.ended && !media.loop) options.ended?.();
+    });
     listen(media, "error", () => { if (media.error) fail(); });
     listen(media, "volumechange", tools);
     listen(media, "ratechange", tools);
 
     const rows = options.controls || (video
       ? (mode === "minimal"
-        ? ["previous play next clock mute captions fullscreen", "seek"]
-        : ["previous play next clock mute volume speed loop captions pip download fullscreen", "seek"])
+        ? ["previous play next clock mute captions pip fullscreen", "seek"]
+        : ["previous play next clock mute volume captions speed pip download fullscreen", "seek"])
       : (mode === "minimal"
         ? ["previous play next seek clock mute captions fullscreen", "chapters"]
         : ["seek", "previous play next clock mute volume speed loop captions pip download fullscreen", "chapters"]));
@@ -671,9 +943,10 @@
     if (video && stageWrap && sections.length) {
       stageWrap.after(chapterList);
     }
-    const controller = { panel, items, start, stop, select, seekTo, active };
+    const controller = { panel, items, start, stop, select, seekTo, active, toggleFullscreen, togglePip };
     players.set(media, controller);
     scope.cleanup(() => {
+      closeMenu(false);
       cancelIdle?.();
       cancelIdle = null;
       generation++;
@@ -692,6 +965,8 @@
       wrapper.removeAttribute("data-ep-playing");
       wrapper.removeAttribute("data-ep-loading");
       delete media.dataset.epMediaPlayerReady;
+      captionsPopover?.menu.remove();
+      speedPopover.menu.remove();
       if (stageWrap) {
         if (chapterList.parentElement === wrapper) chapterList.remove();
         stageWrap.before(media);

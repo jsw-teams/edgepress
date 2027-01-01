@@ -211,6 +211,11 @@ test("unified components render tags on demand, support theme.dataSaver, and emi
     const mediaPlayerSrc = await readFile(new URL("../src/components/media-player.js", import.meta.url), "utf8");
     assert.doesNotMatch(mediaPlayerSrc, /ep-video-cue/, "video player follows native browser UX without an obstructing center overlay button");
     assert.match(mediaPlayerSrc, /http:\/\/www\.w3\.org\/2000\/svg/, "media player renders crisp vector SVG icons at runtime");
+    assert.match(mediaPlayerSrc, /ep-media-menu--/, "video player provides expandable popover menus for multi-subtitle and multi-speed selection");
+    assert.match(mediaPlayerSrc, /ensureLoadedMetadata/, "PiP lazily loads metadata instead of staying disabled before playback");
+    assert.match(mediaPlayerSrc, /toggleFullscreen/, "video player supports full stage fullscreen + Safari webkit fallback");
+    assert.match(mediaPlayerSrc, /ep-media-seek-tip/, "video timeline shows hover timestamp/chapter preview tooltip");
+    assert.match(showcase, /label="中文"|label="简体中文"|label="English"/, "simplified subtitle syntax generates readable language labels");
     // Simplified object3d syntax emits auto-rotate / auto-play / rotate-speed attributes
     assert.match(showcase, /data-ep-auto-rotate="true"/, "object3d supports autoRotate option");
     assert.match(showcase, /data-ep-auto-play="false"/, "object3d supports autoPlay option");
