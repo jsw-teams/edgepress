@@ -9,7 +9,7 @@ npm run build
 
 用任意静态服务器预览 `dist/`。新项目安装 EdgePress 后，可以运行 `npx edgepress init` 和 `npx edgepress g`。
 
-## 十二项统一内置组件
+## 十三项统一内置组件
 
 EdgePress 将常用站点能力统一收归为 `components.<name>` 一等组件，全部按页面实际使用按需加载，均可通过 `false` 或 `{ enabled: false }` 关闭，并继承当前 Canvas 主题配色与可取消交互规范：
 
@@ -20,11 +20,12 @@ EdgePress 将常用站点能力统一收归为 `components.<name>` 一等组件�
 - **站内搜索**（`components.search`）：离线 `search-index.json` 索引、章节锚点命中、CJK 输入法安全与 `Ctrl+K` / `⌘K` 快捷键。
 - **站点地图**（`components.sitemap`）：输出规范 URL 的 `sitemap.xml` 与显式 `lastmod`。
 - **机器人协议**（`components.robots`）：自动生成 `robots.txt` 与绝对 `Sitemap:` 声明。
-- **Cookies 与隐私选择**（`components.consent`）：底边贴合通知条、自定义 `role="switch"` 开关、本地化存储说明与 GPC 信号响应。
+- **Cookies 与隐私选择**（`components.consent`）：图标触发入口、底边贴合通知条、自定义 `role="switch"` 开关、本地化存储说明与 GPC 信号响应。
 - **文章目录 TOC**（`components.toc`）：容器查询自适应右侧轨道 / 行内折叠栏、阅读进度与当前章节同步。
 - **打赏与支持卡片**（`components.sponsor`，标签 `{% sponsor %}` 或 `autoPost: true`）：克制的底栏展开条、多渠道切换与按需加载二维码。
 - **无障碍化功能**（`components.accessibility`）：跳至正文链接、屏幕阅读实时播报、可取消正文朗读（Web Speech）、字号缩放（`A-`/`100%`/`A+`）与减少动态效果开关。
 - **代码块**（`components.code`）：粘性语言/行数顶栏、保留 `Ctrl+F` 与完整复制的长代码折叠、自动换行与复制反馈。
+- **语言选择器**（`components.languageSelector`）：多语言路由切换器与首次访问自动识别跳转，兼容旧 `i18n.languageSelector` 配置。
 
 完整配置与自定义组件开发标准见 [组件开发规范](docs/COMPONENTS.md)。
 

@@ -123,7 +123,20 @@
   text-underline-offset: .28em;
   transition: color var(--ep-duration-fast, 140ms) ease, border-color var(--ep-duration-fast, 140ms) ease;
 }
-.ep-consent-manage { font-weight: inherit; color: inherit; text-decoration: underline; }
+.ep-consent-manage {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 36px;
+  min-block-size: 36px;
+  padding: .25rem;
+  font-weight: inherit;
+  color: inherit;
+  text-decoration: none;
+}
+.ep-consent-manage:hover { color: var(--ep-color-brand); text-decoration: none; }
+.ep-consent-icon { display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+.ep-consent-icon svg { display: block; }
 .ep-consent-actions [data-consent-action="save"] {
   padding-inline: 1rem;
   border-radius: var(--ep-design-radius, 0);

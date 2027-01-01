@@ -4,6 +4,7 @@ import { createConsentComponent } from "./consent/component.js";
 import { createDataSaverComponent } from "./data-saver/component.js";
 import { createDocViewerComponent } from "./doc-viewer/component.js";
 import { createImageViewerComponent } from "./image-viewer/component.js";
+import { createLanguageSelectorComponent } from "./language-selector/component.js";
 import { createMediaComponent } from "./media/component.js";
 import { createMusicComponent } from "./music/component.js";
 import { createRssComponent } from "./rss/component.js";
@@ -28,6 +29,7 @@ export function createBuiltInComponents(config = {}) {
     createSponsorComponent(config),
     createAccessibilityComponent(config),
     createCodeComponent(config),
+    createLanguageSelectorComponent(config),
     createRssComponent(config),
     createSpatialComponent(config),
     createDataSaverComponent(config)

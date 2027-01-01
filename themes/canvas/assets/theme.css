@@ -132,8 +132,11 @@ figcaption, .ep-post-meta, .ep-post-summary { color: var(--ep-color-muted); }
   border-block-end-color: var(--ep-color-brand);
   font-weight: 680;
 }
-.ep-footer { border-block-start: 1px solid var(--ep-color-border); color: var(--ep-color-muted); padding-block: 1.4rem; }
+.ep-footer { border-block-start: 1px solid var(--ep-color-border); color: var(--ep-color-muted); padding-block: 1.25rem; }
 .ep-footer-inner, .ep-footer-links, .ep-footer nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1.2rem; }
+.ep-footer-copy { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem 1.1rem; min-inline-size: 0; line-height: 1.4; }
+.ep-footer-copy > *, .ep-footer nav > * { display: inline-flex; align-items: center; gap: .38rem; line-height: 1.4; }
+.ep-footer img { display: inline-block; vertical-align: middle; flex: none; }
 .ep-footer nav { justify-content: flex-end; }
 
 .ep-home-layout { display: grid; gap: clamp(2rem, 6vw, 4.5rem); }

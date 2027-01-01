@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { createBuiltInComponents } from "../src/components/index.js";
 import { buildSite } from "../src/build.js";
 
-test("createBuiltInComponents unifies all 12 core capabilities as first-class configurable components", () => {
+test("createBuiltInComponents unifies all 13 core capabilities as first-class configurable components", () => {
   const builtIns = createBuiltInComponents({
     site: { title: "Unified", url: "https://unified.example", language: "en" },
     theme: {
@@ -25,18 +25,20 @@ test("createBuiltInComponents unifies all 12 core capabilities as first-class co
       toc: { enabled: true },
       sponsor: { enabled: true, autoPost: true, channels: [{ label: "GitHub", url: "https://github.com/sponsors/demo" }] },
       accessibility: { enabled: true },
-      code: { enabled: true, previewLines: 12 }
+      code: { enabled: true, previewLines: 12 },
+      languageSelector: { enabled: true, autoDetect: true }
     }
   });
 
   for (const name of [
     "music", "media", "docViewer", "imageViewer", "search",
     "sitemap", "robots", "consent", "toc", "sponsor",
-    "accessibility", "code", "dataSaver"
+    "accessibility", "code", "languageSelector", "dataSaver"
   ]) {
     assert.ok(builtIns[name], `built-in component "${name}" must be registered`);
     assert.equal(builtIns[name].enabled, true, `built-in component "${name}" should be enabled`);
   }
+  assert.equal(builtIns.languageSelector.autoDetect, true);
   assert.equal(builtIns.dataSaver.scope, "theme");
   assert.equal(builtIns.dataSaver.mode, "manual");
   assert.equal(builtIns.code.previewLines, 12);
@@ -155,6 +157,7 @@ test("unified components render tags on demand, support theme.dataSaver, and emi
     assert.ok(consentJsFile);
     const consentJs = await readFile(join(root, "dist/assets", consentJsFile), "utf8");
     assert.doesNotMatch(consentJs, /type="checkbox"|type='checkbox'|type\s*=\s*"checkbox"/);
+    assert.match(consentJs, /ep-consent-icon/, "consent trigger renders as an icon button");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -181,7 +184,8 @@ test("each built-in component can be cleanly disabled via false", async () => {
         toc: false,
         sponsor: false,
         accessibility: false,
-        code: false
+        code: false,
+        languageSelector: false
       },
       build: {
         contentDir: "content",

@@ -4,7 +4,7 @@ EdgePress unifies site capabilities into **first-class components**. Built-in co
 
 ---
 
-## 1. Twelve Unified Built-in Components
+## 1. Thirteen Unified Built-in Components
 
 Every built-in capability is configured under `components.<name>` in `site.config.js` (or overridden in `components.json`). Set any component to `false` or `{ enabled: false }` to disable it cleanly.
 
@@ -17,11 +17,12 @@ Every built-in capability is configured under `components.<name>` in `site.confi
 | **Site Search** | `components.search` | `[data-ep-search-open]` / `Ctrl+K` / `⌘K` | Static offline search index (`search-index.json`) with heading-level section hits, CJK IME safety, and keyboard listbox. |
 | **XML Sitemap** | `components.sitemap` | Build artifact `/sitemap.xml` | Canonical URL sitemap with explicit `lastmod` (never build time) and optional footer link (`showLink`). |
 | **Robots Generator** | `components.robots` | Build artifact `/robots.txt` | Configurable `userAgent`, `allow`, `disallow`, and absolute `Sitemap:` directive. |
-| **Cookies & Privacy Choice** | `components.consent` | Footer trigger + flush edge banner + `<dialog>` | Explicit category opt-in (`preferences`, `analytics`, `targetedAds`, `saleShare`), GPC honoring, custom `role="switch"` controls, localized storage disclosures. |
+| **Cookies & Privacy Choice** | `components.consent` | Icon-only footer trigger + flush edge banner + `<dialog>` | Explicit category opt-in (`preferences`, `analytics`, `targetedAds`, `saleShare`), GPC honoring, custom `role="switch"` controls, localized storage disclosures. |
 | **Table of Contents (TOC)** | `components.toc` | Post/page headings (`toc: true/false`) | Container-query adaptive sticky rail vs inline reading bar with scroll progress, active section tracking, and collapsible/static modes. |
 | **Sponsor Colophon** | `components.sponsor` | `{% sponsor ... /%}` or `autoPost: true` | Editorial hairline colophon with cancelable disclosure, `role="tablist"` channel switcher, lazy/Data-Saver-aware QR plates, and direct links. |
 | **Accessibility** | `components.accessibility` | Automatic (`skipLink`, `#ep-sr-announcer`, header panel) | Skip link, ARIA live screen-reader announcements, cancelable Web Speech page reader (`speech`), font scaling (`A-`/`100%`/`A+`), reduced-motion switch, high-contrast `:focus-visible`. |
 | **Code Block** | `components.code` | Fenced Markdown code blocks | Sticky language/line-count bar, Range-based `hidden="until-found"` fold/expand (preserves `Ctrl+F` & full copy), wrap toggle, subtle edge fade, clipboard fallback. |
+| **Language Selector** | `components.languageSelector` | Header language picker + `hreflang` | Localized locale switcher, optional first-visit `autoDetect` redirect, session override persistence, backwards compatible with `i18n.languageSelector`. |
 
 > **Note:** Data-Saver (`省流模式`) is developed as a **Theme Development** capability (`theme.dataSaver`) that orchestrates manual multimedia loading across these components. See [Theme Development](THEME_DEV.md) and [Data Saver](DATA-SAVER.md).
 
@@ -78,6 +79,11 @@ export default {
       collapse: true,
       lineCount: true,
       previewLines: 18,
+      interactive: true
+    },
+    languageSelector: {
+      enabled: true,
+      autoDetect: true,
       interactive: true
     }
   }

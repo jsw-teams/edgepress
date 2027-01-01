@@ -758,6 +758,7 @@ async function compileSite(config, cwd, options, paths) {
   const sponsorPlugin = builtIns.sponsor;
   const accessibilityPlugin = builtIns.accessibility;
   const codePlugin = builtIns.code;
+  const languageSelectorPlugin = builtIns.languageSelector;
   const dataSaverPlugin = builtIns.dataSaver;
   const spatialPlugin = builtIns.spatial;
   const consentEnabled = consentPlugin.enabled;
@@ -914,8 +915,8 @@ async function compileSite(config, cwd, options, paths) {
   const themeInitSrc = themeInitIndex === -1 ? "" : scripts.splice(themeInitIndex, 1)[0];
   const themeInitTag = themeInitSrc ? `<script src="${themeInitSrc}"></script>` : "";
   const stylesheetTags = [themeInitTag, ...stylesheets.map((href) => `<link rel="stylesheet" href="${href}">`)].filter(Boolean).join("\n  ");
-  if (config.i18n?.autoDetect === true || config.i18n?.languageSelector === true) {
-    const detectionSource = `document.documentElement.dataset.epDetectLanguage = "${config.i18n.autoDetect === true}";\n` + await readFile(new URL("./runtime/language-detect.js", import.meta.url), "utf8");
+  if (languageSelectorPlugin.interactive && (languageSelectorPlugin.autoDetect || languageSelectorPlugin.enabled)) {
+    const detectionSource = `document.documentElement.dataset.epDetectLanguage = "${languageSelectorPlugin.autoDetect}";\n` + await readFile(languageSelectorPlugin.runtimeScript, "utf8");
     const detectionScript = compactScript(detectionSource, config);
     const detectionName = `ep-language-detect.${sha256(detectionScript)}.js`;
     await writeFile(join(assetsOutDir, detectionName), detectionScript);
@@ -1287,25 +1288,15 @@ async function compileSite(config, cwd, options, paths) {
   }
 
   function languageSelectorLabel(language) {
-    const label = { en: "Language", "zh-CN": "语言", "zh-TW": "語言", ja: "言語" }[localeFamily(language)] || "Language";
-    return selectLocaleValue(config.i18n?.languageSelectorLabel, language, label) || label;
+    return languageSelectorPlugin.labelFor(language);
   }
 
   function displayLanguage(language) {
-    return languageName(language, selectLocaleValue(config.i18n?.languageNames, language, ""));
+    return languageSelectorPlugin.displayName(language);
   }
 
   function buildLanguageSelectorHtml(language, docs) {
-    if (config.i18n?.languageSelector !== true || archiveLanguages.length < 2) return "";
-    const selectorLabel = languageSelectorLabel(language);
-    const links = archiveLanguages.map((targetLanguage) => {
-      const doc = docs.find((entry) => entry.lang === targetLanguage);
-      const href = doc?.url || localizedHomeUrl(targetLanguage);
-      const label = displayLanguage(targetLanguage);
-      const current = targetLanguage === language ? ' aria-current="page"' : "";
-      return `<a class="ep-language-switch-link" href="${escapeHtml(href)}" hreflang="${escapeHtml(targetLanguage)}" lang="${escapeHtml(targetLanguage)}"${current}>${escapeHtml(label)}</a>`;
-    }).join("");
-    return `<div class="ep-language-switch" role="group" aria-label="${escapeHtml(selectorLabel)}">${links}</div>`;
+    return languageSelectorPlugin.render(language, archiveLanguages, docs, localizedHomeUrl);
   }
 
   const published = new Set();
@@ -1412,7 +1403,7 @@ async function compileSite(config, cwd, options, paths) {
         defaultLanguage,
         homeUrl: localizedHomeUrl(language),
         languageName: displayLanguage(language),
-        languageShort: ({"zh-TW":"繁","zh-CN":"简"})[localeFamily(language)] || language.split("-")[0].toUpperCase(),
+        languageShort: languageSelectorPlugin.shortLabel(language),
         headerLabel: selectLocaleValue(config.site.headerLabel, language, config.site.title),
         footer: footerText,
         footerContentHtml,
@@ -1568,7 +1559,7 @@ async function compileSite(config, cwd, options, paths) {
     }
     if (consentEnabled) {
       const consentPageConfig = consentPlugin.pageConfig(language);
-      if (config.i18n?.languageSelector === true && archiveLanguages.length > 1) {
+      if (languageSelectorPlugin.enabled && archiveLanguages.length > 1) {
         consentPageConfig.displayLanguage = displayLanguage(language);
       }
       const consentData = Buffer.from(JSON.stringify(consentPageConfig), "utf8").toString("base64");

@@ -75,12 +75,44 @@
       return revoke;
     }
 
+    function cookieIcon() {
+      const wrap = element("span", "ep-consent-icon");
+      wrap.setAttribute("aria-hidden", "true");
+      const ns = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(ns, "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("width", "18");
+      svg.setAttribute("height", "18");
+      svg.setAttribute("fill", "none");
+      svg.setAttribute("stroke", "currentColor");
+      svg.setAttribute("stroke-width", "1.75");
+      svg.setAttribute("stroke-linecap", "round");
+      svg.setAttribute("stroke-linejoin", "round");
+      const path = document.createElementNS(ns, "path");
+      path.setAttribute("d", "M12 3a9 9 0 1 0 9 9 3.2 3.2 0 0 1-3.1-3.1A3.2 3.2 0 0 1 14.8 5.8 3.2 3.2 0 0 1 12 3Z");
+      svg.append(path);
+      for (const [cx, cy, r] of [[8.5, 10.5, 1], [10.5, 15.5, 1.1], [15, 14, 1]]) {
+        const dot = document.createElementNS(ns, "circle");
+        dot.setAttribute("cx", String(cx));
+        dot.setAttribute("cy", String(cy));
+        dot.setAttribute("r", String(r));
+        dot.setAttribute("fill", "currentColor");
+        dot.setAttribute("stroke", "none");
+        svg.append(dot);
+      }
+      wrap.append(svg);
+      return wrap;
+    }
+
     const footer = document.querySelector(".ep-footer nav, .ep-footer-inner nav") ||
       document.querySelector(".ep-footer-inner, .ep-footer") || body;
     const existing = footer.querySelector(footer === body ? "[data-consent-open]" : "[data-consent-open], [data-privacy-settings]");
-    const privacy = existing || element("button", "ep-consent-manage", config.manage);
+    const privacy = existing || element("button", "ep-consent-manage");
     if (!existing) {
       privacy.dataset.consentOpen = "";
+      privacy.setAttribute("aria-label", config.manage);
+      privacy.title = config.manage;
+      privacy.append(cookieIcon());
       footer.append(privacy);
       scope.cleanup(() => privacy.remove());
     }
