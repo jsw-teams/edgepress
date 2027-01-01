@@ -13,7 +13,7 @@ import { resolve, join, basename, extname, dirname, relative, sep } from "node:p
 import { mapPool, parseFrontmatter, parseYaml, renderMarkdown, minifyCss, escapeHtml } from "./content.js";
 import { loadTheme } from "./theme-engine.js";
 import { assertAccessibleHtml, validateDesignTokens } from "./accessibility.js";
-import { imageAttribute, createImagePipeline, prioritizeMainContentImage, preloadPriorityImages } from "./images.js";
+import { imageAttribute, createImagePipeline, prioritizeMainContentImage, preloadPriorityImages, insertHeadEarly } from "./images.js";
 import { createFaviconIco } from "./favicon.js";
 import { createBuiltInComponents } from "./components/index.js";
 import { loadSiteComponents } from "./components/site.js";
@@ -496,6 +496,7 @@ async function bundleRenderBlockingStylesheets(html, outputDir, assetsOutDir, bu
   );
   const replacements = new Map();
   let criticalFonts = [];
+  let criticalStyles = [];
 
   const readChunk = async (href) => {
     const resolved = localStylesheetUrl(href);
@@ -540,10 +541,8 @@ async function bundleRenderBlockingStylesheets(html, outputDir, assetsOutDir, bu
     const result = await bundleCache.get(cacheKey);
     if (!result) return;
     criticalFonts = [...new Set([...criticalFonts, ...result.fonts])];
-    const preloadTags = result.fonts
-      .map((href) => `<link rel="preload" as="font" type="font/woff2" href="${escapeHtml(href)}" crossorigin>`)
-      .join("\n  ");
-    replacements.set(entries[0].index, `${preloadTags ? preloadTags + "\n  " : ""}<link rel="stylesheet" href="/assets/${result.filename}">`);
+    criticalStyles.push(`/assets/${result.filename}`);
+    replacements.set(entries[0].index, `<link rel="stylesheet" href="/assets/${result.filename}">`);
     for (const entry of entries.slice(1)) replacements.set(entry.index, "");
   };
   for (const link of blockingLinks) {
@@ -553,7 +552,7 @@ async function bundleRenderBlockingStylesheets(html, outputDir, assetsOutDir, bu
   }
   await flush();
 
-  // 2. Bundle non-render-blocking overlay component stylesheets into one preloaded deferred CSS file (CSP-safe)
+  // 2. Bundle non-render-blocking overlay component stylesheets into one low-priority deferred CSS file (CSP-safe)
   if (deferredLinks.length) {
     const hrefs = deferredLinks.map((entry) => imageAttribute(entry[0], "href"));
     if (hrefs.every((href) => href && href.startsWith("/") && !href.startsWith("//"))) {
@@ -576,7 +575,7 @@ async function bundleRenderBlockingStylesheets(html, outputDir, assetsOutDir, bu
       if (filename) {
         replacements.set(
           deferredLinks[0].index,
-          `<link rel="preload" as="style" href="/assets/${filename}" data-ep-deferred-style><noscript><link rel="stylesheet" href="/assets/${filename}"></noscript>`
+          `<link rel="preload" as="style" href="/assets/${filename}" fetchpriority="low" data-ep-deferred-style><noscript><link rel="stylesheet" href="/assets/${filename}"></noscript>`
         );
         for (const entry of deferredLinks.slice(1)) replacements.set(entry.index, "");
       }
@@ -584,7 +583,12 @@ async function bundleRenderBlockingStylesheets(html, outputDir, assetsOutDir, bu
   }
 
   if (!replacements.size) return html;
-  const bundledHead = head[0].replace(/<link\b[^>]*>/gi, (tag, index) => replacements.has(index) ? replacements.get(index) : tag);
+  let bundledHead = head[0].replace(/<link\b[^>]*>/gi, (tag, index) => replacements.has(index) ? replacements.get(index) : tag);
+  const earlyPreloads = [
+    ...criticalStyles.map((href) => `<link rel="preload" as="style" href="${escapeHtml(href)}" fetchpriority="high">`),
+    ...criticalFonts.map((href) => `<link rel="preload" as="font" type="font/woff2" href="${escapeHtml(href)}" crossorigin>`)
+  ];
+  if (earlyPreloads.length) bundledHead = insertHeadEarly(bundledHead, earlyPreloads.join("\n  "));
   return html.slice(0, head.index) + bundledHead + html.slice(head.index + head[0].length);
 }
 
@@ -1161,15 +1165,23 @@ async function compileSite(config, cwd, options, paths) {
     await writeFile(join(assetsOutDir, detectionName), detectionScript);
     scripts.push(`/assets/${detectionName}`);
   }
-  const scriptTags = scripts.map((src) => `<script defer src="${src}"></script>`).join("\n  ");
-  const optimizeImages = createImagePipeline(outputDir, config.build.imageSizes);
+  const scriptTags = scripts.map((src) => {
+    const low = /^\/assets\/ep-(?:external|language-detect)\.[a-f0-9]+\.js$/.test(src);
+    return `<script defer${low ? ' fetchpriority="low"' : ""} src="${src}"></script>`;
+  }).join("\n  ");
+  const optimizeImages = createImagePipeline(outputDir, config.build.imageSizes, {
+    cwd,
+    cacheDir,
+    imageCrops: config.build.imageCrops,
+    autoCrop: config.build.autoCropImages
+  });
   const bundleCache = new Map();
-  async function finalizeHtml(html, file) {
+  async function finalizeHtml(html, file, route = "/") {
     const key = relative(outputDir, file);
     auxiliaryHtml.delete(key);
-    html = await optimizeImages(prioritizeMainContentImage(html), dirname(file));
-    html = preloadPriorityImages(html);
+    html = await optimizeImages(prioritizeMainContentImage(html), dirname(file), route);
     html = await bundleRenderBlockingStylesheets(html, outputDir, assetsOutDir, bundleCache);
+    html = preloadPriorityImages(html);
     await writeFile(file, html, "utf8");
   }
 
@@ -1808,7 +1820,7 @@ async function compileSite(config, cwd, options, paths) {
       componentHeadTags.push(`<meta name="ep-accessibility-config" content="${a11yData}">`);
     }
     for (const url of [runtimeUrls.primitives, runtimeUrls.motion, runtimeUrls.experience, runtimeUrls.media, runtimeUrls.docViewer, runtimeUrls.imageViewer, runtimeUrls.sponsor, runtimeUrls.accessibility, musicRuntime]) {
-      if (url) componentRuntimeTags.push(`<script defer src="${url}"></script>`);
+      if (url) componentRuntimeTags.push(`<script defer fetchpriority="low" src="${url}"></script>`);
     }
     if (siteSearchEnabled) {
       const searchPageConfig = searchPlugin.pageConfig(language, defaultLanguage);
@@ -1818,7 +1830,7 @@ async function compileSite(config, cwd, options, paths) {
       const searchData = Buffer.from(JSON.stringify(searchPageConfig), "utf8").toString("base64");
       componentHeadTags.push(`<meta name="ep-search-config" content="${searchData}">`);
       componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.searchCss}" data-ep-deferred-style>`);
-      componentRuntimeTags.push(`<script defer src="${runtimeUrls.search}"></script>`);
+      componentRuntimeTags.push(`<script defer fetchpriority="low" src="${runtimeUrls.search}"></script>`);
     }
     if (consentEnabled) {
       const consentPageConfig = consentPlugin.pageConfig(language);
@@ -1826,10 +1838,9 @@ async function compileSite(config, cwd, options, paths) {
         consentPageConfig.displayLanguage = displayLanguage(language);
       }
       const consentData = Buffer.from(JSON.stringify(consentPageConfig), "utf8").toString("base64");
-      const consentMeta = `<meta name="ep-consent-config" content="${consentData}">`;
-      html = html.replace(/<head(?:\s[^>]*)?>(?:\s*<meta\s+charset=[^>]+>)?/i, head => head + consentMeta);
+      componentHeadTags.push(`<meta name="ep-consent-config" content="${consentData}">`);
       componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.consentCss}" data-ep-deferred-style>`);
-      componentRuntimeTags.push(`<script defer src="${runtimeUrls.consent}"></script>`);
+      componentRuntimeTags.push(`<script defer fetchpriority="low" src="${runtimeUrls.consent}"></script>`);
     }
     if (runtimeUrls.code) {
       if (codePlugin.previewLines || codePlugin.wrap === false || codePlugin.collapse === false || codePlugin.lineCount === false) {
@@ -1837,7 +1848,7 @@ async function compileSite(config, cwd, options, paths) {
         componentHeadTags.push(`<meta name="ep-code-config" content="${codeData}">`);
       }
       componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.codeCss}">`);
-      componentRuntimeTags.push(`<script defer src="${runtimeUrls.code}"></script>`);
+      componentRuntimeTags.push(`<script defer fetchpriority="low" src="${runtimeUrls.code}"></script>`);
     }
     if (tocHtml) {
       if (runtimeUrls.tocCss) componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.tocCss}">`);
@@ -1848,17 +1859,17 @@ async function compileSite(config, cwd, options, paths) {
       const { loadingFallbackTitle, loadingFallbackMessage, tryDataSaver, loadFullVersion } = dataSaverLabels;
       const choice = `<dialog class="ep-data-saver-fallback" data-ep-loading-choice aria-label="${escapeHtml(loadingFallbackTitle)}" aria-describedby="ep-loading-description"><div><h2 id="ep-loading-title">${escapeHtml(loadingFallbackTitle)}</h2><p id="ep-loading-description">${escapeHtml(loadingFallbackMessage)}</p></div><div class="ep-loading-actions"><button type="button" data-ep-load-full autofocus>${escapeHtml(loadFullVersion)}</button><button type="button" data-ep-load-low>${escapeHtml(tryDataSaver)}</button></div></dialog>`;
       html = html.replace(/<body(?:\s[^>]*)?>/i, (body) => body + choice);
-      html = html.replace(/<head(?:\s[^>]*)?>(?:\s*<meta\s+charset=[^>]+>)?/i, (head) => head +
-        `<meta name="ep-data-saver-config" content="${pageDataSaver.data}"><script async src="${runtimeUrls.dataSaverBootstrap}"></script>`);
+      componentHeadTags.push(`<meta name="ep-data-saver-config" content="${pageDataSaver.data}">`);
       componentHeadTags.push(`<link rel="stylesheet" href="${runtimeUrls.dataSaverCss}" data-ep-deferred-style>`);
-      componentRuntimeTags.push(`<script defer src="${runtimeUrls.dataSaver}"></script>`);
+      componentRuntimeTags.push(`<script defer fetchpriority="low" src="${runtimeUrls.dataSaverBootstrap}"></script>`);
+      componentRuntimeTags.push(`<script defer fetchpriority="low" src="${runtimeUrls.dataSaver}"></script>`);
     }
     if (componentHeadTags.length) html = html.replace(/<\/head\s*>/i, () => `${componentHeadTags.join("\n")}\n</head>`);
     const runtimeTags = componentRuntimeTags.join("\n");
     if (runtimeTags) html = html.replace(/<\/body\s*>/i, () => `${runtimeTags}\n</body>`);
     html = html.replace(/\sdata-ep-icon="[a-z0-9-]+"/gi, "");
     assertAccessibleHtml(html, relUrl || "/");
-    await finalizeHtml(html, join(targetDir, "index.html"));
+    await finalizeHtml(html, join(targetDir, "index.html"), relUrl || "/");
   }
 
   // 6. 并发渲染全部 HTML 页面（首页 / 归档 / 每篇文章 / 每个独立页）

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createBuiltInComponents } from "../src/components/index.js";
 import { buildSite } from "../src/build.js";
+import { createImagePipeline, preloadPriorityImages } from "../src/images.js";
 
 test("createBuiltInComponents unifies all 13 core capabilities as first-class configurable components", () => {
   const builtIns = createBuiltInComponents({
@@ -87,7 +88,11 @@ test("unified components render tags on demand, support theme.dataSaver, and emi
       "",
       "## Video",
       "",
-      '{% video src="/media/clip.mp4" title="Demo clip" durationSeconds=42 /%}',
+      '{% video src="/media/clip.mp4" subtitle="/media/clip.zh.vtt" vtt="/media/clip.en.vtt" /%}',
+      "",
+      "## Spatial",
+      "",
+      '{% object3d src="/models/module.glb" autoRotate=true autoPlay=false rotateSpeed=0.5 /%}',
       "",
       "## Document",
       "",
@@ -194,10 +199,27 @@ test("unified components render tags on demand, support theme.dataSaver, and emi
     // Appearance has no privacy choices link
     const uiSrc = await readFile(new URL("../themes/canvas/assets/ui.js", import.meta.url), "utf8");
     assert.doesNotMatch(uiSrc, /ep-appearance-privacy/, "appearance panel does not embed privacy choices link");
-    // Image viewer uses keyboard & pointer/wheel gestures without a toolbar button bar
+    // Image viewer uses keyboard & pointer/wheel gestures without toolbar buttons or double-click toggle
     const ivSrc = await readFile(new URL("../src/components/image-viewer/manager.js", import.meta.url), "utf8");
     assert.match(ivSrc, /"wheel"/, "image viewer supports mouse wheel zoom");
     assert.doesNotMatch(ivSrc, /ep-lightbox-btn|ep-lightbox-nav/, "image viewer removes button toolbar clutter");
+    assert.doesNotMatch(ivSrc, /"dblclick"/, "image viewer disables double-click zoom toggle");
+    // Simplified video syntax emits cinema skin and WebVTT tracks without requiring title/poster
+    assert.match(showcase, /data-ep-player-skin="cinema"/, "video defaults to floating cinema skin");
+    assert.match(showcase, /<track\b[^>]*src="\/media\/clip\.zh\.vtt"/, "video accepts simplified subtitle path");
+    assert.match(showcase, /<track\b[^>]*src="\/media\/clip\.en\.vtt"/, "video accepts simplified vtt path");
+    const mediaPlayerSrc = await readFile(new URL("../src/components/media-player.js", import.meta.url), "utf8");
+    assert.match(mediaPlayerSrc, /ep-video-cue/, "cinema video player renders center icon cue instead of text buttons");
+    assert.match(mediaPlayerSrc, /http:\/\/www\.w3\.org\/2000\/svg/, "media player renders crisp vector SVG icons at runtime");
+    // Simplified object3d syntax emits auto-rotate / auto-play / rotate-speed attributes
+    assert.match(showcase, /data-ep-auto-rotate="true"/, "object3d supports autoRotate option");
+    assert.match(showcase, /data-ep-auto-play="false"/, "object3d supports autoPlay option");
+    assert.match(showcase, /data-ep-rotate-speed="0\.5"/, "object3d supports rotateSpeed option");
+    // Early head preload order: critical stylesheet preload comes immediately after viewport and before consent config
+    const viewportPos = home.indexOf('name="viewport"');
+    const stylePreloadPos = home.indexOf('<link rel="preload" as="style" href="/assets/ep-site.');
+    const consentMetaPos = home.indexOf('name="ep-consent-config"');
+    assert.ok(viewportPos > 0 && stylePreloadPos > viewportPos && stylePreloadPos < consentMetaPos, "critical CSS preload is hoisted above large config metadata");
     // Unused design-presets CSS is pruned per page and overlay CSS is deferred non-blocking
     const siteCssHref = home.match(/<link rel="stylesheet" href="(\/assets\/ep-site\.[a-f0-9]+\.css)">/)?.[1];
     assert.ok(siteCssHref, "page emits a single pruned critical stylesheet");
@@ -259,6 +281,56 @@ test("each built-in component can be cleanly disabled via false", async () => {
     assert.doesNotMatch(home, /ep-data-saver/);
     assert.doesNotMatch(home, /ep-search\./);
     assert.doesNotMatch(home, /ep-consent\./);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("createImagePipeline supports adaptive page-tailored imageCrops and hoists LCP preload to top of head", async () => {
+  const root = await mkdtemp(join(tmpdir(), "ep-image-crops-"));
+  try {
+    const out = join(root, "dist");
+    const cache = join(root, ".edgepress");
+    await mkdir(join(out, "brand"), { recursive: true });
+    // Minimal valid 1600x1200 PNG header (IHDR chunk)
+    const png = Buffer.alloc(32);
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]).copy(png, 0);
+    png.writeUInt32BE(1600, 16);
+    png.writeUInt32BE(1200, 20);
+    await writeFile(join(out, "brand/hero.png"), png);
+    const cropCalls = [];
+    const fakeSharp = (file) => ({
+      rotate() { return this; },
+      resize(width, height, opts) {
+        cropCalls.push({ file, width, height, fit: opts.fit, position: opts.position });
+        return this;
+      },
+      webp() { return this; },
+      async toBuffer() { return Buffer.from("RIFF\x1e\x00\x00\x00WEBPVP8 \x0a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80\x01\xd8\x00"); }
+    });
+    const optimize = createImagePipeline(out, {}, {
+      cacheDir: cache,
+      sharp: fakeSharp,
+      imageCrops: {
+        "/brand/hero.png": {
+          routes: ["/"],
+          widths: [384, 768],
+          aspect: [16, 9],
+          position: "attention",
+          sizes: "(max-width: 832px) 100vw, 384px"
+        }
+      }
+    });
+    const input = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>T</title><link rel="stylesheet" href="/a.css"></head><body><main><img src="/brand/hero.png" alt="Hero" loading="eager" fetchpriority="high"></main></body></html>';
+    const cropped = preloadPriorityImages(await optimize(input, out, "/"));
+    assert.deepEqual(cropCalls.map((c) => [c.width, c.height, c.fit]), [[384, 216, "cover"], [768, 432, "cover"]]);
+    assert.match(cropped, /src="\/brand\/hero-c16x9-768\.webp"/, "replaces oversized source with cropped variant");
+    assert.match(cropped, /width="768" height="432"/, "updates intrinsic dimensions to cropped aspect ratio");
+    assert.match(cropped, /srcset="\/brand\/hero-c16x9-384\.webp 384w, \/brand\/hero-c16x9-768\.webp 768w"/);
+    const vp = cropped.indexOf('name="viewport"');
+    const preload = cropped.indexOf('<link rel="preload" as="image" href="/brand/hero-c16x9-768.webp"');
+    const css = cropped.indexOf('<link rel="stylesheet"');
+    assert.ok(vp > 0 && preload > vp && preload < css, "LCP image preload is hoisted immediately after viewport before stylesheets");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -145,8 +145,10 @@
     const initial=views[0]||{};
     const canSeparate=d.epExplode==="true" || d.epScrollExplode==="true" || views.some(v=>v.explode>0);
     const inspection=d.epHud==="true";
-    const spin=d.epSpin!=="false";
+    const spin=d.epAutoRotate!==undefined ? d.epAutoRotate==="true" : d.epSpin!=="false";
+    const autoPlay=d.epAutoPlay!=="false";
     const speed=Number(d.epSpeed??100)/100;
+    const rotateFactor=d.epRotateSpeed!==undefined && Number.isFinite(Number(d.epRotateSpeed)) ? Math.max(0, Number(d.epRotateSpeed)) : speed;
     const play=animate(model,d.epAnimate);
     if(d.epAnimate) scene.movingParts=null;
     const hasTime=Boolean(play || spin || model.meshes.some(m=>m.geometry?.dynamic));
@@ -154,7 +156,7 @@
     const finishes=["original",...engine.listMaterials().filter(k=>model.bindings || k!==rest[0][1])];
     const reduced=()=>scope.reducedMotion() || low();
     const pointer={x:0,y:0,hovering:false,pulse:0};
-    let running=!reduced() && !!speed && hasTime && interactive,follow=null,controls,manual=false;
+    let running=autoPlay && !reduced() && !!(speed || rotateFactor) && hasTime && interactive,follow=null,controls,manual=false;
     let viewIndex=0,spotIndex=-1,finish=0,elapsed=0;
     let amount=0,transition,scroll=.5,scrollDirty=true;
     let tip,heading,detail,guide,pinned;
@@ -376,7 +378,7 @@
     }
     const request=scope.animation(viewport,draw);
     controls=new engine.OrbitControls(interactive?viewport:scope.element("div"),camera,{
-      ...config,duration:config.transition,autoRotate:spin,autoSpeed:config.orbitSpeed*speed,
+      ...config,duration:config.transition,autoRotate:spin,autoSpeed:config.orbitSpeed*rotateFactor,
       invalidate:request,onChange:changed,tap:activate,key,reset,
       scrub:canSeparate?scrub:undefined,
       hold:canSeparate || inspection ? ()=>{
@@ -448,7 +450,7 @@
     }
     if(scrollMode) scope.listen(window,"scroll",()=>{scrollDirty=true;request();},{passive:true});
     const preferences=()=>{
-      running=!reduced() && !!speed && hasTime && interactive;
+      running=autoPlay && !reduced() && !!(speed || rotateFactor) && hasTime && interactive;
       if(!running) controls.stop();
       changed();
     };

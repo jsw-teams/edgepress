@@ -11,9 +11,9 @@ Every built-in capability is configured under `components.<name>` in `site.confi
 | Component | Config Key | Markdown Tag / Trigger | Responsibility |
 | --- | --- | --- | --- |
 | **Music Player** | `components.music` | `[data-ep-radio]` or header/dock launcher | Multi-track site audio with build-time real durations, waveform `peaks`, collapsible header/dock/inline modes, and `preload="none"`. |
-| **Video & Audio Player** | `components.media` (`components.video` alias) | `{% media ... /%}` / `{% video ... /%}` | Unified custom transport (`role="slider"`, chapters, captions, rates, PiP, fullscreen, deep-link timestamps `#id@seconds`). |
+| **Video & Audio Player** | `components.media` (`components.video` alias) | `{% video src="..." subtitle="..." vtt="..." /%}` / `{% media ... /%}` | Cinema-grade vector-icon player (floating auto-hiding gradient bar, rounded pill scrubber, center play halo) with simplified `src`/`subtitle`/`vtt` syntax, chapters, rates, PiP, fullscreen, and deep-link timestamps `#id@seconds`. |
 | **Document Viewer** | `components.docViewer` | `{% docviewer ... /%}` | Architectural inline viewer for PDF/TXT/MD/JSON + structured download bar for DOCX/XLSX/PPTX, theater expand, unload/cancel, and Data-Saver gate. |
-| **Image Viewer** | `components.imageViewer` | `{% imageviewer ... /%}` + `.ep-prose img` | Gesture-first `<dialog>` lightbox controlled by mouse wheel zoom, drag pan/swipe, pinch zoom, double-click toggle, and keyboard (`Esc`, arrows, `+/-`/`0`, `R`), with zero button-bar clutter. |
+| **Image Viewer** | `components.imageViewer` | `{% imageviewer ... /%}` + `.ep-prose img` | Gesture-first `<dialog>` lightbox controlled by mouse wheel zoom, drag pan/swipe, pinch zoom, and keyboard (`Esc`, arrows, `+/-`/`0`, `R`), with zero button-bar clutter and no accidental double-click zoom toggle. |
 | **Site Search** | `components.search` | `[data-ep-search-open]` / `Ctrl+K` / `⌘K` | Static offline search index (`search-index.json`) with heading-level section hits, CJK IME safety, and keyboard listbox. |
 | **XML Sitemap** | `components.sitemap` | Build artifact `/sitemap.xml` | Canonical URL sitemap with explicit `lastmod` (never build time) and optional footer link (`showLink`). |
 | **Robots Generator** | `components.robots` | Build artifact `/robots.txt` | Configurable `userAgent`, `allow`, `disallow`, and absolute `Sitemap:` directive. |
@@ -99,13 +99,37 @@ export default {
 ### Markdown Tag Examples
 
 ```md
-{% video src="/videos/demo.mp4" poster="/videos/poster.webp" title="Overview" /%}
+{% video src="/videos/demo.mp4" subtitle="/videos/demo.zh.vtt" vtt="/videos/demo.en.vtt" /%}
+
+{% object3d src="/models/module.glb" autoRotate=true autoPlay=false rotateSpeed=0.6 /%}
 
 {% docviewer src="/docs/spec.pdf" title="Architecture Spec" format="pdf" height=560 /%}
 
 {% imageviewer src="/images/diagram.webp" alt="System topology" caption="Edge request flow" gallery="arch" /%}
 
 {% sponsor title="Support this journal" channels=[{"label":"GitHub","url":"https://github.com/sponsors/example"}] /%}
+```
+
+### Adaptive Page-Tailored Image Cropping (`build.imageCrops`)
+
+When `sharp` is installed in the site project, EdgePress automatically generates page-tailored cropped/resized WebP variants (cached in `.edgepress/image-cache/`) and hoists LCP image, critical CSS, and primary font preloads directly after `<meta name="viewport">`:
+
+```js
+// site.config.js
+export default {
+  build: {
+    imageCrops: {
+      "/brand/hero.webp": {
+        routes: ["/"],
+        widths: [384, 768],
+        aspect: [16, 9],
+        position: "attention",
+        quality: 80,
+        sizes: "(max-width: 832px) 100vw, 376px"
+      }
+    }
+  }
+};
 ```
 
 ---

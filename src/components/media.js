@@ -41,16 +41,46 @@ function url(value, tag) {
   return escapeHtml(value);
 }
 
+function normalizeSubtitleTracks(attrs) {
+  const defaultLang = typeof attrs.captionLang === "string" && /^[a-z]{2,8}(?:-[a-z\d]{1,8})*$/i.test(attrs.captionLang)
+    ? attrs.captionLang
+    : (typeof attrs.language === "string" && /^[a-z]{2,8}(?:-[a-z\d]{1,8})*$/i.test(attrs.language) ? attrs.language : "en");
+  const list = [];
+  const seen = new Set();
+  const pushTrack = (entry) => {
+    if (!entry || typeof entry.src !== "string" || !entry.src.trim()) return;
+    const key = entry.src.trim();
+    if (seen.has(key)) return;
+    seen.add(key);
+    list.push(entry);
+  };
+  if (Array.isArray(attrs.tracks)) {
+    for (const track of attrs.tracks) pushTrack(track);
+  }
+  if (attrs.captionSrc) {
+    pushTrack({ src: attrs.captionSrc, lang: defaultLang, label: attrs.captionLabel || defaultLang, kind: "captions", default: false });
+  }
+  for (const field of ["subtitle", "subtitles", "vtt"]) {
+    if (typeof attrs[field] === "string" && attrs[field].trim()) {
+      const src = attrs[field].trim();
+      const inferredLang = src.match(/[._-](zh-tw|zh-cn|zh-hk|zh|en|ja|ko)(?:\.[a-z0-9]+)?$/i)?.[1] || defaultLang;
+      const label = field === "vtt" && list.length ? "WebVTT" : (attrs.captionLabel || inferredLang);
+      pushTrack({ src, lang: inferredLang, label, kind: "subtitles", default: !list.some(t => t.default) });
+    }
+  }
+  return list;
+}
+
 export function renderMedia(attrs) {
   validateTransport(attrs);
   validateRecording(attrs);
-  const { mediaType: type = "video", player = "custom", skin = "editorial", preload = "none", durationSeconds } = attrs;
+  const { mediaType: type = "video", player = "custom", skin = type === "video" ? "cinema" : "editorial", preload = "none", durationSeconds } = attrs;
   const title = attrs.title || (type === "audio" ? "Audio" : "Video");
   if (!["audio", "video"].includes(type) || !["custom", "minimal", "native"].includes(player) ||
       !["auto", "metadata", "none"].includes(preload)) throw new Error("Invalid media type, player or preload");
-  const sources = [...(attrs.sources || []), {src:attrs.src, type:attrs.sourceType}].map(source =>
+  const sources = [...(attrs.sources || []), { src: attrs.src, type: attrs.sourceType }].map(source =>
     `<source data-ep-essential src="${url(source.src, "source")}"${source.type ? ` type="${escapeHtml(source.type)}"` : ""}>`).join("");
-  const captions = attrs.tracks || (attrs.captionSrc ? [{ src:attrs.captionSrc, lang:attrs.captionLang, label:attrs.captionLabel }] : []);
+  const captions = normalizeSubtitleTracks(attrs);
   let hasDefault = false;
   const tracks = captions.map(({ src, label, lang = "en", kind = "captions", default: primary }) => {
     if (!["subtitles", "captions", "descriptions", "chapters", "metadata"].includes(kind)) throw new Error("Invalid media track kind");

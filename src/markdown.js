@@ -123,6 +123,11 @@ function typedAttribute(definition, name) {
       ? []
       : [{ id: `${name}-range`, level: "error", message: `${name} must be a whole number from ${minimum} to ${maximum}.` }];
   }
+  if (name === "rotateSpeed") {
+    output.validate = (number) => Number.isFinite(number) && number >= 0 && number <= 5
+      ? []
+      : [{ id: "rotateSpeed-range", level: "error", message: "rotateSpeed must be a number from 0 to 5." }];
+  }
   if (/^(?:href|src|url|endpoint|apibase|poster|foreground)$/i.test(name)) {
     output.validate = (v) => isSafeUrl(String(v), name === "src")
       ? []
@@ -131,7 +136,7 @@ function typedAttribute(definition, name) {
   return output;
 }
 
-const numberAttributes = new Set(["offset", "fov","zoom","distance","step", "cols", "limit", "maxFileSize", "maxBatchSize", "maxFiles", "maxUnits", "rows", "motionDelay", "motionDuration", "perspective", "height", "z", "scale", "speed", "radius", "size", "durationSeconds", "x", "y", "span", "col", "row", "metric", "metricMax"]);
+const numberAttributes = new Set(["offset", "fov","zoom","distance","step", "cols", "limit", "maxFileSize", "maxBatchSize", "maxFiles", "maxUnits", "rows", "motionDelay", "motionDuration", "perspective", "height", "z", "scale", "speed", "rotateSpeed", "radius", "size", "durationSeconds", "x", "y", "span", "col", "row", "metric", "metricMax"]);
 const integerRanges = {
   cols: [1, 12],
   limit: [0, 500], offset: [0, 100000],
@@ -152,9 +157,9 @@ const integerRanges = {
   radius: [160, 960],
   size: [160, 520]
 };
-const booleanAttributes = new Set(["open", "ordered", "spotlight", "mediaPriority", "interactive", "wireframe", "spin", "autoRotate", "hud", "scroll3d", "loop", "waveform", "explode", "scrollExplode", "download", "defer", "zoom", "collapsed"]);
+const booleanAttributes = new Set(["open", "ordered", "spotlight", "mediaPriority", "interactive", "wireframe", "spin", "autoRotate", "autoPlay", "hud", "scroll3d", "loop", "waveform", "explode", "scrollExplode", "download", "defer", "zoom", "collapsed"]);
 const arrayAttributes = new Set(["chapters", "tracks", "sources", "controls", "rates", "peaks", "views", "hotspots", "channels"]);
-const urlAttributes = new Set(["apiBase", "captionSrc", "endpoint", "href", "poster", "foreground", "src", "url"]);
+const urlAttributes = new Set(["apiBase", "captionSrc", "subtitle", "subtitles", "vtt", "endpoint", "href", "poster", "foreground", "src", "url"]);
 
 const extensibleEnums = new Set(["shape", "material", "lighting"]);
 function attributesFor(names) {
@@ -197,12 +202,14 @@ const layer3dAttributes = attributesFor([
   "id", "class", "z", "align", "parallax", "scroll3d", "motion", "motionDelay", "motionDuration"
 ]);
 const object3dAttributes = attributesFor([
-  "poster", "foreground", "renderer", "clip", "animate", "habitat", "greeting", "head", "paw", "belly", "ask", "reply", "more", "answer",
+  "poster", "foreground", "renderer", "clip", "animate", "autoRotate", "autoPlay", "rotateSpeed",
+  "habitat", "greeting", "head", "paw", "belly", "ask", "reply", "more", "answer",
   "id", "class", "shape", "src", "material", "lighting", "hud", "label", "caption", "wireframe", "spin", "interactive", "height", "scale", "speed",
   "explode", "scrollExplode", "views", "hotspots", "link", "fov", "zoom", "distance", "hint", ...spatialCommon
 ]);
 const mediaAttributes = attributesFor([
   "id", "class", "link", "mediaType", "src", "sourceType", "title", "description", "poster", "player", "skin", "preload",
+  "subtitle", "subtitles", "vtt",
   "captionSrc", "captionLang", "captionLabel", "durationSeconds", "loop", "waveform", "chapters", "tracks", "sources", "controls", "rates", "peaks", "step"
 ]);
 const docViewerAttributes = attributesFor([
@@ -315,7 +322,10 @@ function attributesHtml(attrs = {}, blockName = "") {
       const amount = Number(value);
       if (amount >= bounds[0] && amount <= bounds[1]) layoutVars.push(`--ep-item-${key}:${amount}${["x", "y", "z"].includes(key) ? "px" : ""}`);
     }
-    if (/^[a-z][a-z0-9_-]{0,47}$/i.test(key) && !/^on/i.test(key)) data.push(`data-ep-${safeCssToken(key==="scrollExplode"?"scroll-explode":key)}="${escapeHtml(serialized)}"`);
+    if (/^[a-z][a-z0-9_-]{0,47}$/i.test(key) && !/^on/i.test(key)) {
+      const kebab = key.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+      data.push(`data-ep-${safeCssToken(kebab)}="${escapeHtml(serialized)}"`);
+    }
   }
   return `class="${classes.join(" ")}"${data.length ? ` ${data.join(" ")}` : ""}${layoutVars.length ? ` style="${layoutVars.join(";")}"` : ""}`;
 }
@@ -551,13 +561,16 @@ function renderBuiltinBlock(name, context, options) {
     return `<div ${attributesHtml(attrs, name)} data-ep-layer3d="true" style="--ep-layer-z:${zVal}px">${Object.values(slots).join("")}</div>`;
   }
   if (name === "media" || name === "video") {
-    const mediaAttrs = name === "video" ? { mediaType: "video", ...attrs } : attrs;
+    const mediaAttrs = name === "video"
+      ? { mediaType: "video", language: options.language, ...attrs }
+      : { language: options.language, ...attrs };
     if (typeof mediaAttrs.src !== "string" || !mediaAttrs.src) throw new Error(`The ${name} block requires a src URL.`);
     if (options.mediaConfig?.enabled === false) mediaAttrs.player = "native";
     else if (options.mediaConfig?.interactive === false && !mediaAttrs.player) mediaAttrs.player = "native";
     const element = renderMedia(mediaAttrs);
     const description = mediaAttrs.description ? `<figcaption>${escapeHtml(mediaAttrs.description)}</figcaption>` : "";
-    const figureAttrs = { id: mediaAttrs.id, class: [mediaAttrs.class, "ep-media-figure", "ep-media-skin--" + (mediaAttrs.skin || options.mediaConfig?.defaultSkin || "editorial")].filter(Boolean).join(" ") };
+    const defaultSkin = mediaAttrs.mediaType === "video" ? "cinema" : "editorial";
+    const figureAttrs = { id: mediaAttrs.id, class: [mediaAttrs.class, "ep-media-figure", "ep-media-skin--" + (mediaAttrs.skin || options.mediaConfig?.defaultSkin || defaultSkin)].filter(Boolean).join(" ") };
     if (!mediaAttrs.id) delete figureAttrs.id;
     if (mediaAttrs.link) figureAttrs.link = mediaAttrs.link;
     return `<figure ${attributesHtml(figureAttrs, "media")}>${element}${description}</figure>`;

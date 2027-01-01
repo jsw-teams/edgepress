@@ -128,7 +128,7 @@ export function validateSiteConfig(config) {
     if (path == null) continue;
     if (typeof path !== "string" || !path.trim() || path.includes("\0")) throw new Error("Invalid build." + key);
   }
-  for (const field of ["minifyCss", "minifyJs", "incremental", "spatialByPage"]) {
+  for (const field of ["minifyCss", "minifyJs", "incremental", "spatialByPage", "autoCropImages"]) {
     if (config.build?.[field] !== undefined && typeof config.build[field] !== "boolean") throw new Error("build." + field + " must be boolean");
   }
   for (const [key, value] of Object.entries(config.components || {})) {

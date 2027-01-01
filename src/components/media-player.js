@@ -23,12 +23,108 @@
     node.setAttribute("aria-label", label);
     return node;
   }
+
+  // Crisp vector icon paths (runtime DOM only — zero inline SVG in static HTML, zero plain-text icon buttons)
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const ICON_PATHS = {
+    play: [{ tag: "path", d: "M8 5.5v13l10.5-6.5Z", fill: "currentColor", stroke: "none" }],
+    pause: [
+      { tag: "rect", x: "6.5", y: "5.5", width: "3.8", height: "13", rx: "1.2", fill: "currentColor", stroke: "none" },
+      { tag: "rect", x: "13.7", y: "5.5", width: "3.8", height: "13", rx: "1.2", fill: "currentColor", stroke: "none" }
+    ],
+    cancel: [{ tag: "rect", x: "7", y: "7", width: "10", height: "10", rx: "1.5", fill: "currentColor", stroke: "none" }],
+    retry: [
+      { tag: "path", d: "M20 12a8 8 0 1 1-2.35-5.65L20 8.5" },
+      { tag: "path", d: "M20 4v4.5h-4.5" }
+    ],
+    previous: [
+      { tag: "rect", x: "5.5", y: "6", width: "2.2", height: "12", rx: "1", fill: "currentColor", stroke: "none" },
+      { tag: "path", d: "M18.5 6.2 9.5 12l9 5.8Z", fill: "currentColor", stroke: "none" }
+    ],
+    next: [
+      { tag: "path", d: "M5.5 6.2 14.5 12l-9 5.8Z", fill: "currentColor", stroke: "none" },
+      { tag: "rect", x: "16.3", y: "6", width: "2.2", height: "12", rx: "1", fill: "currentColor", stroke: "none" }
+    ],
+    volume: [
+      { tag: "path", d: "M4.5 9.5h3.5l4.5-3.8v12.6L8 14.5H4.5Z" },
+      { tag: "path", d: "M15.8 9.2a4 4 0 0 1 0 5.6" },
+      { tag: "path", d: "M18.4 6.8a7.4 7.4 0 0 1 0 10.4" }
+    ],
+    muted: [
+      { tag: "path", d: "M4.5 9.5h3.5l4.5-3.8v12.6L8 14.5H4.5Z" },
+      { tag: "path", d: "m15.5 9.5 5 5" },
+      { tag: "path", d: "m20.5 9.5-5 5" }
+    ],
+    captions: [
+      { tag: "rect", x: "3.5", y: "5.5", width: "17", height: "13", rx: "2.5" },
+      { tag: "path", d: "M7.5 11h4.5M14 11h2.5M7.5 14.5h2.5M12 14.5h4.5" }
+    ],
+    loop: [
+      { tag: "path", d: "M17 4.5 20 7.5 17 10.5" },
+      { tag: "path", d: "M4 11.5v-1a3 3 0 0 1 3-3h13" },
+      { tag: "path", d: "M7 19.5 4 16.5 7 13.5" },
+      { tag: "path", d: "M20 12.5v1a3 3 0 0 1-3 3H4" }
+    ],
+    pip: [
+      { tag: "rect", x: "3.5", y: "5", width: "17", height: "14", rx: "2.2" },
+      { tag: "rect", x: "11.5", y: "11.5", width: "6.5", height: "5", rx: "1", fill: "currentColor", stroke: "none" }
+    ],
+    fullscreen: [
+      { tag: "path", d: "M4.5 9V5.5A1 1 0 0 1 5.5 4.5H9" },
+      { tag: "path", d: "M15 4.5h3.5a1 1 0 0 1 1 1V9" },
+      { tag: "path", d: "M19.5 15v3.5a1 1 0 0 1-1 1H15" },
+      { tag: "path", d: "M9 19.5H5.5a1 1 0 0 1-1-1V15" }
+    ],
+    exitFullscreen: [
+      { tag: "path", d: "M9 4.5V8a1 1 0 0 1-1 1H4.5" },
+      { tag: "path", d: "M15 4.5V8a1 1 0 0 0 1 1h3.5" },
+      { tag: "path", d: "M15 19.5V16a1 1 0 0 1 1-1h3.5" },
+      { tag: "path", d: "M9 19.5V16a1 1 0 0 0-1-1H4.5" }
+    ],
+    download: [
+      { tag: "path", d: "M12 4.5v10" },
+      { tag: "path", d: "m8.2 11 3.8 3.8 3.8-3.8" },
+      { tag: "path", d: "M5 18.5h14" }
+    ]
+  };
+
+  function makeIcon(kind) {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "ep-media-svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", "18");
+    svg.setAttribute("height", "18");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.85");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+    for (const def of ICON_PATHS[kind] || []) {
+      const node = document.createElementNS(SVG_NS, def.tag);
+      for (const [k, v] of Object.entries(def)) if (k !== "tag") node.setAttribute(k, v);
+      svg.append(node);
+    }
+    return svg;
+  }
+
+  function setIcon(node, kind) {
+    if (node.dataset.epIconKind === kind) return;
+    node.dataset.epIconKind = kind;
+    const holder = node.querySelector(".ep-media-symbol") || node;
+    holder.replaceChildren(makeIcon(kind));
+  }
+
   function button(part, label, symbol = false) {
     const node = el("button", "ep-media-control ep-media-" + part);
     node.dataset.epPart = part;
     if (symbol) {
       const mark = el("span", "ep-media-symbol");
       mark.setAttribute("aria-hidden", "true");
+      if (typeof symbol === "string" && ICON_PATHS[symbol]) {
+        mark.append(makeIcon(symbol));
+        node.dataset.epIconKind = symbol;
+      }
       node.append(mark);
     } else if (label) text(node, label);
     return name(node, label);
@@ -156,8 +252,6 @@
       audio?.close().catch(() => {});
       source = analyser = stream = audio = null;
     }
-    // Observe a copy. The original output remains audible if Web Audio,
-    // capture, a remote URL or a browser policy prevents analysis.
     if (live && media.captureStream && window.AudioContext) {
       scope.listen(media, "playing", () => {
         stop();
@@ -208,30 +302,38 @@
     const original = sources.map(address);
     const group = media.closest("[data-ep-playlist]");
     const list = () => [...group.querySelectorAll("[data-ep-player]")].filter(n => n.closest("[data-ep-playlist]") === group && n.dataset.epPlayerMode !== "native");
-    const panel = el("div", "ep-media-controls ep-media-controls--" + mode);
+    const panel = el("div", "ep-media-controls ep-media-controls--" + mode + (video ? " ep-media-controls--cinema" : ""));
     panel.setAttribute("role", "group");
     panel.setAttribute("aria-label", title || controls);
     const state = el("span", "ep-media-status");
     state.setAttribute("role", "status");
-    const action = button("play", play, true);
+
+    // Vector icon controls — zero plain-text button clutter
+    const action = button("play", play, "play");
     const clock = el("span", "ep-media-clock");
     const current = el("span", "ep-media-time", "00:00");
     const total = el("span", "ep-media-time", "—");
     clock.dir = "ltr";
     clock.append(current, el("span", "ep-media-sep", "/"), total);
-    const sound = button("mute", mute);
+    const sound = button("mute", mute, "volume");
     const tempo = button("speed", speed);
-    const repeat = button("loop", loop);
-    const back = button("previous", previous, true);
-    const skip = button("next", next, true);
-    const save = el("a", "ep-media-control ep-media-download", download);
+    const repeat = button("loop", loop, "loop");
+    const back = button("previous", previous, "previous");
+    const skip = button("next", next, "next");
+    const save = el("a", "ep-media-control ep-media-download");
     save.setAttribute("download", "");
     save.href = original.find(Boolean) || "";
-    const cc = button("captions", captions);
+    const saveMark = el("span", "ep-media-symbol");
+    saveMark.setAttribute("aria-hidden", "true");
+    saveMark.append(makeIcon("download"));
+    save.append(saveMark);
+    name(save, download);
+
+    const cc = button("captions", captions, "captions");
     const captionsList = [...media.querySelectorAll("track")].filter(t => t.kind === "captions" || t.kind === "subtitles");
     let captionIndex = captionsList.findIndex(t => t.default || t.hasAttribute("data-ep-default"));
-    const pop = button("pip", pip);
-    const full = button("fullscreen", fullscreen);
+    const pop = button("pip", pip, "pip");
+    const full = button("fullscreen", fullscreen, "fullscreen");
     const chapterList = el("div", "ep-media-chapters");
     chapterList.setAttribute("role", "group");
     chapterList.setAttribute("aria-label", chapters);
@@ -250,6 +352,22 @@
       chapterList.append(node);
       return node;
     });
+
+    // Cinema stage overlay & floating play halo for video
+    let stageWrap = null;
+    let centerCue = null;
+    let cancelIdle = null;
+    if (video && media.parentElement === wrapper && typeof media.before === "function") {
+      stageWrap = el("div", "ep-video-stage");
+      centerCue = el("button", "ep-video-cue");
+      centerCue.setAttribute("aria-hidden", "true");
+      centerCue.tabIndex = -1;
+      centerCue.append(makeIcon("play"));
+      media.before(stageWrap);
+      stageWrap.append(media, centerCue, panel);
+      listen(centerCue, "click", () => toggle());
+    }
+
     const rates = options.rates || [.5, .75, 1, 1.25, 1.5, 1.75, 2];
     const step = options.step || 5;
     const position = slider(scope, "seek", seek, step, seekTo, n => { preview = n; progress(); });
@@ -269,6 +387,19 @@
       pip:video && document.pictureInPictureEnabled && media.requestPictureInPicture && !media.disablePictureInPicture ? pop : null,
       fullscreen:video && (wrapper.requestFullscreen || media.webkitEnterFullscreen) ? full : null, ...options.parts
     };
+
+    function wakeChrome() {
+      if (!stageWrap) return;
+      stageWrap.removeAttribute("data-ep-idle");
+      cancelIdle?.();
+      cancelIdle = null;
+      if (active() && !media.paused) {
+        cancelIdle = scope.timeout(() => {
+          cancelIdle = null;
+          if (active() && !media.paused && !panel.matches(":focus-within")) stageWrap.dataset.epIdle = "true";
+        }, 2400);
+      }
+    }
 
     function progress() {
       const max = duration();
@@ -304,7 +435,7 @@
         try {
           media.currentTime = bounded(target, media.duration);
           pending = null;
-        } catch { /* The first seekable range may not exist yet. */ }
+        } catch {}
       }
       progress();
     }
@@ -318,12 +449,15 @@
       const muted = media.muted || !media.volume;
       const value = muted ? 0 : Math.round(media.volume * 100);
       name(sound, muted ? unmute : mute);
-      text(sound, sound.title);
+      setIcon(sound, muted ? "muted" : "volume");
+      sound.setAttribute("aria-pressed", String(muted));
       level.show(value, 100, value + "%");
       text(tempo, media.playbackRate + "×");
       name(tempo, speed + " " + tempo.textContent);
       repeat.setAttribute("aria-pressed", String(media.loop));
-      full.setAttribute("aria-pressed", String(document.fullscreenElement === wrapper));
+      const isFull = document.fullscreenElement === wrapper || document.fullscreenElement === stageWrap;
+      full.setAttribute("aria-pressed", String(isFull));
+      setIcon(full, isFull ? "exitFullscreen" : "fullscreen");
       pop.setAttribute("aria-pressed", String(document.pictureInPictureElement === media));
       pop.disabled = !(media.readyState > 0);
       if (group) back.hidden = skip.hidden = list().length < 2;
@@ -332,17 +466,24 @@
       const selected = captionsList[captionIndex];
       const activeLabel = selected?.label || selected?.srclang || off;
       name(cc, captions + " (" + activeLabel + ")");
-      text(cc, cc.title);
+      cc.setAttribute("aria-pressed", String(Boolean(selected)));
       if (activate) for (const track of captionsList) {
         if (track.track) track.track.mode = track === selected ? "showing" : "disabled";
       }
     }
     function playback() {
+      const kind = error ? "retry" : requested ? "cancel" : active() ? "pause" : "play";
       const label = error ? retry : requested ? cancel : active() ? pause : play;
       name(action, label);
-      action.dataset.action = error ? "retry" : requested ? "cancel" : active() ? "pause" : "play";
+      action.dataset.action = kind;
+      setIcon(action, kind);
       wrapper.toggleAttribute("data-ep-playing", active());
       wrapper.toggleAttribute("data-ep-loading", requested);
+      if (stageWrap) {
+        stageWrap.toggleAttribute("data-ep-playing", active());
+        stageWrap.toggleAttribute("data-ep-loading", requested);
+        wakeChrome();
+      }
     }
     function activate() {
       let changed = false;
@@ -459,6 +600,10 @@
     });
     if (video) {
       listen(media, "click", toggle);
+      for (const ev of ["pointermove", "pointerdown", "focusin"]) listen(stageWrap, ev, wakeChrome);
+      listen(stageWrap, "pointerleave", () => {
+        if (active() && !media.paused && !panel.matches(":focus-within")) stageWrap.dataset.epIdle = "true";
+      });
       listen(full, "click", async () => {
         try {
           if (document.fullscreenElement) await document.exitFullscreen();
@@ -482,6 +627,8 @@
         if (duration()) seekTo(bounded((pending ?? media.currentTime) + (e.key === "ArrowRight" ? step : -step), duration()));
       } else if (e.key.toLowerCase() === "m") sound.click();
       else if (e.key.toLowerCase() === "k") toggle();
+      else if (e.key.toLowerCase() === "f" && video) full.click();
+      else if (e.key.toLowerCase() === "c" && captionsList.length) cc.click();
       else return;
       e.preventDefault();
     });
@@ -516,6 +663,8 @@
     const controller = { panel, items, start, stop, select, seekTo, active };
     players.set(media, controller);
     scope.cleanup(() => {
+      cancelIdle?.();
+      cancelIdle = null;
       generation++;
       players.delete(media);
       emit("media:release", media);
@@ -532,12 +681,19 @@
       wrapper.removeAttribute("data-ep-playing");
       wrapper.removeAttribute("data-ep-loading");
       delete media.dataset.epMediaPlayerReady;
-      panel.remove();
+      if (stageWrap) {
+        stageWrap.before(media);
+        stageWrap.remove();
+      } else {
+        panel.remove();
+      }
     });
     media.controls = false;
     media.dataset.epMediaPlayerReady = "true";
-    if (media.parentElement === wrapper && media.after) media.after(panel);
-    else wrapper.append(panel);
+    if (!stageWrap) {
+      if (media.parentElement === wrapper && media.after) media.after(panel);
+      else wrapper.append(panel);
+    }
     captionDisplay(active());
     playback();
     progress();

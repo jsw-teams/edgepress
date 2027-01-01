@@ -4,28 +4,28 @@
   const defaults = engine.messages({
     en: {
       label: "Image viewer",
-      hint: "Wheel zoom   Drag pan   Double-click toggle   R rotate   Esc close",
+      hint: "Wheel zoom   Drag pan   R rotate   0 reset   Esc close",
       hintGallery: "Wheel zoom   Drag pan   Arrow keys switch   R rotate   Esc close",
       zoomAnnounce: "Zoom",
       rotateAnnounce: "Rotated"
     },
     "zh-CN": {
       label: "图片查看器",
-      hint: "滚轮缩放   拖拽平移   双击切换   R 旋转   Esc 关闭",
+      hint: "滚轮缩放   拖拽平移   R 旋转   0 还原   Esc 关闭",
       hintGallery: "滚轮缩放   拖拽平移   方向键切换   R 旋转   Esc 关闭",
       zoomAnnounce: "缩放",
       rotateAnnounce: "旋转"
     },
     "zh-TW": {
       label: "圖片檢視器",
-      hint: "滾輪縮放   拖曳平移   雙擊切換   R 旋轉   Esc 關閉",
+      hint: "滾輪縮放   拖曳平移   R 旋轉   0 還原   Esc 關閉",
       hintGallery: "滾輪縮放   拖曳平移   方向鍵切換   R 旋轉   Esc 關閉",
       zoomAnnounce: "縮放",
       rotateAnnounce: "旋轉"
     },
     ja: {
       label: "画像ビューアー",
-      hint: "ホイール拡大   ドラッグ移動   ダブルクリック切替   R 回転   Esc 閉じる",
+      hint: "ホイール拡大   ドラッグ移動   R 回転   0 リセット   Esc 閉じる",
       hintGallery: "ホイール拡大   ドラッグ移動   矢印キー切替   R 回転   Esc 閉じる",
       zoomAnnounce: "拡大率",
       rotateAnnounce: "回転"
@@ -249,14 +249,6 @@
         const factor = e.deltaY < 0 ? 1.18 : 1 / 1.18;
         zoomTo(scale * factor, e.clientX, e.clientY, true);
       }, { passive: false });
-
-      // Double-click toggles crisp 2.4x zoom anchored at pointer (or resets to 1x)
-      view.listen(picture, "dblclick", (e) => {
-        if (!allowZoom) return;
-        e.preventDefault();
-        if (scale > 1.05) resetView();
-        else zoomTo(2.4, e.clientX, e.clientY, false);
-      });
 
       // Pointer drag (pan when zoomed; horizontal swipe to switch images at 1x) + 2-finger pinch zoom
       view.listen(stage, "pointerdown", (e) => {
