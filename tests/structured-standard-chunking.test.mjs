@@ -53,6 +53,20 @@ test("Structured Markdown Standard v2 compiles hierarchical video, object3d (Ble
   assert.match(html, /data-ep-doc-manifest="\/docs\/spec\.chunks\.json"/);
   assert.match(html, /CDN CHUNKS/);
   assert.match(html, /data-ep-doc-chapters=/);
+
+  const officeMd = [
+    '{% docviewer src="/docs/brief.docx" title="Word Brief" /%}',
+    '{% docviewer src="/docs/metrics.xlsx" title="Excel Ledger" /%}',
+    '{% docviewer src="/docs/deck.pptx" title="Slide Deck" /%}',
+    '{% docviewer src="/docs/notes.odt" title="ODT Note" /%}',
+    '{% docviewer src="/docs/book.epub" title="EPUB Book" /%}',
+    '{% docviewer src="/docs/data.csv" title="CSV Data" /%}'
+  ].join("\n\n");
+  const officeHtml = renderMarkdown(officeMd, { language: "en" }).html;
+  for (const fmt of ["docx", "xlsx", "pptx", "odt", "epub", "csv"]) {
+    assert.match(officeHtml, new RegExp(`data-ep-doc-format="${fmt}"[^>]*data-ep-doc-previewable="true"`));
+  }
+  assert.match(officeHtml, /ep-doc-folio/);
 });
 
 test("chunkAsset splits assets into Cloudflare-128MB-safe immutable byte-chunks and paged document chunks", async () => {

@@ -1,6 +1,6 @@
 {
   "name": "edgepress",
-  "version": "2026.12.82",
+  "version": "2026.12.83",
   "description": "Markdown-first static publisher with the composable EdgePress Canvas design system.",
   "repository": {
     "type": "git",
