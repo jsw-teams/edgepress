@@ -356,76 +356,174 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
   color: var(--ep-color-muted);
 }
 
-/* Blender & Three.js Parity Viewport Gizmo, Grid & Inspection HUD */
-.ep-block--object3d[data-ep-grid="true"] .ep-object3d__viewport {
+/* Spacious Gallery-Grade Blender/CAD 3D Studio Viewport (Zero Clutter, Zero Stacked Boxes) */
+.ep-block--object3d[data-ep-grid="true"] .ep-object3d__viewport::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
   background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--ep-color-text) 9%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--ep-color-text) 9%, transparent) 1px, transparent 1px);
-  background-size: 28px 28px;
+    linear-gradient(to right, color-mix(in srgb, var(--ep-color-text) 7%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--ep-color-text) 7%, transparent) 1px, transparent 1px);
+  background-size: 32px 32px;
   background-position: center center;
+  mask-image: radial-gradient(ellipse 68% 60% at 50% 52%, #000 18%, transparent 78%);
+  -webkit-mask-image: radial-gradient(ellipse 68% 60% at 50% 52%, #000 18%, transparent 78%);
 }
 .ep-object3d__gizmo {
   position: absolute;
-  inset-block-start: .6rem;
-  inset-inline-end: .6rem;
+  inset-block-start: .55rem;
+  inset-inline-end: .55rem;
   inline-size: 56px;
   block-size: 56px;
   border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--ep-color-border-strong) 65%, transparent);
-  background: color-mix(in srgb, var(--ep-color-canvas) 72%, transparent);
-  backdrop-filter: blur(6px);
+  background: transparent;
   z-index: 4;
 }
+.ep-object3d__pivot {
+  appearance: none;
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  inline-size: 7px;
+  block-size: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ep-color-text) 52%, transparent);
+  cursor: pointer;
+  z-index: 2;
+  transition: scale 140ms ease, background-color 140ms ease;
+}
+.ep-object3d__pivot:hover { scale: 1.5; background: var(--ep-color-brand); }
+.ep-object3d__stem {
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  block-size: 1.5px;
+  margin-block-start: -.75px;
+  transform-origin: 0 50%;
+  pointer-events: none;
+  z-index: 1;
+}
+.ep-object3d__stem--x { background: #c93b2b; }
+.ep-object3d__stem--y { background: #2d8a4e; }
+.ep-object3d__stem--z { background: #2463c8; }
 .ep-object3d__axis {
   appearance: none;
   position: absolute;
   inset-inline-start: 50%;
   inset-block-start: 50%;
-  inline-size: 20px;
-  block-size: 20px;
-  margin: -10px 0 0 -10px;
+  inline-size: 17px;
+  block-size: 17px;
+  margin: -8.5px 0 0 -8.5px;
+  padding: 0;
   border: 0;
   border-radius: 50%;
-  font: 700 10px/1 var(--ep-font-mono, monospace);
+  font: 700 9px/1 var(--ep-font-mono, monospace);
   color: #fff;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: scale 140ms ease;
+  transition: filter 140ms ease;
 }
-.ep-object3d__axis:hover { scale: 1.15; }
+.ep-object3d__axis:hover { filter: brightness(1.15); }
 .ep-object3d__axis--x { background: #c93b2b; }
 .ep-object3d__axis--y { background: #2d8a4e; }
 .ep-object3d__axis--z { background: #2463c8; }
-.ep-object3d__hud {
-  position: absolute;
-  inset-block-start: .6rem;
-  inset-inline-start: .6rem;
-  z-index: 4;
-  display: inline-flex;
+
+/* Frameless Architectural Studio Rail Below Viewport (Zero Overlay Over 3D Model) */
+.ep-object3d__rail {
+  display: flex;
   flex-wrap: wrap;
-  gap: .25rem;
-  padding: .2rem .35rem;
-  border: 1px solid color-mix(in srgb, var(--ep-color-border-strong) 75%, transparent);
-  background: color-mix(in srgb, var(--ep-color-canvas) 88%, transparent);
-  backdrop-filter: blur(8px);
+  align-items: center;
+  gap: .45rem 1.1rem;
+  padding: .48rem 0;
+  margin-block-start: .25rem;
+  border-block: 1px solid var(--ep-color-border);
+  font: 550 .76rem/1.3 var(--ep-font-mono, monospace);
 }
-.ep-object3d__hud-btn {
+.ep-object3d__rail-left,
+.ep-object3d__rail-right {
+  display: inline-flex;
+  align-items: center;
+  gap: .75rem;
+}
+.ep-object3d__rail-right { margin-inline-start: auto; }
+.ep-object3d__lens,
+.ep-object3d__view-mark,
+.ep-object3d__reset-icon {
   appearance: none;
   border: 0;
-  background: transparent;
-  color: var(--ep-color-text);
-  font: 600 .72rem/1.2 var(--ep-font-mono, monospace);
-  padding: .28rem .48rem;
-  cursor: pointer;
   border-block-end: 1.5px solid transparent;
+  background: transparent;
+  color: var(--ep-color-muted);
+  font: inherit;
+  padding: .18rem 0;
+  cursor: pointer;
   transition: color 140ms ease, border-color 140ms ease;
 }
-.ep-object3d__hud-btn:hover,
-.ep-object3d__hud-btn:focus-visible {
+.ep-object3d__lens {
+  color: var(--ep-color-brand);
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+.ep-object3d__lens:hover,
+.ep-object3d__view-mark:hover,
+.ep-object3d__view-mark[aria-current="true"],
+.ep-object3d__reset-icon:hover {
   color: var(--ep-color-brand);
   border-block-end-color: var(--ep-color-brand);
+}
+.ep-object3d__reset-icon { font-size: .92rem; line-height: 1; padding-inline: .15rem; }
+.ep-object3d__scrub-wrap {
+  flex: 1 1 8rem;
+  max-inline-size: 16rem;
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+}
+.ep-object3d__scrub {
+  position: relative;
+  flex: 1 1 auto;
+  block-size: 18px;
+  display: flex;
+  align-items: center;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.ep-object3d__scrub::before {
+  content: "";
+  inline-size: 100%;
+  block-size: 1.5px;
+  background: var(--ep-color-border-strong);
+}
+.ep-object3d__scrub-fill {
+  position: absolute;
+  inset-inline-start: 0;
+  block-size: 2px;
+  background: var(--ep-color-brand);
+  pointer-events: none;
+}
+.ep-object3d__scrub-thumb {
+  position: absolute;
+  inline-size: 9px;
+  block-size: 9px;
+  border-radius: 50%;
+  background: var(--ep-color-brand);
+  transform: translateX(-50%);
+  pointer-events: none;
+  transition: scale 140ms ease;
+}
+.ep-object3d__scrub:hover .ep-object3d__scrub-thumb { scale: 1.3; }
+.ep-object3d__scrub-val {
+  color: var(--ep-color-muted);
+  font-variant-numeric: tabular-nums;
+  min-inline-size: 2.4rem;
+  text-align: end;
 }
 
 .ep-host-chat {

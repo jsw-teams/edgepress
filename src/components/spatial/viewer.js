@@ -176,7 +176,7 @@
     let running=autoPlay && !reduced() && !!(speed || rotateFactor) && hasTime && interactive,follow=null,controls,manual=false;
     let viewIndex=0,spotIndex=-1,finish=0,elapsed=0;
     let amount=0,transition,scroll=.5,scrollDirty=true;
-    let tip,heading,detail,guide,pinned;
+    let tip,heading,detail,guide,pinned,explodeFill,explodeThumb,explodeValEl,viewMarks=[];
     let renderCamera=camera,dirty=true;
     const current=()=>({rx:camera.rotation[0],ry:camera.rotation[1],zoom:camera.zoom,pan:camera.pan.slice(),explode:amount});
     const send=(event,data)=>{if(channel) scope.emit("spatial:"+event,{source:figure,channel,...data});};
@@ -212,6 +212,10 @@
         scene.movingParts=null;
       }
       figure.style.setProperty("--ep-explode",String(amount));
+      const pct = Math.round(amount * 100);
+      if (explodeFill) explodeFill.style.inlineSize = pct + "%";
+      if (explodeThumb) explodeThumb.style.insetInlineStart = pct + "%";
+      if (explodeValEl) explodeValEl.textContent = pct + "%";
       if(notify) send("explode",{value:amount});
     }
     function go(view,notify=true) {
@@ -227,6 +231,7 @@
       if(notify) syncView(view);
       if(view.label) inform(view.label);
       if(Number.isFinite(view.explode)) viewIndex=Math.max(0,views.indexOf(view));
+      viewMarks.forEach((b, idx) => b.setAttribute("aria-current", idx === viewIndex ? "true" : "false"));
       changed();
     }
     function separate() {
@@ -351,14 +356,23 @@
       const [rx, ry] = renderCamera.rotation;
       const cx = Math.cos(rx), sx = Math.sin(rx), cy = Math.cos(ry), sy = Math.sin(ry);
       const pts = [
-        { el: gizmoAxes.x, v: [cy, sx * sy, cx * sy] },
-        { el: gizmoAxes.y, v: [0, cx, -sx] },
-        { el: gizmoAxes.z, v: [-sy, sx * cy, cx * cy] }
+        { el: gizmoAxes.x, stem: gizmoAxes.sx, v: [cy, sx * sy, cx * sy] },
+        { el: gizmoAxes.y, stem: gizmoAxes.sy, v: [0, cx, -sx] },
+        { el: gizmoAxes.z, stem: gizmoAxes.sz, v: [-sy, sx * cy, cx * cy] }
       ];
-      for (const { el, v } of pts) {
-        el.style.transform = `translate(${(v[0] * 17).toFixed(1)}px,${(-v[1] * 17).toFixed(1)}px)`;
-        el.style.opacity = v[2] < -0.15 ? "0.48" : "1";
-        el.style.zIndex = v[2] >= 0 ? "2" : "1";
+      for (const { el, stem, v } of pts) {
+        const px = v[0] * 19, py = -v[1] * 19;
+        const depthScale = v[2] < -0.15 ? 0.84 : 1;
+        el.style.transform = `translate(${px.toFixed(1)}px,${py.toFixed(1)}px) scale(${depthScale})`;
+        el.style.opacity = v[2] < -0.15 ? "0.42" : "1";
+        el.style.zIndex = v[2] >= 0 ? "3" : "1";
+        if (stem) {
+          const len = Math.hypot(px, py);
+          const ang = Math.atan2(py, px) * 180 / Math.PI;
+          stem.style.inlineSize = Math.max(0, len - 7).toFixed(1) + "px";
+          stem.style.transform = `rotate(${ang.toFixed(1)}deg)`;
+          stem.style.opacity = v[2] < -0.15 ? "0.28" : "0.75";
+        }
       }
     }
 
@@ -468,9 +482,6 @@
     });
     scope.cleanup(()=>controls.dispose());
     if(interactive) {
-      guide=scope.element("span","ep-object3d__guide",hint);
-      guide.setAttribute("aria-hidden","true");
-      viewport.append(guide);
       describe(viewport,[model.description,hint,labels.keys,canSeparate&&labels.inspect,views.length&&labels.cycle,
         spots.length&&labels.hotspot,inspection&&labels.finish,d.epBehavior==="foley"&&labels.foley].filter(Boolean).join(" "),scope);
       tip=scope.element("span","ep-object3d__probe");
@@ -483,50 +494,114 @@
       const gizmo = showGizmo ? scope.element("div", "ep-object3d__gizmo") : null;
       if (gizmo) {
         gizmo.setAttribute("role", "group");
-        gizmo.setAttribute("aria-label", "Viewport axes");
+        gizmo.setAttribute("aria-label", "Viewport orientation compass");
+        const pivot = scope.element("button", "ep-object3d__pivot");
+        pivot.type = "button";
+        pivot.title = labels.resetView + " (0)";
+        pivot.setAttribute("aria-label", labels.resetView);
+        scope.listen(pivot, "pointerdown", e => e.stopPropagation());
+        scope.listen(pivot, "click", e => { e.stopPropagation(); reset(); });
+        gizmo.append(pivot);
         const mkAxis = (axis, text, cls) => {
+          const stem = scope.element("span", "ep-object3d__stem ep-object3d__stem--" + cls);
+          stem.setAttribute("aria-hidden", "true");
           const b = scope.element("button", "ep-object3d__axis ep-object3d__axis--" + cls, text);
+          b.type = "button";
           b.title = axis;
           scope.listen(b, "pointerdown", e => e.stopPropagation());
           scope.listen(b, "click", e => { e.stopPropagation(); snapAxis(axis); });
-          gizmo.append(b);
-          return b;
+          gizmo.append(stem, b);
+          return [b, stem];
         };
-        gizmoAxes = {
-          x: mkAxis("right", "X", "x"),
-          y: mkAxis("top", "Y", "y"),
-          z: mkAxis("front", "Z", "z")
-        };
+        const [bx, sx] = mkAxis("right", "X", "x");
+        const [by, sy] = mkAxis("top", "Y", "y");
+        const [bz, sz] = mkAxis("front", "Z", "z");
+        gizmoAxes = { x: bx, y: by, z: bz, sx, sy, sz };
         viewport.append(gizmo);
         syncGizmo();
       }
-      const hudBar = inspection ? scope.element("div", "ep-object3d__hud") : null;
-      if (hudBar) {
-        hudBar.setAttribute("role", "toolbar");
-        hudBar.setAttribute("aria-label", "3D viewport controls");
-        const addHud = (txt, fn, titleText) => {
-          const b = scope.element("button", "ep-object3d__hud-btn", txt);
-          if (titleText) b.title = titleText;
-          scope.listen(b, "pointerdown", e => e.stopPropagation());
-          scope.listen(b, "click", e => { e.stopPropagation(); fn(); });
-          hudBar.append(b);
-          return b;
-        };
-        shadingBtn = addHud(shadingLabels[shadingModes[shadingIndex]], () => applyShading(shadingIndex + 1), "Shading mode (Z)");
-        if (canSeparate) addHud(labels.exploded, separate, "Explode (E)");
+      // Clean frameless studio rail BELOW the 3D stage (zero buttons stacked over the 3D model!)
+      const studioRail = (inspection || canSeparate || views.length > 1) ? scope.element("div", "ep-object3d__rail") : null;
+      if (studioRail) {
+        studioRail.setAttribute("role", "toolbar");
+        studioRail.setAttribute("aria-label", "3D viewport controls");
+        const leftGroup = scope.element("div", "ep-object3d__rail-left");
+        shadingBtn = scope.element("button", "ep-object3d__lens", shadingLabels[shadingModes[shadingIndex]]);
+        shadingBtn.type = "button";
+        shadingBtn.title = "Shading mode (Z)";
+        scope.listen(shadingBtn, "click", () => applyShading(shadingIndex + 1));
+        leftGroup.append(shadingBtn);
         if (Array.isArray(model.clips) && model.clips.length > 1) {
           let clipIdx = Math.max(0, model.clips.indexOf(model.clip));
-          clipBtn = addHud(String(model.clips[clipIdx]), () => {
+          clipBtn = scope.element("button", "ep-object3d__lens", String(model.clips[clipIdx]));
+          clipBtn.type = "button";
+          clipBtn.title = "Animation clip";
+          scope.listen(clipBtn, "click", () => {
             clipIdx = (clipIdx + 1) % model.clips.length;
             model.selectClip(model.clips[clipIdx], !renderer.gpu);
             clipBtn.textContent = String(model.clips[clipIdx]);
             changed();
-          }, "Animation clip");
+          });
+          leftGroup.append(clipBtn);
         }
-        addHud(labels.resetView, reset, "Reset view (0 / Home)");
-        viewport.append(hudBar);
+        studioRail.append(leftGroup);
+
+        if (canSeparate) {
+          const scrubBox = scope.element("div", "ep-object3d__scrub-wrap");
+          const scrubTrack = scope.element("div", "ep-object3d__scrub");
+          scrubTrack.setAttribute("role", "slider");
+          scrubTrack.setAttribute("aria-label", labels.exploded);
+          scrubTrack.setAttribute("aria-valuemin", "0");
+          scrubTrack.setAttribute("aria-valuemax", "100");
+          scrubTrack.setAttribute("aria-valuenow", String(Math.round(amount * 100)));
+          scrubTrack.tabIndex = 0;
+          explodeFill = scope.element("span", "ep-object3d__scrub-fill");
+          explodeThumb = scope.element("span", "ep-object3d__scrub-thumb");
+          scrubTrack.append(explodeFill, explodeThumb);
+          explodeValEl = scope.element("span", "ep-object3d__scrub-val", Math.round(amount * 100) + "%");
+          const applyPointer = (e) => {
+            const box = scrubTrack.getBoundingClientRect();
+            if (!box.width) return;
+            const next = clamp((e.clientX - box.left) / box.width, 0, 1);
+            manual = true; transition = null; controls.autoRotate = false;
+            explode(next);
+            scrubTrack.setAttribute("aria-valuenow", String(Math.round(next * 100)));
+            changed();
+          };
+          let scrubbing = false;
+          scope.listen(scrubTrack, "pointerdown", (e) => { scrubbing = true; scrubTrack.setPointerCapture?.(e.pointerId); applyPointer(e); });
+          scope.listen(scrubTrack, "pointermove", (e) => { if (scrubbing) applyPointer(e); });
+          scope.listen(scrubTrack, "pointerup", () => { scrubbing = false; });
+          scope.listen(scrubTrack, "keydown", (e) => {
+            if (e.key === "ArrowRight") { e.preventDefault(); scrub(0.1); }
+            else if (e.key === "ArrowLeft") { e.preventDefault(); scrub(-0.1); }
+          });
+          scrubBox.append(scrubTrack, explodeValEl);
+          studioRail.append(scrubBox);
+        }
+
+        const rightGroup = scope.element("div", "ep-object3d__rail-right");
+        if (views.length > 1) {
+          viewMarks = views.map((v, idx) => {
+            const b = scope.element("button", "ep-object3d__view-mark", v.label || String(idx + 1));
+            b.type = "button";
+            b.setAttribute("aria-current", idx === 0 ? "true" : "false");
+            scope.listen(b, "click", () => { viewIndex = idx; go(v); });
+            rightGroup.append(b);
+            return b;
+          });
+        }
+        const resetIcon = scope.element("button", "ep-object3d__reset-icon", "↺");
+        resetIcon.type = "button";
+        resetIcon.title = labels.resetView + " (0)";
+        resetIcon.setAttribute("aria-label", labels.resetView);
+        scope.listen(resetIcon, "click", reset);
+        rightGroup.append(resetIcon);
+        studioRail.append(rightGroup);
+
+        viewport.insertAdjacentElement("afterend", studioRail);
       }
-      scope.cleanup(()=>{guide.remove();tip.remove();gizmo?.remove();hudBar?.remove();figure.style.removeProperty("--ep-explode");});
+      scope.cleanup(()=>{tip.remove();gizmo?.remove();studioRail?.remove();figure.style.removeProperty("--ep-explode");});
       viewport.setAttribute("aria-keyshortcuts",["ArrowLeft ArrowRight ArrowUp ArrowDown Home Enter",
         hasTime&&"Space",canSeparate&&"E",inspection&&"M W",views.length&&"V",spots.length&&"H"].filter(Boolean).join(" "));
       scope.listen(viewport,"pointermove",e=>{
@@ -539,7 +614,7 @@
       },{passive:true});
       const leave=()=>{
         follow=pinned=scene.highlight=null;
-        guide.textContent=hint;
+        if(guide) guide.textContent=hint;
         fillTip(null);
         changed();
       };
@@ -591,9 +666,9 @@
     const scene=setupScene(figure,model);
     const view=json(d.epViews)[0]||{};
     const camera=new PerspectiveCamera({
-      distance:Number(d.epDistance??(model.bindings?3.3:3.55)),fov:Number(d.epFov??model.cameraHint?.fov??61.5),
-      zoom:Number(d.epZoom??view.zoom??1.4),pan:view.pan,
-      rotation:[view.rx??-.27,view.ry??.48,0]
+      distance:Number(d.epDistance??(model.bindings?4.15:4.25)),fov:Number(d.epFov??model.cameraHint?.fov??54),
+      zoom:Number(d.epZoom??view.zoom??1.04),pan:view.pan,
+      rotation:[view.rx??-.24,view.ry??.46,0]
     });
     if(d.epRenderer==="three" && (d.epThreeModule || window.THREE)) {
       try {
