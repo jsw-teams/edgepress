@@ -220,16 +220,19 @@ test("unified components render tags on demand, support theme.dataSaver, and emi
     assert.match(showcase, /data-ep-auto-rotate="true"/, "object3d supports autoRotate option");
     assert.match(showcase, /data-ep-auto-play="false"/, "object3d supports autoPlay option");
     assert.match(showcase, /data-ep-rotate-speed="0\.5"/, "object3d supports rotateSpeed option");
-    // Early head preload order: critical stylesheet preload comes immediately after viewport and before consent config
-    const viewportPos = home.indexOf('name="viewport"');
-    const stylePreloadPos = home.indexOf('<link rel="preload" as="style" href="/assets/ep-site.');
-    const consentMetaPos = home.indexOf('name="ep-consent-config"');
-    assert.ok(viewportPos > 0 && stylePreloadPos > viewportPos && stylePreloadPos < consentMetaPos, "critical CSS preload is hoisted above large config metadata");
-    // Unused design-presets CSS is pruned per page and overlay CSS is deferred non-blocking
-    const siteCssHref = home.match(/<link rel="stylesheet" href="(\/assets\/ep-site\.[a-f0-9]+\.css)">/)?.[1];
-    assert.ok(siteCssHref, "page emits a single pruned critical stylesheet");
+    // Render-blocking CSS elimination: critical CSS is pruned, minified, and inlined directly in <head>
+    const criticalStyleMatch = home.match(/<style data-ep-critical-css>([\s\S]*?)<\/style>/);
+    assert.ok(criticalStyleMatch && criticalStyleMatch[1].length > 500, "critical CSS is pruned, minified, and inlined in <head>");
+    assert.doesNotMatch(
+      home.replace(/<noscript>[\s\S]*?<\/noscript>/gi, ""),
+      /<link\b[^>]*rel="stylesheet"[^>]*>/i,
+      "live HTML has zero render-blocking stylesheet links"
+    );
+    const siteCssHref = home.match(/<noscript><link rel="stylesheet" href="(\/assets\/ep-site\.[a-f0-9]+\.css)"><\/noscript>/)?.[1];
+    assert.ok(siteCssHref, "page still emits pruned critical stylesheet file for noscript fallback");
     const siteCss = await readFile(join(root, "dist", siteCssHref.slice(1)), "utf8");
     assert.doesNotMatch(siteCss, /data-ep-design="de-stijl"/, "unused design presets are pruned from critical CSS");
+    assert.doesNotMatch(criticalStyleMatch[1], /data-ep-design="de-stijl"/, "unused design presets are pruned from inlined critical CSS");
     assert.match(home, /data-ep-deferred-style/, "overlay component CSS loads non-render-blocking");
     assert.match(home, /data-ep-search-open/, "search trigger is SSR-rendered to prevent header layout shift");
     const codeJsFile = assets.find((f) => f.startsWith("ep-code.") && f.endsWith(".js"));
@@ -331,11 +334,23 @@ test("createImagePipeline supports adaptive page-tailored imageCrops and hoists 
     assert.deepEqual(cropCalls.map((c) => [c.width, c.height, c.fit]), [[384, 216, "cover"], [768, 432, "cover"]]);
     assert.match(cropped, /src="\/brand\/hero-c16x9-768\.webp"/, "replaces oversized source with cropped variant");
     assert.match(cropped, /width="768" height="432"/, "updates intrinsic dimensions to cropped aspect ratio");
+    assert.match(cropped, /decoding="sync"/, "LCP image uses synchronous decoding to reduce element render delay");
     assert.match(cropped, /srcset="\/brand\/hero-c16x9-384\.webp 384w, \/brand\/hero-c16x9-768\.webp 768w"/);
     const vp = cropped.indexOf('name="viewport"');
     const preload = cropped.indexOf('<link rel="preload" as="image" href="/brand/hero-c16x9-768.webp"');
     const css = cropped.indexOf('<link rel="stylesheet"');
     assert.ok(vp > 0 && preload > vp && preload < css, "LCP image preload is hoisted immediately after viewport before stylesheets");
+
+    // Non-LCP image rule (lcp: false) stays lazy and never steals preload bandwidth
+    const nonLcpOptimize = createImagePipeline(out, {}, {
+      sharp: fakeSharp,
+      imageCrops: {
+        "/brand/hero.png": { widths: [384, 768], aspect: [4, 3], quality: 76, lcp: false }
+      }
+    });
+    const nonLcpHtml = preloadPriorityImages(await nonLcpOptimize(input, out, "/"));
+    assert.match(nonLcpHtml, /loading="lazy"/, "lcp:false image stays lazy");
+    assert.doesNotMatch(nonLcpHtml, /fetchpriority="high"/, "lcp:false image strips fetchpriority=high and skips preload");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

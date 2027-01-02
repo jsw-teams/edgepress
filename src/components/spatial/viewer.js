@@ -177,10 +177,11 @@
       if(detail.textContent!==(body||"")) detail.textContent=body||"";
       tip.hidden=false;
       const w=viewport.clientWidth,h=viewport.clientHeight;
-      const dx=x>w*.55 ? x-tip.offsetWidth-18 : x+18;
-      const dy=y>h*.65 ? y-tip.offsetHeight-16 : y+16;
-      tip.style.transform="translate("+Math.round(clamp(dx,4,Math.max(4,w-tip.offsetWidth-4)))+"px,"+
-        Math.round(clamp(dy,4,Math.max(4,h-tip.offsetHeight-4)))+"px)";
+      const tw=tip.offsetWidth,th=tip.offsetHeight;
+      const dx=x>w*.55 ? x-tw-18 : x+18;
+      const dy=y>h*.65 ? y-th-16 : y+16;
+      tip.style.transform="translate("+Math.round(clamp(dx,4,Math.max(4,w-tw-4)))+"px,"+
+        Math.round(clamp(dy,4,Math.max(4,h-th-4)))+"px)";
     }
     function explode(value,notify=true) {
       amount=clamp(value,0,1);
@@ -404,7 +405,7 @@
     if(interactive) {
       guide=scope.element("span","ep-object3d__guide",hint);
       guide.setAttribute("aria-hidden","true");
-      viewport.after(guide);
+      viewport.append(guide);
       describe(viewport,[model.description,hint,labels.keys,canSeparate&&labels.inspect,views.length&&labels.cycle,
         spots.length&&labels.hotspot,inspection&&labels.finish,d.epBehavior==="foley"&&labels.foley].filter(Boolean).join(" "),scope);
       tip=scope.element("span","ep-object3d__probe");

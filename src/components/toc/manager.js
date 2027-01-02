@@ -17,10 +17,13 @@
     current.setAttribute("aria-hidden", "true");
     progress.setAttribute("aria-hidden", "true");
     title.append(current, progress);
-    let rail, selected, previous, visible = entries, inset = 0;
-    const offset = () => {
+    let rail, selected, previous, visible = entries, inset = 0, articleFontSize = 16;
+    const offset = (entry) => {
       const header = scope.getState("headerHeight", 0);
-      inset = header + (rail && toc.open ? 0 : title.offsetHeight);
+      const titleH = rail && toc.open
+        ? 0
+        : Math.round(entry?.borderBoxSize?.[0]?.blockSize ?? entry?.contentRect?.height ?? title.offsetHeight);
+      inset = header + titleH;
       document.documentElement.style.setProperty("--ep-reading-inset", inset + "px");
     };
     const reveal = () => {
@@ -35,42 +38,53 @@
       selected = entry;
       current.textContent = selected?.link.textContent || "";
       selected?.link.setAttribute("aria-current", "location");
-      if (rail) reveal();
+      if (rail) scope.frame(reveal);
     }
     function update() {
+      // Read ALL layout geometry FIRST before writing DOM/styles (zero forced reflow)
       const box = article.getBoundingClientRect();
+      const y = scrollY;
       const bottom = innerHeight - scope.getState("dockHeight", 0);
       const range = box.height - bottom + inset;
       const pct = Math.round(Math.max(0, Math.min(1, range > 0 ? (inset - box.top) / range : Number(box.bottom <= bottom))) * 100);
-      if (pct !== previous) {
-        previous = pct;
-        progress.textContent = pct + "%";
-        toc.style.setProperty("--toc-progress", pct + "%");
-      }
-      if (topBtn) {
-        const showTop = scrollY > 180;
-        topBtn.dataset.ready = String(showTop);
-        topBtn.disabled = !showTop;
-      }
-      const line = inset + parseFloat(getComputedStyle(article).fontSize) * 1.5;
+      const line = inset + articleFontSize * 1.5;
       let i = 0, end = visible.length;
       while (i < end) {
         const pivot = (i + end) >>> 1;
         if (visible[pivot].heading.getBoundingClientRect().top <= line) i = pivot + 1;
         else end = pivot;
       }
-      select(box.bottom <= bottom + 1 && range > 0 ? visible.at(-1) : visible[Math.max(0, i - 1)]);
+      const nextEntry = box.bottom <= bottom + 1 && range > 0 ? visible.at(-1) : visible[Math.max(0, i - 1)];
+      if (pct !== previous) {
+        previous = pct;
+        progress.textContent = pct + "%";
+        toc.style.setProperty("--toc-progress", pct + "%");
+      }
+      if (topBtn) {
+        const showTop = y > 180;
+        const readyStr = String(showTop);
+        if (topBtn.dataset.ready !== readyStr) topBtn.dataset.ready = readyStr;
+        if (topBtn.disabled !== !showTop) topBtn.disabled = !showTop;
+      }
+      select(nextEntry);
     }
     const schedule = () => scope.frame(update);
     function layout() {
+      // Batch ALL geometric/style reads BEFORE DOM writes (zero forced reflow)
       const next = getComputedStyle(toc).getPropertyValue("--ep-rail").trim() === "1";
+      const fs = parseFloat(getComputedStyle(article).fontSize);
+      if (Number.isFinite(fs) && fs > 0) articleFontSize = fs;
+      const nextVisible = entries.filter(entry => entry.heading.offsetParent !== null || entry.heading.getClientRects().length > 0);
+      const header = scope.getState("headerHeight", 0);
+      const titleH = next ? 0 : title.offsetHeight;
       if (next !== rail) {
         rail = next;
         toc.open = rail;
         toc.dataset.epTocMode = rail ? "rail" : "inline";
       }
-      visible = entries.filter(entry => entry.heading.getClientRects().length);
-      offset();
+      visible = nextVisible;
+      inset = header + (rail && toc.open ? 0 : titleH);
+      document.documentElement.style.setProperty("--ep-reading-inset", inset + "px");
       schedule();
     }
     function outside(e) {
@@ -132,16 +146,17 @@
         window.scrollTo({ top: 0, behavior: scope.reducedMotion() ? "instant" : "smooth" });
       });
     }
+    const scheduleLayout = () => scope.frame(layout);
     scope.listen(window, "scroll", schedule, { passive: true });
-    scope.listen(window, "resize", layout);
+    scope.listen(window, "resize", scheduleLayout, { passive: true });
     scope.listen(window, "hashchange", schedule);
-    scope.listen(article, "toggle", layout, true);
-    scope.resize(article, layout);
-    scope.resize(title, offset);
-    scope.on("state:headerHeight", layout);
+    scope.listen(article, "toggle", scheduleLayout, true);
+    scope.resize(article, scheduleLayout);
+    scope.resize(title, entry => offset(entry));
+    scope.on("state:headerHeight", scheduleLayout);
     scope.on("state:dockHeight", schedule);
-    scope.on("tabs:select", layout);
-    layout();
+    scope.on("tabs:select", scheduleLayout);
+    scheduleLayout();
     return () => {
       current.remove();
       progress.remove();

@@ -135,8 +135,14 @@ window.EdgePress.register("music", "body", (root, scope) => {
     }
   }
   if (settings.controls) dock.dataset.custom = "";
-  function measure() {
+  function measure(entry) {
+    // Read computed overflow & dock box BEFORE mutating DOM to prevent forced reflow
     const hidden = getComputedStyle(bar).getPropertyValue("--ep-radio-overflow").trim().split(/\s+/);
+    let height = 0;
+    if (!slot) {
+      const boxH = entry?.target === dock ? (entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect?.height) : null;
+      height = Math.ceil(boxH != null ? boxH : dock.getBoundingClientRect().height);
+    }
     for (const key of movable) {
       const item = items[key];
       const home = anchors.get(item);
@@ -145,13 +151,12 @@ window.EdgePress.register("music", "body", (root, scope) => {
       } else if (item.parentNode !== home.parentNode) home.after(item);
     }
     if (slot) return;
-    const height = Math.ceil(dock.getBoundingClientRect().height);
     if (height === scope.getState("dockHeight")) return;
     document.documentElement.style.setProperty("--ep-dock-height", height + "px");
     scope.setState("dockHeight", height);
   }
-  scope.resize(dock, measure);
-  scope.resize(bar, measure);
+  scope.resize(dock, entry => measure(entry));
+  scope.resize(bar, () => scope.frame(() => measure()));
   scope.cleanup(() => {
     if (slot) return;
     document.documentElement.style.removeProperty("--ep-dock-height");
@@ -252,6 +257,13 @@ window.EdgePress.register("music", "body", (root, scope) => {
     return new Set([...document.querySelectorAll("script[src]")].map(s => new URL(s.src, location.href).href));
   }
   async function syncAssets(nextDoc) {
+    const nextCritical = nextDoc.head.querySelector("style[data-ep-critical-css]");
+    const curCritical = document.head.querySelector("style[data-ep-critical-css]");
+    if (nextCritical) {
+      const cloned = document.importNode(nextCritical, true);
+      if (curCritical) curCritical.replaceWith(cloned);
+      else document.head.append(cloned);
+    }
     const existingStyles = loadedStyles();
     const waits = [];
     for (const link of nextDoc.head.querySelectorAll('link[rel="stylesheet"], link[data-ep-deferred-style]')) {
@@ -363,5 +375,5 @@ window.EdgePress.register("music", "body", (root, scope) => {
   });
 
   minimize(settings.collapsed === true, false);
-  measure();
+  scope.frame(() => measure());
 });

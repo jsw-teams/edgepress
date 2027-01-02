@@ -103,23 +103,33 @@ export function insertHeadEarly(html, fragment) {
   return html.replace(/<\/head\s*>/i, () => `${fragment}\n</head>`);
 }
 
-export function prioritizeMainContentImage(html) {
+export function prioritizeMainContentImage(html, nonLcpPaths = null) {
   const main = html.match(/<main\b[^>]*>[\s\S]*?<\/main\s*>/i);
   if (!main) return html;
   let prioritized = false;
   let content = main[0].replace(/<img\b[^>]*>/gi, (tag) => {
     if (prioritized) return tag;
-    if (/\sfetchpriority=["']high["']/i.test(tag)) { prioritized = true; return tag; }
+    if (/\sfetchpriority=["']high["']/i.test(tag)) {
+      prioritized = true;
+      return setTagAttribute(tag, "decoding", "sync");
+    }
     if (/\sdata-ep-essential(?:\s|=|\/?>)/i.test(tag)) return tag;
+    if (/\sdata-ep-lcp=["']false["']/i.test(tag)) return tag;
+    const rawSrc = imageAttribute(tag, "src");
     const deferredSrc = imageAttribute(tag, "data-ep-media-src");
     const deferredSrcset = imageAttribute(tag, "data-ep-media-srcset");
-    if (!imageAttribute(tag, "src") && !deferredSrc && !deferredSrcset) return tag;
+    const candidateSrc = rawSrc || deferredSrc;
+    if (!candidateSrc && !deferredSrcset) return tag;
+    if (nonLcpPaths && candidateSrc) {
+      const cleanPath = candidateSrc.split(/[?#]/, 1)[0];
+      if (nonLcpPaths.has(cleanPath)) return tag;
+    }
     prioritized = true;
     let output = tag;
-    if (!imageAttribute(output, "src") && deferredSrc) output = setTagAttribute(output, "src", deferredSrc);
+    if (!rawSrc && deferredSrc) output = setTagAttribute(output, "src", deferredSrc);
     if (!imageAttribute(output, "srcset") && deferredSrcset) output = setTagAttribute(output, "srcset", deferredSrcset);
     output = output.replace(/\sdata-ep-media-src(?:set)?\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
-    return setTagAttribute(setTagAttribute(output, "loading", "eager"), "fetchpriority", "high");
+    return setTagAttribute(setTagAttribute(setTagAttribute(output, "loading", "eager"), "fetchpriority", "high"), "decoding", "sync");
   });
   // Both planes form a single illustration, including when scripts are disabled.
   content = content.replace(/(<div class="ep-planes"[^>]*><img\b[^>]*fetchpriority="high"[^>]*><img\b)(?![^>]*data-ep-essential)/i, "$1 data-ep-essential");
@@ -141,6 +151,15 @@ export function preloadPriorityImages(html) {
     const srcset = imageAttribute(tag, "srcset")?.replaceAll("&amp;", "&");
     const sizes = imageAttribute(tag, "sizes")?.replace(/^\s*auto\s*,\s*/i, "");
     links.push(`<link rel="preload" as="image" href="${escapeHtml(src)}"${srcset ? ` imagesrcset="${escapeHtml(srcset)}"` : ""}${sizes ? ` imagesizes="${escapeHtml(sizes)}"` : ""} fetchpriority="high">`);
+  }
+  if (!links.length) {
+    const main = html.match(/<main\b[^>]*>[\s\S]*?<\/main\s*>/i)?.[0] || "";
+    const videoMatch = main.match(/<video\b[^>]*>/i);
+    const poster = videoMatch ? imageAttribute(videoMatch[0], "poster")?.replaceAll("&amp;", "&") : null;
+    if (poster && !seen.has(poster) && !/^(?:data:|blob:|https?:|\/\/)/i.test(poster)) {
+      seen.add(poster);
+      links.push(`<link rel="preload" as="image" href="${escapeHtml(poster)}" fetchpriority="high">`);
+    }
   }
   return links.length ? insertHeadEarly(html, links.join("\n  ")) : html;
 }
@@ -203,7 +222,8 @@ function normalizeCropRule(key, rule) {
     routes = rule.routes.map((r) => r.trim());
   }
   const match = rule.match != null ? String(rule.match).trim() : null;
-  return { widths, aspect, position, quality, format, fit, sizes, routes, match };
+  const lcp = rule.lcp === false ? false : true;
+  return { widths, aspect, position, quality, format, fit, sizes, routes, match, lcp };
 }
 
 function normalizeImageCrops(imageCrops) {
@@ -337,7 +357,7 @@ export function createImagePipeline(outputDir, sizes = {}, options = {}) {
       const info = await fileStat(file);
       const cacheKey = info
         ? createHash("sha256")
-          .update(`${pathname}\0${info.size}\0${Math.floor(info.mtimeMs)}\0${dims.width}x${dims.height}\0${spec.fit}\0${spec.position}\0${spec.format}\0${spec.quality}`)
+          .update(`w6s\0${pathname}\0${info.size}\0${Math.floor(info.mtimeMs)}\0${dims.width}x${dims.height}\0${spec.fit}\0${spec.position}\0${spec.format}\0${spec.quality}`)
           .digest("hex")
           .slice(0, 24)
         : null;
@@ -355,7 +375,7 @@ export function createImagePipeline(outputDir, sizes = {}, options = {}) {
         position: spec.position,
         withoutEnlargement: true
       });
-      if (spec.format === "webp") pipeline = pipeline.webp({ quality: spec.quality, effort: 4 });
+      if (spec.format === "webp") pipeline = pipeline.webp({ quality: spec.quality, effort: 6, smartSubsample: true });
       else if (spec.format === "avif") pipeline = pipeline.avif({ quality: spec.quality, effort: 4 });
       else if (spec.format === "jpeg") pipeline = pipeline.jpeg({ quality: spec.quality, mozjpeg: true });
       else if (spec.format === "png") pipeline = pipeline.png({ compressionLevel: 9 });
@@ -382,9 +402,10 @@ export function createImagePipeline(outputDir, sizes = {}, options = {}) {
     if (!original) return tag;
 
     const isRaster = !/[?#,\s&]/.test(src) && /\.(?:webp|avif|png|jpe?g)$/i.test(src);
-    const lazy = imageAttribute(tag, "loading") !== "eager" && !/\sdata-ep-essential(?:\s|=|\/?>)/i.test(tag);
     const sharp = isRaster ? await sharpPromise : null;
     const cropRule = isRaster ? selectCropRule(crops.get(pathname), route, tag) : null;
+    const isPriority = /\sfetchpriority=["']high["']/i.test(tag) && cropRule?.lcp !== false;
+    const lazy = (cropRule?.lcp === false) || (imageAttribute(tag, "loading") !== "eager" && !/\sdata-ep-essential(?:\s|=|\/?>)/i.test(tag));
 
     if (sharp && cropRule && !/\s(?:data-ep-media-)?srcset\s*=/i.test(tag)) {
       const variants = [];
@@ -407,11 +428,15 @@ export function createImagePipeline(outputDir, sizes = {}, options = {}) {
       const largest = variants.at(-1);
       if (largest) {
         let output = tag;
+        if (cropRule.lcp === false) {
+          output = output.replace(/\sfetchpriority\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+        }
         output = setTagAttribute(output, deferred ? "data-ep-media-src" : "src", largest.url);
         output = setTagAttribute(output, "width", largest.width);
         output = setTagAttribute(output, "height", largest.height);
-        if (imageAttribute(output, "decoding") == null) output = setTagAttribute(output, "decoding", "async");
-        if (imageAttribute(output, "loading") == null) output = setTagAttribute(output, "loading", lazy ? "lazy" : "eager");
+        if (isPriority) output = setTagAttribute(output, "decoding", "sync");
+        else if (imageAttribute(output, "decoding") == null) output = setTagAttribute(output, "decoding", "async");
+        if (imageAttribute(output, "loading") == null || cropRule.lcp === false) output = setTagAttribute(output, "loading", lazy ? "lazy" : "eager");
         if (variants.length > 1) {
           const srcset = variants.map((v) => `${v.url} ${v.width}w`).join(", ");
           output = setTagAttribute(output, deferred ? "data-ep-media-srcset" : "srcset", srcset);
@@ -431,7 +456,7 @@ export function createImagePipeline(outputDir, sizes = {}, options = {}) {
     const height = Number(imageAttribute(tag, "height"));
     add("width", height > 0 ? Math.round(height * original.width / original.height) : original.width);
     add("height", width > 0 ? Math.round(width * original.height / original.width) : original.height);
-    add("decoding", "async");
+    add("decoding", isPriority ? "sync" : "async");
     add("loading", lazy ? "lazy" : "eager");
     if (!/\s(?:data-ep-media-)?srcset\s*=/i.test(tag) && isRaster) {
       const widths = await siblings(file, original);

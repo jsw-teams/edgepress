@@ -116,6 +116,7 @@ export function renderMedia(attrs) {
   if (attrs.loop) extra += " loop";
   if (durationSeconds) extra += ` data-ep-duration="${durationSeconds}" data-ep-duration-label="${formatMediaDuration(durationSeconds)}"`;
   const enhanced = player !== "native";
+  let ssrChapters = "";
   if (enhanced) {
     extra += ` data-ep-player-skin="${skin}"`;
     if (captions.length && attrs.controls && !attrs.controls.join(" ").split(/\s+/).includes("captions")) throw new Error("Keep the captions control for captioned media");
@@ -127,7 +128,10 @@ export function renderMedia(attrs) {
     for (const [key, data] of Object.entries({ controls:attrs.controls, chapters:chapters.length ? chapters : undefined, waveform:attrs.waveform, peaks:attrs.peaks, rates:attrs.rates, step:attrs.step })) {
       if (data !== undefined) extra += ` data-ep-${key}="${escapeHtml(JSON.stringify(data))}"`;
     }
+    if (type === "video" && chapters.length) {
+      ssrChapters = `<div class="ep-media-chapters" role="group" data-ep-ssr-chapters>${chapters.map(c => `<button type="button" class="ep-media-control ep-media-chapter">${escapeHtml(formatMediaDuration(c.time) + " " + c.title)}</button>`).join("")}</div>`;
+    }
   }
   const mode = enhanced ? ` data-ep-player="true" data-ep-player-mode="${player}"` : "";
-  return `<${type} data-ep-essential${mode} controls preload="${preload}"${extra} aria-label="${escapeHtml(title)}">${sources}${tracks}</${type}>`;
+  return `<${type} data-ep-essential${mode} controls preload="${preload}"${extra} aria-label="${escapeHtml(title)}">${sources}${tracks}</${type}>${ssrChapters}`;
 }

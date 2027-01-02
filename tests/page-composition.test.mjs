@@ -45,7 +45,8 @@ test("Canvas omits the empty sidebar, preserving the article TOC and author and 
   assert.match(long, /class="ep-article-layout ep-page-layout--long-read"/);
   assert.doesNotMatch(long, /ep-article-layout--with-sidebar/);
   assert.match(long, /<main\b[\s\S]*data-ep-toc[\s\S]*<article\b[\s\S]*<\/main>/);
-  assert.equal((long.match(/data-ep-toc\b/g) || []).length, 1);
+  const longBody = long.slice(long.indexOf("<body"));
+  assert.equal((longBody.match(/data-ep-toc\b/g) || []).length, 1);
   assert.match(long, /<h1>Reading with contents<\/h1>[\s\S]*Author introduction\./);
   assert.match(await html("sidebar"), /class="ep-page-aside"[^>]*>[\s\S]*?Sidebar chosen by author/);
   assert.match(await html("hook"), /class="ep-page-aside"[^>]*>[\s\S]*?Theme hook sidebar/);

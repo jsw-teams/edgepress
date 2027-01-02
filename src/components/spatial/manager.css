@@ -309,7 +309,21 @@ html[data-ep-footer-3d="true"] .ep-footer::before {
   overflow-wrap:anywhere;
   box-shadow:0 .45rem 1.5rem #0002;
 }
-.ep-object3d__guide,.ep-deck-guide,.ep-object3d__help {
+.ep-object3d__guide {
+  position:absolute;
+  inset-inline:0;
+  inset-block-end:.2rem;
+  z-index:2;
+  pointer-events:none;
+  display:block;
+  color:var(--ep-color-muted, inherit);
+  text-align:center;
+  line-height:1.45;
+  margin:0;
+  font-size:var(--ep-text-xs, .8rem);
+  text-wrap:balance;
+}
+.ep-deck-guide,.ep-object3d__help {
   display:block;
   color:inherit;
   text-align:center;

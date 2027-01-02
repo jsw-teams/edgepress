@@ -274,12 +274,13 @@
     const context = canvas.getContext("2d");
     canvas.setAttribute("aria-hidden", "true");
     let audio, analyser, stream, bins, values, source, playing = false, visible = true, progress = 0;
+    let cachedFillColor = "";
     function draw() {
       if (!context || !visible || !values?.length) return;
       const { width, height } = canvas;
       context.clearRect(0, 0, width, height);
-      const style = getComputedStyle(seekBar);
-      context.fillStyle = style.color;
+      if (!cachedFillColor) cachedFillColor = getComputedStyle(seekBar).color;
+      context.fillStyle = cachedFillColor;
       const count = Math.min(values.length, Math.floor(width / 4));
       for (let i = 0; i < count; i++) {
         const h = bounded(values[Math.floor(i * values.length / count)], 1) * height;
@@ -287,15 +288,19 @@
         context.fillRect(i * width / count, (height - h) / 2, width / count * .64, Math.max(2, h));
       }
     }
+    scope.on("state:theme", () => { cachedFillColor = ""; scope.frame(draw); });
     function update(data) {
       values = data;
       if (!data?.length) { canvas.remove(); return; }
       if (!canvas.isConnected) seekBar.append(canvas);
       scope.frame(draw);
     }
-    scope.resize(seekBar, () => {
-      canvas.width = Math.round(seekBar.clientWidth * Math.min(2, devicePixelRatio));
-      canvas.height = Math.round(seekBar.clientHeight * 1.5);
+    scope.resize(seekBar, (entry) => {
+      const boxW = entry?.contentRect?.width ?? seekBar.clientWidth;
+      const boxH = entry?.contentRect?.height ?? seekBar.clientHeight;
+      canvas.width = Math.round(boxW * Math.min(2, devicePixelRatio));
+      canvas.height = Math.round(boxH * 1.5);
+      cachedFillColor = "";
       scope.frame(draw);
     });
     function sample() {
@@ -402,7 +407,8 @@
     }
     const pop = button("pip", pip, "pip");
     const full = button("fullscreen", fullscreen, "fullscreen");
-    const chapterList = el("div", "ep-media-chapters");
+    const ssrChapterHost = video && wrapper.querySelector?.(":scope > [data-ep-ssr-chapters]");
+    const chapterList = ssrChapterHost || el("div", "ep-media-chapters");
     chapterList.setAttribute("role", "group");
     chapterList.setAttribute("aria-label", chapters);
     const sections = options.chapters || [];
@@ -411,13 +417,14 @@
     if (channelKey) scope.cleanup(() => {
       if (scope.getState(channelKey)?.media === media) scope.setState(channelKey, undefined);
     });
-    const chapterButtons = sections.map(section => {
-      const node = button("chapter", format(section.time) + " " + section.title);
+    const existingChapterBtns = ssrChapterHost ? [...ssrChapterHost.querySelectorAll("button")] : [];
+    const chapterButtons = sections.map((section, idx) => {
+      const node = existingChapterBtns[idx] || button("chapter", format(section.time) + " " + section.title);
+      if (!existingChapterBtns[idx]) chapterList.append(node);
       listen(node, "click", () => {
         seekTo(section.time);
         if (media.paused) start();
       });
-      chapterList.append(node);
       return node;
     });
 
@@ -529,21 +536,20 @@
         closeMenu(false);
         return;
       }
+      // Read trigger & host layout BEFORE mutating popover DOM to avoid forced reflow
+      let rightOffset = null;
+      if (menuHost.getBoundingClientRect && trigger.getBoundingClientRect) {
+        const hostBox = menuHost.getBoundingClientRect();
+        const btnBox = trigger.getBoundingClientRect();
+        if (hostBox.width > 0) rightOffset = Math.max(8, Math.round(hostBox.right - btnBox.right));
+      }
       closeMenu(false);
       sync();
+      if (rightOffset != null) popover.menu.style.insetInlineEnd = rightOffset + "px";
       popover.menu.hidden = false;
       trigger.setAttribute("aria-expanded", "true");
       openMenu = popover.menu;
       openTrigger = trigger;
-      // Align menu horizontally to trigger within host bounds
-      if (menuHost.getBoundingClientRect && trigger.getBoundingClientRect) {
-        const hostBox = menuHost.getBoundingClientRect();
-        const btnBox = trigger.getBoundingClientRect();
-        if (hostBox.width > 0) {
-          const rightOffset = Math.max(8, Math.round(hostBox.right - btnBox.right));
-          popover.menu.style.insetInlineEnd = rightOffset + "px";
-        }
-      }
       wakeChrome();
       const checked = popover.listNode.querySelector('[aria-checked="true"]') || popover.listNode.firstElementChild;
       checked?.focus({ preventScroll: true });
@@ -984,7 +990,7 @@
       : rows;
     arrange(panel, panelRows, items);
     panel.append(state);
-    if (video && stageWrap && sections.length) {
+    if (video && stageWrap && sections.length && !ssrChapterHost) {
       stageWrap.after(chapterList);
     }
     const controller = { panel, items, start, stop, select, seekTo, active, toggleFullscreen, togglePip };
@@ -1012,7 +1018,7 @@
       captionsPopover?.menu.remove();
       speedPopover.menu.remove();
       if (stageWrap) {
-        if (chapterList.parentElement === wrapper) chapterList.remove();
+        if (!ssrChapterHost && chapterList.parentElement === wrapper) chapterList.remove();
         stageWrap.before(media);
         stageWrap.remove();
       } else {

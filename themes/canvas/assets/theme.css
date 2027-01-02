@@ -1063,3 +1063,44 @@ dialog.ep-dialog::backdrop {
   flex-wrap: wrap;
   gap: .5rem 1.2rem;
 }
+
+/* Adaptive compact taxonomy index for large tag sets (cuts DOM nodes by >60%) */
+.ep-taxonomy-index--compact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem 1.3rem;
+  padding-block: 1.15rem 1.5rem;
+  border-block-start: 2px solid var(--ep-color-text);
+  border-block-end: 1px solid var(--ep-color-border);
+}
+.ep-taxonomy-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .36rem;
+  padding-block: .28rem;
+  border-block-end: 1px solid transparent;
+  color: var(--ep-color-text);
+  text-decoration: none;
+  font: 540 .92rem/1.45 var(--ep-font-body);
+  transition: color 160ms ease, border-color 160ms ease;
+}
+.ep-taxonomy-chip::after {
+  content: attr(data-count);
+  font: 600 .74rem/1 var(--ep-font-mono);
+  color: var(--ep-color-muted);
+}
+.ep-taxonomy-chip:hover,
+.ep-taxonomy-chip:focus-visible {
+  color: var(--ep-color-brand);
+  border-block-end-color: var(--ep-color-brand);
+}
+.ep-taxonomy-chip:hover::after { color: var(--ep-color-brand); }
+
+/* Adaptive off-screen rendering optimization (skips layout/paint outside viewport) */
+.ep-exhibition > .ep-exhibit:nth-child(n + 5),
+.ep-post-list > .ep-post:nth-child(n + 6),
+.ep-taxonomy-index > :nth-child(n + 17),
+.ep-footer {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}

@@ -49,23 +49,30 @@
       main.append(top);
     }
     const sync = () => {
-      const maxScroll = Math.max(1, document.documentElement.scrollHeight - innerHeight);
-      const pct = Math.max(0, Math.min(100, Math.round((scrollY / maxScroll) * 100)));
+      // Read all layout geometry BEFORE mutating DOM/styles to avoid forced reflow
+      const y = scrollY;
+      const vh = innerHeight;
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
+      const pct = Math.max(0, Math.min(100, Math.round((y / maxScroll) * 100)));
+      let progressValue = null;
+      if (progress) {
+        const box = article.getBoundingClientRect();
+        const start = scope.getState("headerHeight", 0);
+        const viewport = vh - start - scope.getState("dockHeight", 0);
+        progressValue = 100 * Math.max(0, Math.min(1, (start - box.top) / Math.max(1, box.height - viewport)));
+      }
       if (top) {
-        top.hidden = scrollY < 320;
+        const hideTop = y < 320;
+        if (top.hidden !== hideTop) top.hidden = hideTop;
         top.style.setProperty("--ep-scroll-pct", pct + "%");
       }
-      if (!progress) return;
-      const box = article.getBoundingClientRect();
-      const start = scope.getState("headerHeight", 0);
-      const viewport = innerHeight - start - scope.getState("dockHeight", 0);
-      progress.value = 100 * Math.max(0, Math.min(1, (start - box.top) / Math.max(1, box.height - viewport)));
+      if (progress && progressValue != null) progress.value = progressValue;
     };
     const request = () => scope.frame(sync);
     scope.listen(window, "scroll", request, { passive: true });
-    scope.listen(window, "resize", request);
+    scope.listen(window, "resize", request, { passive: true });
     if (progress) scope.resize(article, request);
-    sync();
+    request();
     return () => {
       top?.remove();
       progress?.remove();

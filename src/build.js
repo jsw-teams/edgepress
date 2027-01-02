@@ -321,7 +321,8 @@ const STATIC_PRUNE_PREFIXES = [
   "ep-callout", "ep-footnotes", "ep-footnote-", "ep-task-item", "ep-post-list",
   "ep-home-feed-group", "ep-surface--", "ep-canvas-control", "ep-network-", "ep-plane", "ep-error-",
   "ep-exhibit", "ep-exhibition", "ep-languages", "ep-language-", "ep-section-heading",
-  "ep-section-kicker", "ep-page-kicker", "ep-scene", "ep-badge", "ep-taxonomy-"
+  "ep-section-kicker", "ep-page-kicker", "ep-scene", "ep-badge", "ep-taxonomy-",
+  "ep-article-layout--with-sidebar", "ep-page-aside"
 ];
 
 function extractPageCssContext(html) {
@@ -533,16 +534,19 @@ async function bundleRenderBlockingStylesheets(html, outputDir, assetsOutDir, bu
         }
         const rawBundle = chunks.join("\n");
         const pruned = pruneUnusedCss(rawBundle, ctx);
-        const filename = "ep-site." + sha256(pruned) + ".css";
-        await writeFile(join(assetsOutDir, filename), pruned, "utf8");
-        return { filename, fonts: extractCriticalFontUrls(pruned) };
+        const finalCss = minifyCss(pruned);
+        const filename = "ep-site." + sha256(finalCss) + ".css";
+        await writeFile(join(assetsOutDir, filename), finalCss, "utf8");
+        return { filename, css: finalCss, fonts: extractCriticalFontUrls(finalCss) };
       })());
     }
     const result = await bundleCache.get(cacheKey);
     if (!result) return;
     criticalFonts = [...new Set([...criticalFonts, ...result.fonts])];
-    criticalStyles.push(`/assets/${result.filename}`);
-    replacements.set(entries[0].index, `<link rel="stylesheet" href="/assets/${result.filename}">`);
+    replacements.set(
+      entries[0].index,
+      `<style data-ep-critical-css>${result.css.replace(/<\/style/gi, "<\\/style")}</style><noscript><link rel="stylesheet" href="/assets/${result.filename}"></noscript>`
+    );
     for (const entry of entries.slice(1)) replacements.set(entry.index, "");
   };
   for (const link of blockingLinks) {
@@ -585,7 +589,6 @@ async function bundleRenderBlockingStylesheets(html, outputDir, assetsOutDir, bu
   if (!replacements.size) return html;
   let bundledHead = head[0].replace(/<link\b[^>]*>/gi, (tag, index) => replacements.has(index) ? replacements.get(index) : tag);
   const earlyPreloads = [
-    ...criticalStyles.map((href) => `<link rel="preload" as="style" href="${escapeHtml(href)}" fetchpriority="high">`),
     ...criticalFonts.map((href) => `<link rel="preload" as="font" type="font/woff2" href="${escapeHtml(href)}" crossorigin>`)
   ];
   if (earlyPreloads.length) bundledHead = insertHeadEarly(bundledHead, earlyPreloads.join("\n  "));
@@ -1175,11 +1178,18 @@ async function compileSite(config, cwd, options, paths) {
     imageCrops: config.build.imageCrops,
     autoCrop: config.build.autoCropImages
   });
+  const nonLcpImagePaths = new Set();
+  if (config.build?.imageCrops && typeof config.build.imageCrops === "object") {
+    for (const [imgPath, entry] of Object.entries(config.build.imageCrops)) {
+      const rules = Array.isArray(entry) ? entry : [entry];
+      if (rules.some((rule) => rule && rule.lcp === false)) nonLcpImagePaths.add(imgPath);
+    }
+  }
   const bundleCache = new Map();
   async function finalizeHtml(html, file, route = "/") {
     const key = relative(outputDir, file);
     auxiliaryHtml.delete(key);
-    html = await optimizeImages(prioritizeMainContentImage(html), dirname(file), route);
+    html = await optimizeImages(prioritizeMainContentImage(html, nonLcpImagePaths), dirname(file), route);
     html = await bundleRenderBlockingStylesheets(html, outputDir, assetsOutDir, bundleCache);
     html = preloadPriorityImages(html);
     await writeFile(file, html, "utf8");
@@ -1897,6 +1907,12 @@ async function compileSite(config, cwd, options, paths) {
     })();
     const buildTaxonomyIndexHtml = () => {
       if (!Array.isArray(pageData.taxonomyItems) || !pageData.taxonomyItems.length) return "";
+      if (pageData.taxonomyItems.length > 16) {
+        const chips = pageData.taxonomyItems.map((item) =>
+          `<a class="ep-taxonomy-chip" href="${escapeHtml(item.url)}" data-count="${item.posts.length}">${escapeHtml(item.label)}</a>`
+        ).join("");
+        return `<section class="ep-taxonomy-index ep-taxonomy-index--compact" aria-label="${escapeHtml(pageData.heading || "")}">${chips}</section>`;
+      }
       const entries = pageData.taxonomyItems.map((item) => {
         const latest = item.posts?.[0]?.title ? `<span class="ep-taxonomy-entry-sample">${escapeHtml(item.posts[0].title)}</span>` : "";
         return `<a class="ep-taxonomy-entry" href="${escapeHtml(item.url)}"><span class="ep-taxonomy-entry-head"><span class="ep-taxonomy-entry-title">${escapeHtml(item.label)}</span><span class="ep-taxonomy-entry-count">${item.posts.length}</span></span>${latest}</a>`;
@@ -1996,7 +2012,9 @@ async function compileSite(config, cwd, options, paths) {
         hreflangHtml
       },
       templateSlots,
-      posts: localPostsWithCovers,
+      posts: (pageData.isArchive || pageData.taxonomyKind) && localPostsWithCovers.length > 18
+        ? localPostsWithCovers.map((post, idx) => idx >= 12 ? { ...post, summary: "" } : post)
+        : localPostsWithCovers,
       recentPosts: recentPostGroups.length ? [] : recentPosts,
       showCanvasRecentFeed: homeFeedEnabled && !(config.homeFeed == null && pageData.hasCompletePostIndex),
       recentPostGroups,
@@ -2022,7 +2040,7 @@ async function compileSite(config, cwd, options, paths) {
       html = html.replace(/<\/head\s*>/i, () => `<style id="ep-page-design">${theme.designStyle(pageDesign)}</style>\n</head>`);
     }
     if (accessibilityPlugin.skipLink) html = ensureSkipLink(html, language);
-    html = prioritizeMainContentImage(html);
+    html = prioritizeMainContentImage(html, nonLcpImagePaths);
     if (pageData.homepage) {
       if (![...html.matchAll(/<h1\b/gi)].length) {
         const heading = escapeHtml(pageData.heading || config.site?.title || "Home");

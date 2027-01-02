@@ -20,6 +20,7 @@
 .ep-video-stage > video {
   display: block;
   inline-size: 100%;
+  aspect-ratio: 16 / 9;
   block-size: auto;
   max-block-size: var(--ep-video-height, 80dvh);
   object-fit: contain;

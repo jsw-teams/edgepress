@@ -28,6 +28,11 @@
     if (cfg.collapse !== false) block.append(full);
     for (const item of [toggle, full]) item.setAttribute("aria-controls", id);
     let expanded = false, lastWidth, lastLineHeight, lastHeight;
+    const syncOverflow = () => {
+      const overflows = pre.scrollWidth > pre.clientWidth + 1;
+      block.dataset.codeOverflow = String(overflows);
+      pre.tabIndex = overflows ? 0 : -1;
+    };
     function show(open) {
       expanded = open;
       if (open) tail.removeAttribute("hidden");
@@ -40,9 +45,7 @@
       }
       block.dataset.codeFoldable = String(hasFold);
       block.dataset.codeExpanded = String(open);
-      const overflows = pre.scrollWidth > pre.clientWidth + 1;
-      block.dataset.codeOverflow = String(overflows);
-      pre.tabIndex = overflows ? 0 : -1;
+      scope.frame(syncOverflow);
     }
     function join() {
       if (!tail.parentNode) return;
@@ -64,10 +67,11 @@
         ? 0
         : (Number(cfg.previewLines) || parseInt(style.getPropertyValue("--ep-code-preview-lines"), 10) || Math.max(6, Math.floor(height * .42 / lineHeight)));
       const limit = rows * lineHeight;
-      if (rows > 0 && code.getBoundingClientRect().height > limit + lineHeight * 2) {
+      const codeRect = rows > 0 ? code.getBoundingClientRect() : null;
+      if (rows > 0 && codeRect && codeRect.height > limit + lineHeight * 2) {
         const walker = document.createTreeWalker(code, NodeFilter.SHOW_TEXT);
         const range = document.createRange();
-        const edge = code.getBoundingClientRect().top + limit;
+        const edge = codeRect.top + limit;
         while (walker.nextNode()) {
           const text = walker.currentNode;
           range.selectNodeContents(text);
@@ -102,9 +106,9 @@
     listen(full, "click", change);
     listen(tail, "beforematch", () => show(true));
     scope.resize(pre, () => scope.frame(measure));
-    listen(window, "resize", () => scope.frame(measure));
+    listen(window, "resize", () => scope.frame(measure), { passive: true });
     block.dataset.codeWrap = "true";
-    measure();
+    scope.frame(measure);
     if (button) {
       actions.append(button);
       button.hidden = false;

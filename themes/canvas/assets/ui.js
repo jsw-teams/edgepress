@@ -54,18 +54,24 @@
       else return;
       e.preventDefault();
     });
-    function measure() {
-      const sticky = ["sticky", "fixed"].includes(getComputedStyle(header).position);
-      const size = sticky ? header.offsetHeight : 0;
+    let cachedSticky;
+    function measure(entry) {
+      if (cachedSticky === undefined || !(entry && entry.borderBoxSize)) {
+        cachedSticky = ["sticky", "fixed"].includes(getComputedStyle(header).position);
+      }
+      const boxHeight = entry?.borderBoxSize?.[0]?.blockSize ?? entry?.contentRect?.height;
+      const size = cachedSticky ? Math.round(boxHeight != null ? boxHeight : header.offsetHeight) : 0;
+      const shouldClose = Boolean(button && header.dataset.menuOpen === "true" && !button.getClientRects().length);
       if (scope.getState("headerHeight") !== size) {
         root.style.setProperty("--ep-header-height", size + "px");
         scope.setState("headerHeight", size);
       }
-      if (button && !button.getClientRects().length && header.dataset.menuOpen === "true") menuOpen(false);
+      if (shouldClose) menuOpen(false);
     }
-    scope.resize(header, measure);
-    scope.listen(window, "resize", measure);
-    measure();
+    const scheduleMeasure = () => { cachedSticky = undefined; scope.frame(() => measure()); };
+    scope.resize(header, entry => measure(entry));
+    scope.listen(window, "resize", scheduleMeasure, { passive: true });
+    scope.frame(() => measure());
     return () => {
       delete header.dataset.navigation;
       if (button) button.hidden = true;
@@ -147,8 +153,9 @@
     }
     function scale(input, persist = true) {
       const value = Math.max(85, Math.min(150, Math.round(Number(input) || 100)));
-      root.style.fontSize = value === 100 ? "" : value + "%";
-      root.dataset.fontScale = String(value);
+      const nextFontSize = value === 100 ? "" : value + "%";
+      if (root.style.fontSize !== nextFontSize) root.style.fontSize = nextFontSize;
+      if (root.dataset.fontScale !== String(value)) root.dataset.fontScale = String(value);
       if (reset) {
         reset.textContent = value + "%";
         reset.setAttribute("aria-label", value + "% " + labels[2]);
@@ -197,7 +204,7 @@
     });
     mode(root.dataset.themeMode, false);
     scale(root.dataset.fontScale, false);
-    picker.hidden = false;
+    if (picker.hidden) picker.hidden = false;
     return () => { picker.hidden = true; };
   });
 })();
