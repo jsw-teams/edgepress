@@ -31,8 +31,9 @@
       progress.setAttribute("aria-label", progressLabel);
       main.prepend(progress);
     }
-    let top;
+    let top, topDock;
     if (!hasToc) {
+      topDock = scope.element("div", "ep-toc-top-dock");
       top = scope.element("button", "ep-toc-top ep-toc-top--floating");
       top.type = "button";
       top.dataset.epBackToTop = "";
@@ -43,13 +44,14 @@
       arrow.setAttribute("aria-hidden", "true");
       const label = scope.element("span", "ep-toc-top-label", topLabel);
       top.append(arrow, label);
-      top.hidden = true;
+      topDock.hidden = true;
+      topDock.append(top);
       scope.listen(top, "click", () => {
         if (!main.hasAttribute("tabindex")) main.tabIndex = -1;
         main.focus({ preventScroll: true });
         window.scrollTo({ top: 0, behavior: scope.reducedMotion() ? "instant" : "smooth" });
       });
-      main.append(top);
+      main.append(topDock);
     }
     const sync = () => {
       // Read all layout geometry BEFORE mutating DOM/styles to avoid forced reflow
@@ -64,9 +66,9 @@
         const viewport = vh - start - scope.getState("dockHeight", 0);
         progressValue = 100 * Math.max(0, Math.min(1, (start - box.top) / Math.max(1, box.height - viewport)));
       }
-      if (top) {
+      if (top && topDock) {
         const hideTop = y < 320;
-        if (top.hidden !== hideTop) top.hidden = hideTop;
+        if (topDock.hidden !== hideTop) topDock.hidden = hideTop;
         top.style.setProperty("--ep-scroll-pct", pct + "%");
       }
       if (progress && progressValue != null) progress.value = progressValue;
@@ -77,7 +79,7 @@
     if (progress) scope.resize(article, request);
     request();
     return () => {
-      top?.remove();
+      topDock?.remove();
       progress?.remove();
       if (activeLink) activeLink.style.viewTransitionName = "";
     };

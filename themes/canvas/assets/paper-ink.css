@@ -42,12 +42,22 @@ body { background: var(--ep-color-canvas); color: var(--ep-color-text); font-fam
 .paper-action, .ep-print-button { padding: .35rem .65rem; border: 0; border-block-end: 2px solid var(--ep-color-border-strong); border-radius: 0; background: transparent; color: var(--ep-color-text); font: 600 .8rem/1.2 var(--ep-font-mono, monospace); cursor: pointer; }
 .paper-action:hover, .ep-print-button:hover { border-block-end-color: var(--ep-color-brand); color: var(--ep-color-brand); }
 /* Unified TOC Back-to-Top styling shared across homepage, archive & non-TOC pages */
+.ep-toc-top-dock {
+  position: sticky;
+  z-index: 12;
+  inset-block-end: calc(var(--ep-dock-height, 0px) + 1rem + env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: flex-end;
+  align-items: flex-end;
+  block-size: 0;
+  overflow: visible;
+  padding-inline: max(1rem, env(safe-area-inset-right));
+  pointer-events: none;
+}
+.ep-toc-top-dock[hidden] { display: none !important; }
 .ep-toc-top--floating {
   appearance: none;
-  position: fixed;
-  z-index: 12;
-  inset-inline-end: max(1rem, env(safe-area-inset-right));
-  inset-block-end: calc(var(--ep-dock-height, 0px) + 1rem + env(safe-area-inset-bottom));
+  pointer-events: auto;
   display: inline-flex;
   flex-direction: row-reverse;
   align-items: center;
@@ -123,5 +133,5 @@ body { background: var(--ep-color-canvas); color: var(--ep-color-text); font-fam
   .site-legal { align-items: flex-start; flex-direction: column; gap: 0; }
 }
 @media print {
-  .paper-action, .paper-reading-progress, .ep-toc-top--floating, .ep-print-button { display: none !important; }
+  .paper-action, .paper-reading-progress, .ep-toc-top-dock, .ep-toc-top--floating, .ep-print-button { display: none !important; }
 }
