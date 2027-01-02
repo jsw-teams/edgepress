@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, resolve } from "node:path";
+import { readMediaMetadata } from "./media-metadata.js";
+
+const execFileAsync = promisify(execFile);
 
 export const CLOUDFLARE_CDN_MAX_CACHE_BYTES = 128 * 1024 * 1024;
 export const CLOUDFLARE_PAGES_MAX_ASSET_BYTES = 25 * 1024 * 1024;
@@ -53,7 +58,11 @@ export async function chunkAsset(inputPath, options = {}) {
   const info = await stat(resolvedInput);
   if (!info.isFile()) throw new Error(`Input is not a file: ${resolvedInput}`);
 
-  const strategy = options.strategy === "pages" ? "pages" : "byte-chunks";
+  const strategy = options.strategy === "pages"
+    ? "pages"
+    : options.strategy === "time-segments"
+      ? "time-segments"
+      : "byte-chunks";
   const ext = extname(resolvedInput);
   const stem = basename(resolvedInput, ext);
   const outDir = resolve(options.outDir || join(dirname(resolvedInput), `${stem}-chunks`));
@@ -61,8 +70,73 @@ export async function chunkAsset(inputPath, options = {}) {
   const urlPrefix = normalizeUrlPrefix(options.urlPrefix || `/${basename(outDir)}`);
   const mediaType = options.mediaType || inferMediaType(resolvedInput);
 
+  await rm(outDir, { recursive: true, force: true });
   await mkdir(outDir, { recursive: true });
   await mkdir(dirname(manifestPath), { recursive: true });
+
+  if (strategy === "time-segments") {
+    const segSeconds = Math.max(5, Math.min(180, Number(options.segmentSeconds) || 30));
+    const segExt = ext.toLowerCase() || ".m4a";
+    const pattern = join(outDir, `seg-%04d${segExt}`);
+    const ffArgs = [
+      "-y", "-v", "error", "-i", resolvedInput,
+      "-map", "0", "-c", "copy",
+      "-f", "segment", "-segment_time", String(segSeconds),
+      "-reset_timestamps", "1"
+    ];
+    if ([".mp4", ".m4v", ".m4a"].includes(segExt)) {
+      ffArgs.push("-segment_format_options", "movflags=+faststart");
+    }
+    ffArgs.push(pattern);
+    await execFileAsync("ffmpeg", ffArgs);
+
+    const rawNames = (await readdir(outDir))
+      .filter((n) => n.startsWith("seg-") && n.endsWith(segExt))
+      .sort();
+    if (!rawNames.length) throw new Error(`ffmpeg produced no segments for ${resolvedInput}`);
+
+    const segments = [];
+    let cursorSec = 0;
+    let totalBytes = 0;
+    const hashAll = createHash("sha256");
+    for (let i = 0; i < rawNames.length; i++) {
+      const oldPath = join(outDir, rawNames[i]);
+      const buf = await readFile(oldPath);
+      const segHash = sha256Hex(buf).slice(0, 8);
+      hashAll.update(buf);
+      const meta = await readMediaMetadata(oldPath);
+      const duration = Number(meta?.durationSeconds) || segSeconds;
+      const finalName = `seg-${String(i).padStart(4, "0")}.${segHash}${segExt}`;
+      await rename(oldPath, join(outDir, finalName));
+      segments.push({
+        index: i,
+        url: `${urlPrefix}/${finalName}`,
+        start: Number(cursorSec.toFixed(3)),
+        duration: Number(duration.toFixed(3)),
+        bytes: buf.byteLength,
+        sha256: segHash
+      });
+      cursorSec += duration;
+      totalBytes += buf.byteLength;
+    }
+
+    const manifest = {
+      schemaVersion: 1,
+      strategy: "time-segments",
+      mediaType,
+      fileName: basename(resolvedInput),
+      segmentSeconds: segSeconds,
+      totalDuration: Number(cursorSec.toFixed(3)),
+      totalBytes,
+      maxCdnCacheBytes: CLOUDFLARE_CDN_MAX_CACHE_BYTES,
+      pagesSafe: segments.every((s) => s.bytes <= MAX_RECOMMENDED_CHUNK_BYTES),
+      sha256: hashAll.digest("hex"),
+      segments,
+      chunks: segments
+    };
+    await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + "\n", "utf8");
+    return { manifestPath, outDir, manifest };
+  }
 
   const raw = await readFile(resolvedInput);
   const fullHash = sha256Hex(raw);

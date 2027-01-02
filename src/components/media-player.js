@@ -443,7 +443,8 @@
     const rates = options.rates || [.5, .75, 1, 1.25, 1.5, 1.75, 2];
     let openMenu = null;
     let openTrigger = null;
-    const menuHost = stageWrap || panel;
+    const usePortal = !stageWrap && Boolean(document.body);
+    const menuHost = stageWrap || (usePortal ? document.body : panel);
 
     function closeMenu(restoreFocus = false) {
       if (!openMenu) return;
@@ -457,7 +458,7 @@
     }
 
     function createPopover(kind, heading) {
-      const menu = el("div", "ep-media-menu ep-media-menu--" + kind);
+      const menu = el("div", "ep-media-menu ep-media-menu--" + kind + (usePortal ? " ep-media-menu--portal" : ""));
       menu.setAttribute("role", "menu");
       menu.setAttribute("aria-label", heading);
       menu.hidden = true;
@@ -474,6 +475,7 @@
         else if (e.key === "End" && opts.length) { e.preventDefault(); opts[opts.length - 1].focus(); }
       });
       menuHost.append(menu);
+      if (usePortal) scope.cleanup(() => menu.remove());
       return { menu, listNode };
     }
 
@@ -536,17 +538,32 @@
         closeMenu(false);
         return;
       }
-      // Read trigger & host layout BEFORE mutating popover DOM to avoid forced reflow
-      let rightOffset = null;
-      if (menuHost.getBoundingClientRect && trigger.getBoundingClientRect) {
-        const hostBox = menuHost.getBoundingClientRect();
-        const btnBox = trigger.getBoundingClientRect();
-        if (hostBox.width > 0) rightOffset = Math.max(8, Math.round(hostBox.right - btnBox.right));
-      }
+      // Read layout geometry BEFORE mutating popover DOM to avoid forced reflow
+      const btnBox = trigger.getBoundingClientRect ? trigger.getBoundingClientRect() : null;
+      const hostBox = !usePortal && menuHost.getBoundingClientRect ? menuHost.getBoundingClientRect() : null;
+      const vw = window.innerWidth || 1024;
+      const vh = window.innerHeight || 768;
       closeMenu(false);
       sync();
-      if (rightOffset != null) popover.menu.style.insetInlineEnd = rightOffset + "px";
       popover.menu.hidden = false;
+      if (usePortal && btnBox) {
+        const menuW = Math.max(150, popover.menu.offsetWidth || 156);
+        const menuH = Math.min(280, popover.menu.offsetHeight || 220);
+        const left = Math.max(8, Math.min(vw - menuW - 8, btnBox.right - menuW));
+        const spaceAbove = btnBox.top - 10;
+        const openUp = spaceAbove >= Math.min(menuH, 160) || spaceAbove > vh - btnBox.bottom;
+        popover.menu.style.left = Math.round(left) + "px";
+        popover.menu.style.right = "auto";
+        if (openUp) {
+          popover.menu.style.bottom = Math.max(8, Math.round(vh - btnBox.top + 8)) + "px";
+          popover.menu.style.top = "auto";
+        } else {
+          popover.menu.style.top = Math.max(8, Math.round(btnBox.bottom + 8)) + "px";
+          popover.menu.style.bottom = "auto";
+        }
+      } else if (hostBox && btnBox && hostBox.width > 0) {
+        popover.menu.style.insetInlineEnd = Math.max(8, Math.round(hostBox.right - btnBox.right)) + "px";
+      }
       trigger.setAttribute("aria-expanded", "true");
       openMenu = popover.menu;
       openTrigger = trigger;
@@ -554,6 +571,7 @@
       const checked = popover.listNode.querySelector('[aria-checked="true"]') || popover.listNode.firstElementChild;
       checked?.focus({ preventScroll: true });
     }
+    if (usePortal) listen(window, "resize", () => closeMenu(false), { passive: true });
 
     const step = options.step || 5;
     const hoverSeekLabel = (t) => {
@@ -569,7 +587,20 @@
     let preview = null, pending = null, generation = 0, requested = false, error = false, chapter = -1;
     let lastVolume = media.volume || 1;
     let recording = null;
-    const duration = () => seconds(media.duration) || seconds(Number(recording ? recording.durationSeconds : media.dataset.epDuration));
+    let segLoader = null, activeSegIndex = -1, activeSegOffset = 0, segSwitching = false, segLoadGen = 0;
+    const segBlobUrls = new Map();
+    const segPrefetched = new Set();
+    const revokeSegBlobs = () => {
+      for (const u of segBlobUrls.values()) URL.revokeObjectURL(u);
+      segBlobUrls.clear();
+      segPrefetched.clear();
+    };
+    const isSegmented = () => Boolean(segLoader?.manifest?.strategy === "time-segments" && segLoader.manifest.segments?.length);
+    const globalTime = () => isSegmented() ? activeSegOffset + (media.currentTime || 0) : (media.currentTime || 0);
+    const duration = () =>
+      (isSegmented() ? seconds(segLoader.manifest.totalDuration) : 0) ||
+      seconds(Number(recording ? recording.durationSeconds : media.dataset.epDuration)) ||
+      seconds(media.duration);
     const active = () => requested || !media.paused && !media.ended;
     const report = message => text(state, message);
 
@@ -621,11 +652,22 @@
 
     function progress() {
       const max = duration();
-      const elapsed = preview ?? pending ?? media.currentTime ?? 0;
+      const elapsed = preview ?? pending ?? globalTime();
       text(current, format(elapsed));
       text(total, max ? format(max) : "—");
       position.show(elapsed, max, current.textContent + " / " + total.textContent);
       wave?.progress(max ? elapsed / max : 0);
+      if (isSegmented() && activeSegIndex >= 0 && !media.paused && !segSwitching) {
+        const seg = segLoader.manifest.segments[activeSegIndex];
+        const nextIdx = activeSegIndex + 1;
+        if (seg && nextIdx < segLoader.manifest.segments.length && !segPrefetched.has(nextIdx)) {
+          const remaining = (seg.duration || 30) - (media.currentTime || 0);
+          if (remaining < 10) {
+            segPrefetched.add(nextIdx);
+            void segLoader.fetchChunk(nextIdx, scope.signal).catch(() => segPrefetched.delete(nextIdx));
+          }
+        }
+      }
       if (sections.length && preview == null) {
         const index = sections.findLastIndex(s => elapsed >= s.time);
         if (index !== chapter) {
@@ -640,17 +682,123 @@
     }
     function buffer() {
       let end = 0;
-      const ranges = media.buffered;
-      for (let i = 0; i < (ranges?.length || 0); i++) {
-        if (ranges.start(i) <= media.currentTime && media.currentTime <= ranges.end(i)) end = ranges.end(i);
+      if (isSegmented() && activeSegIndex >= 0) {
+        const seg = segLoader.manifest.segments[activeSegIndex];
+        const ranges = media.buffered;
+        for (let i = 0; i < (ranges?.length || 0); i++) {
+          if (ranges.start(i) <= media.currentTime && media.currentTime <= ranges.end(i)) end = activeSegOffset + ranges.end(i);
+        }
+        if (!end && seg) end = activeSegOffset + (media.currentTime || 0);
+      } else {
+        const ranges = media.buffered;
+        for (let i = 0; i < (ranges?.length || 0); i++) {
+          if (ranges.start(i) <= media.currentTime && media.currentTime <= ranges.end(i)) end = ranges.end(i);
+        }
       }
       position.node.style.setProperty("--ep-media-buffer", percent(end, duration()));
+    }
+    function findSegmentIndex(targetSec) {
+      const segs = segLoader?.manifest?.segments;
+      if (!segs?.length) return -1;
+      for (let i = 0; i < segs.length; i++) {
+        if (targetSec < segs[i].start + segs[i].duration || i === segs.length - 1) return i;
+      }
+      return segs.length - 1;
+    }
+    async function loadSegmentAt(targetSec, shouldPlay) {
+      if (!isSegmented()) return false;
+      const segs = segLoader.manifest.segments;
+      const idx = findSegmentIndex(Math.max(0, targetSec));
+      const seg = segs[idx];
+      if (!seg) return false;
+      const localOffset = Math.max(0, Math.min(Math.max(0, seg.duration - 0.15), targetSec - seg.start));
+      if (idx === activeSegIndex && media.readyState > 0 && media.getAttribute("src")) {
+        pending = null;
+        try { media.currentTime = localOffset; } catch {}
+        if (shouldPlay && media.paused) await media.play();
+        progress();
+        buffer();
+        return true;
+      }
+      const gen = ++segLoadGen;
+      const desiredRate = media.playbackRate || 1;
+      segSwitching = true;
+      pending = targetSec;
+      progress();
+      try {
+        let blobUrl = segBlobUrls.get(idx);
+        if (!blobUrl) {
+          const bytes = await segLoader.fetchChunk(idx, scope.signal);
+          if (gen !== segLoadGen || scope.signal.aborted) return false;
+          blobUrl = URL.createObjectURL(new Blob([bytes], { type: segLoader.manifest.mediaType || "audio/mp4" }));
+          segBlobUrls.set(idx, blobUrl);
+          if (segBlobUrls.size > 4) {
+            for (const [oldIdx, oldUrl] of segBlobUrls) {
+              if (oldIdx !== idx && oldIdx !== idx + 1) {
+                URL.revokeObjectURL(oldUrl);
+                segBlobUrls.delete(oldIdx);
+                break;
+              }
+            }
+          }
+        }
+        activeSegIndex = idx;
+        activeSegOffset = seg.start;
+        media.setAttribute("src", blobUrl);
+        media.dataset.epMediaLoaded = "";
+        delete media.dataset.epMediaDeferred;
+        delete media.dataset.epMediaError;
+        if (media.nextElementSibling?.matches(".ep-media-placeholder")) media.nextElementSibling.remove();
+        media.load();
+        await new Promise((resolve, reject) => {
+          if (media.readyState >= 1) return resolve();
+          const done = () => { clean(); resolve(); };
+          const err = () => { clean(); reject(new Error("segment-load")); };
+          const timer = scope.timeout(() => { clean(); resolve(); }, 8000);
+          const o1 = listen(media, "loadedmetadata", done, { once: true });
+          const o2 = listen(media, "canplay", done, { once: true });
+          const o3 = listen(media, "error", err, { once: true });
+          function clean() { timer?.(); o1?.(); o2?.(); o3?.(); }
+        });
+        if (gen !== segLoadGen || scope.signal.aborted) return false;
+        media.defaultPlaybackRate = desiredRate;
+        media.playbackRate = desiredRate;
+        if (localOffset > 0.05) {
+          try { media.currentTime = localOffset; } catch {}
+        }
+        pending = null;
+        segSwitching = false;
+        report("");
+        if (shouldPlay) await media.play();
+        progress();
+        buffer();
+        playback();
+        return true;
+      } catch (e) {
+        if (gen === segLoadGen) {
+          segSwitching = false;
+          if (e?.name !== "AbortError") fail(e);
+        }
+        return false;
+      }
     }
     function seekTo(target) {
       preview = null;
       const limit = duration();
       const clamped = limit ? bounded(target, limit) : Math.max(0, Number(target) || 0);
       pending = clamped;
+      if (isSegmented()) {
+        const shouldPlay = active();
+        progress();
+        void loadSegmentAt(clamped, shouldPlay);
+        return;
+      }
+      if (activeManifestUrl() && engine.fetchChunked && !chunkLoadedManifest) {
+        const shouldPlay = active();
+        progress();
+        void activateChunkedIfNeeded(clamped, shouldPlay);
+        return;
+      }
       if (Number.isFinite(media.duration) && media.duration > 0) {
         const nativeTarget = bounded(clamped, media.duration);
         try {
@@ -724,9 +872,13 @@
     function activeManifestUrl() {
       return recording?.manifest || media.dataset.epManifest || "";
     }
-    async function activateChunkedIfNeeded() {
+    async function activateChunkedIfNeeded(initialSeek = null, autoPlay = false) {
       const manifestUrl = activeManifestUrl();
       if (!manifestUrl || !engine.fetchChunked) return false;
+      if (isSegmented() && chunkLoadedManifest === manifestUrl) {
+        const t = initialSeek ?? pending ?? globalTime();
+        return loadSegmentAt(t, autoPlay);
+      }
       if (chunkLoadedManifest === manifestUrl && chunkObjectUrl) {
         if (media.getAttribute("src") !== chunkObjectUrl) {
           media.setAttribute("src", chunkObjectUrl);
@@ -735,16 +887,19 @@
         return true;
       }
       if (!chunkPromise) {
-        report(loading);
         chunkPromise = engine.fetchChunked(manifestUrl, {
-          signal: scope.signal,
-          onProgress({ loadedChunks, totalChunks, percent }) {
-            report(`${loading} ${loadedChunks}/${totalChunks} (${percent}%)`);
+          signal: scope.signal
+        }).then(async (result) => {
+          chunkLoadedManifest = manifestUrl;
+          if (result.manifest?.strategy === "time-segments" && result.manifest.segments?.length) {
+            segLoader = result;
+            const startAt = initialSeek ?? pending ?? 0;
+            await loadSegmentAt(startAt, autoPlay);
+            captionDisplay(true);
+            return true;
           }
-        }).then((result) => {
           if (chunkObjectUrl) URL.revokeObjectURL(chunkObjectUrl);
           chunkObjectUrl = result.createObjectUrl();
-          chunkLoadedManifest = manifestUrl;
           media.setAttribute("src", chunkObjectUrl);
           media.dataset.epMediaLoaded = "";
           delete media.dataset.epMediaDeferred;
@@ -752,11 +907,7 @@
           if (media.nextElementSibling?.matches(".ep-media-placeholder")) media.nextElementSibling.remove();
           media.load();
           captionDisplay(true);
-          if (result.stats) {
-            const mb = (result.stats.totalBytes / 1048576).toFixed(2);
-            const cacheMode = result.stats.cacheHits === result.stats.totalChunks ? "Cache HIT" : `${result.stats.cacheHits}/${result.stats.totalChunks} HIT`;
-            report(`CDN ${result.stats.totalChunks} chunks (${mb} MiB) | HTTP 200 | ${cacheMode} | ${result.stats.elapsedMs} ms`);
-          }
+          report("");
           return true;
         }).finally(() => { chunkPromise = null; });
       }
@@ -767,6 +918,7 @@
         URL.revokeObjectURL(chunkObjectUrl);
         chunkObjectUrl = null;
       }
+      revokeSegBlobs();
     });
     function activate() {
       if (activeManifestUrl() && engine.fetchChunked) {
@@ -824,8 +976,14 @@
         report(loading);
         playback();
         if (activeManifestUrl() && engine.fetchChunked) {
-          await activateChunkedIfNeeded();
+          await activateChunkedIfNeeded(pending ?? (isSegmented() ? globalTime() : 0), true);
           if (task !== generation) return;
+          if (isSegmented()) {
+            requested = false;
+            report("");
+            playback();
+            return;
+          }
         } else {
           activate();
         }
@@ -895,6 +1053,13 @@
       pending = preview = null;
       error = false;
       recording = track;
+      segLoader = null;
+      activeSegIndex = -1;
+      activeSegOffset = 0;
+      segSwitching = false;
+      segLoadGen++;
+      chunkLoadedManifest = null;
+      revokeSegBlobs();
       if (media.hasAttribute("src")) {
         media.removeAttribute("src");
         media.load();
@@ -979,9 +1144,9 @@
       } else if (key === " " && !e.target.closest?.("button, a")) {
         toggle();
       } else if (key === "ArrowRight" || key === "ArrowLeft") {
-        if (duration()) seekTo(bounded((pending ?? media.currentTime) + (key === "ArrowRight" ? step : -step), duration()));
+        if (duration()) seekTo(bounded((pending ?? globalTime()) + (key === "ArrowRight" ? step : -step), duration()));
       } else if (lower === "j" || lower === "l") {
-        if (duration()) seekTo(bounded((pending ?? media.currentTime) + (lower === "l" ? 10 : -10), duration()));
+        if (duration()) seekTo(bounded((pending ?? globalTime()) + (lower === "l" ? 10 : -10), duration()));
       } else if (key === "ArrowUp" || key === "ArrowDown") {
         changeVolume(Math.round((media.muted ? 0 : media.volume * 100) + (key === "ArrowUp" ? 10 : -10)));
       } else if (/^[0-9]$/.test(key) && duration()) {
@@ -1003,34 +1168,45 @@
       wakeChrome();
     });
     for (const event of ["loadedmetadata","durationchange","canplay"]) listen(media, event, () => {
-      if (pending != null) seekTo(pending);
+      if (!isSegmented() && pending != null) seekTo(pending);
       else progress();
       tools();
       buffer();
     });
     listen(media, "timeupdate", progress);
     listen(media, "progress", () => {
-      if (pending != null && Number.isFinite(media.duration) && media.duration > 0 && media.seekable?.length) {
+      if (!isSegmented() && pending != null && Number.isFinite(media.duration) && media.duration > 0 && media.seekable?.length) {
         const seekEnd = media.seekable.end(media.seekable.length - 1);
         if (seekEnd >= Math.min(pending, media.duration) - 0.5) seekTo(pending);
       }
       buffer();
     });
     listen(media, "seeked", () => {
-      if (pending != null && Math.abs((media.currentTime || 0) - pending) <= 2) pending = null;
+      if (!isSegmented() && pending != null && Math.abs((media.currentTime || 0) - pending) <= 2) pending = null;
       progress();
       buffer();
     });
     listen(media, "play", playback);
     listen(media, "playing", () => { requested = error = false; report(""); playback(); });
-    listen(media, "waiting", () => { if (active()) report(loading); });
+    listen(media, "waiting", () => { if (active() && !segSwitching) report(loading); });
     listen(media, "pause", () => {
-      if (!media.paused) return;
+      if (!media.paused || segSwitching) return;
       requested = false;
       if (!error) report("");
       playback();
     });
     listen(media, "ended", () => {
+      if (isSegmented() && activeSegIndex >= 0) {
+        const segs = segLoader.manifest.segments;
+        if (activeSegIndex + 1 < segs.length) {
+          void loadSegmentAt(segs[activeSegIndex + 1].start, true);
+          return;
+        }
+        if (media.loop) {
+          void loadSegmentAt(0, true);
+          return;
+        }
+      }
       requested = false;
       playback();
       if (media.ended && !media.loop) options.ended?.();
@@ -1054,7 +1230,7 @@
     if (video && stageWrap && sections.length && !ssrChapterHost) {
       stageWrap.after(chapterList);
     }
-    const controller = { panel, items, start, stop, select, seekTo, active, toggleFullscreen, togglePip };
+    const controller = { panel, items, start, stop, select, seekTo, active, toggleFullscreen, togglePip, getCurrentTime: () => globalTime() };
     players.set(media, controller);
     scope.cleanup(() => {
       closeMenu(false);

@@ -337,7 +337,13 @@ export async function createMediaMetadataIndex(directories, cwd = process.cwd())
       const metadata = await readMediaMetadata(file);
       if (!metadata) continue;
       const route = "/" + relative(root, file).split(sep).join("/");
-      index[route] = metadata;
+      const stemPath = file.slice(0, -extname(file).length) + ".chunks.json";
+      let manifestRoute = null;
+      try {
+        const s = await stat(stemPath);
+        if (s.isFile()) manifestRoute = "/" + relative(root, stemPath).split(sep).join("/");
+      } catch {}
+      index[route] = manifestRoute ? Object.freeze({ ...metadata, manifest: manifestRoute }) : metadata;
     }
   }
   return Object.freeze(index);
@@ -379,6 +385,9 @@ export function annotateMediaDurations(html, index = {}, pageUrl) {
     const dims = type.toLowerCase() === "video" && metadata.width && metadata.height && !/\bwidth\s*=/i.test(updated) && !/\bheight\s*=/i.test(updated)
       ? ` width="${metadata.width}" height="${metadata.height}"`
       : "";
-    return `<${type}${updated}${dims} data-ep-duration="${metadata.durationSeconds}" data-ep-duration-label="${metadata.durationLabel}">${inner}</${type}>`;
+    const manifestAttr = metadata.manifest && !/\bdata-ep-manifest\s*=/i.test(updated)
+      ? ` data-ep-manifest="${metadata.manifest}"`
+      : "";
+    return `<${type}${updated}${dims}${manifestAttr} data-ep-duration="${metadata.durationSeconds}" data-ep-duration-label="${metadata.durationLabel}">${inner}</${type}>`;
   });
 }

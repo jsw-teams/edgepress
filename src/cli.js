@@ -37,6 +37,7 @@ if (command === "help" || command === "--help" || command === "-h") {
     else if (flag === "--chunk-bytes") opts.chunkBytes = Number(value);
     else if (flag === "--strategy") opts.strategy = value;
     else if (flag === "--lines-per-page") opts.linesPerPage = Number(value);
+    else if (flag === "--segment-seconds") opts.segmentSeconds = Number(value);
     else throw new Error(`Unknown chunk option: ${flag}`);
   }
   const { chunkAsset } = await import("./chunking.js");

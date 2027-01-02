@@ -276,8 +276,15 @@
 .ep-media-menu::-webkit-scrollbar { inline-size: 5px; }
 .ep-media-menu::-webkit-scrollbar-track { background: transparent; }
 .ep-media-menu::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 28%); border-radius: 999px; }
+.ep-media-menu.ep-media-menu--portal {
+  position: fixed;
+  inset: auto;
+  z-index: 95;
+  max-block-size: min(17.5rem, 52dvh);
+}
 .ep-media-controls:not(.ep-media-controls--cinema) .ep-media-menu {
   inset-block-end: calc(100% + .35rem);
+  max-block-size: min(17.5rem, 52dvh);
 }
 .ep-media-menu-title {
   padding: .28rem .8rem .24rem;

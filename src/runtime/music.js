@@ -214,8 +214,8 @@ window.EdgePress.register("music", "body", (root, scope) => {
       if (!track) return;
       sessionStorage.setItem(stateKey, JSON.stringify({
         src: track.src,
-        time: Number.isFinite(audio.currentTime) ? audio.currentTime : 0,
-        playing: !audio.paused && !audio.ended,
+        time: Number.isFinite(player.getCurrentTime?.()) ? player.getCurrentTime() : (Number.isFinite(audio.currentTime) ? audio.currentTime : 0),
+        playing: player.active?.() || (!audio.paused && !audio.ended),
         volume: audio.volume,
         muted: audio.muted,
         rate: audio.playbackRate || 1,
@@ -236,12 +236,8 @@ window.EdgePress.register("music", "body", (root, scope) => {
         if (typeof saved.muted === "boolean") audio.muted = saved.muted;
         if (Number.isFinite(saved.rate)) audio.playbackRate = saved.rate;
         if (saved.playing && Number.isFinite(saved.time) && saved.time > 0) {
-          const seekOnReady = () => {
-            try { if (saved.time < (audio.duration || Infinity)) audio.currentTime = saved.time; } catch {}
-          };
-          audio.addEventListener("loadedmetadata", seekOnReady, { once: true });
+          player.seekTo(saved.time);
           player.start();
-          if (audio.readyState >= 1) seekOnReady();
         }
       }
     }

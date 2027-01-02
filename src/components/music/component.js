@@ -54,7 +54,11 @@ export function createMusicComponent(config = {}) {
           const info = typeof mediaInfo === "function" ? mediaInfo(mediaMetadata, track.src) : null;
           return [key, {
             ...track,
-            ...(info ? { durationSeconds: info.durationSeconds, durationLabel: info.durationLabel } : {})
+            ...(info ? {
+              durationSeconds: info.durationSeconds,
+              durationLabel: info.durationLabel,
+              ...(!track.manifest && info.manifest ? { manifest: info.manifest } : {})
+            } : {})
           }];
         }))
       };

@@ -342,16 +342,17 @@
     const manifest = await res.json();
     if (!manifest || !Array.isArray(manifest.chunks) || !manifest.chunks.length) throw new Error("Invalid chunk manifest");
     const cache = typeof caches !== "undefined" ? await caches.open("ep-cdn-chunks-v1").catch(() => null) : null;
-    if (manifest.strategy === "pages" || !assemble) {
+    if (manifest.strategy === "pages" || manifest.strategy === "time-segments" || !assemble) {
+      const list = Array.isArray(manifest.segments) && manifest.segments.length ? manifest.segments : manifest.chunks;
       return {
         manifest,
         async fetchChunk(index, chunkSignal = signal) {
-          const item = manifest.chunks[index];
+          const item = list[index];
           if (!item) throw new Error("Chunk index out of range");
           return (await readChunkRecord(item.url, chunkSignal, cache)).bytes;
         },
         async fetchChunkMeta(index, chunkSignal = signal) {
-          const item = manifest.chunks[index];
+          const item = list[index];
           if (!item) throw new Error("Chunk index out of range");
           return readChunkRecord(item.url, chunkSignal, cache);
         }
