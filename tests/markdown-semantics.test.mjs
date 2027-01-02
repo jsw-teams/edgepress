@@ -52,3 +52,9 @@ test("long unmatched brackets and backtick sequences remain literal",()=>{
   const line="Start "+"[".repeat(20000)+Array.from({length:400},(_,i)=>"b"+"`".repeat(i+1)).join("");
   assert.equal(html(line),"<p>"+line+"</p>");
 });
+test("standalone <!--more--> excerpt markers are stripped outside code fences",()=>{
+  const rendered = html("Intro paragraph.\n\n<!--more-->\n\nBody paragraph.\n\n```md\n<!--more-->\n```");
+  assert.match(rendered, /<p>Intro paragraph\.<\/p><p>Body paragraph\.<\/p>/);
+  assert.doesNotMatch(rendered, /<p>&lt;!--more--&gt;<\/p>/);
+  assert.match(rendered, /&lt;!--more--&gt;<\/code>/);
+});

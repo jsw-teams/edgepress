@@ -6,6 +6,7 @@ export { MarkdownNode, makeTag } from "./markdown-node.js";
 
 const fenceSyntax = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const alertSyntax = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i;
+const moreCommentSyntax = /^ {0,3}<!--\s*more\s*-->[ \t]*$/i;
 const footnoteDefSyntax = /^ {0,3}\[\^([A-Za-z0-9_-]{1,64})\]:\s*(.*)$/;
 const headingSyntax = /^ {0,3}(#{1,6})(?:[ \t]+(.*)|$)/;
 const underline = /^ {0,3}(=+|-+)[ \t]*$/;
@@ -22,7 +23,7 @@ function closes(line,opening) {
   return match && match[1][0] === opening[1][0] && match[1].length >= opening[1].length && !match[2].trim();
 }
 function interrupts(line) {
-  return fenceAt(line) || footnoteDefSyntax.test(line) || headingSyntax.test(line) || quoteSyntax.test(line) ||
+  return moreCommentSyntax.test(line) || fenceAt(line) || footnoteDefSyntax.test(line) || headingSyntax.test(line) || quoteSyntax.test(line) ||
     !indented.test(line) && listSyntax.test(line) || thematic.test(line);
 }
 function checkDepth(depth,location) {
@@ -110,7 +111,7 @@ function markdownBlocks(lines,firstLine,ctx,depth) {
   checkDepth(depth,at());
   while (index < lines.length) {
     const line=lines[index];
-    if (!line.trim()) { index++; continue; }
+    if (!line.trim() || moreCommentSyntax.test(line)) { index++; continue; }
     const fence = fenceAt(line);
     if (fence) {
       const start=index++, indent = line.indexOf(fence[1]), content = [];

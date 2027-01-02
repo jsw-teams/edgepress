@@ -88,6 +88,74 @@ An action is an object with `label`, `href`, and optional `variant` (`primary` o
 
 The homepage normally shows the six newest posts together. Set `homeFeed` to `{ groupBy: "category", perGroup: 3 }` in `site.config.js` to group them by project category. EdgePress uses matching slug or id values from `content/data/projects.json` (or its language-specific file) as group headings and category labels. Use `homeFeed.labels` for categories that are not projects; each label can be a string or a map keyed by language tag. These labels also localize category badges when the homepage uses its chronological post list instead of grouped sections. Set `homeFeed.heading` to a string or localized map to name the homepage feed, for example “Project updates by project”. Grouped entries show publication dates in their category timelines, newest first.
 
+## Structured video and 3D model syntax
+
+EdgePress supports concise minimum tags for quick embedding alongside explicit structured extensions for chapters, captions, camera presets, hotspots, and video-to-3D synchronization.
+
+### Video (`{% video %}` and `{% project-film %}`)
+
+Minimal form (real duration is read at build time; media loads on demand):
+
+```md
+{% video src="/videos/airflow.mp4" subtitle="/videos/airflow.zh-sg.vtt" vtt="/videos/airflow.en.vtt" /%}
+```
+
+Full structured form with poster, multi-track captions, native-style toolbar arrangement, chapters, and 3D sync `id`:
+
+```md
+{% project-film
+  id="airflow"
+  src="/videos/airflow.mp4"
+  poster="/videos/airflow.webp"
+  caption="en"
+  captions=["en","zh-sg","zh-tw"]
+  title="Watch the assembly"
+  description="Silent animation with WebVTT captions, speed, Picture-in-Picture, and fullscreen."
+  skin="cinema"
+  controls=["play clock captions speed pip fullscreen","seek","chapters"]
+  step=1
+  chapters=[{"time":0,"title":"Assembly"},{"time":4,"title":"Rotor"},{"time":8,"title":"Top view"}]
+/%}
+```
+
+### 3D models (`{% object3d %}`)
+
+Minimal form (renders interactive local GLB/OBJ with drag orbit and scroll zoom):
+
+```md
+{% object3d src="/models/desk-fan.glb" /%}
+```
+
+Full structured form with animation control, exploded assembly, camera presets (`views`), part annotations (`hotspots`), and chapter sync (`link`):
+
+```md
+{% object3d
+  id="desk-fan"
+  src="/models/desk-fan.glb"
+  poster="/models/desk-fan.webp"
+  clip="Breeze"
+  autoRotate=false
+  autoPlay=true
+  rotateSpeed=0.6
+  explode=true
+  height=440
+  hud=true
+  link="airflow"
+  views=[
+    {"label":"Assembled","rx":-0.2,"ry":0.64,"zoom":1.4,"explode":0},
+    {"label":"Inside the fan","rx":-0.19,"ry":1.22,"zoom":1.07,"explode":1},
+    {"label":"From above","rx":1.12,"ry":0.18,"zoom":1.16,"explode":0.18}
+  ]
+  hotspots=[
+    {"part":"Front guard","label":"Front guard","detail":"Brass spokes meet at the hub."},
+    {"part":"Rotor","label":"Rotor","detail":"Four pitched blades turn on one axle."}
+  ]
+  label="Mint enamel desk fan"
+/%}
+```
+
+When a video's `id` matches a 3D model's `link`, clicking a chapter or scrubbing across chapter timestamps automatically interpolates the model to the corresponding entry in `views`.
+
 ## Built-in tags
 
 - Structure: `section`, `collection`, `entry`, and `slot`.
