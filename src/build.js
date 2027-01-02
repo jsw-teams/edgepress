@@ -362,7 +362,7 @@ function selectorMatchesPage(selector, ctx) {
   }
   if (!ctx.hasTabs && /\[(?:data-ep-tabs|role="tab(?:list|panel)?")\]/i.test(selector)) return false;
   if (!ctx.hasHorizon && /\[data-ep-horizon\b/i.test(selector)) return false;
-  if (!ctx.hasArticle && /\.(?:paper-reading-progress|paper-top|paper-action|ep-article-layout|ep-page-aside)\b/.test(selector)) return false;
+  if (!ctx.hasArticle && /\.(?:paper-reading-progress|ep-article-layout|ep-page-aside)\b/.test(selector)) return false;
   // Check layout, exhibition, and block variant classes
   for (const m of selector.matchAll(/\.(ep-(?:page-layout|layout|exhibition|block)--[a-z0-9-]+)/gi)) {
     if (!ctx.classes.has(m[1])) return false;

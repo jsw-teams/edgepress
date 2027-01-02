@@ -2,8 +2,8 @@
   window.EdgePress.register("reading", "main.ep-main", (main, scope) => {
     const [topLabel, progressLabel] = scope.messages({
       en: ["Back to top", "Reading progress"],
-      "zh-CN": ["回到顶部", "阅读进度"],
-      "zh-TW": ["回到頂部", "閱讀進度"],
+      "zh-CN": ["返回顶部", "阅读进度"],
+      "zh-TW": ["返回頂部", "閱讀進度"],
       ja: ["先頭に戻る", "読書の進捗"]
     });
     const article = main.querySelector("article:has(.ep-post-meta)");
@@ -33,13 +33,16 @@
     }
     let top;
     if (!hasToc) {
-      top = scope.element("button", "paper-action paper-top");
+      top = scope.element("button", "ep-toc-top ep-toc-top--floating");
       top.type = "button";
+      top.dataset.epBackToTop = "";
+      top.dataset.ready = "true";
       top.setAttribute("aria-label", topLabel);
       top.title = topLabel;
-      const glyph = scope.element("span", "paper-top-glyph", "↑");
-      glyph.setAttribute("aria-hidden", "true");
-      top.append(glyph);
+      const arrow = scope.element("span", "ep-toc-top-arrow", "↑");
+      arrow.setAttribute("aria-hidden", "true");
+      const label = scope.element("span", "ep-toc-top-label", topLabel);
+      top.append(arrow, label);
       top.hidden = true;
       scope.listen(top, "click", () => {
         if (!main.hasAttribute("tabindex")) main.tabIndex = -1;
