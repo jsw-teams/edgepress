@@ -752,6 +752,11 @@
           if (media.nextElementSibling?.matches(".ep-media-placeholder")) media.nextElementSibling.remove();
           media.load();
           captionDisplay(true);
+          if (result.stats) {
+            const mb = (result.stats.totalBytes / 1048576).toFixed(2);
+            const cacheMode = result.stats.cacheHits === result.stats.totalChunks ? "Cache HIT" : `${result.stats.cacheHits}/${result.stats.totalChunks} HIT`;
+            report(`CDN ${result.stats.totalChunks} chunks (${mb} MiB) | HTTP 200 | ${cacheMode} | ${result.stats.elapsedMs} ms`);
+          }
           return true;
         }).finally(() => { chunkPromise = null; });
       }

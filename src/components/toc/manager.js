@@ -16,7 +16,32 @@
     const progress = scope.element("span", "ep-toc-progress");
     current.setAttribute("aria-hidden", "true");
     progress.setAttribute("aria-hidden", "true");
-    title.append(current, progress);
+    let inlineTopBtn = null;
+    if (topBtn) {
+      inlineTopBtn = scope.element("button", "ep-toc-inline-top");
+      inlineTopBtn.type = "button";
+      inlineTopBtn.dataset.ready = "false";
+      inlineTopBtn.disabled = true;
+      inlineTopBtn.setAttribute("aria-label", topBtn.getAttribute("aria-label") || "Back to top");
+      inlineTopBtn.title = topBtn.getAttribute("aria-label") || "Back to top";
+      const arrow = scope.element("span", "ep-toc-top-arrow", "↑");
+      arrow.setAttribute("aria-hidden", "true");
+      inlineTopBtn.append(arrow);
+      scope.listen(inlineTopBtn, "click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!rail) toc.open = false;
+        const main = toc.closest("main");
+        if (main) {
+          if (!main.hasAttribute("tabindex")) main.tabIndex = -1;
+          main.focus({ preventScroll: true });
+        }
+        window.scrollTo({ top: 0, behavior: scope.reducedMotion() ? "instant" : "smooth" });
+      });
+      title.append(current, progress, inlineTopBtn);
+    } else {
+      title.append(current, progress);
+    }
     let rail, selected, previous, visible = entries, inset = 0, articleFontSize = 16;
     const offset = (entry) => {
       const header = scope.getState("headerHeight", 0);
@@ -65,6 +90,10 @@
         const readyStr = String(showTop);
         if (topBtn.dataset.ready !== readyStr) topBtn.dataset.ready = readyStr;
         if (topBtn.disabled !== !showTop) topBtn.disabled = !showTop;
+        if (inlineTopBtn) {
+          if (inlineTopBtn.dataset.ready !== readyStr) inlineTopBtn.dataset.ready = readyStr;
+          if (inlineTopBtn.disabled !== !showTop) inlineTopBtn.disabled = !showTop;
+        }
       }
       select(nextEntry);
     }
@@ -160,6 +189,7 @@
     return () => {
       current.remove();
       progress.remove();
+      inlineTopBtn?.remove();
       document.documentElement.style.removeProperty("--ep-reading-inset");
     };
   });

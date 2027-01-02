@@ -233,8 +233,8 @@ test("unified components render tags on demand, support theme.dataSaver, and emi
     const siteCss = await readFile(join(root, "dist", siteCssHref.slice(1)), "utf8");
     assert.doesNotMatch(siteCss, /data-ep-design="de-stijl"/, "unused design presets are pruned from critical CSS");
     assert.doesNotMatch(criticalStyleMatch[1], /data-ep-design="de-stijl"/, "unused design presets are pruned from inlined critical CSS");
-    assert.match(criticalStyleMatch[1], /\.ep-scroll-dial\b/, "homepage retains zero-obstruction header scroll-dial styles in critical CSS");
-    assert.match(criticalStyleMatch[1], /\.ep-return-strip\b/, "homepage retains in-flow return strip styles in critical CSS");
+    assert.match(criticalStyleMatch[1], /\.ep-scroll-rail\b/, "homepage retains moving TOC-style scroll-rail styles in critical CSS");
+    assert.doesNotMatch(criticalStyleMatch[1], /\.ep-return-strip\b/, "embedded bottom return strip is removed in favor of moving scroll rail");
     assert.match(home, /data-ep-deferred-style/, "overlay component CSS loads non-render-blocking");
     assert.match(home, /data-ep-search-open/, "search trigger is SSR-rendered to prevent header layout shift");
     const codeJsFile = assets.find((f) => f.startsWith("ep-code.") && f.endsWith(".js"));

@@ -43,6 +43,31 @@
 .ep-toc-progress, .ep-toc-section { color: var(--ep-color-brand); }
 .ep-toc-section { flex: 1 1 0; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; font-weight: 500; }
 .ep-toc-progress { margin-inline-start: auto; font-family: var(--ep-font-mono); font-variant-numeric: tabular-nums; }
+.ep-toc-inline-top {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding: 0;
+  margin-inline-start: .15rem;
+  border: 0;
+  background: transparent;
+  color: var(--ep-color-text);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(.86);
+  transition: opacity 180ms ease, transform 180ms cubic-bezier(.22, 1, .36, 1), color 140ms ease;
+}
+.ep-toc-inline-top[data-ready="true"] {
+  opacity: 1;
+  pointer-events: auto;
+  transform: scale(1);
+}
+.ep-toc-inline-top:hover { color: var(--ep-color-brand); }
+.ep-toc-inline-top:hover .ep-toc-top-arrow { transform: translateY(-2px); }
+.ep-toc[data-ep-toc-mode="rail"][open] .ep-toc-inline-top { display: none; }
 .ep-toc nav {
   position: absolute;
   inset-inline: 0;

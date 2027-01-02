@@ -157,6 +157,8 @@
             const nextBtn = element("button", "ep-doc-btn", "→");
             const pre = element("pre", "ep-doc-text");
             pre.tabIndex = 0;
+            const telemetry = element("div", "ep-doc-telemetry");
+            telemetry.setAttribute("aria-live", "polite");
             pager.append(prevBtn, pageInfo, nextBtn);
             if (chapters.length) {
               const chapNav = element("div", "ep-doc-chapters");
@@ -173,14 +175,18 @@
               nextBtn.disabled = currentPage >= totalPages;
               pageInfo.textContent = `${currentPage} / ${totalPages}`;
               pre.textContent = t.loading;
-              const bytes = await chunked.fetchChunk(currentPage - 1, fetchScope.signal);
+              const rec = chunked.fetchChunkMeta
+                ? await chunked.fetchChunkMeta(currentPage - 1, fetchScope.signal)
+                : { bytes: await chunked.fetchChunk(currentPage - 1, fetchScope.signal), url: chunked.manifest.chunks[currentPage - 1]?.url || "", status: 200, cacheHit: false, ms: 0 };
               if (fetchScope.signal.aborted) return;
-              pre.textContent = new TextDecoder("utf-8").decode(bytes);
+              pre.textContent = new TextDecoder("utf-8").decode(rec.bytes);
               pre.scrollTop = 0;
+              const kb = (rec.bytes.byteLength / 1024).toFixed(2);
+              telemetry.textContent = `GET ${rec.url} | HTTP ${rec.status} | ${kb} KiB | Cache API: ${rec.cacheHit ? "HIT" : "MISS"} | ${rec.ms} ms`;
             }
             listen(prevBtn, "click", () => { if (currentPage > 1) renderPage(currentPage - 1); });
             listen(nextBtn, "click", () => { if (currentPage < totalPages) renderPage(currentPage + 1); });
-            stage.replaceChildren(pager, pre);
+            stage.replaceChildren(pager, telemetry, pre);
             await renderPage(1);
             announce(title);
             return;

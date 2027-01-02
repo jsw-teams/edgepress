@@ -310,14 +310,18 @@
 
   // Static CDN Chunked Asset Loader (Cloudflare 128 MiB cache / 25 MiB Pages safe, zero dynamic Worker invocations)
   const chunkMemCache = new Map();
-  async function readChunkBytes(url, signal, cache) {
+  async function readChunkRecord(url, signal, cache) {
     const resolved = new URL(url, location.href);
     if (resolved.origin !== location.origin) throw new Error("Chunk URL must stay same-origin");
     const key = resolved.href;
+    const t0 = performance.now();
     if (cache) {
       try {
         const hit = await cache.match(key);
-        if (hit && hit.ok) return new Uint8Array(await hit.arrayBuffer());
+        if (hit && hit.ok) {
+          const bytes = new Uint8Array(await hit.arrayBuffer());
+          return { bytes, url: resolved.pathname, status: hit.status || 200, cacheHit: true, ms: Math.max(1, Math.round(performance.now() - t0)) };
+        }
       } catch {}
     }
     const res = await fetch(key, { signal, credentials: "same-origin", cache: "force-cache" });
@@ -325,12 +329,14 @@
     if (cache) {
       try { await cache.put(key, res.clone()); } catch {}
     }
-    return new Uint8Array(await res.arrayBuffer());
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    return { bytes, url: resolved.pathname, status: res.status || 200, cacheHit: false, ms: Math.max(1, Math.round(performance.now() - t0)) };
   }
   async function fetchChunked(manifestUrl, options = {}) {
     const { signal, onProgress, concurrency = 3, assemble = true } = options;
     const resolvedManifest = new URL(manifestUrl, location.href);
     if (resolvedManifest.origin !== location.origin) throw new Error("Manifest URL must stay same-origin");
+    const started = performance.now();
     const res = await fetch(resolvedManifest.href, { signal, credentials: "same-origin" });
     if (!res.ok) throw new Error("Manifest fetch failed: " + res.status);
     const manifest = await res.json();
@@ -342,7 +348,12 @@
         async fetchChunk(index, chunkSignal = signal) {
           const item = manifest.chunks[index];
           if (!item) throw new Error("Chunk index out of range");
-          return readChunkBytes(item.url, chunkSignal, cache);
+          return (await readChunkRecord(item.url, chunkSignal, cache)).bytes;
+        },
+        async fetchChunkMeta(index, chunkSignal = signal) {
+          const item = manifest.chunks[index];
+          if (!item) throw new Error("Chunk index out of range");
+          return readChunkRecord(item.url, chunkSignal, cache);
         }
       };
     }
@@ -350,20 +361,27 @@
     if (chunkMemCache.has(memKey)) {
       const cached = chunkMemCache.get(memKey);
       onProgress?.({ loadedChunks: manifest.chunks.length, totalChunks: manifest.chunks.length, loadedBytes: manifest.totalBytes, totalBytes: manifest.totalBytes, percent: 100 });
-      return cached;
+      return {
+        ...cached,
+        stats: { ...cached.stats, cacheHits: manifest.chunks.length, networkFetches: 0, elapsedMs: 1, source: "memory" }
+      };
     }
     const totalChunks = manifest.chunks.length;
     const totalBytes = Number(manifest.totalBytes) || manifest.chunks.reduce((sum, c) => sum + (Number(c.bytes) || 0), 0);
     const buffers = new Array(totalChunks);
-    let loadedChunks = 0, loadedBytes = 0, cursor = 0;
+    const records = new Array(totalChunks);
+    let loadedChunks = 0, loadedBytes = 0, cursor = 0, cacheHits = 0, networkFetches = 0;
     const workers = Array.from({ length: Math.min(concurrency, totalChunks) }, async () => {
       while (cursor < totalChunks) {
         const i = cursor++;
         signal?.throwIfAborted?.();
-        const bytes = await readChunkBytes(manifest.chunks[i].url, signal, cache);
-        buffers[i] = bytes;
+        const rec = await readChunkRecord(manifest.chunks[i].url, signal, cache);
+        buffers[i] = rec.bytes;
+        records[i] = { url: rec.url, bytes: rec.bytes.byteLength, status: rec.status, cacheHit: rec.cacheHit, ms: rec.ms };
+        if (rec.cacheHit) cacheHits++;
+        else networkFetches++;
         loadedChunks++;
-        loadedBytes += bytes.byteLength;
+        loadedBytes += rec.bytes.byteLength;
         onProgress?.({
           loadedChunks, totalChunks, loadedBytes, totalBytes,
           percent: Math.min(100, Math.round((loadedBytes / Math.max(1, totalBytes)) * 100))
@@ -372,9 +390,19 @@
     });
     await Promise.all(workers);
     const blob = new Blob(buffers, { type: manifest.mediaType || "application/octet-stream" });
+    const stats = {
+      manifestUrl: resolvedManifest.pathname,
+      totalChunks,
+      totalBytes: loadedBytes,
+      cacheHits,
+      networkFetches,
+      elapsedMs: Math.max(1, Math.round(performance.now() - started)),
+      chunks: records
+    };
     const entry = {
       manifest,
       blob,
+      stats,
       async arrayBuffer() { return blob.arrayBuffer(); },
       createObjectUrl() { return URL.createObjectURL(blob); }
     };

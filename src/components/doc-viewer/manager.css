@@ -72,6 +72,16 @@
   gap: .25rem .9rem;
   margin-inline-start: auto;
 }
+.ep-doc-telemetry {
+  padding: .36rem 1rem;
+  border-block-end: 1px solid var(--ep-color-border);
+  background: var(--ep-color-canvas);
+  color: var(--ep-color-brand);
+  font: 550 .74rem/1.4 var(--ep-font-mono, monospace);
+  font-variant-numeric: tabular-nums;
+  overflow-x: auto;
+  white-space: nowrap;
+}
 .ep-doc-title {
   font: 650 .92rem/1.35 var(--ep-font-body, system-ui, sans-serif);
   color: var(--ep-color-text);
