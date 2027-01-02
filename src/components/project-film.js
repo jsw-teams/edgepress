@@ -29,6 +29,7 @@ export function createProjectFilmBlocks() {
         player: { type: "enum", values: ["custom", "native", "minimal"], default: "custom" },
         skin: { type: "string", default: "cinema" },
         src: { type: "url" },
+        manifest: { type: "url" },
         sourceType: { type: "string" },
         poster: { type: "url" },
         sources: { type: "array" },

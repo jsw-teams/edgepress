@@ -50,17 +50,25 @@
     const { element, listen, announce } = scope;
     const interactive = root.dataset.epDocInteractive !== "false";
     const previewable = root.dataset.epDocPreviewable === "true";
-    const src = root.dataset.epDocSrc;
+    const src = root.dataset.epDocSrc || "";
+    const manifestUrl = root.dataset.epDocManifest || "";
+    const chapters = (() => {
+      try { return JSON.parse(root.dataset.epDocChapters || "[]"); } catch { return []; }
+    })();
     const format = root.dataset.epDocFormat || "file";
     const title = root.dataset.epDocTitle || "Document";
     const deferExplicit = root.dataset.epDocDefer === "true";
     const actions = root.querySelector(".ep-doc-actions");
     const stage = root.querySelector(".ep-doc-stage");
-    if (!src || !stage) return;
+    if ((!src && !manifestUrl) || !stage) return;
 
     let loaded = false;
     let expanded = false;
     let fetchScope = null;
+    let activeBlobUrl = null;
+    const revokeBlob = () => {
+      if (activeBlobUrl) { URL.revokeObjectURL(activeBlobUrl); activeBlobUrl = null; }
+    };
 
     const toggleBtn = interactive && previewable ? element("button", "ep-doc-btn ep-doc-toggle", t.load) : null;
     const expandBtn = interactive && previewable ? element("button", "ep-doc-btn ep-doc-expand", t.expand) : null;
@@ -95,6 +103,7 @@
     function unload() {
       fetchScope?.dispose();
       fetchScope = null;
+      revokeBlob();
       loaded = false;
       setExpanded(false);
       root.removeAttribute("data-ep-media-loaded");
@@ -115,11 +124,93 @@
       if (loaded) return;
       fetchScope?.dispose();
       fetchScope = scope.child();
+      revokeBlob();
       loaded = true;
       root.dataset.epMediaLoaded = "";
       if (toggleBtn) toggleBtn.textContent = t.unload;
       if (expandBtn) expandBtn.hidden = false;
       stage.replaceChildren();
+
+      if (manifestUrl && engine.fetchChunked) {
+        const progressBox = element("div", "ep-doc-placeholder");
+        const statusEl = element("p", "ep-doc-status", t.loading);
+        const barTrack = element("div", "ep-doc-progress");
+        const barFill = element("span", "ep-doc-progress-fill");
+        barTrack.append(barFill);
+        progressBox.append(statusEl, barTrack);
+        stage.append(progressBox);
+        try {
+          const chunked = await engine.fetchChunked(manifestUrl, {
+            signal: fetchScope.signal,
+            onProgress({ loadedChunks, totalChunks, percent }) {
+              statusEl.textContent = `${t.loading} ${loadedChunks}/${totalChunks} (${percent}%)`;
+              barFill.style.inlineSize = percent + "%";
+            }
+          });
+          if (fetchScope.signal.aborted) return;
+          if (chunked.manifest.strategy === "pages") {
+            let currentPage = 1;
+            const totalPages = chunked.manifest.totalPages || chunked.manifest.chunks.length;
+            const pager = element("div", "ep-doc-pager");
+            const prevBtn = element("button", "ep-doc-btn", "←");
+            const pageInfo = element("span", "ep-doc-page-info", `1 / ${totalPages}`);
+            const nextBtn = element("button", "ep-doc-btn", "→");
+            const pre = element("pre", "ep-doc-text");
+            pre.tabIndex = 0;
+            pager.append(prevBtn, pageInfo, nextBtn);
+            if (chapters.length) {
+              const chapNav = element("div", "ep-doc-chapters");
+              for (const ch of chapters) {
+                const b = element("button", "ep-doc-btn", ch.title);
+                listen(b, "click", () => renderPage(Math.max(1, Math.min(totalPages, Number(ch.page) || 1))));
+                chapNav.append(b);
+              }
+              pager.append(chapNav);
+            }
+            async function renderPage(p) {
+              currentPage = p;
+              prevBtn.disabled = currentPage <= 1;
+              nextBtn.disabled = currentPage >= totalPages;
+              pageInfo.textContent = `${currentPage} / ${totalPages}`;
+              pre.textContent = t.loading;
+              const bytes = await chunked.fetchChunk(currentPage - 1, fetchScope.signal);
+              if (fetchScope.signal.aborted) return;
+              pre.textContent = new TextDecoder("utf-8").decode(bytes);
+              pre.scrollTop = 0;
+            }
+            listen(prevBtn, "click", () => { if (currentPage > 1) renderPage(currentPage - 1); });
+            listen(nextBtn, "click", () => { if (currentPage < totalPages) renderPage(currentPage + 1); });
+            stage.replaceChildren(pager, pre);
+            await renderPage(1);
+            announce(title);
+            return;
+          }
+          if (format === "pdf" || (chunked.manifest.mediaType || "").includes("pdf")) {
+            activeBlobUrl = chunked.createObjectUrl();
+            const frame = element("iframe", "ep-doc-frame");
+            frame.title = title;
+            frame.src = activeBlobUrl;
+            stage.replaceChildren(frame);
+            announce(title);
+            return;
+          }
+          const text = await chunked.blob.text();
+          if (fetchScope.signal.aborted) return;
+          const pre = element("pre", "ep-doc-text");
+          pre.tabIndex = 0;
+          pre.textContent = text.slice(0, 800000);
+          stage.replaceChildren(pre);
+          announce(title);
+          return;
+        } catch {
+          if (fetchScope?.signal.aborted) return;
+          loaded = false;
+          if (toggleBtn) toggleBtn.textContent = t.load;
+          if (expandBtn) expandBtn.hidden = true;
+          showPlaceholder(t.failed, true);
+          return;
+        }
+      }
 
       if (format === "pdf") {
         const frame = element("iframe", "ep-doc-frame");
@@ -198,6 +289,7 @@
 
     return () => {
       fetchScope?.dispose();
+      revokeBlob();
       setExpanded(false);
       toggleBtn?.remove();
       expandBtn?.remove();

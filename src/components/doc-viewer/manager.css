@@ -32,6 +32,46 @@
   padding-inline-end: .65rem;
   border-inline-end: 1px solid var(--ep-color-border-strong, var(--ep-color-border));
 }
+.ep-doc-chunk-badge {
+  font: 600 .68rem/1 var(--ep-font-mono, monospace);
+  letter-spacing: .06em;
+  color: var(--ep-color-brand);
+  padding: .2rem .42rem;
+  border: 1px solid color-mix(in srgb, var(--ep-color-brand) 42%, transparent);
+}
+.ep-doc-progress {
+  inline-size: min(18rem, 80%);
+  block-size: 3px;
+  background: var(--ep-color-border);
+  overflow: hidden;
+}
+.ep-doc-progress-fill {
+  display: block;
+  inline-size: 0%;
+  block-size: 100%;
+  background: var(--ep-color-brand);
+  transition: inline-size 160ms ease;
+}
+.ep-doc-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem 1rem;
+  padding: .45rem 1rem;
+  border-block-end: 1px solid var(--ep-color-border);
+  background: var(--ep-color-surface-muted, var(--ep-color-surface));
+  font: 600 .8rem/1.3 var(--ep-font-mono, monospace);
+}
+.ep-doc-page-info {
+  color: var(--ep-color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ep-doc-chapters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .9rem;
+  margin-inline-start: auto;
+}
 .ep-doc-title {
   font: 650 .92rem/1.35 var(--ep-font-body, system-ui, sans-serif);
   color: var(--ep-color-text);

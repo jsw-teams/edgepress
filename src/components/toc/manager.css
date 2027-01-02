@@ -92,6 +92,7 @@
   align-items: center;
   justify-content: flex-end;
   border-block-start: 1px solid var(--ep-color-border);
+  background: linear-gradient(var(--ep-color-brand) 0 0) right top / var(--toc-progress, 0%) 1.5px no-repeat;
   padding-block-start: .55rem;
   margin-block-start: .45rem;
 }
@@ -100,18 +101,18 @@
   display: inline-flex;
   flex-direction: row-reverse;
   align-items: center;
-  gap: .45rem;
+  gap: .55rem;
   inline-size: auto;
   margin-inline-start: auto;
   min-block-size: 38px;
-  padding: .3rem 0 .3rem .55rem;
+  padding: .28rem 0 .28rem .55rem;
   border: 0;
   background: transparent;
   color: var(--ep-color-muted);
   font: 600 .8rem/1.3 var(--ep-font-mono, monospace);
   cursor: pointer;
   text-align: end;
-  transition: color var(--ep-duration-fast, 140ms) ease, opacity var(--ep-duration-fast, 140ms) ease, transform var(--ep-duration-fast, 140ms) ease;
+  transition: color var(--ep-duration-fast, 140ms) ease, opacity var(--ep-duration-fast, 140ms) ease;
 }
 .ep-toc-top:disabled {
   opacity: .38;
@@ -124,19 +125,22 @@
   color: var(--ep-color-brand);
 }
 .ep-toc-top-arrow {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 1.45rem;
-  block-size: 1.45rem;
-  border: 1px solid var(--ep-color-border-strong);
+  inline-size: 1.8rem;
+  block-size: 1.8rem;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, var(--ep-color-canvas) calc(100% - 2px), transparent calc(100% - 1.2px)),
+    conic-gradient(var(--ep-color-brand) var(--toc-progress, 0%), color-mix(in srgb, var(--ep-color-border-strong) 82%, transparent) 0);
   font-size: .82rem;
   line-height: 1;
-  transition: border-color var(--ep-duration-fast, 140ms) ease, transform var(--ep-duration-fast, 140ms) ease;
+  transition: transform 200ms cubic-bezier(.22, 1, .36, 1);
 }
 .ep-toc-top[data-ready="true"]:hover .ep-toc-top-arrow {
-  border-color: var(--ep-color-brand);
-  transform: translateY(-2px);
+  transform: translateY(-2.5px);
 }
 .ep-toc:not([data-ep-toc-mode="rail"]) .ep-toc-footer {
   justify-content: flex-end;

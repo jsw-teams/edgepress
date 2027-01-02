@@ -4,8 +4,12 @@
   const check = (ok, why) => { if (!ok) throw new Error("GLB: " + why); };
   const vector = (v,n) => Array.isArray(v) && v.length===n && v.every(Number.isFinite);
   const unit = n => Number.isFinite(n) && n>=0 && n<=1;
-  const supported = new Set(["KHR_texture_transform","KHR_materials_emissive_strength","KHR_materials_unlit",
-    "KHR_mesh_quantization","EXT_texture_webp"]);
+  const supported = new Set([
+    "KHR_texture_transform", "KHR_materials_emissive_strength", "KHR_materials_unlit",
+    "KHR_mesh_quantization", "EXT_texture_webp",
+    "KHR_materials_ior", "KHR_materials_specular", "KHR_materials_clearcoat",
+    "KHR_materials_sheen", "KHR_materials_transmission", "KHR_lights_punctual"
+  ]);
   const identity = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
   function multiply(a,b) {
     return b.map((_,i) => {
@@ -87,7 +91,7 @@
     throw new Error("GLB: unsupported image header");
   }
   engine.parseGLB = function parseGLB(buffer, options = {}) {
-    check(buffer.byteLength<=16777216,"size limit");
+    check(buffer.byteLength <= (options.chunked ? 67108864 : 16777216), "size limit");
     const data = new DataView(buffer);
     const word = i => data.getUint32(i,true);
     check(buffer.byteLength >= 28 && word(0) === 0x46546c67 && word(4) === 2 &&
@@ -555,8 +559,10 @@
       buffer=null;
       binary=null;
     }
+    const firstCam = doc.cameras?.find(c => c?.type === "perspective" && Number.isFinite(c.perspective?.yfov));
+    const cameraHint = firstCam ? { fov: Math.round(firstCam.perspective.yfov * 180 / Math.PI) } : null;
     const loop=(time,_dt,_controls,_pointer,cpu=true)=>seek(duration?((time%duration)+duration)%duration:0,cpu);
-    return {meshes,bindings,seek,selectClip,loadTextures,deform,setExplode,getParts,dispose,
+    return {meshes,bindings,seek,selectClip,loadTextures,deform,setExplode,getParts,dispose,cameraHint,
       clips:clips.map((clip,i)=>clip.name??i), get clip(){return clipName;},get duration(){return duration;},
       get onFrame(){return duration?loop:null;}};
 

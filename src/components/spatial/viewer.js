@@ -42,7 +42,24 @@
   async function buildModel(figure,scope) {
     const d=figure.dataset;
     const options={figure,material:d.epMaterial||"metallic",scale:Number(d.epScale||100)/100,
-      wireframe:d.epWireframe==="true",clip:d.epClip};
+      wireframe:d.epWireframe==="true",clip:d.epClip,chunked:Boolean(d.epManifest)};
+    if(d.epManifest && runtime.fetchChunked) {
+      const loaded=await runtime.fetchChunked(d.epManifest,{signal:scope.signal});
+      scope.signal.throwIfAborted();
+      const buf=await loaded.arrayBuffer();
+      const isObj=(loaded.manifest?.mediaType||"").includes("text") || /\.obj(?:[?#]|$)/i.test(d.epSrc||"");
+      if(isObj) {
+        const geo=engine.parseOBJ(new TextDecoder().decode(buf));
+        const mesh=new Mesh(geo,new Material({type:options.material,wireframe:options.wireframe}));
+        mesh.scale.fill(options.scale);
+        return {meshes:[mesh]};
+      }
+      const model=engine.parseGLB(buf,options);
+      scope.cleanup(model.dispose);
+      await model.loadTextures(scope.signal);
+      for(const part of model.bindings) part.mesh.userData.binding=part;
+      return model;
+    }
     if(d.epSrc && /\.glb(?:[?#]|$)/i.test(d.epSrc)) {
       const data=await bytes(d.epSrc,scope.signal);
       scope.signal.throwIfAborted();
@@ -300,6 +317,51 @@
       else if(!item && hasTime) toggle();
       changed();
     }
+    const shadingModes = ["material", "solid", "wireframe", "normals", "xray"];
+    const shadingLabels = {
+      material: "PBR", solid: "Solid", wireframe: "Wire", normals: "Normals", xray: "X-Ray"
+    };
+    let shadingIndex = Math.max(0, shadingModes.indexOf(d.epShading || (d.epWireframe === "true" ? "wireframe" : "material")));
+    let shadingBtn, gizmoAxes, clipBtn;
+    function applyShading(index, announceChange = true) {
+      shadingIndex = ((index % shadingModes.length) + shadingModes.length) % shadingModes.length;
+      const mode = shadingModes[shadingIndex];
+      figure.dataset.epShading = mode;
+      for (const [i, m] of model.meshes.entries()) {
+        m.material.wireframe = mode === "wireframe" ? true : (finish ? finishes[finish] === "neon-wire" : rest[i][2]);
+        m.userData.shadingOverride = (mode === "solid" || mode === "normals" || mode === "xray") ? mode : null;
+      }
+      if (shadingBtn) shadingBtn.textContent = shadingLabels[mode];
+      if (renderer.depthPass) renderer.depthPass.backplate = null;
+      if (announceChange) inform(shadingLabels[mode]);
+      changed();
+    }
+    if (shadingIndex > 0) applyShading(shadingIndex, false);
+
+    function snapAxis(axis) {
+      const presets = {
+        front: { label: "Front (Z)", rx: 0, ry: 0 },
+        right: { label: "Right (X)", rx: 0, ry: -Math.PI / 2 },
+        top: { label: "Top (Y)", rx: -Math.PI / 2 + 0.02, ry: 0 }
+      };
+      if (presets[axis]) go(presets[axis]);
+    }
+    function syncGizmo() {
+      if (!gizmoAxes) return;
+      const [rx, ry] = renderCamera.rotation;
+      const cx = Math.cos(rx), sx = Math.sin(rx), cy = Math.cos(ry), sy = Math.sin(ry);
+      const pts = [
+        { el: gizmoAxes.x, v: [cy, sx * sy, cx * sy] },
+        { el: gizmoAxes.y, v: [0, cx, -sx] },
+        { el: gizmoAxes.z, v: [-sy, sx * cy, cx * cy] }
+      ];
+      for (const { el, v } of pts) {
+        el.style.transform = `translate(${(v[0] * 17).toFixed(1)}px,${(-v[1] * 17).toFixed(1)}px)`;
+        el.style.opacity = v[2] < -0.15 ? "0.48" : "1";
+        el.style.zIndex = v[2] >= 0 ? "2" : "1";
+      }
+    }
+
     function key(e) {
       const k=e.key.toLowerCase();
       if(k==="[" || k==="]") {
@@ -309,15 +371,17 @@
       } else if(e.repeat) return false;
       else if(k==="enter") activate();
       else if(k===" " && hasTime) toggle();
+      else if(k==="1") snapAxis("front");
+      else if(k==="3") snapAxis("right");
+      else if(k==="7") snapAxis("top");
+      else if(k==="0") reset();
+      else if(k==="z") applyShading(shadingIndex + 1);
       else if(k==="e" && canSeparate) separate();
       else if(k==="v" && views.length) go(views[viewIndex=(viewIndex+1)%views.length]);
       else if(k==="h" && spots.length) inspect(spots[spotIndex=(spotIndex+1)%spots.length],null,0,0);
       else if(k==="m" && inspection) material(finish+1);
-      else if(k==="w" && inspection) {
-        const wire=!model.meshes[0].material.wireframe;
-        for(const m of model.meshes) m.material.wireframe=wire;
-        inform(wire?labels.wireframe:labels.original);
-      } else if(k==="escape") {
+      else if(k==="w") applyShading(shadingModes[shadingIndex] === "wireframe" ? 0 : shadingModes.indexOf("wireframe"));
+      else if(k==="escape") {
         pinned=scene.highlight=follow=null;
         fillTip(null);
         if(guide) guide.textContent=hint;
@@ -369,6 +433,7 @@
         }
       }
       dirty=false;
+      syncGizmo();
       renderer.interacting=controls.active || controls.moving;
       renderer.render(scene,renderCamera,elapsed);
       if(controls.moving || transition || Math.abs(pointer.x-target.x)+Math.abs(pointer.y-target.y)>.002 || pointer.pulse>0) return 0;
@@ -414,7 +479,54 @@
       tip.setAttribute("aria-hidden","true");
       tip.hidden=true;
       viewport.append(tip);
-      scope.cleanup(()=>{guide.remove();tip.remove();figure.style.removeProperty("--ep-explode");});
+      const showGizmo = d.epGizmo === "true" || inspection;
+      const gizmo = showGizmo ? scope.element("div", "ep-object3d__gizmo") : null;
+      if (gizmo) {
+        gizmo.setAttribute("role", "group");
+        gizmo.setAttribute("aria-label", "Viewport axes");
+        const mkAxis = (axis, text, cls) => {
+          const b = scope.element("button", "ep-object3d__axis ep-object3d__axis--" + cls, text);
+          b.title = axis;
+          scope.listen(b, "pointerdown", e => e.stopPropagation());
+          scope.listen(b, "click", e => { e.stopPropagation(); snapAxis(axis); });
+          gizmo.append(b);
+          return b;
+        };
+        gizmoAxes = {
+          x: mkAxis("right", "X", "x"),
+          y: mkAxis("top", "Y", "y"),
+          z: mkAxis("front", "Z", "z")
+        };
+        viewport.append(gizmo);
+        syncGizmo();
+      }
+      const hudBar = inspection ? scope.element("div", "ep-object3d__hud") : null;
+      if (hudBar) {
+        hudBar.setAttribute("role", "toolbar");
+        hudBar.setAttribute("aria-label", "3D viewport controls");
+        const addHud = (txt, fn, titleText) => {
+          const b = scope.element("button", "ep-object3d__hud-btn", txt);
+          if (titleText) b.title = titleText;
+          scope.listen(b, "pointerdown", e => e.stopPropagation());
+          scope.listen(b, "click", e => { e.stopPropagation(); fn(); });
+          hudBar.append(b);
+          return b;
+        };
+        shadingBtn = addHud(shadingLabels[shadingModes[shadingIndex]], () => applyShading(shadingIndex + 1), "Shading mode (Z)");
+        if (canSeparate) addHud(labels.exploded, separate, "Explode (E)");
+        if (Array.isArray(model.clips) && model.clips.length > 1) {
+          let clipIdx = Math.max(0, model.clips.indexOf(model.clip));
+          clipBtn = addHud(String(model.clips[clipIdx]), () => {
+            clipIdx = (clipIdx + 1) % model.clips.length;
+            model.selectClip(model.clips[clipIdx], !renderer.gpu);
+            clipBtn.textContent = String(model.clips[clipIdx]);
+            changed();
+          }, "Animation clip");
+        }
+        addHud(labels.resetView, reset, "Reset view (0 / Home)");
+        viewport.append(hudBar);
+      }
+      scope.cleanup(()=>{guide.remove();tip.remove();gizmo?.remove();hudBar?.remove();figure.style.removeProperty("--ep-explode");});
       viewport.setAttribute("aria-keyshortcuts",["ArrowLeft ArrowRight ArrowUp ArrowDown Home Enter",
         hasTime&&"Space",canSeparate&&"E",inspection&&"M W",views.length&&"V",spots.length&&"H"].filter(Boolean).join(" "));
       scope.listen(viewport,"pointermove",e=>{
@@ -479,10 +591,27 @@
     const scene=setupScene(figure,model);
     const view=json(d.epViews)[0]||{};
     const camera=new PerspectiveCamera({
-      distance:Number(d.epDistance??(model.bindings?3.3:3.55)),fov:Number(d.epFov??61.5),
+      distance:Number(d.epDistance??(model.bindings?3.3:3.55)),fov:Number(d.epFov??model.cameraHint?.fov??61.5),
       zoom:Number(d.epZoom??view.zoom??1.4),pan:view.pan,
       rotation:[view.rx??-.27,view.ry??.48,0]
     });
+    if(d.epRenderer==="three" && (d.epThreeModule || window.THREE)) {
+      try {
+        const threeMod = window.THREE || await import(d.epThreeModule);
+        if (scope.signal.aborted) return;
+        const attachExternalAdapter = threeMod?.mountEdgePressViewer || window.EdgePressThreeAdapter;
+        if (typeof attachExternalAdapter === "function") {
+          d.epBackend = "three";
+          const cleanup = await attachExternalAdapter({ figure, viewport, src: d.epSrc, manifest: d.epManifest, scope, views: json(d.epViews), hotspots: json(d.epHotspots), labels });
+          if (typeof cleanup === "function") scope.cleanup(cleanup);
+          ready(figure, viewport, scope, d.epInteractive !== "false");
+          scope.emit("spatial:ready", { figure, backend: "three" });
+          return;
+        }
+      } catch (err) {
+        scope.emit("spatial:renderer-fallback", { figure, error: err });
+      }
+    }
     if(d.epRenderer==="layers") {
       const {mount}=await import(config.layers);
       if(scope.signal.aborted) return;

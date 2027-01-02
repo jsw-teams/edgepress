@@ -13,26 +13,32 @@ export function inferDocumentFormat(src, explicit) {
 
 export function renderDocViewer(attrs = {}, options = {}) {
   const src = String(attrs.src || "").trim();
-  if (!src) throw new Error("The docviewer block requires a src URL.");
-  assertSafeUrl("a", "href", src);
-  const format = inferDocumentFormat(src, attrs.format);
+  const manifest = String(attrs.manifest || "").trim();
+  if (!src && !manifest) throw new Error("The docviewer block requires a src or manifest URL.");
+  if (src) assertSafeUrl("a", "href", src);
+  if (manifest) assertSafeUrl("a", "href", manifest);
+  const format = inferDocumentFormat(src || manifest, attrs.format);
   const messages = componentMessages(docViewerMessages, options.language);
-  const title = String(attrs.title || src.split("/").pop() || messages.title).trim();
+  const title = String(attrs.title || (src || manifest).split("/").pop() || messages.title).trim();
   const height = Number.isInteger(Number(attrs.height)) ? Math.max(240, Math.min(960, Number(attrs.height))) : (options.height || 540);
   const interactive = attrs.interactive !== false && options.interactive !== false;
-  const allowDownload = attrs.download !== false && options.download !== false;
+  const allowDownload = attrs.download !== false && options.download !== false && Boolean(src);
   const defer = attrs.defer === true || options.defer === true;
   const summary = typeof attrs.summary === "string" ? attrs.summary.trim() : "";
+  const chapters = Array.isArray(attrs.chapters) ? attrs.chapters.filter((c) => c && c.title) : [];
   const idAttr = attrs.id ? ` id="${escapeHtml(attrs.id)}"` : "";
   const extraClass = attrs.class ? ` ${escapeHtml(attrs.class)}` : "";
   const external = /^https?:\/\//i.test(src);
   const rel = external ? ' target="_blank" rel="noopener noreferrer"' : "";
-  const previewable = ["pdf", "txt", "md", "json"].includes(format);
+  const previewable = ["pdf", "txt", "md", "json"].includes(format) || Boolean(manifest);
+  const chaptersAttr = chapters.length ? ` data-ep-doc-chapters="${escapeHtml(JSON.stringify(chapters))}"` : "";
 
   return [
     `<figure${idAttr} class="ep-block ep-block--docviewer ep-doc-viewer${extraClass}"`,
     ` data-ep-doc-viewer="true"`,
-    ` data-ep-doc-src="${escapeHtml(src)}"`,
+    src ? ` data-ep-doc-src="${escapeHtml(src)}"` : "",
+    manifest ? ` data-ep-doc-manifest="${escapeHtml(manifest)}"` : "",
+    chaptersAttr,
     ` data-ep-doc-format="${escapeHtml(format)}"`,
     ` data-ep-doc-title="${escapeHtml(title)}"`,
     ` data-ep-doc-previewable="${previewable ? "true" : "false"}"`,
@@ -43,11 +49,12 @@ export function renderDocViewer(attrs = {}, options = {}) {
     `<header class="ep-doc-bar">`,
     `<div class="ep-doc-meta">`,
     `<span class="ep-doc-format">${escapeHtml(format.toUpperCase())}</span>`,
+    manifest ? `<span class="ep-doc-chunk-badge">CDN CHUNKS</span>` : "",
     `<strong class="ep-doc-title">${escapeHtml(title)}</strong>`,
     summary ? `<span class="ep-doc-summary">${escapeHtml(summary)}</span>` : "",
     `</div>`,
     `<div class="ep-doc-actions">`,
-    `<a class="ep-doc-link" href="${escapeHtml(src)}"${rel}>${escapeHtml(messages.openSource)}</a>`,
+    src ? `<a class="ep-doc-link" href="${escapeHtml(src)}"${rel}>${escapeHtml(messages.openSource)}</a>` : "",
     allowDownload ? `<a class="ep-doc-link ep-doc-download" href="${escapeHtml(src)}" download>${escapeHtml(messages.download)}</a>` : "",
     `</div>`,
     `</header>`,

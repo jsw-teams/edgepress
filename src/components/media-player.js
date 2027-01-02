@@ -718,7 +718,56 @@
         wakeChrome();
       }
     }
+    let chunkObjectUrl = null;
+    let chunkLoadedManifest = null;
+    let chunkPromise = null;
+    function activeManifestUrl() {
+      return recording?.manifest || media.dataset.epManifest || "";
+    }
+    async function activateChunkedIfNeeded() {
+      const manifestUrl = activeManifestUrl();
+      if (!manifestUrl || !engine.fetchChunked) return false;
+      if (chunkLoadedManifest === manifestUrl && chunkObjectUrl) {
+        if (media.getAttribute("src") !== chunkObjectUrl) {
+          media.setAttribute("src", chunkObjectUrl);
+          media.load();
+        }
+        return true;
+      }
+      if (!chunkPromise) {
+        report(loading);
+        chunkPromise = engine.fetchChunked(manifestUrl, {
+          signal: scope.signal,
+          onProgress({ loadedChunks, totalChunks, percent }) {
+            report(`${loading} ${loadedChunks}/${totalChunks} (${percent}%)`);
+          }
+        }).then((result) => {
+          if (chunkObjectUrl) URL.revokeObjectURL(chunkObjectUrl);
+          chunkObjectUrl = result.createObjectUrl();
+          chunkLoadedManifest = manifestUrl;
+          media.setAttribute("src", chunkObjectUrl);
+          media.dataset.epMediaLoaded = "";
+          delete media.dataset.epMediaDeferred;
+          delete media.dataset.epMediaError;
+          if (media.nextElementSibling?.matches(".ep-media-placeholder")) media.nextElementSibling.remove();
+          media.load();
+          captionDisplay(true);
+          return true;
+        }).finally(() => { chunkPromise = null; });
+      }
+      return chunkPromise;
+    }
+    scope.cleanup(() => {
+      if (chunkObjectUrl) {
+        URL.revokeObjectURL(chunkObjectUrl);
+        chunkObjectUrl = null;
+      }
+    });
     function activate() {
+      if (activeManifestUrl() && engine.fetchChunked) {
+        void activateChunkedIfNeeded();
+        return;
+      }
       let changed = false;
       if (recording && address(media) !== recording.src) {
         media.setAttribute("src", recording.src);
@@ -741,13 +790,15 @@
       }
       captionDisplay(true);
     }
-    function ensureLoadedMetadata() {
-      if (media.readyState > 0) return Promise.resolve();
-      activate();
+    async function ensureLoadedMetadata() {
+      if (media.readyState > 0) return;
+      if (activeManifestUrl() && engine.fetchChunked) await activateChunkedIfNeeded();
+      else activate();
+      if (media.readyState > 0) return;
       return new Promise((resolve, reject) => {
         const done = () => { cleanup(); resolve(); };
         const err = () => { cleanup(); reject(new Error("load")); };
-        const cancelTimer = scope.timeout(() => { cleanup(); reject(new Error("timeout")); }, 8000);
+        const cancelTimer = scope.timeout(() => { cleanup(); reject(new Error("timeout")); }, 12000);
         const off1 = listen(media, "loadedmetadata", done, { once: true });
         const off2 = listen(media, "canplay", done, { once: true });
         const off3 = listen(media, "error", err, { once: true });
@@ -763,14 +814,19 @@
     async function start() {
       const task = ++generation;
       try {
-        activate();
-        if (media.ended) {
-          try { media.currentTime = 0; } catch {}
-        }
         requested = true;
         error = false;
         report(loading);
         playback();
+        if (activeManifestUrl() && engine.fetchChunked) {
+          await activateChunkedIfNeeded();
+          if (task !== generation) return;
+        } else {
+          activate();
+        }
+        if (media.ended) {
+          try { media.currentTime = 0; } catch {}
+        }
         await media.play();
         if (task !== generation) return;
         requested = false;

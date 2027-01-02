@@ -13,12 +13,37 @@ const help = `EdgePress — static site generator
 Run edgepress init in a new directory. Edit site.md and content/pages/, then generate:
 
   edgepress g [--force]
+  edgepress chunk <file> [--out <dir>] [--manifest <file>] [--url-prefix </path>] [--chunk-mb 4] [--strategy byte-chunks|pages]
   edgepress verify railway [output-directory]
 
 Use --force to rebuild every page.`;
 
 if (command === "help" || command === "--help" || command === "-h") {
   console.log(help);
+} else if (command === "chunk") {
+  const input = args[0];
+  if (!input || input.startsWith("-")) {
+    throw new Error("Usage: edgepress chunk <file> [--out <dir>] [--manifest <file>] [--url-prefix </path>] [--chunk-mb 4] [--strategy byte-chunks|pages]");
+  }
+  const opts = {};
+  for (let i = 1; i < args.length; i++) {
+    const flag = args[i];
+    const value = args[++i];
+    if (value == null) throw new Error(`Missing value for ${flag}`);
+    if (flag === "--out") opts.outDir = value;
+    else if (flag === "--manifest") opts.manifestPath = value;
+    else if (flag === "--url-prefix") opts.urlPrefix = value;
+    else if (flag === "--chunk-mb") opts.chunkBytes = Math.round(Number(value) * 1024 * 1024);
+    else if (flag === "--chunk-bytes") opts.chunkBytes = Number(value);
+    else if (flag === "--strategy") opts.strategy = value;
+    else if (flag === "--lines-per-page") opts.linesPerPage = Number(value);
+    else throw new Error(`Unknown chunk option: ${flag}`);
+  }
+  const { chunkAsset } = await import("./chunking.js");
+  const { manifestPath, outDir, manifest } = await chunkAsset(input, opts);
+  console.log(`Chunked ${manifest.fileName} (${manifest.totalBytes} bytes) into ${manifest.chunks.length} static CDN chunks (${manifest.strategy})`);
+  console.log(`Manifest: ${manifestPath}`);
+  console.log(`Chunks: ${outDir}`);
 } else if (command === "verify") {
   if (args[0] !== "railway" || args.length > 2) {
     throw new Error("Usage: edgepress verify railway [output-directory]");

@@ -99,6 +99,25 @@
       vec3 r=reflect(-v,n);
       float nv=clamp(dot(n,v),.0001,1.);
       float rim=pow(1.-nv,2.2);
+      if(kind==12) {
+        vec3 nVis=n*.5+.5;
+        result=vec4(encode(mix(nVis,accent,.28*selected)),1.);
+        return;
+      }
+      if(kind==13) {
+        float xAlpha=clamp(.22+.52*rim,.18,.82);
+        vec3 xCol=mix(vec3(.32,.58,.86),accent,.38*selected+rim*.25);
+        result=vec4(encode(xCol)*xAlpha,xAlpha);
+        return;
+      }
+      if(kind==11) {
+        float keyL=max(0.,dot(n,normalize(vec3(.45,.78,.52))));
+        float fillL=max(0.,dot(n,normalize(vec3(-.6,.25,.4))))*.32;
+        float cavity=.22+keyL*.66+fillL+rim*.18;
+        vec3 clay=mix(vec3(.74,.76,.79),accent,.22*selected)*cavity;
+        result=vec4(encode(clay),1.);
+        return;
+      }
       float rough=roughness,metal=metalness;
       if(channels[1]>=0) {
         vec4 tex=texture(mr,coords(1));
@@ -178,7 +197,8 @@
   }
   const textures=["base","mr","normal","ao","emissive"];
   const finishes={emissive:1,glass:2,"frosted-glass":2,"jade-sss":3,ceramic:4,metallic:5,
-    "liquid-chrome":5,clay:6,hologram:7,iridescent:8,"neon-wire":9,"wire-glow":9,toon:10};
+    "liquid-chrome":5,clay:6,hologram:7,iridescent:8,"neon-wire":9,"wire-glow":9,toon:10,
+    solid:11,normals:12,xray:13};
   function dataFor(mesh) {
     const g=mesh.geometry, part=mesh.userData.binding;
     const rigid=part && !part.deforming;
@@ -274,8 +294,8 @@
       const {gl,u}=this;
       const m=mesh.material;
       const p=mesh.userData.overridePBR?null:m.pbr;
-      const kind=m.wireframe?9:p?p.unlit?1:0:finishes[m.type]||0;
-      const translucent=kind===2 || kind===7 || m.opacity<1 || p?.alphaMode==="BLEND";
+      const kind=m.wireframe?9:mesh.userData.shadingOverride?(finishes[mesh.userData.shadingOverride]||0):p?p.unlit?1:0:finishes[m.type]||0;
+      const translucent=kind===2 || kind===7 || kind===13 || m.opacity<1 || p?.alphaMode==="BLEND";
       gl.uniform1i(u.kind,kind);
       gl.uniform1f(u.selected,highlight!=null && mesh.userData.partId===highlight?1:0);
       gl.uniform1i(u.alphaMode,p?.alphaMode==="MASK"?1:translucent?2:0);
@@ -390,7 +410,7 @@
         const data=dataFor(mesh);
         const view=multiply(cameraMatrix,data.view);
         const mat=mesh.material;
-        const translucent=mat.opacity<1 || mat.pbr?.alphaMode==="BLEND" || [2,7].includes(finishes[mat.type]);
+        const translucent=mat.opacity<1 || mat.pbr?.alphaMode==="BLEND" || mesh.userData.shadingOverride==="xray" || [2,7,13].includes(finishes[mat.type]);
         let z=-Infinity;
         if(translucent) {
           const center=data.points.reduce((sum,p)=>{for(let i=0;i<3;i++) sum[i]+=p[i];return sum;},[0,0,0]);

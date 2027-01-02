@@ -40,6 +40,7 @@ const enumAttributes = {
   gap: ["small", "medium", "large"],
   layout: [...new Set(["stack", "row", "split", "grid", "masonry", "list", "masthead", "workbench", "lead-rail", "directory", ...Object.keys(CANVAS_LAYOUTS)])],
   role: ["article", "group", "note", "region"],
+  tier: ["lead", "primary", "secondary", "supporting", "aside"],
   surface: ["plain", "soft", "muted", "raised"],
   statusTone: ["brand", "neutral", "success", "warning", "danger"],
   kind: ["categories", "tags"],
@@ -49,7 +50,8 @@ const enumAttributes = {
   depth: ["flat", "subtle", "medium", "deep", "floating"],
   tilt: ["none", "subtle", "medium", "strong"],
   motion: ["none", "fade", "rise", "zoom", "flip", "slide-left", "slide-right", "clip-curtain", "blur-focus", "unfold-3d", "float", "pulse", "orbit"],
-  renderer: ["auto", "canvas", "layers", "webgl2"],
+  renderer: ["auto", "canvas", "layers", "webgl2", "three"],
+  shading: ["material", "solid", "wireframe", "normals", "xray"],
   animate: ["none", "hover", "sway", "breathe", "bounce"],
   motionTrigger: ["view", "scroll", "hover", "always"],
   parallax: ["none", "slow", "medium", "fast"],
@@ -137,7 +139,7 @@ function typedAttribute(definition, name) {
   return output;
 }
 
-const numberAttributes = new Set(["offset", "fov","zoom","distance","step", "cols", "limit", "maxFileSize", "maxBatchSize", "maxFiles", "maxUnits", "rows", "motionDelay", "motionDuration", "perspective", "height", "z", "scale", "speed", "rotateSpeed", "radius", "size", "durationSeconds", "x", "y", "span", "col", "row", "metric", "metricMax"]);
+const numberAttributes = new Set(["offset", "fov","zoom","distance","step", "cols", "limit", "maxFileSize", "maxBatchSize", "maxFiles", "maxUnits", "rows", "motionDelay", "motionDuration", "perspective", "height", "z", "scale", "speed", "rotateSpeed", "radius", "size", "durationSeconds", "x", "y", "span", "col", "row", "metric", "metricMax", "time", "page", "rx", "ry", "duration"]);
 const integerRanges = {
   cols: [1, 12],
   limit: [0, 500], offset: [0, 100000],
@@ -156,11 +158,12 @@ const integerRanges = {
   scale: [40, 220],
   speed: [0, 300],
   radius: [160, 960],
-  size: [160, 520]
+  size: [160, 520],
+  page: [1, 50000]
 };
-const booleanAttributes = new Set(["open", "ordered", "spotlight", "mediaPriority", "interactive", "wireframe", "spin", "autoRotate", "autoPlay", "hud", "scroll3d", "loop", "waveform", "explode", "scrollExplode", "download", "defer", "zoom", "collapsed"]);
-const arrayAttributes = new Set(["chapters", "tracks", "sources", "controls", "rates", "peaks", "views", "hotspots", "channels"]);
-const urlAttributes = new Set(["apiBase", "captionSrc", "subtitle", "subtitles", "vtt", "endpoint", "href", "poster", "foreground", "src", "url"]);
+const booleanAttributes = new Set(["open", "ordered", "spotlight", "mediaPriority", "interactive", "wireframe", "spin", "autoRotate", "autoPlay", "hud", "scroll3d", "loop", "waveform", "explode", "scrollExplode", "download", "defer", "zoom", "collapsed", "default", "gizmo", "grid"]);
+const arrayAttributes = new Set(["chapters", "tracks", "sources", "controls", "rates", "peaks", "views", "hotspots", "channels", "pos", "pan"]);
+const urlAttributes = new Set(["apiBase", "captionSrc", "subtitle", "subtitles", "vtt", "endpoint", "href", "poster", "foreground", "src", "url", "manifest", "threeModule"]);
 
 const extensibleEnums = new Set(["shape", "material", "lighting"]);
 function attributesFor(names) {
@@ -185,7 +188,7 @@ function attributesFor(names) {
 
 const spatialCommon = ["depth", "tilt", "motion", "motionTrigger", "motionDelay", "motionDuration", "parallax", "scroll3d", "behavior"];
 const sectionAttributes = attributesFor([
-  "view",
+  "view", "tier",
   "id", "class", "title", "label", "description", "eyebrow", "href", "icon", "status", "statusTone", "layout", "variant", "tone", "align", "gap", "surface", "role", "as", "mediaPriority", ...spatialCommon
 ]);
 const collectionAttributes = attributesFor([
@@ -194,6 +197,7 @@ const collectionAttributes = attributesFor([
   "from", "order", "tag", "lang", "category", "limit", ...spatialCommon
 ]);
 const entryAttributes = attributesFor([
+  "tier",
   "id", "class", "title", "label", "description", "eyebrow", "href", "icon", "status", "statusTone", "variant", "surface", "ratio", "spotlight", "related", "tags", "metric", "metricMax", "metricLabel", "x", "y", "z", "span", "col", "row", ...spatialCommon
 ]);
 const sceneAttributes = attributesFor([
@@ -203,18 +207,18 @@ const layer3dAttributes = attributesFor([
   "id", "class", "z", "align", "parallax", "scroll3d", "motion", "motionDelay", "motionDuration"
 ]);
 const object3dAttributes = attributesFor([
-  "poster", "foreground", "renderer", "clip", "animate", "autoRotate", "autoPlay", "rotateSpeed",
+  "poster", "foreground", "renderer", "shading", "gizmo", "grid", "manifest", "threeModule", "clip", "animate", "autoRotate", "autoPlay", "rotateSpeed",
   "habitat", "greeting", "head", "paw", "belly", "ask", "reply", "more", "answer",
-  "id", "class", "shape", "src", "material", "lighting", "hud", "label", "caption", "wireframe", "spin", "interactive", "height", "scale", "speed",
+  "id", "class", "title", "shape", "src", "material", "lighting", "hud", "label", "caption", "wireframe", "spin", "interactive", "height", "scale", "speed",
   "explode", "scrollExplode", "views", "hotspots", "link", "fov", "zoom", "distance", "hint", ...spatialCommon
 ]);
 const mediaAttributes = attributesFor([
-  "id", "class", "link", "mediaType", "src", "sourceType", "title", "description", "poster", "player", "skin", "preload",
+  "id", "class", "link", "mediaType", "src", "manifest", "sourceType", "title", "description", "poster", "player", "skin", "preload",
   "subtitle", "subtitles", "vtt",
   "captionSrc", "captionLang", "captionLabel", "durationSeconds", "loop", "waveform", "chapters", "tracks", "sources", "controls", "rates", "peaks", "step"
 ]);
 const docViewerAttributes = attributesFor([
-  "id", "class", "src", "title", "format", "height", "summary", "download", "interactive", "defer"
+  "id", "class", "src", "manifest", "title", "format", "height", "summary", "download", "interactive", "defer", "chapters"
 ]);
 const imageViewerAttributes = attributesFor([
   "id", "class", "src", "alt", "caption", "gallery", "interactive", "zoom"
@@ -318,6 +322,7 @@ function attributesHtml(attrs = {}, blockName = "") {
     const serialized = value && typeof value === "object" ? JSON.stringify(value) : String(value ?? "");
     const token = safeCssToken(serialized);
     if (key === "variant") classes.push(`ep-variant--${token}`);
+    if (key === "tier") classes.push(`ep-tier--${token}`);
     if (["surface", "align", "gap", "tone", "depth"].includes(key)) classes.push(`ep-${key}--${token}`);
     if (key === "cols" && Number.isInteger(value) && value >= 1 && value <= 12) classes.push(`ep-cols-${value}`);
     if (key === "ratio" && /^\d{1,2}:\d{1,2}$/.test(serialized)) classes.push(`ep-ratio-${serialized.replace(":", "-")}`);
@@ -457,9 +462,18 @@ function prioritizeLocalMastheadImage(node) {
   return prioritizeLocalMastheadImage(node.children);
 }
 
+const structuredChildTags = Object.freeze({
+  video: new Set(["source", "track", "chapter"]),
+  media: new Set(["source", "track", "chapter"]),
+  object3d: new Set(["model", "camera", "viewport", "view", "hotspot"]),
+  docviewer: new Set(["source", "chapter"])
+});
+const allStructuredChildren = new Set(["source", "track", "chapter", "model", "camera", "viewport", "view", "hotspot"]);
+
 function blockContext(node, config, attrs, options, name) {
   const slots = Object.create(null);
   const panels = [];
+  const directives = { sources: [], tracks: [], chapters: [], views: [], hotspots: [], model: null, camera: null, viewport: null };
   let pendingBody = [];
   let prioritizedMedia = false;
   const flushBody = () => {
@@ -468,6 +482,23 @@ function blockContext(node, config, attrs, options, name) {
     pendingBody = [];
   };
   for (const child of node.children || []) {
+    if (child.type === "tag" && allStructuredChildren.has(child.tag)) {
+      const allowed = structuredChildTags[name];
+      if (!allowed || !allowed.has(child.tag)) {
+        throw new Error(`EdgePress "${child.tag}" directive cannot be nested inside "${name}".`);
+      }
+      const childAttrs = child.transformAttributes(config);
+      for (const [k, v] of Object.entries(childAttrs)) safeAttributeValue(v, k);
+      if (child.tag === "source") directives.sources.push(childAttrs);
+      else if (child.tag === "track") directives.tracks.push(childAttrs);
+      else if (child.tag === "chapter") directives.chapters.push(childAttrs);
+      else if (child.tag === "view") directives.views.push(childAttrs);
+      else if (child.tag === "hotspot") directives.hotspots.push(childAttrs);
+      else if (child.tag === "model") directives.model = { ...(directives.model || {}), ...childAttrs };
+      else if (child.tag === "camera") directives.camera = { ...(directives.camera || {}), ...childAttrs };
+      else if (child.tag === "viewport") directives.viewport = { ...(directives.viewport || {}), ...childAttrs };
+      continue;
+    }
     if (child.type === "tag" && child.tag === "slot") {
       flushBody();
       const slotName = child.transformAttributes(config).name;
@@ -505,7 +536,7 @@ function blockContext(node, config, attrs, options, name) {
   if (name === "collection" && attrs.from && (node.children || []).some((child) => child.type === "tag" && child.tag === "entry")) {
     throw new Error('A EdgePress "collection" with "from" cannot also contain manual "entry" blocks.');
   }
-  return { name, attrs, slots, language: options.language, body: slots.body || "", children: panels, panels, items, escapeHtml, html: htmlTag };
+  return { name, attrs, slots, directives, language: options.language, body: slots.body || "", children: panels, panels, items, escapeHtml, html: htmlTag };
 }
 
 function renderBuiltinBlock(name, context, options) {
@@ -565,14 +596,50 @@ function renderBuiltinBlock(name, context, options) {
     return `<div ${attributesHtml(attrs, name)} data-ep-layer3d="true" style="--ep-layer-z:${zVal}px">${Object.values(slots).join("")}</div>`;
   }
   if (name === "media" || name === "video") {
+    const d = context.directives || {};
     const mediaAttrs = name === "video"
       ? { mediaType: "video", language: options.language, ...attrs }
       : { language: options.language, ...attrs };
-    if (typeof mediaAttrs.src !== "string" || !mediaAttrs.src) throw new Error(`The ${name} block requires a src URL.`);
+    if (d.sources?.length) {
+      const primary = d.sources[0];
+      if (!mediaAttrs.src && primary.src) mediaAttrs.src = primary.src;
+      if (!mediaAttrs.sourceType && primary.type) mediaAttrs.sourceType = primary.type;
+      if (!mediaAttrs.manifest && primary.manifest) mediaAttrs.manifest = primary.manifest;
+      if (d.sources.length > 1) {
+        mediaAttrs.sources = [
+          ...(mediaAttrs.sources || []),
+          ...d.sources.slice(1).filter((s) => s.src).map((s) => ({ src: s.src, type: s.type }))
+        ];
+      }
+    }
+    if (d.tracks?.length) {
+      mediaAttrs.tracks = [
+        ...(mediaAttrs.tracks || []),
+        ...d.tracks.map((tr) => ({
+          src: tr.src,
+          lang: tr.lang || "en",
+          label: tr.label || tr.lang || "Subtitles",
+          kind: tr.kind || "subtitles",
+          default: tr.default === true
+        }))
+      ];
+    }
+    if (d.chapters?.length) {
+      mediaAttrs.chapters = [
+        ...(mediaAttrs.chapters || []),
+        ...d.chapters.map((ch) => ({ time: Number(ch.time), title: String(ch.title || "") }))
+      ];
+    }
+    if ((typeof mediaAttrs.src !== "string" || !mediaAttrs.src) && (typeof mediaAttrs.manifest !== "string" || !mediaAttrs.manifest)) {
+      throw new Error(`The ${name} block requires a src or manifest URL.`);
+    }
     if (options.mediaConfig?.enabled === false) mediaAttrs.player = "native";
     else if (options.mediaConfig?.interactive === false && !mediaAttrs.player) mediaAttrs.player = "native";
     const element = renderMedia(mediaAttrs);
-    const description = mediaAttrs.description ? `<figcaption>${escapeHtml(mediaAttrs.description)}</figcaption>` : "";
+    const bodyCaption = slots.body?.trim();
+    const description = bodyCaption
+      ? `<figcaption>${bodyCaption}</figcaption>`
+      : mediaAttrs.description ? `<figcaption>${escapeHtml(mediaAttrs.description)}</figcaption>` : "";
     const defaultSkin = mediaAttrs.mediaType === "video" ? "cinema" : "editorial";
     const figureAttrs = { id: mediaAttrs.id, class: [mediaAttrs.class, "ep-media-figure", "ep-media-skin--" + (mediaAttrs.skin || options.mediaConfig?.defaultSkin || defaultSkin)].filter(Boolean).join(" ") };
     if (!mediaAttrs.id) delete figureAttrs.id;
@@ -580,7 +647,21 @@ function renderBuiltinBlock(name, context, options) {
     return `<figure ${attributesHtml(figureAttrs, "media")}>${element}${description}</figure>`;
   }
   if (name === "docviewer") {
-    return renderDocViewer(attrs, {
+    const d = context.directives || {};
+    const docAttrs = { ...attrs };
+    if (d.sources?.length) {
+      const primary = d.sources[0];
+      if (!docAttrs.src && primary.src) docAttrs.src = primary.src;
+      if (!docAttrs.manifest && primary.manifest) docAttrs.manifest = primary.manifest;
+      if (!docAttrs.format && primary.format) docAttrs.format = primary.format;
+    }
+    if (d.chapters?.length) {
+      docAttrs.chapters = [
+        ...(docAttrs.chapters || []),
+        ...d.chapters.map((ch) => ({ page: Number(ch.page) || 1, title: String(ch.title || "") }))
+      ];
+    }
+    return renderDocViewer(docAttrs, {
       language: options.language,
       height: options.docViewerConfig?.height,
       download: options.docViewerConfig?.download,
@@ -621,11 +702,22 @@ function renderBuiltinBlock(name, context, options) {
     return `<nav${idAttr} class="${escapeHtml(cls)}" aria-label="${escapeHtml(aria)}">${links}</nav>`;
   }
   if (name === "object3d") {
-    const object = { ...attrs };
+    const d = context.directives || {};
+    const object = {
+      ...(d.model || {}),
+      ...(d.camera || {}),
+      ...(d.viewport || {}),
+      ...attrs
+    };
+    if (d.views?.length) object.views = [...(object.views || []), ...d.views];
+    if (d.hotspots?.length) object.hotspots = [...(object.hotspots || []), ...d.hotspots];
     const shape = object.shape || "icosahedron";
-    const label = object.label || object.caption || `${ui.fallback} (${shape})`;
+    const label = object.label || object.title || object.caption || `${ui.fallback} (${shape})`;
     const height = Number(object.height) || 300;
-    const captionHtml = object.caption ? `<figcaption class="ep-object3d__caption">${escapeHtml(object.caption)}</figcaption>` : "";
+    const bodyCaption = slots.body?.trim();
+    const captionHtml = bodyCaption
+      ? `<figcaption class="ep-object3d__caption">${bodyCaption}</figcaption>`
+      : object.caption ? `<figcaption class="ep-object3d__caption">${escapeHtml(object.caption)}</figcaption>` : "";
     const shapeAttr = object.shape ? "" : ` data-ep-shape="${escapeHtml(shape)}"`;
     for (const [key, min, max] of [["fov",10,140],["distance",1,50],["zoom",.3,6]]) {
       if (object[key]!=null && (!Number.isFinite(object[key]) || object[key]<min || object[key]>max))
@@ -987,15 +1079,36 @@ function buildConfig(options, toc, headingIds, footnotes, internalLinks) {
   tags.tabs = customTagSchema("tabs", { attributes: interactionAttributes }, options);
   tags.accordion = customTagSchema("accordion", { attributes: interactionAttributes }, options);
   tags.details = customTagSchema("details", { attributes: detailsAttributes }, options);
-  tags.media = customTagSchema("media", { selfClosing: true, attributes: mediaAttributes }, options);
-  tags.video = customTagSchema("video", { selfClosing: true, attributes: mediaAttributes }, options);
+  tags.media = customTagSchema("media", { attributes: mediaAttributes }, options);
+  tags.video = customTagSchema("video", { attributes: mediaAttributes }, options);
   tags.docviewer = customTagSchema("docviewer", { attributes: docViewerAttributes }, options);
   tags.imageviewer = customTagSchema("imageviewer", { attributes: imageViewerAttributes }, options);
   tags.sponsor = customTagSchema("sponsor", { attributes: sponsorAttributes }, options);
   tags.taxonomy = customTagSchema("taxonomy", { selfClosing: true, attributes: taxonomyAttributes }, options);
   tags.scene = customTagSchema("scene", { attributes: sceneAttributes }, options);
   tags.layer3d = customTagSchema("layer3d", { attributes: layer3dAttributes }, options);
-  tags.object3d = customTagSchema("object3d", { selfClosing: true, attributes: object3dAttributes }, options);
+  tags.object3d = customTagSchema("object3d", { attributes: object3dAttributes }, options);
+  const childSchemas = {
+    source: attributesFor(["src", "type", "manifest", "format"]),
+    track: attributesFor(["src", "lang", "label", "kind", "default"]),
+    chapter: attributesFor(["time", "page", "title"]),
+    model: attributesFor(["src", "manifest", "shape", "scale", "clip", "material", "format"]),
+    camera: attributesFor(["fov", "distance", "zoom"]),
+    viewport: attributesFor(["renderer", "shading", "lighting", "gizmo", "grid", "hud", "wireframe", "threeModule"]),
+    view: attributesFor(["label", "rx", "ry", "zoom", "pan", "explode", "duration"]),
+    hotspot: attributesFor(["part", "pos", "label", "detail", "rx", "ry", "zoom", "explode"])
+  };
+  childSchemas.track.kind = typedAttribute({ type: "enum", values: ["subtitles", "captions", "descriptions", "chapters", "metadata"] }, "kind");
+  childSchemas.view.explode = typedAttribute({ type: "number" }, "explode");
+  childSchemas.hotspot.explode = typedAttribute({ type: "number" }, "explode");
+  childSchemas.model.format = typedAttribute({ type: "enum", values: ["glb", "gltf", "obj"] }, "format");
+  for (const [childName, childAttrs] of Object.entries(childSchemas)) {
+    tags[childName] = {
+      selfClosing: true,
+      attributes: childAttrs,
+      transform() { throw new Error(`Markdown "${childName}" directive must be nested inside its parent component.`); }
+    };
+  }
   tags.flipcard = customTagSchema("flipcard", { attributes: flipcardAttributes }, options);
   tags.carousel3d = customTagSchema("carousel3d", { attributes: carousel3dAttributes }, options);
   tags.cube3d = customTagSchema("cube3d", { attributes: cube3dAttributes }, options);
@@ -1070,7 +1183,7 @@ export function renderMarkdown(markdown, options = {}) {
       if (Object.hasOwn(slots, name)) throw new Error(`Template slot "${name}" is declared more than once.`);
       slots[name] = renderHtmlTree(node.transformChildren(config));
     } else {
-      if (node.type === "tag" && ["entry", "panel"].includes(node.tag)) throw new Error(`Markdown "${node.tag}" blocks must be nested in collection, accordion, or tabs blocks.`);
+      if (node.type === "tag" && (["entry", "panel"].includes(node.tag) || allStructuredChildren.has(node.tag))) throw new Error(`Markdown "${node.tag}" blocks must be nested inside their parent component.`);
       if (node.type === "tag" && !node.selfClosing && config.tags[node.tag]?.selfClosing) throw new Error(`Markdown component "${node.tag}" must be self-closing.`);
       body.push(node.transform(config));
     }

@@ -1096,6 +1096,42 @@ dialog.ep-dialog::backdrop {
 }
 .ep-taxonomy-chip:hover::after { color: var(--ep-color-brand); }
 
+/* Structured Markdown Standard v2 — Explicit 3-Tier Visual Hierarchy */
+.ep-tier--lead {
+  padding-block: clamp(1.4rem, 3vw, 2.2rem);
+  border-block-start: 3px solid var(--ep-color-brand);
+  border-block-end: 1px solid var(--ep-color-border-strong);
+  margin-block: clamp(1.2rem, 2.5vw, 2rem);
+}
+.ep-tier--lead > .ep-block__header h2 {
+  font-size: clamp(1.85rem, 3.6vw, 2.85rem);
+  line-height: 1.08;
+  letter-spacing: -.028em;
+}
+.ep-tier--primary {
+  padding-block: clamp(1.15rem, 2.4vw, 1.75rem);
+  border-block-start: 2px solid var(--ep-color-text);
+  margin-block: clamp(1.1rem, 2.2vw, 1.75rem);
+}
+.ep-tier--secondary {
+  padding-block: clamp(.9rem, 2vw, 1.35rem);
+  border-block-start: 1px solid var(--ep-color-border-strong);
+  margin-block: clamp(.85rem, 1.8vw, 1.35rem);
+}
+.ep-tier--supporting {
+  padding-block: clamp(.75rem, 1.6vw, 1.15rem);
+  padding-inline-start: clamp(.85rem, 1.8vw, 1.25rem);
+  border-inline-start: 2px solid var(--ep-color-border-strong);
+  color: var(--ep-color-muted);
+  font-size: .94rem;
+}
+.ep-tier--aside {
+  padding-block: .65rem;
+  border-block: 1px dashed var(--ep-color-border-strong);
+  font-size: .88rem;
+  color: var(--ep-color-muted);
+}
+
 /* Adaptive off-screen rendering optimization (skips layout/paint outside viewport) */
 .ep-exhibition > .ep-exhibit:nth-child(n + 5),
 .ep-post-list > .ep-post:nth-child(n + 6),

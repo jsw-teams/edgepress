@@ -100,7 +100,7 @@ export function renderMedia(attrs) {
   const title = attrs.title || (type === "audio" ? "Audio" : "Video");
   if (!["audio", "video"].includes(type) || !["custom", "minimal", "native"].includes(player) ||
       !["auto", "metadata", "none"].includes(preload)) throw new Error("Invalid media type, player or preload");
-  const sources = [...(attrs.sources || []), { src: attrs.src, type: attrs.sourceType }].map(source =>
+  const sources = [...(attrs.sources || []), ...(attrs.src ? [{ src: attrs.src, type: attrs.sourceType }] : [])].map(source =>
     `<source data-ep-essential src="${url(source.src, "source")}"${source.type ? ` type="${escapeHtml(source.type)}"` : ""}>`).join("");
   const captions = normalizeSubtitleTracks(attrs);
   let hasDefault = false;
@@ -113,6 +113,7 @@ export function renderMedia(attrs) {
   }).join("");
   let extra = type === "video" ? " playsinline" : "";
   if (type === "video" && attrs.poster) extra += ` poster="${url(attrs.poster, "img")}"`;
+  if (attrs.manifest) extra += ` data-ep-manifest="${url(attrs.manifest, "source")}"`;
   if (attrs.loop) extra += " loop";
   if (durationSeconds) extra += ` data-ep-duration="${durationSeconds}" data-ep-duration-label="${formatMediaDuration(durationSeconds)}"`;
   const enhanced = player !== "native";

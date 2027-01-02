@@ -27,8 +27,11 @@ export function createMusicComponent(config = {}) {
       throw new Error("components.music.tracks must contain at least one track");
     }
     for (const [key, track] of Object.entries(settings.tracks)) {
-      if (typeof track?.src !== "string" || !track.src.trim()) throw new Error("Missing music source for " + key);
-      assertSafeUrl("audio", "src", track.src);
+      if ((typeof track?.src !== "string" || !track.src.trim()) && (typeof track?.manifest !== "string" || !track.manifest.trim())) {
+        throw new Error("Missing music source or manifest for " + key);
+      }
+      if (track.src) assertSafeUrl("audio", "src", track.src);
+      if (track.manifest) assertSafeUrl("audio", "src", track.manifest);
       if (typeof track.title !== "string" || !track.title.trim()) throw new Error("Missing music title for " + key);
       validateRecording(track);
       if (track.cover) assertSafeUrl("img", "src", track.cover);

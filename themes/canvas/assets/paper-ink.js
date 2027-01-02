@@ -31,33 +31,61 @@
       progress.setAttribute("aria-label", progressLabel);
       main.prepend(progress);
     }
-    let top, topDock;
+    const header = document.querySelector(".ep-header");
+    const headerTools = header?.querySelector("[data-ep-header-tools]");
+    let dial, returnStrip, returnPct;
     if (!hasToc) {
-      topDock = scope.element("div", "ep-toc-top-dock");
-      top = scope.element("button", "ep-toc-top ep-toc-top--floating");
-      top.type = "button";
-      top.dataset.epBackToTop = "";
-      top.dataset.ready = "true";
-      top.setAttribute("aria-label", topLabel);
-      top.title = topLabel;
-      const arrow = scope.element("span", "ep-toc-top-arrow", "↑");
-      arrow.setAttribute("aria-hidden", "true");
-      const label = scope.element("span", "ep-toc-top-label", topLabel);
-      top.append(arrow, label);
-      topDock.hidden = true;
-      topDock.append(top);
-      scope.listen(top, "click", () => {
+      // 1. Header-integrated kinetic scroll-horizon dial (0px content obstruction on mobile & desktop!)
+      if (headerTools) {
+        dial = scope.element("button", "ep-scroll-dial");
+        dial.type = "button";
+        dial.dataset.epBackToTop = "";
+        dial.dataset.ready = "false";
+        dial.setAttribute("aria-label", topLabel);
+        dial.title = topLabel;
+        const ring = scope.element("span", "ep-scroll-dial-ring");
+        ring.setAttribute("aria-hidden", "true");
+        const arrow = scope.element("span", "ep-scroll-dial-arrow", "↑");
+        arrow.setAttribute("aria-hidden", "true");
+        ring.append(arrow);
+        dial.append(ring);
+        scope.listen(dial, "click", () => {
+          if (!main.hasAttribute("tabindex")) main.tabIndex = -1;
+          main.focus({ preventScroll: true });
+          window.scrollTo({ top: 0, behavior: scope.reducedMotion() ? "instant" : "smooth" });
+        });
+        headerTools.append(dial);
+      }
+      // 2. In-flow architectural return-to-top strip right above footer (never covers text or footer!)
+      returnStrip = scope.element("div", "ep-return-strip");
+      const inner = scope.element("div", "ep-container ep-return-strip-inner");
+      returnPct = scope.element("span", "ep-return-strip-meter", "0%");
+      returnPct.setAttribute("aria-hidden", "true");
+      const stripBtn = scope.element("button", "ep-toc-top ep-return-strip-btn");
+      stripBtn.type = "button";
+      stripBtn.dataset.ready = "true";
+      stripBtn.setAttribute("aria-label", topLabel);
+      const compass = scope.element("span", "ep-toc-top-arrow", "↑");
+      compass.setAttribute("aria-hidden", "true");
+      const lbl = scope.element("span", "ep-toc-top-label", topLabel);
+      stripBtn.append(compass, lbl);
+      scope.listen(stripBtn, "click", () => {
         if (!main.hasAttribute("tabindex")) main.tabIndex = -1;
         main.focus({ preventScroll: true });
         window.scrollTo({ top: 0, behavior: scope.reducedMotion() ? "instant" : "smooth" });
       });
-      main.append(topDock);
+      inner.append(returnPct, stripBtn);
+      returnStrip.append(inner);
+      returnStrip.hidden = true;
+      main.append(returnStrip);
     }
     const sync = () => {
       // Read all layout geometry BEFORE mutating DOM/styles to avoid forced reflow
       const y = scrollY;
       const vh = innerHeight;
-      const maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
+      const docHeight = document.documentElement.scrollHeight;
+      const maxScroll = Math.max(1, docHeight - vh);
+      const scrollable = docHeight > vh + 260;
       const pct = Math.max(0, Math.min(100, Math.round((y / maxScroll) * 100)));
       let progressValue = null;
       if (progress) {
@@ -66,10 +94,17 @@
         const viewport = vh - start - scope.getState("dockHeight", 0);
         progressValue = 100 * Math.max(0, Math.min(1, (start - box.top) / Math.max(1, box.height - viewport)));
       }
-      if (top && topDock) {
-        const hideTop = y < 320;
-        if (topDock.hidden !== hideTop) topDock.hidden = hideTop;
-        top.style.setProperty("--ep-scroll-pct", pct + "%");
+      if (header) header.style.setProperty("--ep-scroll-pct", scrollable && y > 24 ? pct + "%" : "0%");
+      if (dial) {
+        const ready = y > 280;
+        if (dial.dataset.ready !== String(ready)) dial.dataset.ready = String(ready);
+        dial.style.setProperty("--ep-scroll-pct", pct + "%");
+      }
+      if (returnStrip) {
+        const hideStrip = !scrollable;
+        if (returnStrip.hidden !== hideStrip) returnStrip.hidden = hideStrip;
+        if (returnPct) returnPct.textContent = pct + "%";
+        returnStrip.style.setProperty("--ep-scroll-pct", pct + "%");
       }
       if (progress && progressValue != null) progress.value = progressValue;
     };
@@ -79,7 +114,9 @@
     if (progress) scope.resize(article, request);
     request();
     return () => {
-      topDock?.remove();
+      dial?.remove();
+      returnStrip?.remove();
+      header?.style.removeProperty("--ep-scroll-pct");
       progress?.remove();
       if (activeLink) activeLink.style.viewTransitionName = "";
     };

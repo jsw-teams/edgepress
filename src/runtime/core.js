@@ -308,9 +308,83 @@
   }, true);
   on("media:release", source => { if (playing === source) playing = null; });
 
+  // Static CDN Chunked Asset Loader (Cloudflare 128 MiB cache / 25 MiB Pages safe, zero dynamic Worker invocations)
+  const chunkMemCache = new Map();
+  async function readChunkBytes(url, signal, cache) {
+    const resolved = new URL(url, location.href);
+    if (resolved.origin !== location.origin) throw new Error("Chunk URL must stay same-origin");
+    const key = resolved.href;
+    if (cache) {
+      try {
+        const hit = await cache.match(key);
+        if (hit && hit.ok) return new Uint8Array(await hit.arrayBuffer());
+      } catch {}
+    }
+    const res = await fetch(key, { signal, credentials: "same-origin", cache: "force-cache" });
+    if (!res.ok) throw new Error("Chunk fetch failed: " + res.status);
+    if (cache) {
+      try { await cache.put(key, res.clone()); } catch {}
+    }
+    return new Uint8Array(await res.arrayBuffer());
+  }
+  async function fetchChunked(manifestUrl, options = {}) {
+    const { signal, onProgress, concurrency = 3, assemble = true } = options;
+    const resolvedManifest = new URL(manifestUrl, location.href);
+    if (resolvedManifest.origin !== location.origin) throw new Error("Manifest URL must stay same-origin");
+    const res = await fetch(resolvedManifest.href, { signal, credentials: "same-origin" });
+    if (!res.ok) throw new Error("Manifest fetch failed: " + res.status);
+    const manifest = await res.json();
+    if (!manifest || !Array.isArray(manifest.chunks) || !manifest.chunks.length) throw new Error("Invalid chunk manifest");
+    const cache = typeof caches !== "undefined" ? await caches.open("ep-cdn-chunks-v1").catch(() => null) : null;
+    if (manifest.strategy === "pages" || !assemble) {
+      return {
+        manifest,
+        async fetchChunk(index, chunkSignal = signal) {
+          const item = manifest.chunks[index];
+          if (!item) throw new Error("Chunk index out of range");
+          return readChunkBytes(item.url, chunkSignal, cache);
+        }
+      };
+    }
+    const memKey = resolvedManifest.href + "#" + (manifest.sha256 || manifest.totalBytes);
+    if (chunkMemCache.has(memKey)) {
+      const cached = chunkMemCache.get(memKey);
+      onProgress?.({ loadedChunks: manifest.chunks.length, totalChunks: manifest.chunks.length, loadedBytes: manifest.totalBytes, totalBytes: manifest.totalBytes, percent: 100 });
+      return cached;
+    }
+    const totalChunks = manifest.chunks.length;
+    const totalBytes = Number(manifest.totalBytes) || manifest.chunks.reduce((sum, c) => sum + (Number(c.bytes) || 0), 0);
+    const buffers = new Array(totalChunks);
+    let loadedChunks = 0, loadedBytes = 0, cursor = 0;
+    const workers = Array.from({ length: Math.min(concurrency, totalChunks) }, async () => {
+      while (cursor < totalChunks) {
+        const i = cursor++;
+        signal?.throwIfAborted?.();
+        const bytes = await readChunkBytes(manifest.chunks[i].url, signal, cache);
+        buffers[i] = bytes;
+        loadedChunks++;
+        loadedBytes += bytes.byteLength;
+        onProgress?.({
+          loadedChunks, totalChunks, loadedBytes, totalBytes,
+          percent: Math.min(100, Math.round((loadedBytes / Math.max(1, totalBytes)) * 100))
+        });
+      }
+    });
+    await Promise.all(workers);
+    const blob = new Blob(buffers, { type: manifest.mediaType || "application/octet-stream" });
+    const entry = {
+      manifest,
+      blob,
+      async arrayBuffer() { return blob.arrayBuffer(); },
+      createObjectUrl() { return URL.createObjectURL(blob); }
+    };
+    chunkMemCache.set(memKey, entry);
+    return entry;
+  }
+
   const api = Object.freeze({
     __version: 3, register, mount, scan, dispose, createScope, on, emit, getState, setState, frame, config,
-    locale, messages, element, identify, announce, reducedMotion
+    locale, messages, element, identify, announce, reducedMotion, fetchChunked
   });
   Object.defineProperty(window, "EdgePress", { value: api });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot, { once: true });
